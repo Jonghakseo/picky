@@ -1,0 +1,4710 @@
+{
+  "applied" : [
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+            "background",
+            "surface1",
+            "accent",
+            "accentHover",
+            "accentText",
+            "accentSubtle"
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+            {
+              "appearance" : "light",
+              "background" : "surface1",
+              "foreground" : "textTertiary",
+              "ratio" : 2.95,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface2",
+              "foreground" : "textTertiary",
+              "ratio" : 2.81,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface3",
+              "foreground" : "textTertiary",
+              "ratio" : 2.56,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "surface3",
+              "foreground" : "textTertiary",
+              "ratio" : 2.97,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface4",
+              "foreground" : "textTertiary",
+              "ratio" : 2.29,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "surface4",
+              "foreground" : "textTertiary",
+              "ratio" : 2.69,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "accentSubtle",
+              "foreground" : "textTertiary",
+              "ratio" : 2.29,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "accentSubtle",
+              "foreground" : "textTertiary",
+              "ratio" : 2.63,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "dockShellScrim",
+              "foreground" : "textTertiary",
+              "ratio" : 2.98,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface3",
+              "foreground" : "destructiveText",
+              "ratio" : 4.4,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface4",
+              "foreground" : "destructiveText",
+              "ratio" : 3.93,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "accentSubtle",
+              "foreground" : "destructiveText",
+              "ratio" : 3.94,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "dark",
+              "background" : "accentSubtle",
+              "foreground" : "destructiveText",
+              "ratio" : 4.42,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "dockShellScrim",
+              "foreground" : "destructiveText",
+              "ratio" : 4.44,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface3",
+              "foreground" : "successText",
+              "ratio" : 4.41,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface4",
+              "foreground" : "successText",
+              "ratio" : 3.94,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "accentSubtle",
+              "foreground" : "successText",
+              "ratio" : 3.95,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "dockShellScrim",
+              "foreground" : "successText",
+              "ratio" : 4.45,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface2",
+              "foreground" : "warningText",
+              "ratio" : 4.44,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface3",
+              "foreground" : "warningText",
+              "ratio" : 4.04,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface4",
+              "foreground" : "warningText",
+              "ratio" : 3.61,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "accentSubtle",
+              "foreground" : "warningText",
+              "ratio" : 3.62,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "dockShellScrim",
+              "foreground" : "warningText",
+              "ratio" : 4.08,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "dark",
+              "background" : "surface3",
+              "foreground" : "floatingGradientPurple",
+              "ratio" : 2.93,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "surface4",
+              "foreground" : "floatingGradientPurple",
+              "ratio" : 2.66,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "accentSubtle",
+              "foreground" : "floatingGradientPurple",
+              "ratio" : 2.59,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "dockShellScrim",
+              "foreground" : "floatingGradientPurple",
+              "ratio" : 2.93,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffAdditionBackground",
+              "foreground" : "textTertiary",
+              "ratio" : 2.66,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "diffAdditionBackground",
+              "foreground" : "textTertiary",
+              "ratio" : 2.75,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionBackground",
+              "foreground" : "textTertiary",
+              "ratio" : 2.51,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "diffDeletionBackground",
+              "foreground" : "textTertiary",
+              "ratio" : 2.99,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionBackground",
+              "foreground" : "destructiveText",
+              "ratio" : 4.31,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionBackground",
+              "foreground" : "successText",
+              "ratio" : 4.32,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "dark",
+              "background" : "diffAdditionEmphasis",
+              "foreground" : "syntax.keyword",
+              "ratio" : 2.81,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "diffAdditionEmphasis",
+              "foreground" : "syntax.comment",
+              "ratio" : 2.3,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionEmphasis",
+              "foreground" : "syntax.comment",
+              "ratio" : 2.73,
+              "recommended" : 3
+            }
+          ],
+          "name" : "Paper",
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+            "accent" : "#B45309",
+            "accentHover" : "#92400E",
+            "accentSubtle" : {
+              "dark" : "#F6AD5524",
+              "light" : "#B4530930"
+            },
+            "accentText" : {
+              "dark" : "#F6AD55",
+              "light" : "#92400E"
+            },
+            "background" : {
+              "dark" : "#14110D",
+              "light" : "#F4EEDC"
+            },
+            "surface1" : {
+              "dark" : "#1F1B16",
+              "light" : "#FDF6E3"
+            }
+          },
+          "name" : "Paper",
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "the theme of the skill",
+      "value" : {
+        "colors" : {
+          "accent" : "#B45309",
+          "accentHover" : "#92400E",
+          "accentSubtle" : {
+            "dark" : "#F6AD5524",
+            "light" : "#B4530930"
+          },
+          "accentText" : {
+            "dark" : "#F6AD55",
+            "light" : "#92400E"
+          },
+          "background" : {
+            "dark" : "#14110D",
+            "light" : "#F4EEDC"
+          },
+          "surface1" : {
+            "dark" : "#1F1B16",
+            "light" : "#FDF6E3"
+          }
+        },
+        "name" : "Paper"
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+            "background",
+            "surface1",
+            "accent"
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+            {
+              "appearance" : "light",
+              "background" : "surface1",
+              "foreground" : "textTertiary",
+              "ratio" : 2.95,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface2",
+              "foreground" : "textTertiary",
+              "ratio" : 2.81,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface3",
+              "foreground" : "textTertiary",
+              "ratio" : 2.56,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "surface3",
+              "foreground" : "textTertiary",
+              "ratio" : 2.97,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface4",
+              "foreground" : "textTertiary",
+              "ratio" : 2.29,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "surface4",
+              "foreground" : "textTertiary",
+              "ratio" : 2.69,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "accentSubtle",
+              "foreground" : "textTertiary",
+              "ratio" : 2.41,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "dockShellScrim",
+              "foreground" : "textTertiary",
+              "ratio" : 2.98,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface3",
+              "foreground" : "destructiveText",
+              "ratio" : 4.4,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface4",
+              "foreground" : "destructiveText",
+              "ratio" : 3.93,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "accentSubtle",
+              "foreground" : "destructiveText",
+              "ratio" : 4.14,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "dockShellScrim",
+              "foreground" : "destructiveText",
+              "ratio" : 4.44,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface3",
+              "foreground" : "successText",
+              "ratio" : 4.41,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface4",
+              "foreground" : "successText",
+              "ratio" : 3.94,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "accentSubtle",
+              "foreground" : "successText",
+              "ratio" : 4.16,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "dockShellScrim",
+              "foreground" : "successText",
+              "ratio" : 4.45,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface2",
+              "foreground" : "warningText",
+              "ratio" : 4.44,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface3",
+              "foreground" : "warningText",
+              "ratio" : 4.04,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "surface4",
+              "foreground" : "warningText",
+              "ratio" : 3.61,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "accentSubtle",
+              "foreground" : "warningText",
+              "ratio" : 3.81,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "dockShellScrim",
+              "foreground" : "warningText",
+              "ratio" : 4.08,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "dark",
+              "background" : "surface3",
+              "foreground" : "floatingGradientPurple",
+              "ratio" : 2.93,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "surface4",
+              "foreground" : "floatingGradientPurple",
+              "ratio" : 2.66,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "dockShellScrim",
+              "foreground" : "floatingGradientPurple",
+              "ratio" : 2.93,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffAdditionBackground",
+              "foreground" : "textTertiary",
+              "ratio" : 2.66,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "diffAdditionBackground",
+              "foreground" : "textTertiary",
+              "ratio" : 2.75,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionBackground",
+              "foreground" : "textTertiary",
+              "ratio" : 2.51,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "diffDeletionBackground",
+              "foreground" : "textTertiary",
+              "ratio" : 2.99,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionBackground",
+              "foreground" : "destructiveText",
+              "ratio" : 4.31,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionBackground",
+              "foreground" : "successText",
+              "ratio" : 4.32,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "dark",
+              "background" : "diffAdditionEmphasis",
+              "foreground" : "syntax.keyword",
+              "ratio" : 2.81,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "diffAdditionEmphasis",
+              "foreground" : "syntax.comment",
+              "ratio" : 2.3,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionEmphasis",
+              "foreground" : "syntax.comment",
+              "ratio" : 2.73,
+              "recommended" : 3
+            }
+          ],
+          "name" : "Paper",
+          "partlyChanged" : [
+            {
+              "changed" : [
+                "accent"
+              ],
+              "unchanged" : [
+                "accentHover",
+                "accentText",
+                "accentSubtle"
+              ]
+            }
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+            "accent" : "#B45309",
+            "background" : {
+              "dark" : "#14110D",
+              "light" : "#F4EEDC"
+            },
+            "surface1" : {
+              "dark" : "#1F1B16",
+              "light" : "#FDF6E3"
+            }
+          },
+          "name" : "Paper",
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "an earlier draft of it",
+      "value" : {
+        "colors" : {
+          "accent" : "#B45309",
+          "background" : {
+            "dark" : "#14110D",
+            "light" : "#F4EEDC"
+          },
+          "surface1" : {
+            "dark" : "#1F1B16",
+            "light" : "#FDF6E3"
+          }
+        },
+        "name" : "Paper"
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : null
+      },
+      "name" : "null",
+      "value" : null
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : null
+      },
+      "name" : "default",
+      "value" : "default"
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : null
+      },
+      "name" : "RESET in capitals",
+      "value" : "RESET"
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : null
+      },
+      "name" : "None",
+      "value" : "None"
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "ui.theme takes a theme object, or \"default\" for Picky's own look."
+      },
+      "name" : "another word",
+      "value" : "paper"
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "ui.theme takes a theme object, or \"default\" for Picky's own look."
+      },
+      "name" : "a number",
+      "value" : 7
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "ui.theme takes a theme object, or \"default\" for Picky's own look."
+      },
+      "name" : "a list",
+      "value" : [
+
+      ]
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "ui.theme takes a theme object, or \"default\" for Picky's own look."
+      },
+      "name" : "a switch",
+      "value" : true
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+
+          },
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "nothing in it",
+      "value" : {
+
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : "Mine",
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+
+          },
+          "name" : "Mine",
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "a name and nothing else",
+      "value" : {
+        "colors" : {
+
+        },
+        "name" : " Mine \n"
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ntitle: Unknown field. A theme has name, colors, images, and schemaVersion.\nschemaVersion: This theme is for a newer Picky (schema 9). This Picky reads schema 1.\nname: Use a name of 1 to 80 characters.\ncolors.accent: Use a color string, or an object with light and dark. Use #RRGGBB or #RRGGBBAA.\ncolors.sufrace1: Unknown color. Did you mean surface1?\ncolors.surface2: \"blue\" is not a color. Use #RRGGBB or #RRGGBBAA.\ncolors.surface3.night: Unknown appearance. Use light and dark.\ncolors.surface4: Give light, dark, or both."
+      },
+      "name" : "every kind of mistake",
+      "value" : {
+        "colors" : {
+          "accent" : 3,
+          "sufrace1" : "#000000",
+          "surface2" : "blue",
+          "surface3" : {
+            "night" : "#000000"
+          },
+          "surface4" : {
+
+          }
+        },
+        "name" : "",
+        "schemaVersion" : 9,
+        "title" : "x"
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.surface1: \"#FFF\" is not a color. Use #RRGGBB or #RRGGBBAA."
+      },
+      "name" : "a short form",
+      "value" : {
+        "colors" : {
+          "surface1" : "#FFF"
+        }
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+            "borderSubtle"
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+            "borderSubtle" : " #B58900\t"
+          },
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "spaces around a color",
+      "value" : {
+        "colors" : {
+          "borderSubtle" : " #B58900\t"
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.borderSubtle: \"#B58900\n\" is not a color. Use #RRGGBB or #RRGGBBAA."
+      },
+      "name" : "a line break after a color",
+      "value" : {
+        "colors" : {
+          "borderSubtle" : "#B58900\n"
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.accent: \"\" is not a color. Use #RRGGBB or #RRGGBBAA.\ncolors.borderStrong: \"B58900\" is not a color. Use #RRGGBB or #RRGGBBAA.\ncolors.borderSubtle: \"#GGGGGG\" is not a color. Use #RRGGBB or #RRGGBBAA."
+      },
+      "name" : "no digits",
+      "value" : {
+        "colors" : {
+          "accent" : "",
+          "borderStrong" : "B58900",
+          "borderSubtle" : "#GGGGGG"
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.accent: Use a color string, or an object with light and dark. Use #RRGGBB or #RRGGBBAA.\ncolors.surface1.light: Not a color. Use #RRGGBB or #RRGGBBAA."
+      },
+      "name" : "null as a color",
+      "value" : {
+        "colors" : {
+          "accent" : null,
+          "surface1" : {
+            "light" : null
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.surface1.light: Not a color. Use #RRGGBB or #RRGGBBAA."
+      },
+      "name" : "one color wrong in a pair",
+      "value" : {
+        "colors" : {
+          "surface1" : {
+            "dark" : "#101010",
+            "light" : "white"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors: Use an object of color name to color."
+      },
+      "name" : "colors as a list",
+      "value" : {
+        "colors" : [
+
+        ]
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\nimages: Use an object of image slot to file or symbol."
+      },
+      "name" : "images as a list",
+      "value" : {
+        "images" : [
+
+        ]
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+
+          },
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "version one",
+      "value" : {
+        "colors" : {
+
+        },
+        "schemaVersion" : 1
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\nschemaVersion: Use the number 1."
+      },
+      "name" : "version zero",
+      "value" : {
+        "schemaVersion" : 0
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\nschemaVersion: Use the number 1."
+      },
+      "name" : "a fraction",
+      "value" : {
+        "schemaVersion" : 1.5
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\nschemaVersion: Use the number 1."
+      },
+      "name" : "a huge number",
+      "value" : {
+        "schemaVersion" : 1e+20
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\nschemaVersion: This theme is for a newer Picky (schema 2). This Picky reads schema 1."
+      },
+      "name" : "version two",
+      "value" : {
+        "schemaVersion" : 2
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\nschemaVersion: Use the number 1."
+      },
+      "name" : "a version in words",
+      "value" : {
+        "schemaVersion" : "1"
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+
+          },
+          "name" : "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "a name of 80",
+      "value" : {
+        "name" : "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\nname: Use a name of 1 to 80 characters."
+      },
+      "name" : "a name of 81",
+      "value" : {
+        "name" : "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : "👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧",
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+
+          },
+          "name" : "👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧",
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "a name of 80 emoji",
+      "value" : {
+        "name" : "👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧"
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\nname: Use a name of 1 to 80 characters."
+      },
+      "name" : "a name that is a number",
+      "value" : {
+        "name" : 4
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+
+          },
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "no name",
+      "value" : {
+        "name" : null
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\nname: Use a name of 1 to 80 characters."
+      },
+      "name" : "blank name",
+      "value" : {
+        "name" : "   "
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.: Unknown color. `picky ui-theme-tokens` lists the names.\ncolors.Surface1: Unknown color. Did you mean surface1?\ncolors.acent: Unknown color. Did you mean accent?\ncolors.dock.row.hoover: Unknown color. Did you mean dock.row.hover?\ncolors.glow: Unknown color. `picky ui-theme-tokens` lists the names.\ncolors.hub.canvass: Unknown color. Did you mean hub.canvas?\ncolors.something.else.entirely: Unknown color. `picky ui-theme-tokens` lists the names."
+      },
+      "name" : "names nearly right",
+      "value" : {
+        "colors" : {
+          "" : "#000000",
+          "Surface1" : "#000000",
+          "acent" : "#000000",
+          "dock.row.hoover" : "#000000",
+          "glow" : "#000000",
+          "hub.canvass" : "#000000",
+          "something.else.entirely" : "#000000"
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\nimages.Pickle: Unknown image slot. Did you mean pickle?\nimages.cursor.nomal: Unknown image slot. Did you mean cursor.normal?\nimages.logo.menubar: Unknown image slot. Did you mean logo.menuBar?\nimages.unrelated-image-name: Unknown image slot. picky ui-theme-tokens lists the image slots."
+      },
+      "name" : "slots nearly right",
+      "value" : {
+        "images" : {
+          "Pickle" : "a.png",
+          "cursor.nomal" : "cat.png",
+          "logo.menubar" : "a.png",
+          "unrelated-image-name" : "a.png"
+        }
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+
+          ],
+          "imageCount" : 12,
+          "images" : [
+            {
+              "kind" : "file",
+              "rendering" : "template",
+              "slot" : "cursor.normal"
+            },
+            {
+              "kind" : "symbol",
+              "rendering" : "template",
+              "slot" : "logo.menuBar"
+            },
+            {
+              "kind" : "file",
+              "rendering" : "original",
+              "slot" : "pickle"
+            }
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : "Cat",
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+
+          },
+          "images" : {
+            "cursor.normal" : {
+              "file" : "./cat.svg",
+              "rendering" : "template"
+            },
+            "logo.menuBar" : {
+              "rendering" : "template",
+              "symbol" : "pawprint.fill"
+            },
+            "pickle" : {
+              "file" : "/tmp/pickle.png",
+              "rendering" : "original"
+            }
+          },
+          "name" : "Cat",
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "images",
+      "value" : {
+        "images" : {
+          "cursor.normal" : "./cat.svg",
+          "logo.menuBar" : {
+            "symbol" : "pawprint.fill"
+          },
+          "pickle" : {
+            "file" : "/tmp/pickle.png",
+            "rendering" : "original"
+          }
+        },
+        "name" : "Cat"
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\nimages.cursor.blink.rendering: Use template or original.\nimages.cursor.happy.extra: Unknown image field. Use file, symbol, and rendering.\nimages.cursor.normal.file: Use a non-empty string.\nimages.cursor.wink: Use a file path, or an object with file or symbol.\nimages.logo.hub: Use a file path, or an object with file or symbol.\nimages.logo.hubSymbol.symbol: Use a non-empty string.\nimages.logo.menuBar.rendering: The menu bar icon is always drawn as a template.\nimages.pickle: Use exactly one of file or symbol.\nimages.pickle.failed: Use exactly one of file or symbol."
+      },
+      "name" : "wrong images",
+      "value" : {
+        "images" : {
+          "cursor.blink" : {
+            "file" : "a.png",
+            "rendering" : "other"
+          },
+          "cursor.happy" : {
+            "extra" : true,
+            "symbol" : "star"
+          },
+          "cursor.normal" : {
+            "file" : 42
+          },
+          "cursor.wink" : "",
+          "logo.hub" : 7,
+          "logo.hubSymbol" : {
+            "symbol" : ""
+          },
+          "logo.menuBar" : {
+            "rendering" : "original",
+            "symbol" : "star"
+          },
+          "pickle" : {
+            "file" : "a.png",
+            "symbol" : "star"
+          },
+          "pickle.failed" : {
+
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.textPrimary: textPrimary on surface1 has a contrast of 1.04 in dark appearance; it needs 3.0.\ncolors.textPrimary: textPrimary on surface2 has a contrast of 1.06 in dark appearance; it needs 3.0.\ncolors.textPrimary: textPrimary on surface3 has a contrast of 1.17 in dark appearance; it needs 3.0.\ncolors.textPrimary: textPrimary on surface4 has a contrast of 1.29 in dark appearance; it needs 3.0.\ncolors.textPrimary: textPrimary on accentSubtle has a contrast of 1.07 in dark appearance; it needs 3.0."
+      },
+      "name" : "text that cannot be read",
+      "value" : {
+        "colors" : {
+          "textPrimary" : {
+            "dark" : "#1B1D1C"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+            "textPrimary"
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+            {
+              "appearance" : "dark",
+              "background" : "surface1",
+              "foreground" : "textPrimary",
+              "ratio" : 4.12,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "dark",
+              "background" : "surface2",
+              "foreground" : "textPrimary",
+              "ratio" : 3.73,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "dark",
+              "background" : "surface3",
+              "foreground" : "textPrimary",
+              "ratio" : 3.38,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "dark",
+              "background" : "surface4",
+              "foreground" : "textPrimary",
+              "ratio" : 3.06,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "dark",
+              "background" : "accentSubtle",
+              "foreground" : "textPrimary",
+              "ratio" : 3.67,
+              "recommended" : 4.5
+            }
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+            "textPrimary" : {
+              "dark" : "#7A7A7A"
+            }
+          },
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "text that is hard to read",
+      "value" : {
+        "colors" : {
+          "textPrimary" : {
+            "dark" : "#7A7A7A"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.accentSubtle.dark: accentSubtle is too bright for dark appearance: text the system colors itself (native controls, hints in text fields, some labels) stays light there and has a contrast of 1.14 on it; it needs 3.0. Keep the dark value dark and put light colors in the light value.\ncolors.textPrimary: textPrimary on accentSubtle has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.textBody: textBody on accentSubtle has a contrast of 1.23 in dark appearance; it needs 3.0.\ncolors.textSecondary: textSecondary on accentSubtle has a contrast of 1.80 in dark appearance; it needs 3.0.\ncolors.accentText: accentText on accentSubtle has a contrast of 2.18 in dark appearance; it needs 3.0.\ncolors.destructiveText: destructiveText on accentSubtle has a contrast of 2.49 in dark appearance; it needs 3.0.\ncolors.successText: successText on accentSubtle has a contrast of 1.65 in dark appearance; it needs 3.0.\ncolors.warningText: warningText on accentSubtle has a contrast of 1.83 in dark appearance; it needs 3.0.\ncolors.cautionText: cautionText on accentSubtle has a contrast of 1.78 in dark appearance; it needs 2.0.\ncolors.info: info on accentSubtle has a contrast of 1.80 in dark appearance; it needs 2.0.\ncolors.codeText: codeText on accentSubtle has a contrast of 1.55 in dark appearance; it needs 3.0."
+      },
+      "name" : "a tint in the color of its text",
+      "value" : {
+        "colors" : {
+          "accentSubtle" : {
+            "dark" : "#ECEEED"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.hub.modal.dark: hub.modal is too bright for dark appearance: text the system colors itself (native controls, hints in text fields, some labels) stays light there and has a contrast of 1.10 on it; it needs 3.0. Keep the dark value dark and put light colors in the light value.\ncolors.hub.textPrimary: hub.textPrimary on hub.modal has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.hub.textSecondary: hub.textSecondary on hub.modal has a contrast of 1.48 in dark appearance; it needs 3.0.\ncolors.hub.success: hub.success on hub.modal has a contrast of 1.63 in dark appearance; it needs 3.0.\ncolors.hub.danger: hub.danger on hub.modal has a contrast of 2.59 in dark appearance; it needs 3.0.\ncolors.hub.warning: hub.warning on hub.modal has a contrast of 1.90 in dark appearance; it needs 3.0.\ncolors.hub.codeText: hub.codeText on hub.modal has a contrast of 1.62 in dark appearance; it needs 3.0.\ncolors.hub.badgeText: hub.badgeText on hub.modal has a contrast of 1.69 in dark appearance; it needs 2.0."
+      },
+      "name" : "a Hub dialog in the color of its text",
+      "value" : {
+        "colors" : {
+          "hub.modal" : {
+            "dark" : "#F1F2F4"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.surface4.dark: surface4 is too bright for dark appearance: text the system colors itself (native controls, hints in text fields, some labels) stays light there and has a contrast of 1.14 on it; it needs 3.0. Keep the dark value dark and put light colors in the light value.\ncolors.textPrimary: textPrimary on surface4 has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.textBody: textBody on surface4 has a contrast of 1.23 in dark appearance; it needs 3.0.\ncolors.textSecondary: textSecondary on surface4 has a contrast of 1.80 in dark appearance; it needs 3.0.\ncolors.accentText: accentText on surface4 has a contrast of 2.18 in dark appearance; it needs 3.0.\ncolors.destructiveText: destructiveText on surface4 has a contrast of 2.49 in dark appearance; it needs 3.0.\ncolors.successText: successText on surface4 has a contrast of 1.65 in dark appearance; it needs 3.0.\ncolors.warningText: warningText on surface4 has a contrast of 1.83 in dark appearance; it needs 3.0.\ncolors.cautionText: cautionText on surface4 has a contrast of 1.78 in dark appearance; it needs 2.0.\ncolors.info: info on surface4 has a contrast of 1.80 in dark appearance; it needs 2.0.\ncolors.codeText: codeText on surface4 has a contrast of 1.55 in dark appearance; it needs 3.0."
+      },
+      "name" : "quiet text on a pressed row",
+      "value" : {
+        "colors" : {
+          "surface4" : {
+            "dark" : "#ECEEED"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.dockShellScrim.dark: dockShellScrim is too bright for dark appearance: text the system colors itself (native controls, hints in text fields, some labels) stays light there and has a contrast of 1.44 on it; it needs 3.0. Keep the dark value dark and put light colors in the light value.\ncolors.textPrimary: textPrimary on dockShellScrim has a contrast of 1.31 in dark appearance; it needs 3.0.\ncolors.textBody: textBody on dockShellScrim has a contrast of 1.06 in dark appearance; it needs 3.0.\ncolors.textSecondary: textSecondary on dockShellScrim has a contrast of 1.02 in dark appearance; it needs 3.0.\ncolors.textTertiary: textTertiary on dockShellScrim has a contrast of 1.00 in dark appearance; it needs 2.0.\ncolors.accentText: accentText on dockShellScrim has a contrast of 1.02 in dark appearance; it needs 3.0.\ncolors.destructiveText: destructiveText on dockShellScrim has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.successText: successText on dockShellScrim has a contrast of 1.03 in dark appearance; it needs 3.0.\ncolors.warningText: warningText on dockShellScrim has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.cautionText: cautionText on dockShellScrim has a contrast of 1.03 in dark appearance; it needs 2.0.\ncolors.info: info on dockShellScrim has a contrast of 1.02 in dark appearance; it needs 2.0.\ncolors.codeText: codeText on dockShellScrim has a contrast of 1.03 in dark appearance; it needs 3.0.\ncolors.floatingGradientPurple: floatingGradientPurple on dockShellScrim has a contrast of 1.02 in dark appearance; it needs 2.0."
+      },
+      "name" : "a dock that is nearly clear",
+      "value" : {
+        "colors" : {
+          "dockShellScrim" : {
+            "dark" : "#17191833"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.textSecondary: textSecondary on surface4 has a contrast of 2.93 in dark appearance; it needs 3.0.\ncolors.textSecondary: textSecondary on accentSubtle has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.textTertiary: textTertiary on accentSubtle has a contrast of 1.09 in dark appearance; it needs 2.0.\ncolors.accentText: accentText on accentSubtle has a contrast of 1.76 in dark appearance; it needs 3.0.\ncolors.destructiveText: destructiveText on accentSubtle has a contrast of 1.54 in dark appearance; it needs 3.0.\ncolors.successText: successText on accentSubtle has a contrast of 2.33 in dark appearance; it needs 3.0.\ncolors.warningText: warningText on accentSubtle has a contrast of 2.10 in dark appearance; it needs 3.0.\ncolors.codeText: codeText on accentSubtle has a contrast of 2.47 in dark appearance; it needs 3.0.\ncolors.floatingGradientPurple: floatingGradientPurple on accentSubtle has a contrast of 1.11 in dark appearance; it needs 2.0."
+      },
+      "name" : "a selected answer",
+      "value" : {
+        "colors" : {
+          "accentSubtle" : {
+            "dark" : "#777777"
+          },
+          "textSecondary" : {
+            "dark" : "#777777"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.hub.navHighlight.dark: hub.navHighlight is too bright for dark appearance: text the system colors itself (native controls, hints in text fields, some labels) stays light there and has a contrast of 1.91 on it; it needs 3.0. Keep the dark value dark and put light colors in the light value.\ncolors.hub.action: hub.action on hub.navHighlight has a contrast of 1.30 in dark appearance; it needs 2.0.\ncolors.hub.textPrimary: hub.textPrimary on hub.navHighlight has a contrast of 1.90 in dark appearance; it needs 3.0.\ncolors.hub.textSecondary: hub.textSecondary on hub.navHighlight has a contrast of 1.28 in dark appearance; it needs 3.0.\ncolors.hub.textTertiary: hub.textTertiary on hub.navHighlight has a contrast of 1.43 in dark appearance; it needs 2.0.\ncolors.hub.success: hub.success on hub.navHighlight has a contrast of 1.17 in dark appearance; it needs 3.0.\ncolors.hub.danger: hub.danger on hub.navHighlight has a contrast of 1.36 in dark appearance; it needs 3.0.\ncolors.hub.warning: hub.warning on hub.navHighlight has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.hub.codeText: hub.codeText on hub.navHighlight has a contrast of 1.18 in dark appearance; it needs 3.0.\ncolors.hub.badgeText: hub.badgeText on hub.navHighlight has a contrast of 1.13 in dark appearance; it needs 2.0."
+      },
+      "name" : "a Hub row in the color of a warning",
+      "value" : {
+        "colors" : {
+          "hub.navHighlight" : {
+            "dark" : "#F1A10D"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.syntax.comment: syntax.comment on surface1 has a contrast of 1.00 in dark appearance; it needs 2.0.\ncolors.syntax.comment: syntax.comment on diffAdditionBackground (follows success) has a contrast of 1.28 in dark appearance; it needs 2.0.\ncolors.syntax.comment: syntax.comment on diffDeletionBackground (follows destructive) has a contrast of 1.16 in dark appearance; it needs 2.0."
+      },
+      "name" : "code colors",
+      "value" : {
+        "colors" : {
+          "syntax.comment" : {
+            "dark" : "#171918"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.textBody: textBody on diffDeletionBackground has a contrast of 1.00 in light appearance; it needs 3.0.\ncolors.destructiveText: destructiveText on diffDeletionBackground has a contrast of 2.18 in light appearance; it needs 3.0.\ncolors.successText: successText on diffDeletionBackground has a contrast of 2.18 in light appearance; it needs 3.0.\ncolors.syntax.string: syntax.string on diffDeletionBackground has a contrast of 1.07 in light appearance; it needs 2.0.\ncolors.syntax.constant: syntax.constant on diffDeletionBackground has a contrast of 1.57 in light appearance; it needs 2.0.\ncolors.syntax.type: syntax.type on diffDeletionBackground has a contrast of 1.62 in light appearance; it needs 2.0.\ncolors.syntax.tag: syntax.tag on diffDeletionBackground has a contrast of 1.61 in light appearance; it needs 2.0.\ncolors.textBody: textBody on diffDeletionEmphasis (follows destructive) has a contrast of 1.24 in light appearance; it needs 3.0.\ncolors.syntax.keyword: syntax.keyword on diffDeletionEmphasis (follows destructive) has a contrast of 1.80 in light appearance; it needs 2.0.\ncolors.syntax.string: syntax.string on diffDeletionEmphasis (follows destructive) has a contrast of 1.33 in light appearance; it needs 2.0.\ncolors.syntax.constant: syntax.constant on diffDeletionEmphasis (follows destructive) has a contrast of 1.27 in light appearance; it needs 2.0.\ncolors.syntax.type: syntax.type on diffDeletionEmphasis (follows destructive) has a contrast of 1.30 in light appearance; it needs 2.0.\ncolors.syntax.function: syntax.function on diffDeletionEmphasis (follows destructive) has a contrast of 1.91 in light appearance; it needs 2.0.\ncolors.syntax.tag: syntax.tag on diffDeletionEmphasis (follows destructive) has a contrast of 1.30 in light appearance; it needs 2.0."
+      },
+      "name" : "a removed line",
+      "value" : {
+        "colors" : {
+          "diffDeletionBackground" : {
+            "light" : "#333836"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.textBody: textBody on diffAdditionEmphasis has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.syntax.keyword: syntax.keyword on diffAdditionEmphasis has a contrast of 1.75 in dark appearance; it needs 2.0.\ncolors.syntax.string: syntax.string on diffAdditionEmphasis has a contrast of 1.07 in dark appearance; it needs 2.0.\ncolors.syntax.constant: syntax.constant on diffAdditionEmphasis has a contrast of 1.35 in dark appearance; it needs 2.0.\ncolors.syntax.type: syntax.type on diffAdditionEmphasis has a contrast of 1.35 in dark appearance; it needs 2.0.\ncolors.syntax.function: syntax.function on diffAdditionEmphasis has a contrast of 1.35 in dark appearance; it needs 2.0.\ncolors.syntax.tag: syntax.tag on diffAdditionEmphasis has a contrast of 1.07 in dark appearance; it needs 2.0."
+      },
+      "name" : "changed words",
+      "value" : {
+        "colors" : {
+          "diffAdditionEmphasis" : {
+            "dark" : "#D4D8D6"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.hub.successBackground.dark: hub.successBackground is too bright for dark appearance: text the system colors itself (native controls, hints in text fields, some labels) stays light there and has a contrast of 1.10 on it; it needs 3.0. Keep the dark value dark and put light colors in the light value.\ncolors.hub.dangerTint.light: hub.dangerTint is too dark for light appearance: text the system colors itself (native controls, hints in text fields, some labels) stays dark there and has a contrast of 1.12 on it; it needs 3.0. Keep the light value light and put dark colors in the dark value.\ncolors.hub.textPrimary: hub.textPrimary on hub.successBackground has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.hub.textPrimary: hub.textPrimary on hub.dangerTint has a contrast of 1.00 in light appearance; it needs 3.0.\ncolors.hub.textSecondary: hub.textSecondary on hub.successBackground has a contrast of 1.48 in dark appearance; it needs 3.0.\ncolors.hub.textSecondary: hub.textSecondary on hub.dangerTint has a contrast of 1.77 in light appearance; it needs 3.0.\ncolors.hub.success: hub.success on hub.successBackground has a contrast of 1.63 in dark appearance; it needs 3.0.\ncolors.hub.danger: hub.danger on hub.successBackground has a contrast of 2.59 in dark appearance; it needs 3.0.\ncolors.hub.warning: hub.warning on hub.successBackground has a contrast of 1.90 in dark appearance; it needs 3.0.\ncolors.hub.codeText: hub.codeText on hub.successBackground has a contrast of 1.62 in dark appearance; it needs 3.0.\ncolors.hub.codeText: hub.codeText on hub.dangerTint has a contrast of 2.74 in light appearance; it needs 3.0.\ncolors.hub.badgeText: hub.badgeText on hub.successBackground has a contrast of 1.69 in dark appearance; it needs 2.0."
+      },
+      "name" : "Hub tints",
+      "value" : {
+        "colors" : {
+          "hub.dangerTint" : {
+            "light" : "#131419"
+          },
+          "hub.successBackground" : {
+            "dark" : "#F1F2F4"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.surface1.dark: surface1 is too bright for dark appearance: text the system colors itself (native controls, hints in text fields, some labels) stays light there and has a contrast of 1.14 on it; it needs 3.0. Keep the dark value dark and put light colors in the light value.\ncolors.textPrimary: textPrimary on surface1 has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.textPrimary: textPrimary on accentSubtle has a contrast of 1.11 in dark appearance; it needs 3.0.\ncolors.textBody: textBody on surface1 has a contrast of 1.23 in dark appearance; it needs 3.0.\ncolors.textBody: textBody on accentSubtle has a contrast of 1.11 in dark appearance; it needs 3.0.\ncolors.textBody: textBody on composer.backgroundIdle (follows surface2) has a contrast of 2.85 in dark appearance; it needs 3.0.\ncolors.textSecondary: textSecondary on surface1 has a contrast of 1.80 in dark appearance; it needs 3.0.\ncolors.textSecondary: textSecondary on accentSubtle has a contrast of 1.62 in dark appearance; it needs 3.0.\ncolors.textSecondary: textSecondary on composer.backgroundIdle (follows surface2) has a contrast of 1.96 in dark appearance; it needs 3.0.\ncolors.textTertiary: textTertiary on composer.backgroundIdle (follows surface2) has a contrast of 1.19 in dark appearance; it needs 2.0.\ncolors.textTertiary: textTertiary on bubble.agent.background (follows surface3) has a contrast of 1.86 in dark appearance; it needs 2.0.\ncolors.accentText: accentText on surface1 has a contrast of 2.18 in dark appearance; it needs 3.0.\ncolors.accentText: accentText on accentSubtle has a contrast of 1.97 in dark appearance; it needs 3.0.\ncolors.accentText: accentText on composer.backgroundIdle (follows surface2) has a contrast of 1.61 in dark appearance; it needs 3.0.\ncolors.destructiveText: destructiveText on surface1 has a contrast of 2.49 in dark appearance; it needs 3.0.\ncolors.destructiveText: destructiveText on accentSubtle has a contrast of 2.24 in dark appearance; it needs 3.0.\ncolors.destructiveText: destructiveText on composer.backgroundIdle (follows surface2) has a contrast of 1.41 in dark appearance; it needs 3.0.\ncolors.successText: successText on surface1 has a contrast of 1.65 in dark appearance; it needs 3.0.\ncolors.successText: successText on accentSubtle has a contrast of 1.49 in dark appearance; it needs 3.0.\ncolors.successText: successText on composer.backgroundIdle (follows surface2) has a contrast of 2.13 in dark appearance; it needs 3.0.\ncolors.warningText: warningText on surface1 has a contrast of 1.83 in dark appearance; it needs 3.0.\ncolors.warningText: warningText on accentSubtle has a contrast of 1.65 in dark appearance; it needs 3.0.\ncolors.warningText: warningText on composer.backgroundIdle (follows surface2) has a contrast of 1.92 in dark appearance; it needs 3.0.\ncolors.cautionText: cautionText on surface1 has a contrast of 1.78 in dark appearance; it needs 2.0.\ncolors.cautionText: cautionText on accentSubtle has a contrast of 1.60 in dark appearance; it needs 2.0.\ncolors.cautionText: cautionText on composer.backgroundIdle (follows surface2) has a contrast of 1.98 in dark appearance; it needs 2.0.\ncolors.info: info on surface1 has a contrast of 1.80 in dark appearance; it needs 2.0.\ncolors.info: info on accentSubtle has a contrast of 1.63 in dark appearance; it needs 2.0.\ncolors.info: info on composer.backgroundIdle (follows surface2) has a contrast of 1.95 in dark appearance; it needs 2.0.\ncolors.codeText: codeText on surface1 has a contrast of 1.55 in dark appearance; it needs 3.0.\ncolors.codeText: codeText on accentSubtle has a contrast of 1.40 in dark appearance; it needs 3.0.\ncolors.codeText: codeText on composer.backgroundIdle (follows surface2) has a contrast of 2.26 in dark appearance; it needs 3.0.\ncolors.floatingGradientPurple: floatingGradientPurple on composer.backgroundIdle (follows surface2) has a contrast of 1.21 in dark appearance; it needs 2.0.\ncolors.floatingGradientPurple: floatingGradientPurple on bubble.agent.background (follows surface3) has a contrast of 1.83 in dark appearance; it needs 2.0.\ncolors.textBody: textBody on diffAdditionBackground (follows success) has a contrast of 1.15 in dark appearance; it needs 3.0.\ncolors.textBody: textBody on diffDeletionBackground (follows destructive) has a contrast of 1.03 in dark appearance; it needs 3.0.\ncolors.destructiveText: destructiveText on diffAdditionBackground (follows success) has a contrast of 2.31 in dark appearance; it needs 3.0.\ncolors.destructiveText: destructiveText on diffDeletionBackground (follows destructive) has a contrast of 2.07 in dark appearance; it needs 3.0.\ncolors.successText: successText on diffAdditionBackground (follows success) has a contrast of 1.53 in dark appearance; it needs 3.0.\ncolors.successText: successText on diffDeletionBackground (follows destructive) has a contrast of 1.37 in dark appearance; it needs 3.0.\ncolors.syntax.keyword: syntax.keyword on diffDeletionBackground (follows destructive) has a contrast of 1.80 in dark appearance; it needs 2.0.\ncolors.syntax.string: syntax.string on surface1 has a contrast of 1.32 in dark appearance; it needs 2.0.\ncolors.syntax.string: syntax.string on diffAdditionBackground (follows success) has a contrast of 1.22 in dark appearance; it needs 2.0.\ncolors.syntax.string: syntax.string on diffDeletionBackground (follows destructive) has a contrast of 1.10 in dark appearance; it needs 2.0.\ncolors.syntax.constant: syntax.constant on surface1 has a contrast of 1.67 in dark appearance; it needs 2.0.\ncolors.syntax.constant: syntax.constant on diffAdditionBackground (follows success) has a contrast of 1.55 in dark appearance; it needs 2.0.\ncolors.syntax.constant: syntax.constant on diffDeletionBackground (follows destructive) has a contrast of 1.39 in dark appearance; it needs 2.0.\ncolors.syntax.type: syntax.type on surface1 has a contrast of 1.66 in dark appearance; it needs 2.0.\ncolors.syntax.type: syntax.type on diffAdditionBackground (follows success) has a contrast of 1.54 in dark appearance; it needs 2.0.\ncolors.syntax.type: syntax.type on diffDeletionBackground (follows destructive) has a contrast of 1.39 in dark appearance; it needs 2.0.\ncolors.syntax.function: syntax.function on surface1 has a contrast of 1.67 in dark appearance; it needs 2.0.\ncolors.syntax.function: syntax.function on diffAdditionBackground (follows success) has a contrast of 1.55 in dark appearance; it needs 2.0.\ncolors.syntax.function: syntax.function on diffDeletionBackground (follows destructive) has a contrast of 1.39 in dark appearance; it needs 2.0.\ncolors.syntax.tag: syntax.tag on surface1 has a contrast of 1.32 in dark appearance; it needs 2.0.\ncolors.syntax.tag: syntax.tag on diffAdditionBackground (follows success) has a contrast of 1.22 in dark appearance; it needs 2.0.\ncolors.syntax.tag: syntax.tag on diffDeletionBackground (follows destructive) has a contrast of 1.10 in dark appearance; it needs 2.0.\ncolors.syntax.keyword: syntax.keyword on diffAdditionEmphasis (follows success) has a contrast of 1.74 in dark appearance; it needs 2.0.\ncolors.syntax.comment: syntax.comment on diffDeletionEmphasis (follows destructive) has a contrast of 1.56 in dark appearance; it needs 2.0."
+      },
+      "name" : "a surface that others follow",
+      "value" : {
+        "colors" : {
+          "surface1" : {
+            "dark" : "#ECEEED"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+            "destructive"
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionBackground",
+              "foreground" : "textTertiary",
+              "ratio" : 2.6,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionBackground",
+              "foreground" : "destructiveText",
+              "ratio" : 4.46,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionBackground",
+              "foreground" : "successText",
+              "ratio" : 4.48,
+              "recommended" : 4.5
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionEmphasis",
+              "foreground" : "syntax.comment",
+              "ratio" : 2.58,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionEmphasis",
+              "foreground" : "syntax.function",
+              "ratio" : 2.87,
+              "recommended" : 3
+            }
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+            "destructive" : {
+              "light" : "#4A4F55"
+            }
+          },
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "a color with followers and no text of its own",
+      "value" : {
+        "colors" : {
+          "destructive" : {
+            "light" : "#4A4F55"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.surface1.light: surface1 is too dark for light appearance: text the system colors itself (native controls, hints in text fields, some labels) stays dark there and has a contrast of 1.07 on it; it needs 3.0. Keep the light value light and put dark colors in the dark value.\ncolors.surface2.light: surface2 is too dark for light appearance: text the system colors itself (native controls, hints in text fields, some labels) stays dark there and has a contrast of 1.11 on it; it needs 3.0. Keep the light value light and put dark colors in the dark value.\ncolors.surface3.light: surface3 is too dark for light appearance: text the system colors itself (native controls, hints in text fields, some labels) stays dark there and has a contrast of 1.16 on it; it needs 3.0. Keep the light value light and put dark colors in the dark value.\ncolors.surface4.light: surface4 is too dark for light appearance: text the system colors itself (native controls, hints in text fields, some labels) stays dark there and has a contrast of 1.22 on it; it needs 3.0. Keep the light value light and put dark colors in the dark value.\ncolors.destructiveText: destructiveText on diffAdditionBackground (follows success) has a contrast of 2.70 in light appearance; it needs 3.0.\ncolors.syntax.string: syntax.string on surface1 has a contrast of 1.52 in light appearance; it needs 2.0.\ncolors.syntax.string: syntax.string on diffAdditionBackground (follows success) has a contrast of 1.15 in light appearance; it needs 2.0.\ncolors.syntax.string: syntax.string on diffDeletionBackground (follows destructive) has a contrast of 1.36 in light appearance; it needs 2.0.\ncolors.syntax.constant: syntax.constant on diffAdditionBackground (follows success) has a contrast of 1.94 in light appearance; it needs 2.0.\ncolors.syntax.type: syntax.type on diffAdditionBackground (follows success) has a contrast of 2.00 in light appearance; it needs 2.0.\ncolors.syntax.tag: syntax.tag on diffAdditionBackground (follows success) has a contrast of 2.00 in light appearance; it needs 2.0.\ncolors.syntax.keyword: syntax.keyword on diffAdditionEmphasis (follows success) has a contrast of 1.42 in light appearance; it needs 2.0.\ncolors.syntax.comment: syntax.comment on diffAdditionEmphasis (follows success) has a contrast of 1.67 in light appearance; it needs 2.0.\ncolors.syntax.constant: syntax.constant on diffDeletionEmphasis (follows destructive) has a contrast of 1.70 in light appearance; it needs 2.0.\ncolors.syntax.type: syntax.type on diffDeletionEmphasis (follows destructive) has a contrast of 1.75 in light appearance; it needs 2.0.\ncolors.syntax.function: syntax.function on diffAdditionEmphasis (follows success) has a contrast of 1.51 in light appearance; it needs 2.0.\ncolors.syntax.tag: syntax.tag on diffDeletionEmphasis (follows destructive) has a contrast of 1.74 in light appearance; it needs 2.0."
+      },
+      "name" : "a dark dock in light appearance",
+      "value" : {
+        "colors" : {
+          "accentSubtle" : {
+            "light" : "#3B82F620"
+          },
+          "accentText" : {
+            "light" : "#93C5FD"
+          },
+          "cautionText" : {
+            "light" : "#FDE68A"
+          },
+          "codeText" : {
+            "light" : "#BFDBFE"
+          },
+          "info" : {
+            "light" : "#93C5FD"
+          },
+          "successText" : {
+            "light" : "#6EE7B7"
+          },
+          "surface1" : {
+            "light" : "#0B0D10"
+          },
+          "surface2" : {
+            "light" : "#101317"
+          },
+          "surface3" : {
+            "light" : "#15181D"
+          },
+          "surface4" : {
+            "light" : "#1A1E24"
+          },
+          "textBody" : {
+            "light" : "#E5E7EB"
+          },
+          "textPrimary" : {
+            "light" : "#F3F4F6"
+          },
+          "textSecondary" : {
+            "light" : "#CBD5E1"
+          },
+          "textTertiary" : {
+            "light" : "#94A3B8"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+            "surface1",
+            "surface2",
+            "surface3",
+            "surface4",
+            "textPrimary",
+            "textBody",
+            "textSecondary",
+            "textTertiary",
+            "accentText",
+            "accentSubtle",
+            "successText",
+            "cautionText",
+            "info",
+            "codeText"
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+            {
+              "appearance" : "dark",
+              "background" : "diffAdditionEmphasis",
+              "foreground" : "syntax.comment",
+              "ratio" : 2.62,
+              "recommended" : 3
+            }
+          ],
+          "name" : null,
+          "partlyChanged" : [
+            {
+              "changed" : [
+                "accentText",
+                "accentSubtle"
+              ],
+              "unchanged" : [
+                "accent",
+                "accentHover"
+              ]
+            }
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+            "accentSubtle" : {
+              "dark" : "#3B82F620"
+            },
+            "accentText" : {
+              "dark" : "#93C5FD"
+            },
+            "cautionText" : {
+              "dark" : "#FDE68A"
+            },
+            "codeText" : {
+              "dark" : "#BFDBFE"
+            },
+            "info" : {
+              "dark" : "#93C5FD"
+            },
+            "successText" : {
+              "dark" : "#6EE7B7"
+            },
+            "surface1" : {
+              "dark" : "#0B0D10"
+            },
+            "surface2" : {
+              "dark" : "#101317"
+            },
+            "surface3" : {
+              "dark" : "#15181D"
+            },
+            "surface4" : {
+              "dark" : "#1A1E24"
+            },
+            "textBody" : {
+              "dark" : "#E5E7EB"
+            },
+            "textPrimary" : {
+              "dark" : "#F3F4F6"
+            },
+            "textSecondary" : {
+              "dark" : "#CBD5E1"
+            },
+            "textTertiary" : {
+              "dark" : "#94A3B8"
+            }
+          },
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "the same where it belongs",
+      "value" : {
+        "colors" : {
+          "accentSubtle" : {
+            "dark" : "#3B82F620"
+          },
+          "accentText" : {
+            "dark" : "#93C5FD"
+          },
+          "cautionText" : {
+            "dark" : "#FDE68A"
+          },
+          "codeText" : {
+            "dark" : "#BFDBFE"
+          },
+          "info" : {
+            "dark" : "#93C5FD"
+          },
+          "successText" : {
+            "dark" : "#6EE7B7"
+          },
+          "surface1" : {
+            "dark" : "#0B0D10"
+          },
+          "surface2" : {
+            "dark" : "#101317"
+          },
+          "surface3" : {
+            "dark" : "#15181D"
+          },
+          "surface4" : {
+            "dark" : "#1A1E24"
+          },
+          "textBody" : {
+            "dark" : "#E5E7EB"
+          },
+          "textPrimary" : {
+            "dark" : "#F3F4F6"
+          },
+          "textSecondary" : {
+            "dark" : "#CBD5E1"
+          },
+          "textTertiary" : {
+            "dark" : "#94A3B8"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.hub.canvas.dark: hub.canvas is too bright for dark appearance: text the system colors itself (native controls, hints in text fields, some labels) stays light there and has a contrast of 1.00 on it; it needs 3.0. Keep the dark value dark and put light colors in the light value.\ncolors.hub.textPrimary: hub.textPrimary on hub.canvas has a contrast of 1.12 in dark appearance; it needs 3.0.\ncolors.hub.textSecondary: hub.textSecondary on hub.canvas has a contrast of 1.66 in dark appearance; it needs 3.0.\ncolors.hub.success: hub.success on hub.canvas has a contrast of 1.83 in dark appearance; it needs 3.0.\ncolors.hub.danger: hub.danger on hub.canvas has a contrast of 2.90 in dark appearance; it needs 3.0.\ncolors.hub.warning: hub.warning on hub.canvas has a contrast of 2.13 in dark appearance; it needs 3.0.\ncolors.hub.codeText: hub.codeText on hub.canvas has a contrast of 1.81 in dark appearance; it needs 3.0.\ncolors.hub.badgeText: hub.badgeText on hub.canvas has a contrast of 1.89 in dark appearance; it needs 2.0."
+      },
+      "name" : "a white Hub in dark appearance",
+      "value" : {
+        "colors" : {
+          "hub.canvas" : {
+            "dark" : "#FFFFFF"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.textBody: textBody on diffAdditionBackground has a contrast of 1.63 in light appearance; it needs 3.0.\ncolors.syntax.string: syntax.string on diffAdditionBackground has a contrast of 1.52 in light appearance; it needs 2.0.\ncolors.textBody: textBody on diffAdditionEmphasis (follows success) has a contrast of 1.16 in light appearance; it needs 3.0.\ncolors.syntax.keyword: syntax.keyword on diffAdditionEmphasis (follows success) has a contrast of 1.93 in light appearance; it needs 2.0.\ncolors.syntax.string: syntax.string on diffAdditionEmphasis (follows success) has a contrast of 1.24 in light appearance; it needs 2.0.\ncolors.syntax.constant: syntax.constant on diffAdditionEmphasis (follows success) has a contrast of 1.36 in light appearance; it needs 2.0.\ncolors.syntax.type: syntax.type on diffAdditionEmphasis (follows success) has a contrast of 1.40 in light appearance; it needs 2.0.\ncolors.syntax.tag: syntax.tag on diffAdditionEmphasis (follows success) has a contrast of 1.40 in light appearance; it needs 2.0."
+      },
+      "name" : "a dark diff line in light appearance",
+      "value" : {
+        "colors" : {
+          "diffAdditionBackground" : {
+            "light" : "#0B0D10"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.dockShellScrim.dark: dockShellScrim is too bright for dark appearance: text the system colors itself (native controls, hints in text fields, some labels) stays light there and has a contrast of 1.00 on it; it needs 3.0. Keep the dark value dark and put light colors in the light value.\ncolors.textPrimary: textPrimary on dockShellScrim has a contrast of 1.01 in dark appearance; it needs 3.0.\ncolors.textBody: textBody on dockShellScrim has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.textSecondary: textSecondary on dockShellScrim has a contrast of 1.01 in dark appearance; it needs 3.0.\ncolors.textTertiary: textTertiary on dockShellScrim has a contrast of 1.02 in dark appearance; it needs 2.0.\ncolors.accentText: accentText on dockShellScrim has a contrast of 1.04 in dark appearance; it needs 3.0.\ncolors.destructiveText: destructiveText on dockShellScrim has a contrast of 1.00 in dark appearance; it needs 3.0.\ncolors.successText: successText on dockShellScrim has a contrast of 1.04 in dark appearance; it needs 3.0.\ncolors.warningText: warningText on dockShellScrim has a contrast of 1.02 in dark appearance; it needs 3.0.\ncolors.cautionText: cautionText on dockShellScrim has a contrast of 1.04 in dark appearance; it needs 2.0.\ncolors.info: info on dockShellScrim has a contrast of 1.04 in dark appearance; it needs 2.0.\ncolors.codeText: codeText on dockShellScrim has a contrast of 1.01 in dark appearance; it needs 3.0.\ncolors.floatingGradientPurple: floatingGradientPurple on dockShellScrim has a contrast of 1.01 in dark appearance; it needs 2.0."
+      },
+      "name" : "a clear dock and gray text",
+      "value" : {
+        "colors" : {
+          "dockShellScrim" : {
+            "dark" : "#00000000"
+          },
+          "textPrimary" : {
+            "dark" : "#909090"
+          },
+          "textSecondary" : {
+            "dark" : "#909090"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.hub.danger: hub.danger on hub.canvas has a contrast of 2.78 in dark appearance; it needs 3.0."
+      },
+      "name" : "a see-through Hub",
+      "value" : {
+        "colors" : {
+          "hub.canvas" : {
+            "dark" : "#151719C0",
+            "light" : "#FFFFFFE0"
+          },
+          "hub.surface" : {
+            "light" : "#F9FAFF80"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+            "destructive"
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+            {
+              "appearance" : "light",
+              "first" : "destructive",
+              "second" : "warning"
+            },
+            {
+              "appearance" : "dark",
+              "first" : "destructive",
+              "second" : "warning"
+            }
+          ],
+          "lowContrast" : [
+            {
+              "appearance" : "light",
+              "background" : "diffDeletionBackground",
+              "foreground" : "textTertiary",
+              "ratio" : 2.87,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "diffDeletionBackground",
+              "foreground" : "textTertiary",
+              "ratio" : 2.79,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "diffDeletionEmphasis",
+              "foreground" : "syntax.keyword",
+              "ratio" : 2.91,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "dark",
+              "background" : "diffDeletionEmphasis",
+              "foreground" : "syntax.comment",
+              "ratio" : 2.39,
+              "recommended" : 3
+            }
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+            "destructive" : "#E0A020"
+          },
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "two states alike",
+      "value" : {
+        "colors" : {
+          "destructive" : "#E0A020"
+        }
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+            "status.running",
+            "status.failed"
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+            {
+              "appearance" : "light",
+              "first" : "status.running",
+              "second" : "status.waiting"
+            },
+            {
+              "appearance" : "dark",
+              "first" : "status.running",
+              "second" : "status.waiting"
+            },
+            {
+              "appearance" : "dark",
+              "first" : "status.running",
+              "second" : "status.blocked"
+            },
+            {
+              "appearance" : "light",
+              "first" : "status.running",
+              "second" : "status.failed"
+            },
+            {
+              "appearance" : "dark",
+              "first" : "status.running",
+              "second" : "status.failed"
+            },
+            {
+              "appearance" : "light",
+              "first" : "status.waiting",
+              "second" : "status.failed"
+            },
+            {
+              "appearance" : "dark",
+              "first" : "status.waiting",
+              "second" : "status.failed"
+            },
+            {
+              "appearance" : "dark",
+              "first" : "status.blocked",
+              "second" : "status.failed"
+            }
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+            "status.failed" : "#FFB020",
+            "status.running" : "#FFB224"
+          },
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "three states alike",
+      "value" : {
+        "colors" : {
+          "status.failed" : "#FFB020",
+          "status.running" : "#FFB224"
+        }
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+            "accent",
+            "accentHover"
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+
+          ],
+          "name" : null,
+          "partlyChanged" : [
+            {
+              "changed" : [
+                "accent",
+                "accentHover"
+              ],
+              "unchanged" : [
+                "accentText",
+                "accentSubtle"
+              ]
+            }
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+            "accent" : "#B45309",
+            "accentHover" : "#92400E"
+          },
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "a button in part",
+      "value" : {
+        "colors" : {
+          "accent" : "#B45309",
+          "accentHover" : "#92400E"
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.hub.textOnAction: hub.textOnAction on hub.action has a contrast of 1.86 in dark appearance; it needs 2.0."
+      },
+      "name" : "Hub buttons in part",
+      "value" : {
+        "colors" : {
+          "hub.action" : {
+            "dark" : "#2DD4BF",
+            "light" : "#0F766E"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.textOnAccent: textOnAccent on accent has a contrast of 1.00 in light appearance; it needs 2.0.\ncolors.textOnAccent: textOnAccent on accent has a contrast of 1.00 in dark appearance; it needs 2.0.\ncolors.textOnAccent: textOnAccent on accentHover has a contrast of 1.30 in light appearance; it needs 2.0.\ncolors.textOnAccent: textOnAccent on accentHover has a contrast of 1.30 in dark appearance; it needs 2.0.\ncolors.notificationText: notificationText on notification has a contrast of 1.41 in light appearance; it needs 2.0.\ncolors.hub.textOnAction: hub.textOnAction on hub.action has a contrast of 1.22 in dark appearance; it needs 2.0.\ncolors.hub.textOnAction: hub.textOnAction on hub.actionHover has a contrast of 1.03 in dark appearance; it needs 2.0."
+      },
+      "name" : "labels on fills",
+      "value" : {
+        "colors" : {
+          "hub.textOnAction" : {
+            "dark" : "#88AAFF"
+          },
+          "notificationText" : {
+            "light" : "#3B82F6"
+          },
+          "textOnAccent" : "#2563EB"
+        }
+      }
+    },
+    {
+      "answer" : {
+        "theme" : {
+          "customized" : [
+            "composer.background",
+            "composer.text",
+            "composer.placeholder"
+          ],
+          "imageCount" : 12,
+          "images" : [
+
+          ],
+          "lookAlike" : [
+
+          ],
+          "lowContrast" : [
+            {
+              "appearance" : "light",
+              "background" : "composer.background",
+              "foreground" : "textTertiary",
+              "ratio" : 2.99,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "composer.background",
+              "foreground" : "composer.placeholder",
+              "ratio" : 2.38,
+              "recommended" : 3
+            },
+            {
+              "appearance" : "light",
+              "background" : "composer.backgroundIdle",
+              "foreground" : "composer.placeholder",
+              "ratio" : 2.36,
+              "recommended" : 3
+            }
+          ],
+          "name" : null,
+          "partlyChanged" : [
+
+          ],
+          "tokenCount" : 105
+        },
+        "value" : {
+          "colors" : {
+            "composer.background" : {
+              "dark" : "#2A1F14",
+              "light" : "#FFF7ED"
+            },
+            "composer.placeholder" : "#A8A29E",
+            "composer.text" : {
+              "dark" : "#FED7AA",
+              "light" : "#7C2D12"
+            }
+          },
+          "schemaVersion" : 1
+        }
+      },
+      "name" : "the message field",
+      "value" : {
+        "colors" : {
+          "composer.background" : {
+            "dark" : "#2A1F14",
+            "light" : "#FFF7ED"
+          },
+          "composer.placeholder" : "#A8A29E",
+          "composer.text" : {
+            "dark" : "#FED7AA",
+            "light" : "#7C2D12"
+          }
+        }
+      }
+    },
+    {
+      "answer" : {
+        "code" : "UI_THEME_INVALID",
+        "message" : "The theme was not applied.\ncolors.bubble.user.textQuiet: bubble.user.textQuiet (follows textTertiary) on bubble.user.background has a contrast of 1.87 in dark appearance; it needs 2.0."
+      },
+      "name" : "its own bubble",
+      "value" : {
+        "colors" : {
+          "bubble.user.background" : {
+            "dark" : "#14532D",
+            "light" : "#DCFCE7"
+          },
+          "bubble.user.link" : {
+            "light" : "#166534"
+          }
+        }
+      }
+    }
+  ],
+  "description" : "What `picky ui-theme-*` is answered and which SVG files a theme may use, recorded from the Swift theme code (scripts/ui-theme-fixture/run.sh). `tokens` and `imageSlots` are the lists under the first theme here.",
+  "drawings" : [
+    {
+      "name" : "<rect width=\"16\" height=\"16\"/>",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\"/></svg>"
+    },
+    {
+      "name" : "<defs><clipPath id=\"c\"><rect width=\"32\" height=\"16\"/></clipPath><rect ",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><defs><clipPath id=\"c\"><rect width=\"32\" height=\"16\"/></clipPath><rect id=\"r\" width=\"32\" height=\"16\" fill=\"red\"/></defs><use href=\"#r\" clip-path=\"url(#c)\"/></svg>"
+    },
+    {
+      "name" : "<image href=\"https://example.com/a.png\" width=\"16\" height=\"16\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the href that points outside the file (only \"#id\" is allowed).",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><image href=\"https://example.com/a.png\" width=\"16\" height=\"16\"/></svg>"
+    },
+    {
+      "name" : "<image xlink:href=\"file:///etc/hosts\" width=\"16\" height=\"16\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the xlink:href that points outside the file (only \"#id\" is allowed).",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><image xlink:href=\"file:///etc/hosts\" width=\"16\" height=\"16\"/></svg>"
+    },
+    {
+      "name" : "<image href=\"data:image/png;base64,AAAA\" width=\"16\" height=\"16\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the href that points outside the file (only \"#id\" is allowed).",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><image href=\"data:image/png;base64,AAAA\" width=\"16\" height=\"16\"/></svg>"
+    },
+    {
+      "name" : "<use href=\" other.svg#shape\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the href that points outside the file (only \"#id\" is allowed).",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><use href=\" other.svg#shape\"/></svg>"
+    },
+    {
+      "name" : "<use href=\"&#104;ttps://example.com/other.svg#shape\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the href that points outside the file (only \"#id\" is allowed).",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><use href=\"&#104;ttps://example.com/other.svg#shape\"/></svg>"
+    },
+    {
+      "name" : "<use href=\"  #shape\"/>",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><use href=\" \n#shape\"/></svg>"
+    },
+    {
+      "name" : "<use href=\"\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the href that points outside the file (only \"#id\" is allowed).",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><use href=\"\"/></svg>"
+    },
+    {
+      "name" : "<g xml:base=\"https://example.com/icon.svg\"><use href=\"#shape\"/></g>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove xml:base, which moves its references outside the file.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><g xml:base=\"https://example.com/icon.svg\"><use href=\"#shape\"/></g></svg>"
+    },
+    {
+      "name" : "<rect fill=\"url(https://example.com/p.svg#g)\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove a url() that is not url(#id).",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect fill=\"url(https://example.com/p.svg#g)\"/></svg>"
+    },
+    {
+      "name" : "<rect fill=\"URL( '#g' )\"/>",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect fill=\"URL( '#g' )\"/></svg>"
+    },
+    {
+      "name" : "<rect fill=\"url( &quot;#g&quot;)\"/>",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect fill=\"url( &quot;#g&quot;)\"/></svg>"
+    },
+    {
+      "name" : "<rect style=\"fill: url('https://example.com/p.svg#g')\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove a url() that is not url(#id).",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect style=\"fill: url('https://example.com/p.svg#g')\"/></svg>"
+    },
+    {
+      "name" : "<rect style=\"fill: \\75rl(#g)\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the backslash escape in its CSS.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect style=\"fill: \\75rl(#g)\"/></svg>"
+    },
+    {
+      "name" : "<rect fill=\"a\\b\"/>",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect fill=\"a\\b\"/></svg>"
+    },
+    {
+      "name" : "<rect style='@import x'/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove an @import.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect style='@import x'/></svg>"
+    },
+    {
+      "name" : "<style>@import \"theme.css\"; rect { fill: red }</style>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove an @import.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><style>@import \"theme.css\"; rect { fill: red }</style></svg>"
+    },
+    {
+      "name" : "<style>@im<!-- -->port \"a\"</style>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove an @import.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><style>@im<!-- -->port \"a\"</style></svg>"
+    },
+    {
+      "name" : "<style>rect { fill: u<![CDATA[rl(x)]]> }</style>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove a url() that is not url(#id).",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><style>rect { fill: u<![CDATA[rl(x)]]> }</style></svg>"
+    },
+    {
+      "name" : "<style><![CDATA[ rect { fill: \\75rl(#g) } ]]></style>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the backslash escape in its CSS.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><style><![CDATA[ rect { fill: \\75rl(#g) } ]]></style></svg>"
+    },
+    {
+      "name" : "<style>rect { fill: url(#g) }</style>",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><style>rect { fill: url(#g) }</style></svg>"
+    },
+    {
+      "name" : "<style><style>@import</style></style>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove an @import.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><style><style>@import</style></style></svg>"
+    },
+    {
+      "name" : "<script>fetch(\"/\")</script>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the script element.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><script>fetch(\"/\")</script></svg>"
+    },
+    {
+      "name" : "<s:script xmlns:s=\"http://www.w3.org/2000/svg\">x</s:script>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the script element.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><s:script xmlns:s=\"http://www.w3.org/2000/svg\">x</s:script></svg>"
+    },
+    {
+      "name" : "<SCRIPT/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the SCRIPT element.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><SCRIPT/></svg>"
+    },
+    {
+      "name" : "<rect onload=\"x\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the onload event handler.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect onload=\"x\"/></svg>"
+    },
+    {
+      "name" : "<rect ONCLICK=\"x\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the ONCLICK event handler.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect ONCLICK=\"x\"/></svg>"
+    },
+    {
+      "name" : "<rect one=\"x\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the one event handler.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect one=\"x\"/></svg>"
+    },
+    {
+      "name" : "<rect xlink:onfoo=\"x\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the xlink:onfoo event handler.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect xlink:onfoo=\"x\"/></svg>"
+    },
+    {
+      "name" : "<foreignObject width=\"16\"><p xmlns=\"http://www.w3.org/1999/xhtml\">x</p",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the foreignObject element.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><foreignObject width=\"16\"><p xmlns=\"http://www.w3.org/1999/xhtml\">x</p></foreignObject></svg>"
+    },
+    {
+      "name" : "<image src=\"a.png\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the src that points outside the file (only \"#id\" is allowed).",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><image src=\"a.png\"/></svg>"
+    },
+    {
+      "name" : "<rect src=\"b\" href=\"a\" onload=\"c\"/>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the href that points outside the file (only \"#id\" is allowed).",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect src=\"b\" href=\"a\" onload=\"c\"/></svg>"
+    },
+    {
+      "name" : "<text>a &amp; b &lt; &#x41;&#66; ✓ 한글</text>",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><text>a &amp; b &lt; &#x41;&#66; ✓ 한글</text></svg>"
+    },
+    {
+      "name" : "<text>&nbsp;</text>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><text>&nbsp;</text></svg>"
+    },
+    {
+      "name" : "<text>a & b</text>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><text>a & b</text></svg>"
+    },
+    {
+      "name" : "<text>]]></text>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><text>]]></text></svg>"
+    },
+    {
+      "name" : "<!-- a -- b -->",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><!-- a -- b --></svg>"
+    },
+    {
+      "name" : "<!-- fine --><?php x ?>",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the <?php?> instruction.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><!-- fine --><?php x ?></svg>"
+    },
+    {
+      "name" : "<rect a=\"1\" a=\"2\"/>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect a=\"1\" a=\"2\"/></svg>"
+    },
+    {
+      "name" : "<rect a=\"<\"/>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect a=\"<\"/></svg>"
+    },
+    {
+      "name" : "<rect a=1/>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect a=1/></svg>"
+    },
+    {
+      "name" : "<rect a/>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect a/></svg>"
+    },
+    {
+      "name" : "<rect><g></rect></g>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect><g></rect></g></svg>"
+    },
+    {
+      "name" : "<rect",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect</svg>"
+    },
+    {
+      "name" : "<x:rect/>",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><x:rect/></svg>"
+    },
+    {
+      "name" : "<rect x:a=\"1\"/>",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect x:a=\"1\"/></svg>"
+    },
+    {
+      "name" : "<1rect/>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><1rect/></svg>"
+    },
+    {
+      "name" : "<text>&#0;</text>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><text>&#0;</text></svg>"
+    },
+    {
+      "name" : "<text>&#xD800;</text>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><text>&#xD800;</text></svg>"
+    },
+    {
+      "name" : "<rect a=\"1\"b=\"2\"/>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect a=\"1\"b=\"2\"/></svg>"
+    },
+    {
+      "name" : "<RECT></rect>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><RECT></rect></svg>"
+    },
+    {
+      "name" : "< rect/>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\">< rect/></svg>"
+    },
+    {
+      "name" : "<rect a = \"1\"  b='2' />",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect a = \"1\"\n b='2' /></svg>"
+    },
+    {
+      "name" : "<g xml:space=\"preserve\"> </g>",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><g xml:space=\"preserve\"> </g></svg>"
+    },
+    {
+      "name" : "<text>\u0001</text>",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><text>\u0001</text></svg>"
+    },
+    {
+      "name" : "an XML declaration",
+      "svg" : "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg>"
+    },
+    {
+      "name" : "a byte order mark",
+      "svg" : "﻿<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg>"
+    },
+    {
+      "name" : "a DOCTYPE",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the DOCTYPE.",
+      "svg" : "<?xml version=\"1.0\"?><!DOCTYPE svg SYSTEM \"https://example.com/svg.dtd\"><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg>"
+    },
+    {
+      "name" : "a doctype in a comment",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the DOCTYPE.",
+      "svg" : "<!-- <!doctype svg> --><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg>"
+    },
+    {
+      "name" : "a style sheet instruction",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the <?xml-stylesheet?> instruction.",
+      "svg" : "<?xml version=\"1.0\"?><?xml-stylesheet href=\"#s\"?><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg>"
+    },
+    {
+      "name" : "an element left open",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect width=\"16\"></svg>"
+    },
+    {
+      "name" : "empty",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : ""
+    },
+    {
+      "name" : "words",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "not an image"
+    },
+    {
+      "name" : "two roots",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg>"
+    },
+    {
+      "name" : "words after the root",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg>x"
+    },
+    {
+      "name" : "words before the root",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "x<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg>"
+    },
+    {
+      "name" : "space around the root",
+      "svg" : "\n<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg>\n"
+    },
+    {
+      "name" : "a comment after the root",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg><!-- x -->"
+    },
+    {
+      "name" : "a blank before the declaration",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : " <?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"></svg>"
+    },
+    {
+      "name" : "not closed",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\">"
+    },
+    {
+      "name" : "a script after a mistake",
+      "refusal" : "The SVG is not well-formed XML.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><rect a=1/><script/></svg>"
+    },
+    {
+      "name" : "a mistake after a script",
+      "refusal" : "An SVG in a theme may only use its own elements. Remove the script element.",
+      "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"16\" height=\"16\"><script/><rect a=1/></svg>"
+    },
+    {
+      "name" : "no namespace",
+      "svg" : "<svg width=\"1\" height=\"1\"><rect/></svg>"
+    }
+  ],
+  "imageSlots" : [
+    {
+      "customized" : false,
+      "fallback" : null,
+      "key" : "cursor.normal",
+      "summary" : "The pointer mascot and the Picky mark in conversations and the dock."
+    },
+    {
+      "customized" : false,
+      "fallback" : "cursor.normal",
+      "key" : "cursor.blink",
+      "summary" : "The pointer mascot blinking."
+    },
+    {
+      "customized" : false,
+      "fallback" : "cursor.normal",
+      "key" : "cursor.happy",
+      "summary" : "The pointer mascot listening or responding."
+    },
+    {
+      "customized" : false,
+      "fallback" : "cursor.normal",
+      "key" : "cursor.wink",
+      "summary" : "The pointer mascot processing."
+    },
+    {
+      "customized" : false,
+      "fallback" : "cursor.normal",
+      "key" : "cursor.startled",
+      "summary" : "The pointer mascot reacting."
+    },
+    {
+      "customized" : false,
+      "fallback" : null,
+      "key" : "pickle",
+      "summary" : "The Pickle glyph in the dock, conversations, and overlays."
+    },
+    {
+      "customized" : false,
+      "fallback" : "pickle",
+      "key" : "pickle.waiting",
+      "summary" : "A waiting Pickle in the dock."
+    },
+    {
+      "customized" : false,
+      "fallback" : "pickle",
+      "key" : "pickle.blocked",
+      "summary" : "A blocked Pickle in the dock."
+    },
+    {
+      "customized" : false,
+      "fallback" : "pickle",
+      "key" : "pickle.failed",
+      "summary" : "A failed Pickle in the dock."
+    },
+    {
+      "customized" : false,
+      "fallback" : null,
+      "key" : "logo.menuBar",
+      "summary" : "The menu bar icon, behind its unread badge."
+    },
+    {
+      "customized" : false,
+      "fallback" : null,
+      "key" : "logo.hub",
+      "summary" : "The Hub sidebar wordmark."
+    },
+    {
+      "customized" : false,
+      "fallback" : null,
+      "key" : "logo.hubSymbol",
+      "summary" : "The Hub dashboard symbol."
+    }
+  ],
+  "tokens" : [
+    {
+      "customized" : true,
+      "dark" : "#14110D",
+      "defaultDark" : "#101211",
+      "defaultLight" : "#F7F8F8",
+      "group" : "surface",
+      "kind" : "border",
+      "light" : "#F4EEDC",
+      "summary" : "Canvas color of the design system. Today it only draws the ring around the dock's unread count",
+      "token" : "background"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple",
+        "syntax.keyword",
+        "syntax.string",
+        "syntax.comment",
+        "syntax.constant",
+        "syntax.type",
+        "syntax.function",
+        "syntax.tag"
+      ],
+      "customized" : true,
+      "dark" : "#1F1B16",
+      "defaultDark" : "#171918",
+      "defaultLight" : "#FFFFFF",
+      "group" : "surface",
+      "kind" : "background",
+      "light" : "#FDF6E3",
+      "summary" : "Cards, panels, and the dock shell",
+      "token" : "surface1"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple"
+      ],
+      "customized" : false,
+      "dark" : "#202221",
+      "defaultDark" : "#202221",
+      "defaultLight" : "#F0F1F1",
+      "group" : "surface",
+      "kind" : "background",
+      "light" : "#F0F1F1",
+      "summary" : "Inputs, elevated cards, bubbles, and code blocks",
+      "token" : "surface2"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple"
+      ],
+      "customized" : false,
+      "dark" : "#272A29",
+      "defaultDark" : "#272A29",
+      "defaultLight" : "#E5E7E6",
+      "group" : "surface",
+      "kind" : "background",
+      "light" : "#E5E7E6",
+      "summary" : "Hover fill of interactive elements",
+      "token" : "surface3"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple"
+      ],
+      "customized" : false,
+      "dark" : "#2E3130",
+      "defaultDark" : "#2E3130",
+      "defaultLight" : "#D9DBDA",
+      "group" : "surface",
+      "kind" : "background",
+      "light" : "#D9DBDA",
+      "summary" : "Pressed and active fill",
+      "token" : "surface4"
+    },
+    {
+      "customized" : false,
+      "dark" : "#373B39",
+      "defaultDark" : "#373B39",
+      "defaultLight" : "#E1E3E2",
+      "group" : "surface",
+      "kind" : "border",
+      "light" : "#E1E3E2",
+      "summary" : "Card outlines, dividers, and input borders",
+      "token" : "borderSubtle"
+    },
+    {
+      "customized" : false,
+      "dark" : "#444947",
+      "defaultDark" : "#444947",
+      "defaultLight" : "#C4C7C6",
+      "group" : "surface",
+      "kind" : "border",
+      "light" : "#C4C7C6",
+      "summary" : "Emphasized borders and the track of a switch that is off",
+      "token" : "borderStrong"
+    },
+    {
+      "customized" : false,
+      "dark" : "#ECEEED",
+      "defaultDark" : "#ECEEED",
+      "defaultLight" : "#1A1C1B",
+      "group" : "text",
+      "kind" : "text",
+      "light" : "#1A1C1B",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background"
+      ],
+      "summary" : "Titles and primary text",
+      "token" : "textPrimary"
+    },
+    {
+      "customized" : false,
+      "dark" : "#D4D8D6",
+      "defaultDark" : "#D4D8D6",
+      "defaultLight" : "#333836",
+      "group" : "text",
+      "kind" : "text",
+      "light" : "#333836",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background",
+        "diffAdditionBackground",
+        "diffDeletionBackground",
+        "diffAdditionEmphasis",
+        "diffDeletionEmphasis"
+      ],
+      "summary" : "Long-form prose in bubbles and reports, and plain code",
+      "token" : "textBody"
+    },
+    {
+      "customized" : false,
+      "dark" : "#ADB5B2",
+      "defaultDark" : "#ADB5B2",
+      "defaultLight" : "#525956",
+      "group" : "text",
+      "kind" : "text",
+      "light" : "#525956",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background"
+      ],
+      "summary" : "Descriptions and secondary labels",
+      "token" : "textSecondary"
+    },
+    {
+      "customized" : false,
+      "dark" : "#6B736F",
+      "defaultDark" : "#6B736F",
+      "defaultLight" : "#8B928F",
+      "group" : "text",
+      "kind" : "text",
+      "light" : "#8B928F",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background",
+        "diffAdditionBackground",
+        "diffDeletionBackground",
+        "codeBlock.background",
+        "codeBlock.footer"
+      ],
+      "summary" : "Timestamps, section labels, and quiet metadata",
+      "token" : "textTertiary"
+    },
+    {
+      "customized" : false,
+      "dark" : "#FFFFFF",
+      "defaultDark" : "#FFFFFF",
+      "defaultLight" : "#FFFFFF",
+      "group" : "text",
+      "kind" : "text",
+      "light" : "#FFFFFF",
+      "readOn" : [
+        "accent",
+        "accentHover"
+      ],
+      "summary" : "Text drawn on the accent fill",
+      "token" : "textOnAccent"
+    },
+    {
+      "carries" : [
+        "textOnAccent"
+      ],
+      "customized" : true,
+      "dark" : "#B45309",
+      "defaultDark" : "#2563EB",
+      "defaultLight" : "#2563EB",
+      "group" : "action",
+      "kind" : "background",
+      "light" : "#B45309",
+      "summary" : "Primary action fill: buttons and switches",
+      "token" : "accent"
+    },
+    {
+      "carries" : [
+        "textOnAccent"
+      ],
+      "customized" : true,
+      "dark" : "#92400E",
+      "defaultDark" : "#1D4ED8",
+      "defaultLight" : "#1D4ED8",
+      "group" : "action",
+      "kind" : "background",
+      "light" : "#92400E",
+      "summary" : "Hover and pressed state of the accent fill",
+      "token" : "accentHover"
+    },
+    {
+      "customized" : true,
+      "dark" : "#F6AD55",
+      "defaultDark" : "#60A5FA",
+      "defaultLight" : "#1D4ED8",
+      "group" : "action",
+      "kind" : "text",
+      "light" : "#92400E",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background"
+      ],
+      "summary" : "Accent-colored text and icons: active tabs, counts, and drop targets",
+      "token" : "accentText"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple"
+      ],
+      "customized" : true,
+      "dark" : "#F6AD5524",
+      "defaultDark" : "#3B82F61A",
+      "defaultLight" : "#3B82F62E",
+      "group" : "action",
+      "kind" : "background",
+      "light" : "#B4530930",
+      "summary" : "Selected-row tint and the user's message bubble",
+      "token" : "accentSubtle"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple"
+      ],
+      "customized" : false,
+      "dark" : "#1F1B16F0",
+      "defaultDark" : "#171918F0",
+      "defaultLight" : "#FFFFFFF0",
+      "follows" : "surface1 at 94% opacity",
+      "group" : "surface",
+      "kind" : "background",
+      "light" : "#FDF6E3F0",
+      "summary" : "Near-solid layer over the dock material",
+      "token" : "dockShellScrim"
+    },
+    {
+      "customized" : false,
+      "dark" : "#E5484D",
+      "defaultDark" : "#E5484D",
+      "defaultLight" : "#E5484D",
+      "group" : "status",
+      "kind" : "fill",
+      "light" : "#E5484D",
+      "summary" : "Destructive fills and error marks",
+      "token" : "destructive"
+    },
+    {
+      "customized" : false,
+      "dark" : "#FF6369",
+      "defaultDark" : "#FF6369",
+      "defaultLight" : "#CC2329",
+      "group" : "status",
+      "kind" : "text",
+      "light" : "#CC2329",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background",
+        "diffAdditionBackground",
+        "diffDeletionBackground"
+      ],
+      "summary" : "Error and destructive text in the dock, conversations, and the review window",
+      "token" : "destructiveText"
+    },
+    {
+      "customized" : false,
+      "dark" : "#34D399",
+      "defaultDark" : "#34D399",
+      "defaultLight" : "#34D399",
+      "group" : "status",
+      "kind" : "fill",
+      "light" : "#34D399",
+      "summary" : "Success marks and fills",
+      "token" : "success"
+    },
+    {
+      "customized" : false,
+      "dark" : "#34D399",
+      "defaultDark" : "#34D399",
+      "defaultLight" : "#047857",
+      "group" : "status",
+      "kind" : "text",
+      "light" : "#047857",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background",
+        "diffAdditionBackground",
+        "diffDeletionBackground"
+      ],
+      "summary" : "Success text",
+      "token" : "successText"
+    },
+    {
+      "carries" : [
+        "textBody",
+        "textTertiary",
+        "destructiveText",
+        "successText",
+        "syntax.keyword",
+        "syntax.string",
+        "syntax.comment",
+        "syntax.constant",
+        "syntax.type",
+        "syntax.function",
+        "syntax.tag"
+      ],
+      "customized" : false,
+      "dark" : "#34D39921",
+      "defaultDark" : "#34D39921",
+      "defaultLight" : "#34D39929",
+      "follows" : "success at 16% opacity in light appearance and 13% in dark",
+      "group" : "diff",
+      "kind" : "background",
+      "light" : "#34D39929",
+      "summary" : "Added lines in the review window",
+      "token" : "diffAdditionBackground"
+    },
+    {
+      "carries" : [
+        "textBody",
+        "textTertiary",
+        "destructiveText",
+        "successText",
+        "syntax.keyword",
+        "syntax.string",
+        "syntax.comment",
+        "syntax.constant",
+        "syntax.type",
+        "syntax.function",
+        "syntax.tag"
+      ],
+      "customized" : false,
+      "dark" : "#E5484D26",
+      "defaultDark" : "#E5484D26",
+      "defaultLight" : "#E5484D21",
+      "follows" : "destructive at 13% opacity in light appearance and 15% in dark",
+      "group" : "diff",
+      "kind" : "background",
+      "light" : "#E5484D21",
+      "summary" : "Removed lines in the review window",
+      "token" : "diffDeletionBackground"
+    },
+    {
+      "carries" : [
+        "textBody",
+        "syntax.keyword",
+        "syntax.string",
+        "syntax.comment",
+        "syntax.constant",
+        "syntax.type",
+        "syntax.function",
+        "syntax.tag"
+      ],
+      "customized" : false,
+      "dark" : "#34D3994D",
+      "defaultDark" : "#34D3994D",
+      "defaultLight" : "#34D3994D",
+      "follows" : "success at 30% opacity",
+      "group" : "diff",
+      "kind" : "background",
+      "light" : "#34D3994D",
+      "summary" : "Changed words inside an added line",
+      "token" : "diffAdditionEmphasis"
+    },
+    {
+      "carries" : [
+        "textBody",
+        "syntax.keyword",
+        "syntax.string",
+        "syntax.comment",
+        "syntax.constant",
+        "syntax.type",
+        "syntax.function",
+        "syntax.tag"
+      ],
+      "customized" : false,
+      "dark" : "#E5484D52",
+      "defaultDark" : "#E5484D52",
+      "defaultLight" : "#E5484D3D",
+      "follows" : "destructive at 24% opacity in light appearance and 32% in dark",
+      "group" : "diff",
+      "kind" : "background",
+      "light" : "#E5484D3D",
+      "summary" : "Changed words inside a removed line",
+      "token" : "diffDeletionEmphasis"
+    },
+    {
+      "customized" : false,
+      "dark" : "#FFB224",
+      "defaultDark" : "#FFB224",
+      "defaultLight" : "#FFB224",
+      "group" : "status",
+      "kind" : "fill",
+      "light" : "#FFB224",
+      "summary" : "Warning marks and fills",
+      "token" : "warning"
+    },
+    {
+      "customized" : false,
+      "dark" : "#F1A10D",
+      "defaultDark" : "#F1A10D",
+      "defaultLight" : "#B45309",
+      "group" : "status",
+      "kind" : "text",
+      "light" : "#B45309",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background"
+      ],
+      "summary" : "Warning and waiting-for-input text in the dock and conversations",
+      "token" : "warningText"
+    },
+    {
+      "customized" : false,
+      "dark" : "#D9C20A",
+      "defaultDark" : "#D9C20A",
+      "defaultLight" : "#F5D90A",
+      "group" : "status",
+      "kind" : "fill",
+      "light" : "#F5D90A",
+      "summary" : "Caution band of meters",
+      "token" : "caution"
+    },
+    {
+      "customized" : false,
+      "dark" : "#CBB43C",
+      "defaultDark" : "#CBB43C",
+      "defaultLight" : "#9E6C00",
+      "group" : "status",
+      "kind" : "text",
+      "light" : "#9E6C00",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background"
+      ],
+      "summary" : "Caution text",
+      "token" : "cautionText"
+    },
+    {
+      "customized" : false,
+      "dark" : "#70B8FF",
+      "defaultDark" : "#70B8FF",
+      "defaultLight" : "#2563EB",
+      "group" : "status",
+      "kind" : "text",
+      "light" : "#2563EB",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background"
+      ],
+      "summary" : "Running and informational status",
+      "token" : "info"
+    },
+    {
+      "customized" : false,
+      "dark" : "#9DC2FF",
+      "defaultDark" : "#9DC2FF",
+      "defaultLight" : "#1D4ED8",
+      "group" : "text",
+      "kind" : "text",
+      "light" : "#1D4ED8",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background"
+      ],
+      "summary" : "Inline code text",
+      "token" : "codeText"
+    },
+    {
+      "customized" : false,
+      "dark" : "#F6AD55",
+      "defaultDark" : "#60A5FA",
+      "defaultLight" : "#1D4ED8",
+      "follows" : "accentText",
+      "group" : "text",
+      "kind" : "text",
+      "light" : "#92400E",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background"
+      ],
+      "summary" : "Links in messages and reports",
+      "token" : "link"
+    },
+    {
+      "carries" : [
+        "notificationText"
+      ],
+      "customized" : false,
+      "dark" : "#60A5FA",
+      "defaultDark" : "#60A5FA",
+      "defaultLight" : "#2563EB",
+      "group" : "status",
+      "kind" : "background",
+      "light" : "#2563EB",
+      "summary" : "Unread dot and unread count chip",
+      "token" : "notification"
+    },
+    {
+      "customized" : false,
+      "dark" : "#101211",
+      "defaultDark" : "#101211",
+      "defaultLight" : "#FFFFFF",
+      "group" : "status",
+      "kind" : "text",
+      "light" : "#FFFFFF",
+      "readOn" : [
+        "notification"
+      ],
+      "summary" : "Number drawn on the unread chip",
+      "token" : "notificationText"
+    },
+    {
+      "customized" : false,
+      "dark" : "#8F46EB",
+      "defaultDark" : "#8F46EB",
+      "defaultLight" : "#8F46EB",
+      "group" : "status",
+      "kind" : "text",
+      "light" : "#8F46EB",
+      "readOn" : [
+        "surface1",
+        "surface2",
+        "surface3",
+        "surface4",
+        "accentSubtle",
+        "dockShellScrim",
+        "composer.background",
+        "composer.backgroundIdle",
+        "bubble.agent.background",
+        "dock.row.hover",
+        "dock.row.selected",
+        "dock.row.dragging",
+        "card.background"
+      ],
+      "summary" : "Subagent and memory tool rows",
+      "token" : "floatingGradientPurple"
+    },
+    {
+      "customized" : false,
+      "dark" : "#34D399",
+      "defaultDark" : "#34D399",
+      "defaultLight" : "#059669",
+      "group" : "groupAccent",
+      "kind" : "fill",
+      "light" : "#059669",
+      "summary" : "Dock group color: teal",
+      "token" : "groupAccent.teal"
+    },
+    {
+      "customized" : false,
+      "dark" : "#F1A10D",
+      "defaultDark" : "#F1A10D",
+      "defaultLight" : "#D97706",
+      "group" : "groupAccent",
+      "kind" : "fill",
+      "light" : "#D97706",
+      "summary" : "Dock group color: amber",
+      "token" : "groupAccent.amber"
+    },
+    {
+      "customized" : false,
+      "dark" : "#70B8FF",
+      "defaultDark" : "#70B8FF",
+      "defaultLight" : "#2563EB",
+      "group" : "groupAccent",
+      "kind" : "fill",
+      "light" : "#2563EB",
+      "summary" : "Dock group color: blue",
+      "token" : "groupAccent.blue"
+    },
+    {
+      "customized" : false,
+      "dark" : "#FF6369",
+      "defaultDark" : "#FF6369",
+      "defaultLight" : "#DC2626",
+      "group" : "groupAccent",
+      "kind" : "fill",
+      "light" : "#DC2626",
+      "summary" : "Dock group color: red",
+      "token" : "groupAccent.red"
+    },
+    {
+      "customized" : false,
+      "dark" : "#EC4899",
+      "defaultDark" : "#EC4899",
+      "defaultLight" : "#DB2777",
+      "group" : "groupAccent",
+      "kind" : "fill",
+      "light" : "#DB2777",
+      "summary" : "Dock group color: pink",
+      "token" : "groupAccent.pink"
+    },
+    {
+      "customized" : false,
+      "dark" : "#A78BFA",
+      "defaultDark" : "#A78BFA",
+      "defaultLight" : "#7C3AED",
+      "group" : "groupAccent",
+      "kind" : "fill",
+      "light" : "#7C3AED",
+      "summary" : "Dock group color: purple",
+      "token" : "groupAccent.purple"
+    },
+    {
+      "customized" : false,
+      "dark" : "#8C8C92",
+      "defaultDark" : "#8C8C92",
+      "defaultLight" : "#71717A",
+      "group" : "groupAccent",
+      "kind" : "fill",
+      "light" : "#71717A",
+      "summary" : "Dock group color: gray",
+      "token" : "groupAccent.gray"
+    },
+    {
+      "customized" : false,
+      "dark" : "#FF7B72",
+      "defaultDark" : "#FF7B72",
+      "defaultLight" : "#CF222E",
+      "group" : "syntax",
+      "kind" : "text",
+      "light" : "#CF222E",
+      "readOn" : [
+        "surface1",
+        "diffAdditionBackground",
+        "diffDeletionBackground",
+        "diffAdditionEmphasis",
+        "diffDeletionEmphasis"
+      ],
+      "summary" : "Code color: keywords",
+      "token" : "syntax.keyword"
+    },
+    {
+      "customized" : false,
+      "dark" : "#A5D6FF",
+      "defaultDark" : "#A5D6FF",
+      "defaultLight" : "#0A3069",
+      "group" : "syntax",
+      "kind" : "text",
+      "light" : "#0A3069",
+      "readOn" : [
+        "surface1",
+        "diffAdditionBackground",
+        "diffDeletionBackground",
+        "diffAdditionEmphasis",
+        "diffDeletionEmphasis"
+      ],
+      "summary" : "Code color: strings",
+      "token" : "syntax.string"
+    },
+    {
+      "customized" : false,
+      "dark" : "#8B949E",
+      "defaultDark" : "#8B949E",
+      "defaultLight" : "#6E7781",
+      "group" : "syntax",
+      "kind" : "text",
+      "light" : "#6E7781",
+      "readOn" : [
+        "surface1",
+        "diffAdditionBackground",
+        "diffDeletionBackground",
+        "diffAdditionEmphasis",
+        "diffDeletionEmphasis"
+      ],
+      "summary" : "Code color: comments",
+      "token" : "syntax.comment"
+    },
+    {
+      "customized" : false,
+      "dark" : "#79C0FF",
+      "defaultDark" : "#79C0FF",
+      "defaultLight" : "#0550AE",
+      "group" : "syntax",
+      "kind" : "text",
+      "light" : "#0550AE",
+      "readOn" : [
+        "surface1",
+        "diffAdditionBackground",
+        "diffDeletionBackground",
+        "diffAdditionEmphasis",
+        "diffDeletionEmphasis"
+      ],
+      "summary" : "Code color: numbers, constants, and JSON keys",
+      "token" : "syntax.constant"
+    },
+    {
+      "customized" : false,
+      "dark" : "#FFA657",
+      "defaultDark" : "#FFA657",
+      "defaultLight" : "#953800",
+      "group" : "syntax",
+      "kind" : "text",
+      "light" : "#953800",
+      "readOn" : [
+        "surface1",
+        "diffAdditionBackground",
+        "diffDeletionBackground",
+        "diffAdditionEmphasis",
+        "diffDeletionEmphasis"
+      ],
+      "summary" : "Code color: types and constructors",
+      "token" : "syntax.type"
+    },
+    {
+      "customized" : false,
+      "dark" : "#D2A8FF",
+      "defaultDark" : "#D2A8FF",
+      "defaultLight" : "#8250DF",
+      "group" : "syntax",
+      "kind" : "text",
+      "light" : "#8250DF",
+      "readOn" : [
+        "surface1",
+        "diffAdditionBackground",
+        "diffDeletionBackground",
+        "diffAdditionEmphasis",
+        "diffDeletionEmphasis"
+      ],
+      "summary" : "Code color: functions, methods, and commands",
+      "token" : "syntax.function"
+    },
+    {
+      "customized" : false,
+      "dark" : "#7EE787",
+      "defaultDark" : "#7EE787",
+      "defaultLight" : "#116329",
+      "group" : "syntax",
+      "kind" : "text",
+      "light" : "#116329",
+      "readOn" : [
+        "surface1",
+        "diffAdditionBackground",
+        "diffDeletionBackground",
+        "diffAdditionEmphasis",
+        "diffDeletionEmphasis"
+      ],
+      "summary" : "Code color: JSX tags",
+      "token" : "syntax.tag"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple",
+        "composer.text",
+        "composer.placeholder"
+      ],
+      "customized" : false,
+      "dark" : "#272A29",
+      "defaultDark" : "#272A29",
+      "defaultLight" : "#FFFFFF",
+      "follows" : "surface1 in light appearance and surface3 in dark",
+      "group" : "composer",
+      "kind" : "background",
+      "light" : "#FDF6E3",
+      "summary" : "Message field while it has the keyboard",
+      "token" : "composer.background"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple",
+        "composer.text",
+        "composer.placeholder"
+      ],
+      "customized" : false,
+      "dark" : "#2022218C",
+      "defaultDark" : "#2022218C",
+      "defaultLight" : "#F0F1F18C",
+      "follows" : "surface2 at 55% opacity",
+      "group" : "composer",
+      "kind" : "background",
+      "light" : "#F0F1F18C",
+      "summary" : "Message field at rest",
+      "token" : "composer.backgroundIdle"
+    },
+    {
+      "customized" : false,
+      "dark" : "#373B39",
+      "defaultDark" : "#373B39",
+      "defaultLight" : "#E1E3E2",
+      "follows" : "borderSubtle",
+      "group" : "composer",
+      "kind" : "border",
+      "light" : "#E1E3E2",
+      "summary" : "Outline of the message field at rest",
+      "token" : "composer.border"
+    },
+    {
+      "customized" : false,
+      "dark" : "#444947",
+      "defaultDark" : "#444947",
+      "defaultLight" : "#C4C7C6",
+      "follows" : "borderStrong",
+      "group" : "composer",
+      "kind" : "border",
+      "light" : "#C4C7C6",
+      "summary" : "Outline of the message field while it has the keyboard",
+      "token" : "composer.borderFocused"
+    },
+    {
+      "customized" : false,
+      "dark" : "#ECEEED",
+      "defaultDark" : "#ECEEED",
+      "defaultLight" : "#1A1C1B",
+      "follows" : "textPrimary",
+      "group" : "composer",
+      "kind" : "text",
+      "light" : "#1A1C1B",
+      "readOn" : [
+        "composer.background",
+        "composer.backgroundIdle"
+      ],
+      "summary" : "What is typed into the message field",
+      "token" : "composer.text"
+    },
+    {
+      "customized" : false,
+      "dark" : "#6B736F",
+      "defaultDark" : "#6B736F",
+      "defaultLight" : "#8B928F",
+      "follows" : "textTertiary",
+      "group" : "composer",
+      "kind" : "text",
+      "light" : "#8B928F",
+      "readOn" : [
+        "composer.background",
+        "composer.backgroundIdle"
+      ],
+      "summary" : "Hint in an empty message field",
+      "token" : "composer.placeholder"
+    },
+    {
+      "carries" : [
+        "bubble.user.text",
+        "bubble.user.textStrong",
+        "bubble.user.textQuiet",
+        "bubble.user.link",
+        "bubble.user.code"
+      ],
+      "customized" : false,
+      "dark" : "#F6AD5522",
+      "defaultDark" : "#3B82F618",
+      "defaultLight" : "#3B82F62C",
+      "follows" : "accentSubtle at 95% opacity",
+      "group" : "bubble",
+      "kind" : "background",
+      "light" : "#B453092E",
+      "summary" : "Fill of the user's own messages",
+      "token" : "bubble.user.background"
+    },
+    {
+      "customized" : false,
+      "dark" : "#D4D8D6",
+      "defaultDark" : "#D4D8D6",
+      "defaultLight" : "#333836",
+      "follows" : "textBody",
+      "group" : "bubble",
+      "kind" : "text",
+      "light" : "#333836",
+      "readOn" : [
+        "bubble.user.background"
+      ],
+      "summary" : "Text of the user's own messages, and their bullet marks",
+      "token" : "bubble.user.text"
+    },
+    {
+      "customized" : false,
+      "dark" : "#ECEEED",
+      "defaultDark" : "#ECEEED",
+      "defaultLight" : "#1A1C1B",
+      "follows" : "textPrimary",
+      "group" : "bubble",
+      "kind" : "text",
+      "light" : "#1A1C1B",
+      "readOn" : [
+        "bubble.user.background"
+      ],
+      "summary" : "Headings, bold text, and command names in the user's own messages",
+      "token" : "bubble.user.textStrong"
+    },
+    {
+      "customized" : false,
+      "dark" : "#6B736F",
+      "defaultDark" : "#6B736F",
+      "defaultLight" : "#8B928F",
+      "follows" : "textTertiary",
+      "group" : "bubble",
+      "kind" : "text",
+      "light" : "#8B928F",
+      "readOn" : [
+        "bubble.user.background"
+      ],
+      "summary" : "Labels in the user's own messages: who sent it, skill and command tags",
+      "token" : "bubble.user.textQuiet"
+    },
+    {
+      "customized" : false,
+      "dark" : "#F6AD55",
+      "defaultDark" : "#60A5FA",
+      "defaultLight" : "#1D4ED8",
+      "follows" : "link",
+      "group" : "bubble",
+      "kind" : "text",
+      "light" : "#92400E",
+      "readOn" : [
+        "bubble.user.background"
+      ],
+      "summary" : "Links in the user's own messages",
+      "token" : "bubble.user.link"
+    },
+    {
+      "customized" : false,
+      "dark" : "#9DC2FF",
+      "defaultDark" : "#9DC2FF",
+      "defaultLight" : "#1D4ED8",
+      "follows" : "codeText",
+      "group" : "bubble",
+      "kind" : "text",
+      "light" : "#1D4ED8",
+      "readOn" : [
+        "bubble.user.background"
+      ],
+      "summary" : "Inline code in the user's own messages",
+      "token" : "bubble.user.code"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple"
+      ],
+      "customized" : false,
+      "dark" : "#272A29D6",
+      "defaultDark" : "#272A29D6",
+      "defaultLight" : "#E5E7E6D6",
+      "follows" : "surface3 at 84% opacity",
+      "group" : "bubble",
+      "kind" : "background",
+      "light" : "#E5E7E6D6",
+      "summary" : "Fill of the agent's messages",
+      "token" : "bubble.agent.background"
+    },
+    {
+      "customized" : false,
+      "dark" : "#373B39B8",
+      "defaultDark" : "#373B39B8",
+      "defaultLight" : "#E1E3E2B8",
+      "follows" : "borderSubtle at 72% opacity",
+      "group" : "bubble",
+      "kind" : "border",
+      "light" : "#E1E3E2B8",
+      "summary" : "Outline of the agent's messages",
+      "token" : "bubble.agent.border"
+    },
+    {
+      "carries" : [
+        "textTertiary",
+        "codeBlock.text"
+      ],
+      "customized" : false,
+      "dark" : "#202221",
+      "defaultDark" : "#202221",
+      "defaultLight" : "#F0F1F1",
+      "follows" : "surface2",
+      "group" : "codeBlock",
+      "kind" : "background",
+      "light" : "#F0F1F1",
+      "summary" : "Fill of code blocks in messages and reports",
+      "token" : "codeBlock.background"
+    },
+    {
+      "customized" : false,
+      "dark" : "#373B39",
+      "defaultDark" : "#373B39",
+      "defaultLight" : "#E1E3E2",
+      "follows" : "borderSubtle",
+      "group" : "codeBlock",
+      "kind" : "border",
+      "light" : "#E1E3E2",
+      "summary" : "Outline of code blocks",
+      "token" : "codeBlock.border"
+    },
+    {
+      "customized" : false,
+      "dark" : "#9DC2FF",
+      "defaultDark" : "#9DC2FF",
+      "defaultLight" : "#1D4ED8",
+      "follows" : "codeText",
+      "group" : "codeBlock",
+      "kind" : "text",
+      "light" : "#1D4ED8",
+      "readOn" : [
+        "codeBlock.background",
+        "codeBlock.footer"
+      ],
+      "summary" : "Code in code blocks",
+      "token" : "codeBlock.text"
+    },
+    {
+      "carries" : [
+        "textTertiary",
+        "codeBlock.text"
+      ],
+      "customized" : false,
+      "dark" : "#272A298C",
+      "defaultDark" : "#272A298C",
+      "defaultLight" : "#E5E7E68C",
+      "follows" : "surface3 at 55% opacity",
+      "group" : "codeBlock",
+      "kind" : "background",
+      "light" : "#E5E7E68C",
+      "summary" : "Band under a shortened code block that says how many lines are left out",
+      "token" : "codeBlock.footer"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple"
+      ],
+      "customized" : false,
+      "dark" : "#202221",
+      "defaultDark" : "#202221",
+      "defaultLight" : "#F0F1F1",
+      "follows" : "surface2",
+      "group" : "dock",
+      "kind" : "background",
+      "light" : "#F0F1F1",
+      "summary" : "Dock row and group header under the pointer",
+      "token" : "dock.row.hover"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple"
+      ],
+      "customized" : false,
+      "dark" : "#F6AD5524",
+      "defaultDark" : "#3B82F61A",
+      "defaultLight" : "#3B82F62E",
+      "follows" : "accentSubtle",
+      "group" : "dock",
+      "kind" : "background",
+      "light" : "#B4530930",
+      "summary" : "Dock row of the open Pickle, and a group or row that takes a drop",
+      "token" : "dock.row.selected"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple"
+      ],
+      "customized" : false,
+      "dark" : "#272A29",
+      "defaultDark" : "#272A29",
+      "defaultLight" : "#E5E7E6",
+      "follows" : "surface3",
+      "group" : "dock",
+      "kind" : "background",
+      "light" : "#E5E7E6",
+      "summary" : "Dock row while it is dragged",
+      "token" : "dock.row.dragging"
+    },
+    {
+      "carries" : [
+        "textPrimary",
+        "textBody",
+        "textSecondary",
+        "textTertiary",
+        "accentText",
+        "destructiveText",
+        "successText",
+        "warningText",
+        "cautionText",
+        "info",
+        "codeText",
+        "link",
+        "floatingGradientPurple"
+      ],
+      "customized" : false,
+      "dark" : "#1F1B16F2",
+      "defaultDark" : "#171918F2",
+      "defaultLight" : "#FFFFFFF2",
+      "follows" : "surface1 at 95% opacity",
+      "group" : "card",
+      "kind" : "background",
+      "light" : "#FDF6E3F2",
+      "summary" : "Fill of the conversation card, over the desktop",
+      "token" : "card.background"
+    },
+    {
+      "customized" : false,
+      "dark" : "#70B8FF",
+      "defaultDark" : "#70B8FF",
+      "defaultLight" : "#2563EB",
+      "follows" : "info",
+      "group" : "pickleStatus",
+      "kind" : "fill",
+      "light" : "#2563EB",
+      "summary" : "A running Pickle: dock glyph, card outline, header badge",
+      "token" : "status.running"
+    },
+    {
+      "customized" : false,
+      "dark" : "#FFB224",
+      "defaultDark" : "#FFB224",
+      "defaultLight" : "#FFB224",
+      "follows" : "warning",
+      "group" : "pickleStatus",
+      "kind" : "fill",
+      "light" : "#FFB224",
+      "summary" : "A Pickle waiting for an answer",
+      "token" : "status.waiting"
+    },
+    {
+      "customized" : false,
+      "dark" : "#F1A10D",
+      "defaultDark" : "#F1A10D",
+      "defaultLight" : "#B45309",
+      "follows" : "warningText",
+      "group" : "pickleStatus",
+      "kind" : "fill",
+      "light" : "#B45309",
+      "summary" : "A Pickle held up by something outside it",
+      "token" : "status.blocked"
+    },
+    {
+      "customized" : false,
+      "dark" : "#34D399",
+      "defaultDark" : "#34D399",
+      "defaultLight" : "#34D399",
+      "follows" : "success",
+      "group" : "pickleStatus",
+      "kind" : "fill",
+      "light" : "#34D399",
+      "summary" : "A Pickle that finished",
+      "token" : "status.completed"
+    },
+    {
+      "customized" : false,
+      "dark" : "#FF6369",
+      "defaultDark" : "#FF6369",
+      "defaultLight" : "#CC2329",
+      "follows" : "destructiveText",
+      "group" : "pickleStatus",
+      "kind" : "fill",
+      "light" : "#CC2329",
+      "summary" : "A Pickle that failed",
+      "token" : "status.failed"
+    },
+    {
+      "carries" : [
+        "hub.textOnAction"
+      ],
+      "customized" : false,
+      "dark" : "#6699FF",
+      "defaultDark" : "#6699FF",
+      "defaultLight" : "#5284FF",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#5284FF",
+      "readOn" : [
+        "hub.actionTint",
+        "hub.canvas",
+        "hub.surface",
+        "hub.navHighlight",
+        "hub.modal",
+        "hub.successBackground",
+        "hub.dangerTint",
+        "hub.sidebar.background",
+        "hub.card.background"
+      ],
+      "summary" : "Hub buttons, links, and selection",
+      "token" : "hub.action"
+    },
+    {
+      "carries" : [
+        "hub.textOnAction"
+      ],
+      "customized" : false,
+      "dark" : "#7FA8FF",
+      "defaultDark" : "#7FA8FF",
+      "defaultLight" : "#3D73F5",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#3D73F5",
+      "summary" : "Hover state of Hub buttons",
+      "token" : "hub.actionHover"
+    },
+    {
+      "carries" : [
+        "hub.action",
+        "hub.textPrimary",
+        "hub.textBody",
+        "hub.textSecondary",
+        "hub.textTertiary",
+        "hub.success",
+        "hub.danger",
+        "hub.warning",
+        "hub.codeText",
+        "hub.badgeText",
+        "hub.link"
+      ],
+      "customized" : false,
+      "dark" : "#1C2233",
+      "defaultDark" : "#1C2233",
+      "defaultLight" : "#F7F9FF",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#F7F9FF",
+      "summary" : "Tint behind hovered outline buttons and links in the Hub",
+      "token" : "hub.actionTint"
+    },
+    {
+      "customized" : false,
+      "dark" : "#6699FF",
+      "defaultDark" : "#6699FF",
+      "defaultLight" : "#6699FF",
+      "group" : "hub",
+      "kind" : "fill",
+      "light" : "#6699FF",
+      "summary" : "Tint of a theme's template image for the Hub wordmark and dashboard symbol. Picky's own logo keeps its colors",
+      "token" : "hub.brand"
+    },
+    {
+      "carries" : [
+        "hub.action",
+        "hub.textPrimary",
+        "hub.textBody",
+        "hub.textSecondary",
+        "hub.textTertiary",
+        "hub.success",
+        "hub.danger",
+        "hub.warning",
+        "hub.codeText",
+        "hub.badgeText",
+        "hub.link"
+      ],
+      "customized" : false,
+      "dark" : "#151719",
+      "defaultDark" : "#151719",
+      "defaultLight" : "#FFFFFF",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#FFFFFF",
+      "summary" : "Hub window background",
+      "token" : "hub.canvas"
+    },
+    {
+      "carries" : [
+        "hub.action",
+        "hub.textPrimary",
+        "hub.textBody",
+        "hub.textSecondary",
+        "hub.textTertiary",
+        "hub.success",
+        "hub.danger",
+        "hub.warning",
+        "hub.codeText",
+        "hub.badgeText",
+        "hub.link"
+      ],
+      "customized" : false,
+      "dark" : "#1C1F24",
+      "defaultDark" : "#1C1F24",
+      "defaultLight" : "#F9FAFF",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#F9FAFF",
+      "summary" : "Hub sidebar and cards",
+      "token" : "hub.surface"
+    },
+    {
+      "carries" : [
+        "hub.action",
+        "hub.textPrimary",
+        "hub.textBody",
+        "hub.textSecondary",
+        "hub.textTertiary",
+        "hub.success",
+        "hub.danger",
+        "hub.warning",
+        "hub.codeText",
+        "hub.badgeText",
+        "hub.link"
+      ],
+      "customized" : false,
+      "dark" : "#262A31",
+      "defaultDark" : "#262A31",
+      "defaultLight" : "#F1F2FB",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#F1F2FB",
+      "summary" : "Active and hovered sidebar row in the Hub",
+      "token" : "hub.navHighlight"
+    },
+    {
+      "carries" : [
+        "hub.action",
+        "hub.textPrimary",
+        "hub.textBody",
+        "hub.textSecondary",
+        "hub.textTertiary",
+        "hub.success",
+        "hub.danger",
+        "hub.warning",
+        "hub.codeText",
+        "hub.badgeText",
+        "hub.link"
+      ],
+      "customized" : false,
+      "dark" : "#1F2227",
+      "defaultDark" : "#1F2227",
+      "defaultLight" : "#FFFFFF",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#FFFFFF",
+      "summary" : "Hub dialog surface",
+      "token" : "hub.modal"
+    },
+    {
+      "customized" : false,
+      "dark" : "#13141985",
+      "defaultDark" : "#13141985",
+      "defaultLight" : "#13141985",
+      "group" : "hub",
+      "kind" : "fill",
+      "light" : "#13141985",
+      "summary" : "Dimming layer behind a Hub dialog",
+      "token" : "hub.modalBackdrop"
+    },
+    {
+      "customized" : false,
+      "dark" : "#2F343B",
+      "defaultDark" : "#2F343B",
+      "defaultLight" : "#DCDFE6",
+      "group" : "hub",
+      "kind" : "border",
+      "light" : "#DCDFE6",
+      "summary" : "Hub borders",
+      "token" : "hub.border"
+    },
+    {
+      "customized" : false,
+      "dark" : "#272B31",
+      "defaultDark" : "#272B31",
+      "defaultLight" : "#EAEBF0",
+      "group" : "hub",
+      "kind" : "border",
+      "light" : "#EAEBF0",
+      "summary" : "Soft Hub dividers",
+      "token" : "hub.borderSoft"
+    },
+    {
+      "customized" : false,
+      "dark" : "#F1F2F4",
+      "defaultDark" : "#F1F2F4",
+      "defaultLight" : "#131419",
+      "group" : "hub",
+      "kind" : "text",
+      "light" : "#131419",
+      "readOn" : [
+        "hub.actionTint",
+        "hub.canvas",
+        "hub.surface",
+        "hub.navHighlight",
+        "hub.modal",
+        "hub.successBackground",
+        "hub.dangerTint",
+        "hub.sidebar.background",
+        "hub.card.background"
+      ],
+      "summary" : "Hub titles and primary text",
+      "token" : "hub.textPrimary"
+    },
+    {
+      "customized" : false,
+      "dark" : "#F1F2F4E3",
+      "defaultDark" : "#F1F2F4E3",
+      "defaultLight" : "#131419E3",
+      "follows" : "hub.textPrimary at 89% opacity",
+      "group" : "hub",
+      "kind" : "text",
+      "light" : "#131419E3",
+      "readOn" : [
+        "hub.actionTint",
+        "hub.canvas",
+        "hub.surface",
+        "hub.navHighlight",
+        "hub.modal",
+        "hub.successBackground",
+        "hub.dangerTint",
+        "hub.sidebar.background",
+        "hub.card.background"
+      ],
+      "summary" : "Long-form prose in Hub documents: the conversation, inbox items, and meeting notes",
+      "token" : "hub.textBody"
+    },
+    {
+      "customized" : false,
+      "dark" : "#C5C9CF",
+      "defaultDark" : "#C5C9CF",
+      "defaultLight" : "#404040",
+      "group" : "hub",
+      "kind" : "text",
+      "light" : "#404040",
+      "readOn" : [
+        "hub.actionTint",
+        "hub.canvas",
+        "hub.surface",
+        "hub.navHighlight",
+        "hub.modal",
+        "hub.successBackground",
+        "hub.dangerTint",
+        "hub.sidebar.background",
+        "hub.card.background"
+      ],
+      "summary" : "Hub descriptions",
+      "token" : "hub.textSecondary"
+    },
+    {
+      "customized" : false,
+      "dark" : "#8E949C",
+      "defaultDark" : "#8E949C",
+      "defaultLight" : "#808080",
+      "group" : "hub",
+      "kind" : "text",
+      "light" : "#808080",
+      "readOn" : [
+        "hub.actionTint",
+        "hub.canvas",
+        "hub.surface",
+        "hub.navHighlight",
+        "hub.modal",
+        "hub.successBackground",
+        "hub.dangerTint",
+        "hub.sidebar.background",
+        "hub.card.background"
+      ],
+      "summary" : "Hub metadata and placeholders",
+      "token" : "hub.textTertiary"
+    },
+    {
+      "customized" : false,
+      "dark" : "#4B515A",
+      "defaultDark" : "#4B515A",
+      "defaultLight" : "#8D8D97",
+      "group" : "hub",
+      "kind" : "fill",
+      "light" : "#8D8D97",
+      "summary" : "Placeholder thumbnails and disabled fills in the Hub",
+      "token" : "hub.muted"
+    },
+    {
+      "customized" : false,
+      "dark" : "#FFFFFF",
+      "defaultDark" : "#FFFFFF",
+      "defaultLight" : "#FFFFFF",
+      "group" : "hub",
+      "kind" : "text",
+      "light" : "#FFFFFF",
+      "readOn" : [
+        "hub.action",
+        "hub.actionHover",
+        "hub.button.background"
+      ],
+      "summary" : "Text drawn on the Hub action fill",
+      "token" : "hub.textOnAction"
+    },
+    {
+      "customized" : false,
+      "dark" : "#4CD6A9",
+      "defaultDark" : "#4CD6A9",
+      "defaultLight" : "#108D6F",
+      "group" : "hub",
+      "kind" : "text",
+      "light" : "#108D6F",
+      "readOn" : [
+        "hub.actionTint",
+        "hub.canvas",
+        "hub.surface",
+        "hub.navHighlight",
+        "hub.modal",
+        "hub.successBackground",
+        "hub.dangerTint",
+        "hub.sidebar.background",
+        "hub.card.background"
+      ],
+      "summary" : "Hub success text and marks",
+      "token" : "hub.success"
+    },
+    {
+      "carries" : [
+        "hub.action",
+        "hub.textPrimary",
+        "hub.textBody",
+        "hub.textSecondary",
+        "hub.textTertiary",
+        "hub.success",
+        "hub.danger",
+        "hub.warning",
+        "hub.codeText",
+        "hub.badgeText",
+        "hub.link"
+      ],
+      "customized" : false,
+      "dark" : "#123A30",
+      "defaultDark" : "#123A30",
+      "defaultLight" : "#D7EEE4",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#D7EEE4",
+      "summary" : "Tint behind Hub success badges and added lines",
+      "token" : "hub.successBackground"
+    },
+    {
+      "customized" : false,
+      "dark" : "#FF6369",
+      "defaultDark" : "#FF6369",
+      "defaultLight" : "#CC2329",
+      "group" : "hub",
+      "kind" : "text",
+      "light" : "#CC2329",
+      "readOn" : [
+        "hub.actionTint",
+        "hub.canvas",
+        "hub.surface",
+        "hub.navHighlight",
+        "hub.modal",
+        "hub.successBackground",
+        "hub.dangerTint",
+        "hub.sidebar.background",
+        "hub.card.background"
+      ],
+      "summary" : "Hub error and destructive text and marks",
+      "token" : "hub.danger"
+    },
+    {
+      "carries" : [
+        "hub.action",
+        "hub.textPrimary",
+        "hub.textBody",
+        "hub.textSecondary",
+        "hub.textTertiary",
+        "hub.success",
+        "hub.danger",
+        "hub.warning",
+        "hub.codeText",
+        "hub.badgeText",
+        "hub.link"
+      ],
+      "customized" : false,
+      "dark" : "#33201F",
+      "defaultDark" : "#33201F",
+      "defaultLight" : "#FFF8F8",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#FFF8F8",
+      "summary" : "Tint behind destructive rows in the Hub",
+      "token" : "hub.dangerTint"
+    },
+    {
+      "customized" : false,
+      "dark" : "#F1A10D",
+      "defaultDark" : "#F1A10D",
+      "defaultLight" : "#B45309",
+      "group" : "hub",
+      "kind" : "text",
+      "light" : "#B45309",
+      "readOn" : [
+        "hub.actionTint",
+        "hub.canvas",
+        "hub.surface",
+        "hub.navHighlight",
+        "hub.modal",
+        "hub.successBackground",
+        "hub.dangerTint",
+        "hub.sidebar.background",
+        "hub.card.background"
+      ],
+      "summary" : "Hub warning text and marks",
+      "token" : "hub.warning"
+    },
+    {
+      "customized" : false,
+      "dark" : "#9DC2FF",
+      "defaultDark" : "#9DC2FF",
+      "defaultLight" : "#1D4ED8",
+      "group" : "hub",
+      "kind" : "text",
+      "light" : "#1D4ED8",
+      "readOn" : [
+        "hub.actionTint",
+        "hub.canvas",
+        "hub.surface",
+        "hub.navHighlight",
+        "hub.modal",
+        "hub.successBackground",
+        "hub.dangerTint",
+        "hub.sidebar.background",
+        "hub.card.background"
+      ],
+      "summary" : "Code blocks and inline code in Hub documents: the conversation, inbox items, and meeting notes",
+      "token" : "hub.codeText"
+    },
+    {
+      "customized" : false,
+      "dark" : "#B8BDC4",
+      "defaultDark" : "#B8BDC4",
+      "defaultLight" : "#595959",
+      "group" : "hub",
+      "kind" : "text",
+      "light" : "#595959",
+      "readOn" : [
+        "hub.actionTint",
+        "hub.canvas",
+        "hub.surface",
+        "hub.navHighlight",
+        "hub.modal",
+        "hub.successBackground",
+        "hub.dangerTint",
+        "hub.sidebar.background",
+        "hub.card.background"
+      ],
+      "summary" : "Neutral badge text in the Hub",
+      "token" : "hub.badgeText"
+    },
+    {
+      "customized" : false,
+      "dark" : "#2B3038",
+      "defaultDark" : "#2B3038",
+      "defaultLight" : "#E6E9F2",
+      "group" : "hub",
+      "kind" : "fill",
+      "light" : "#E6E9F2",
+      "summary" : "Chart bar track in the Hub",
+      "token" : "hub.barTrack"
+    },
+    {
+      "carries" : [
+        "hub.action",
+        "hub.textPrimary",
+        "hub.textBody",
+        "hub.textSecondary",
+        "hub.textTertiary",
+        "hub.success",
+        "hub.danger",
+        "hub.warning",
+        "hub.codeText",
+        "hub.badgeText",
+        "hub.link"
+      ],
+      "customized" : false,
+      "dark" : "#1C1F24",
+      "defaultDark" : "#1C1F24",
+      "defaultLight" : "#F9FAFF",
+      "follows" : "hub.surface",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#F9FAFF",
+      "summary" : "Fill of the Hub sidebar",
+      "token" : "hub.sidebar.background"
+    },
+    {
+      "carries" : [
+        "hub.action",
+        "hub.textPrimary",
+        "hub.textBody",
+        "hub.textSecondary",
+        "hub.textTertiary",
+        "hub.success",
+        "hub.danger",
+        "hub.warning",
+        "hub.codeText",
+        "hub.badgeText",
+        "hub.link"
+      ],
+      "customized" : false,
+      "dark" : "#1C1F24",
+      "defaultDark" : "#1C1F24",
+      "defaultLight" : "#F9FAFF",
+      "follows" : "hub.surface",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#F9FAFF",
+      "summary" : "Fill of Hub cards: settings cards, page cards, lists",
+      "token" : "hub.card.background"
+    },
+    {
+      "customized" : false,
+      "dark" : "#6699FF",
+      "defaultDark" : "#6699FF",
+      "defaultLight" : "#5284FF",
+      "follows" : "hub.action",
+      "group" : "hub",
+      "kind" : "text",
+      "light" : "#5284FF",
+      "readOn" : [
+        "hub.actionTint",
+        "hub.canvas",
+        "hub.surface",
+        "hub.navHighlight",
+        "hub.modal",
+        "hub.successBackground",
+        "hub.dangerTint",
+        "hub.sidebar.background",
+        "hub.card.background"
+      ],
+      "summary" : "Text links in the Hub and links in its documents",
+      "token" : "hub.link"
+    },
+    {
+      "carries" : [
+        "hub.textOnAction"
+      ],
+      "customized" : false,
+      "dark" : "#6699FF",
+      "defaultDark" : "#6699FF",
+      "defaultLight" : "#5284FF",
+      "follows" : "hub.action",
+      "group" : "hub",
+      "kind" : "background",
+      "light" : "#5284FF",
+      "summary" : "Fill of the Hub's primary buttons",
+      "token" : "hub.button.background"
+    }
+  ]
+}

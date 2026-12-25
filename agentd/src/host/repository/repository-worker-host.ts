@@ -1,8 +1,6 @@
-import { createRequire } from "node:module";
-import { extname } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { Worker } from "node:worker_threads";
+import type { Worker } from "node:worker_threads";
 import type { LogField } from "../../local-log.js";
+import { startLocalWorker } from "../../local-worker.js";
 import { hasSignalableProcessGroups } from "../../platform/process-control.js";
 import { killProcessTree, type StartedBetween } from "../../platform/process-tree.js";
 import type { RepositoryRemoteAction } from "./repository-service.js";
@@ -309,23 +307,6 @@ function signalGroups(groups: ReadonlyArray<readonly [number, StartedBetween]>, 
   for (const [pid, startedAt] of groups) void killProcessTree(pid, { signal, startedAt, gitShell: true });
 }
 
-/**
- * Starts the worker for the entry next to this module. The packaged Host runs compiled JavaScript and starts it directly. Under
- * tsx (the dev Host, the tests) a worker does not inherit tsx's loader hooks, so a relative `.js` import of a `.ts` file fails in
- * it: the worker first registers tsx itself, then imports the TypeScript entry.
- */
 function createRepositoryWorker(maxHeapMb: number, appSupportDir: string | undefined): Worker {
-  const extension = extname(fileURLToPath(import.meta.url));
-  const entry = new URL(`./repository-worker${extension}`, import.meta.url);
-  const resourceLimits = { maxOldGenerationSizeMb: maxHeapMb, maxYoungGenerationSizeMb: 32 };
-  if (extension !== ".ts") return new Worker(entry, { resourceLimits, workerData: { appSupportDir } });
-  const tsxApi = pathToFileURL(createRequire(import.meta.url).resolve("tsx/esm/api")).href;
-  const bootstrap = [
-    'const { workerData } = require("node:worker_threads");',
-    "(async () => {",
-    "  (await import(workerData.tsxApi)).register();",
-    "  await import(workerData.entry);",
-    "})().catch((error) => setImmediate(() => { throw error; }));",
-  ].join("\n");
-  return new Worker(bootstrap, { eval: true, workerData: { tsxApi, entry: entry.href, appSupportDir }, resourceLimits });
+  return startLocalWorker(import.meta.url, "repository-worker", { appSupportDir }, { resourceLimits: { maxOldGenerationSizeMb: maxHeapMb, maxYoungGenerationSizeMb: 32 } });
 }

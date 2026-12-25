@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { writeConnectionInfo } from "@src/connection-info-store";
 import { AppSettingsService } from "@src/features/app-settings/app-settings-service";
 import { AppSettingsStore } from "@src/features/app-settings/app-settings-store";
+import { ThemeImageLibrary } from "@src/features/ui-theme/image-library";
 import { readSecretStatuses } from "@src/features/app-settings/secret-status";
 import { mainContext, RemoteTurnStack, type MainHandle } from "@src/gateway/__tests__/remote-turn-stack";
 import { appSettingsPath } from "@src/host/background-environment";
@@ -53,6 +54,7 @@ beforeAll(async () => {
   await writeFile(appSettingsPath(settingsFolder), JSON.stringify({ onboardingProgress: { practiceStarted: false, completion: "skipped" } }));
   const settings = new AppSettingsService({
     store: new AppSettingsStore({ file: appSettingsPath(settingsFolder), context: { appSupportDir: settingsFolder, systemLanguages: () => ["en"] } }),
+    themeImages: new ThemeImageLibrary(settingsFolder),
     readSecrets: () => readSecretStatuses(async (account) => stored[account]),
     openSecret: storeOf,
   });

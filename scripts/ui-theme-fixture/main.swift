@@ -1,4 +1,4 @@
-// Records what Picky's Swift theme code makes of each document in contracts/ui-theme/theme-documents.json.
+// Records what Picky's Swift theme code makes of each document in contracts/ui-theme/theme-documents.json. The other two uses: Answers.swift.
 // Compiled with the theme sources by scripts/ui-theme-fixture/run.sh; not part of the app.
 
 import Foundation
@@ -22,6 +22,15 @@ func object(_ image: PickyThemeImageSource) -> [String: String] {
     fields["file"] = image.file
     fields["symbol"] = image.symbol
     return fields
+}
+
+if CommandLine.arguments[1] == "--answers" {
+    try recordAnswers(CommandLine.arguments[2])
+    exit(0)
+}
+if CommandLine.arguments[1] == "--table" {
+    try writeTable()
+    exit(0)
 }
 
 let path = CommandLine.arguments[1]

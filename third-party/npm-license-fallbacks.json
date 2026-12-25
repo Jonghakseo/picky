@@ -5,6 +5,10 @@
       "file": "third-party/npm-license-fallbacks/earendil-works-pi-LICENSE.txt",
       "source": "the LICENSE of the upstream repository github.com/earendil-works/pi"
     },
+    "@resvg/resvg-wasm": {
+      "file": "third-party/npm-license-fallbacks/mpl-2.0-LICENSE.txt",
+      "source": "the LICENSE of the upstream repository github.com/thx/resvg-js (Mozilla Public License 2.0, unmodified)"
+    },
     "@aws-sdk/credential-provider-http": {
       "sameTextAs": "@aws-sdk/core",
       "source": "the license file of @aws-sdk/core from the same aws-sdk-js-v3 repository"

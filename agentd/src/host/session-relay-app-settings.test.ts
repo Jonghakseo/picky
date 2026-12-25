@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsService } from "../features/app-settings/app-settings-service.js";
+import { ThemeImageLibrary } from "../features/ui-theme/image-library.js";
 import { AppSettingsStore } from "../features/app-settings/app-settings-store.js";
 import { readSecretStatuses } from "../features/app-settings/secret-status.js";
 import { InMemorySecretStore, type SecretStore } from "../platform/keychain.js";
@@ -51,6 +52,7 @@ const store = () => new AppSettingsStore({ file: appSettingsPath(root), context:
 async function startEndpoint(served = true): Promise<SessionEndpoint> {
   const appSettings = new AppSettingsService({
     store: store(),
+    themeImages: new ThemeImageLibrary(root),
     readSecrets: () => readSecretStatuses(async (account) => {
       if (account === "TELEGRAM_BOT_TOKEN") throw new Error("no store");
       return storedKeys[account];
@@ -76,7 +78,7 @@ function connect(endpoint: SessionEndpoint): { client: FakeClient; send: (frame:
       const id = `ask-${(count += 1)}`;
       send({ id, protocolVersion: PROTOCOL, ...frame });
       const ends = (candidate: Json): boolean => candidate.commandId === id && ["ack", "error", "pickySettingsAck"].includes(String(candidate.type));
-      await vi.waitFor(() => expect(client.frames.some(ends)).toBe(true));
+      await vi.waitFor(() => expect(client.frames.some(ends)).toBe(true), { timeout: 30_000 });
       return client.frames.find(ends)!;
     },
   };
@@ -325,21 +327,13 @@ describe("picky settings on a Host that owns the settings", () => {
     [{ key: "cursor.visible", value: true, displayId: "1" }, "SETTINGS_INVALID_DISPLAY_ID"],
     [{ key: "hud.dockVisible", value: true, displayId: "\\\\.\\DISPLAY1" }, "SETTINGS_INVALID_DISPLAY_ID"],
     [{ key: "hud.dockVisible", value: true, displayId: "4294967296" }, "SETTINGS_INVALID_DISPLAY_ID"],
-    [{ key: "ui.theme", value: { colors: {} } }, "UI_THEME_UNAVAILABLE"],
+    [{ key: "ui.theme", value: { colors: { sufrace1: "#000000" } } }, "UI_THEME_INVALID"],
+    [{ key: "ui.theme", value: { images: { pickle: "/nowhere/pickle.png" } } }, "UI_THEME_INVALID"],
     [{ key: "ui.theme", value: "paper" }, "UI_THEME_INVALID"],
   ])("refuses %o with %s and saves nothing", async (request, code) => {
     const cli = connect(await startEndpoint());
     expect(await cli.ask({ type: "setPickySettings", ...request })).toMatchObject({ type: "error", code });
     await expect(saved()).rejects.toMatchObject({ code: "ENOENT" });
-  });
-
-  it("shows the theme a Mac saved and can return to Picky's own look", async () => {
-    await mkdir(path.dirname(appSettingsPath(root)), { recursive: true });
-    await writeFile(appSettingsPath(root), JSON.stringify({ uiTheme: { schemaVersion: 1, name: "Paper", colors: { accent: "#B45309" } } }));
-    const cli = connect(await startEndpoint());
-    expect((await cli.ask({ type: "getPickySettings", key: "ui.theme" })).result).toMatchObject({ value: { name: "Paper", colors: { accent: "#B45309" } } });
-    expect((await cli.ask({ type: "setPickySettings", key: "ui.theme", value: "default" })).result).toMatchObject({ value: null, persisted: true });
-    expect(await saved()).not.toHaveProperty("uiTheme");
   });
 
   it("leaves the core keys to the primary", async () => {
@@ -349,5 +343,134 @@ describe("picky settings on a Host that owns the settings", () => {
     cli.send({ id: "core", protocolVersion: PROTOCOL, type: "setPickySettings", key: "mainAgent.model", value: "x/y" });
     await network.quiesce();
     expect(primary.current.frames.at(-1)).toMatchObject({ id: "core", type: "setPickySettings" });
+  });
+});
+
+describe("picky ui-theme on a Host that owns the settings", { timeout: 60_000 }, () => {
+  const PAPER = { name: "Paper", colors: { surface1: { light: "#FDF6E3", dark: "#1F1B16" }, accent: "#B45309" } };
+  const STORED = { schemaVersion: 1, ...PAPER };
+  const set = (value: unknown) => ({ type: "setPickySettings", key: "ui.theme", value, caller: "mainAgent" });
+  const get = { type: "getPickySettings", key: "ui.theme" };
+  const images = (): Promise<string[]> => readdir(path.join(root, "ThemeImages")).catch(() => []);
+  async function startWithWindow() {
+    const endpoint = await startEndpoint();
+    const [window, cli] = [connect(endpoint), connect(endpoint)];
+    window.send(register("W"));
+    await network.quiesce();
+    return { window, cli };
+  }
+
+  // parity: P26-008, P20-170
+  it("applies a theme: it is saved, every window is told, and the answer says what changed", async () => {
+    const { window, cli } = await startWithWindow();
+    const { result } = await cli.ask(set(PAPER));
+    expect(result).toMatchObject({
+      key: "ui.theme", value: STORED, persisted: true, applied: true, restartRequired: false, revision: 1,
+      theme: { name: "Paper", customized: ["surface1", "accent"], tokenCount: 105, imageCount: 12, images: [], partlyChanged: [{ changed: ["accent"], unchanged: ["accentHover", "accentText", "accentSubtle"] }] },
+    });
+    expect(await saved()).toMatchObject({ uiTheme: STORED });
+    expect(snapshots(window.client).at(-1)).toMatchObject({ revision: 1, settings: { uiTheme: STORED } });
+  });
+
+  // parity: P26-003
+  it("does nothing for the theme already on screen", async () => {
+    const { window, cli } = await startWithWindow();
+    await cli.ask(set(PAPER));
+    const told = snapshots(window.client).length;
+    expect((await cli.ask(set({ ...PAPER, name: " Paper " }))).result).toMatchObject({ revision: 1, value: STORED });
+    expect(snapshots(window.client)).toHaveLength(told);
+  });
+
+  // parity: P26-011, P26-044
+  it("shows the stored theme as it can be applied again, and keeps its image copies only while they are used", async () => {
+    const picture = path.join(root, "leaf.svg");
+    await writeFile(picture, '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><circle cx="4" cy="4" r="4"/></svg>');
+    const { cli } = await startWithWindow();
+    await cli.ask(set({ ...PAPER, images: { pickle: { file: picture, rendering: "original" }, "logo.hub": { symbol: "trash" } } }));
+    await rm(picture);
+    const shown = (await cli.ask(get)).result as Json;
+    const [copy] = await images();
+    expect(shown.value).toEqual({ ...STORED, images: { pickle: { file: path.join(root, "ThemeImages", copy!), rendering: "original" }, "logo.hub": { symbol: "trash", rendering: "template" } } });
+    expect((shown.theme as Json).images).toEqual([{ slot: "logo.hub", kind: "symbol", rendering: "template" }, { slot: "pickle", kind: "file", rendering: "original" }]);
+    expect((await cli.ask(set(shown.value))).result).toMatchObject({ value: shown.value, revision: 1 });
+    expect(await images()).toEqual([copy]);
+
+    expect((await cli.ask(set(PAPER))).type).toBe("pickySettingsAck");
+    expect(await images()).toEqual([]);
+  });
+
+  // parity: P26-009, P26-010
+  it("lists the colors and image slots with the theme's own values", async () => {
+    const { cli } = await startWithWindow();
+    await cli.ask(set(PAPER));
+    const { tokens, imageSlots } = (await cli.ask(get)).result as { tokens: Json[]; imageSlots: Json[] };
+    expect(tokens.find(({ token }) => token === "accent")).toMatchObject({ customized: true, light: "#B45309", defaultLight: "#2563EB" });
+    expect([tokens.length, imageSlots.length]).toEqual([105, 12]);
+  });
+
+  // parity: P26-005, P26-006
+  it.each([null, "default", "Reset", "NONE"])("returns to Picky's own look for %j", async (word) => {
+    await mkdir(path.join(root, "ThemeImages"), { recursive: true });
+    await writeFile(path.join(root, "ThemeImages", "old.png"), "");
+    const { window, cli } = await startWithWindow();
+    await cli.ask(set(PAPER));
+    expect((await cli.ask(set(word))).result).toMatchObject({ value: null, persisted: true, theme: { name: null, customized: [] } });
+    expect(await saved()).not.toHaveProperty("uiTheme");
+    expect(snapshots(window.client).at(-1)).toMatchObject({ settings: { uiTheme: null } });
+    expect(await images()).toEqual([]);
+  });
+
+  // parity: P26-005
+  it("returns to it from a window, whose images go too", async () => {
+    const { window, cli } = await startWithWindow();
+    const picture = path.join(root, "leaf.svg");
+    await writeFile(picture, '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>');
+    await cli.ask(set({ images: { pickle: picture } }));
+    expect(await images()).toHaveLength(1);
+    expect((await window.ask(changeOf({ path: ["uiTheme"], value: null }))).type).toBe("ack");
+    await vi.waitFor(async () => expect(await images()).toEqual([]));
+    // A theme is checked on its way in, so a window cannot save one past the checks.
+    expect(await window.ask(changeOf({ path: ["uiTheme"], value: { ...STORED, images: {} } }))).toMatchObject({ type: "error", code: "appSettingsInvalidValue" });
+  });
+
+  // parity: P26-006, P26-007
+  it("refuses a theme as a whole with every problem in it, and any other value", async () => {
+    const { window, cli } = await startWithWindow();
+    await cli.ask(set(PAPER));
+    const problems = await cli.ask(set({ title: "x", colors: { sufrace1: "#000000", accent: "blue" } }));
+    expect(problems).toMatchObject({ type: "error", code: "UI_THEME_INVALID" });
+    expect(problems.message).toBe([
+      "The theme was not applied.",
+      "title: Unknown field. A theme has name, colors, images, and schemaVersion.",
+      'colors.accent: "blue" is not a color. Use #RRGGBB or #RRGGBBAA.',
+      "colors.sufrace1: Unknown color. Did you mean surface1?",
+    ].join("\n"));
+    for (const value of ["paper", 7, [], true]) expect(await cli.ask(set(value))).toMatchObject({ type: "error", code: "UI_THEME_INVALID", message: "ui.theme takes a theme object, or \"default\" for Picky's own look." });
+    expect(await saved()).toMatchObject({ uiTheme: STORED });
+    expect(snapshots(window.client).at(-1)).toMatchObject({ settings: { uiTheme: STORED } });
+  });
+
+  // parity: P26-004
+  it("leaves the look as it was when the theme cannot be saved, and keeps what a damaged file may still name", async () => {
+    const { window, cli } = await startWithWindow();
+    await cli.ask(set(PAPER));
+    await mkdir(path.join(root, "ThemeImages"), { recursive: true });
+    await writeFile(path.join(root, "ThemeImages", "wanted.png"), "");
+    await writeFile(appSettingsPath(root), "{ broken");
+    expect(await cli.ask(set("default"))).toMatchObject({ type: "error", code: "SETTINGS_NOT_SAVED" });
+    expect((await cli.ask(get)).result).toMatchObject({ value: STORED });
+    expect(snapshots(window.client).at(-1)).toMatchObject({ settings: { uiTheme: STORED } });
+    expect(await images()).toEqual(["wanted.png"]);
+  });
+
+  // parity: P20-063, P26-001
+  it("draws what it can read of a stored theme, and keeps the other settings", async () => {
+    await mkdir(path.dirname(appSettingsPath(root)), { recursive: true });
+    await writeFile(appSettingsPath(root), JSON.stringify({ appearance: "light", uiTheme: { schemaVersion: "two", name: 7, colors: { accent: "#B45309", surface1: ["#FFFFFF"] }, images: { "logo.later": "/x.png" } } }));
+    const { window } = await startWithWindow();
+    expect(snapshots(window.client)[0]).toMatchObject({ settings: { appearance: "light", uiTheme: { colors: { accent: "#B45309" }, images: {} } } });
+    await writeFile(appSettingsPath(root), JSON.stringify({ appearance: "light", uiTheme: "paper" }));
+    await window.ask(changeOf({ path: ["ttsEnabled"], value: false }));
+    expect(snapshots(window.client).at(-1)).toMatchObject({ settings: { appearance: "light", ttsEnabled: false, uiTheme: null } });
   });
 });

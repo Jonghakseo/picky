@@ -3,7 +3,10 @@ import { sortPickySettingsEntries } from "../settings/handlers.js";
 import { SettingsControlError } from "../settings/settings-control-broker.js";
 import type { AppSettingsSnapshot, AppSettingsStore } from "./app-settings-store.js";
 import { AppSettingsError, applyAppSettingChanges, type AppSettingChange, type AppSettingsErrorCode, type ChangeEffects } from "./change-rules.js";
-import { appSettingCliChanges, appSettingCliMetadata, appSettingCliValue, checkAppSettingAccess, type AppSettingSetInput } from "./cli-exposure.js";
+import { appSettingCliChanges, appSettingCliMetadata, appSettingCliValue, checkAppSettingAccess, THEME_KEY, type AppSettingSetInput } from "./cli-exposure.js";
+import { themeLists, themeReportAnswer } from "../ui-theme/answers.js";
+import { storableTheme } from "../ui-theme/apply-theme.js";
+import type { ThemeImageLibrary } from "../ui-theme/image-library.js";
 import { rememberSecrets } from "./remembered-secrets.js";
 import { openStoredSecret, readAppSecret, readSecretStatuses, writeAppSecret, type OpenAppSecret, type SecretStatuses, type SpeechSecretAccount } from "./secret-status.js";
 
@@ -23,6 +26,8 @@ export type AppSettingsRequest = { id: string; type: "getAppSettings" } | { id: 
 
 export interface AppSettingsServiceOptions {
   store: AppSettingsStore;
+  /** Picky's copies of a theme's images. */
+  themeImages: ThemeImageLibrary;
   readSecrets?: () => Promise<SecretStatuses>;
   /** Where the speech services' API keys are. */
   openSecret?: OpenAppSecret;
@@ -78,6 +83,7 @@ export class AppSettingsService {
       }
       this.publish({ client, commandId: command.id });
       client.ackAppSettingsCommand(command.id);
+      if (command.type === "changeAppSettings" && command.changes.some(({ path: [key] }) => key === "uiTheme")) await this.dropUnusedImages();
     });
   }
 
@@ -129,27 +135,39 @@ export class AppSettingsService {
 
   async cliGet(key: string): Promise<Record<string, unknown>> {
     await this.ready;
-    return { key, value: appSettingCliValue(key, this.options.store.snapshot().settings) };
+    const { settings } = this.options.store.snapshot();
+    // With the names a theme may set: all `picky ui-theme-*` needs in one answer.
+    return { key, value: appSettingCliValue(key, settings), ...(key === THEME_KEY ? themeLists(settings.uiTheme) : {}) };
   }
 
   cliSet(input: AppSettingSetInput): Promise<Record<string, unknown>> {
     return this.serialize(async () => {
       const entry = checkAppSettingAccess(input);
+      const isTheme = entry.key === THEME_KEY;
+      const checked = isTheme ? { ...input, value: await storableTheme(input.value, this.options.themeImages) } : input;
       let saved: AppSettingsSnapshot;
       try {
-        saved = await this.save((settings) => appSettingCliChanges(input, settings));
+        saved = await this.save((settings) => appSettingCliChanges(checked, settings), isTheme);
       } catch (error) {
         if (error instanceof AppSettingsError) throw new SettingsControlError(error.code === "appSettingsInvalidValue" ? "SETTINGS_VALUE_INVALID" : "SETTINGS_NOT_SAVED", error.message);
         throw error;
       } finally {
+        // Saved first, then shown: a theme on screen that the next start does not have would mislead.
         this.publish();
+        if (isTheme) await this.dropUnusedImages();
       }
-      return { key: input.key, value: appSettingCliValue(input.key, saved.settings, input.displayId), persisted: true, applied: true, restartRequired: entry.restartRequired, revision: saved.revision };
+      return { key: input.key, value: appSettingCliValue(input.key, saved.settings, input.displayId), persisted: true, applied: true, restartRequired: entry.restartRequired, revision: saved.revision, ...(isTheme ? { theme: themeReportAnswer(saved.settings.uiTheme) } : {}) };
     });
   }
 
-  private save(changesFor: (settings: AppSettingsSnapshot["settings"]) => readonly AppSettingChange[]): Promise<AppSettingsSnapshot> {
-    return this.options.store.update((settings) => applyAppSettingChanges(settings, changesFor(settings), this.options.effects));
+  private save(changesFor: (settings: AppSettingsSnapshot["settings"]) => readonly AppSettingChange[], isThemeChecked = false): Promise<AppSettingsSnapshot> {
+    return this.options.store.update((settings) => applyAppSettingChanges(settings, changesFor(settings), { ...this.options.effects, isThemeChecked }));
+  }
+
+  private async dropUnusedImages(): Promise<void> {
+    const { file, settings } = this.options.store.snapshot();
+    // A damaged file may name images that are wanted once it is repaired.
+    if (file !== "unreadable") await this.options.themeImages.removeUnreferenced(settings.uiTheme);
   }
 
   private state(): AppSettingsState {

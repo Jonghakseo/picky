@@ -2,6 +2,7 @@ import { AppSettingsService } from "../features/app-settings/app-settings-servic
 import { AppSettingsStore } from "../features/app-settings/app-settings-store.js";
 import { CORE_SETTING_CLI_ENTRIES, coreSettingMetadata } from "../features/core-settings/cli-exposure.js";
 import { CoreSettingsValuesSchema } from "../features/core-settings/schema.js";
+import { ThemeImageLibrary } from "../features/ui-theme/image-library.js";
 import type { LogField } from "../local-log.js";
 import { macAppOwnsSettings } from "../platform/mac-app-settings.js";
 import { systemPreferredLanguages } from "../platform/system-language.js";
@@ -37,6 +38,7 @@ export function createHostAppSettings(input: HostAppSettingsInput): AppSettingsS
       context: { appSupportDir: input.appSupportDir, systemLanguages: systemPreferredLanguages },
       ...log,
     }),
+    themeImages: new ThemeImageLibrary(input.appSupportDir),
     effects: { env: input.env },
     coreEntries: async () => {
       const core = CoreSettingsValuesSchema.safeParse(await input.readCoreSettings());

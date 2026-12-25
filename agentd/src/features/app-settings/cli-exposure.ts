@@ -1,4 +1,5 @@
 import { SettingsControlError } from "../settings/settings-control-broker.js";
+import { themeValue } from "../ui-theme/answers.js";
 import { APP_SETTING_CLI_ENTRIES, type AppSettingCliEntry, type AppSettings } from "./catalog.generated.js";
 import type { AppSettingChange } from "./change-rules.js";
 
@@ -14,8 +15,7 @@ export interface AppSettingSetInput {
   caller?: "mainAgent";
 }
 
-const THEME_KEY = "ui.theme";
-const STANDARD_LOOK_WORDS: ReadonlySet<string> = new Set(["default", "reset", "none"]);
+export const THEME_KEY = "ui.theme";
 
 export function appSettingCliEntry(key: string): AppSettingCliEntry {
   const entry = APP_SETTING_CLI_ENTRIES.find((candidate) => candidate.key === key);
@@ -30,7 +30,7 @@ export function appSettingCliValue(key: string, settings: AppSettings, displayId
     case "hud.dockSizePreset": return settings.hudDockSizePreset;
     case "cursor.visible": return settings.cursor.showPiCursor;
     case "appearance": return settings.appearance;
-    case THEME_KEY: return settings.uiTheme;
+    case THEME_KEY: return themeValue(settings.uiTheme);
     case "voice.ttsEnabled": return settings.ttsEnabled;
     case "voice.ttsSkipWhileMuted": return settings.ttsSkipWhileMuted;
     case "notifications.notifyOnFailed": return settings.notifications.notifyOnFailed;
@@ -68,10 +68,10 @@ function isDisplayId(text: string): boolean {
   return /^\d+$/.test(text) && Number(text) <= 0xffff_ffff;
 }
 
-/** The edits a set makes to `settings`. */
+/** The edits a set makes to `settings`. A theme comes checked, as it is to be stored (../ui-theme/apply-theme.ts). */
 export function appSettingCliChanges(input: AppSettingSetInput, settings: AppSettings): AppSettingChange[] {
   const entry = checkAppSettingAccess(input);
-  if (entry.key === THEME_KEY) return [{ path: ["uiTheme"], value: themeValue(input.value) }];
+  if (entry.key === THEME_KEY) return [{ path: ["uiTheme"], value: input.value }];
   const value = nextValue(entry, input, settings);
   switch (entry.key) {
     case "hud.dockVisible": return dockVisibilityChanges(value, input.displayId, settings);
@@ -109,14 +109,4 @@ function nextValue(entry: AppSettingCliEntry, input: AppSettingSetInput, setting
   if (typeof input.value !== "string") throw new SettingsControlError("SETTINGS_VALUE_INVALID", `Picky setting requires a string: ${entry.key}`);
   if (!entry.choices?.includes(input.value)) throw new SettingsControlError("SETTINGS_VALUE_INVALID", `Unsupported value for ${entry.key}: ${input.value}`);
   return input.value;
-}
-
-/**
- * Only Picky's own look can be set. The Mac app checks a theme's contrast and makes its own copies of the images before it saves one
- * (`PickyThemeValidator`, `PickyThemeImageLibrary`); until those checks exist here, saving a theme would skip them.
- */
-function themeValue(value: unknown): null {
-  if (value === null || (typeof value === "string" && STANDARD_LOOK_WORDS.has(value.toLowerCase()))) return null;
-  if (typeof value === "object") throw new SettingsControlError("UI_THEME_UNAVAILABLE", "The theme was not applied.\nThis Picky cannot check a theme yet. \"default\" returns to Picky's own look.");
-  throw new SettingsControlError("UI_THEME_INVALID", "ui.theme takes a theme object, or \"default\" for Picky's own look.");
 }

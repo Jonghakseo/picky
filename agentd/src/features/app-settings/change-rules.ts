@@ -34,6 +34,8 @@ export interface ChangeEffects {
   homeDir?: string;
   isDirectory?: (folder: string) => boolean;
   isExecutable?: (file: string) => boolean;
+  /** The theme among the changes has passed Picky's checks and names its own image copies (../ui-theme/). Nobody but the service says so. */
+  isThemeChecked?: boolean;
 }
 
 /** The speech providers each direction can use (`PickyVoiceProviderSelection.cases(for:)`). */
@@ -59,6 +61,9 @@ export function applyAppSettingChanges(current: AppSettings, changes: readonly A
       changeInside(next, key, rest, change);
     }
     changed.add(key);
+  }
+  if (changed.has("uiTheme") && next.uiTheme !== null && !effects.isThemeChecked) {
+    throw new AppSettingsError("appSettingsInvalidValue", "A theme is applied with `picky ui-theme-apply`, which checks its colors and copies its images.");
   }
   for (const key of changed) Object.assign(next, { [key]: usableValue(key, next[key], effects) });
   for (const change of changes) if ("value" in change && change.path.length > 1) requireKept(next, change.path);
@@ -99,9 +104,6 @@ function usableValue(key: AppSettingKey, value: unknown, effects: ChangeEffects)
   const usable = parsed.data;
   if (key === "sttProvider" && !TRANSCRIPTION_PROVIDERS.has(usable as string)) throw new AppSettingsError("appSettingsInvalidValue", `${String(usable)} cannot transcribe speech.`);
   if (key === "ttsProvider" && !SPEECH_PROVIDERS.has(usable as string)) throw new AppSettingsError("appSettingsInvalidValue", `${String(usable)} cannot speak.`);
-  if (key === "uiTheme" && usable !== null) {
-    throw new AppSettingsError("appSettingsInvalidValue", "A theme cannot be applied here yet: its colors and images are checked by the Mac app only.");
-  }
   if (key === "mainAgentCwd" || key === "piBinaryPath" || key === "piCodingAgentDir") return usablePath(key, usable as string, effects);
   if (typeof usable !== "string") return usable;
   const text = APP_SETTINGS_CATALOG[key]?.trimmed ? usable.trim() : usable;

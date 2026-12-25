@@ -137,7 +137,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 ### Other notes
 
 - `standardwebhooks` 1.1.1: MIT per package.json; upstream repository LICENSE is Apache-2.0. The upstream text is in `licenses/npm-packages.txt`.
-- Some published packages ship no license file: `@aws-sdk/credential-provider-http` 3.972.73, `@aws-sdk/credential-provider-login` 3.972.78, `@aws-sdk/nested-clients` 3.997.45, the `@earendil-works/*` packages, `agent-base` 6.0.2, `data-uri-to-buffer` 4.0.1, `https-proxy-agent` 5.0.1, `proxy-agent-negotiate` 1.1.0, `standardwebhooks` 1.1.1. `licenses/npm-packages.txt` states for each which source the text came from (`third-party/npm-license-fallbacks.json`).
+- Some published packages ship no license file: `@aws-sdk/credential-provider-http` 3.972.73, `@aws-sdk/credential-provider-login` 3.972.78, `@aws-sdk/nested-clients` 3.997.45, the `@earendil-works/*` packages, `@resvg/resvg-wasm` 2.6.2, `agent-base` 6.0.2, `data-uri-to-buffer` 4.0.1, `https-proxy-agent` 5.0.1, `proxy-agent-negotiate` 1.1.0, `standardwebhooks` 1.1.1. `licenses/npm-packages.txt` states for each which source the text came from (`third-party/npm-license-fallbacks.json`).
 - Packages that appear in more than one place (the main runtime, the provider capsule, the phone web app) are listed once, with every place named.
 
 ### Package list
@@ -188,6 +188,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @protobufjs/path | 1.1.2 | BSD-3-Clause | agentd runtime |
 | @protobufjs/pool | 1.1.0 | BSD-3-Clause | agentd runtime |
 | @protobufjs/utf8 | 1.1.2 | BSD-3-Clause | agentd runtime |
+| @resvg/resvg-wasm | 2.6.2 | MPL-2.0 | agentd runtime |
 | @ryan_nookpi/pi-extension-enhanced-bash | 0.1.0 | MIT | async provider capsule (vendored source) |
 | @ryan_nookpi/pi-extension-subagent | 0.7.2 | MIT | async provider capsule (vendored source) |
 | @silvia-odwyer/photon-node | 0.3.4 | Apache-2.0 | agentd runtime |

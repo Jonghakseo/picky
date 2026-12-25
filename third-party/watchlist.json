@@ -91,6 +91,53 @@
       ]
     },
     {
+      "id": "theme-image-decoders",
+      "name": "Decoders of theme images (@silvia-odwyer/photon-node, @resvg/resvg-wasm)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "silvia-odwyer/photon",
+          "npm": "@silvia-odwyer/photon-node"
+        },
+        {
+          "repo": "thx/resvg-js",
+          "npm": "@resvg/resvg-wasm"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "agentd/package.json",
+          "contains": "\"@silvia-odwyer/photon-node\": \"0.3.4\""
+        },
+        {
+          "path": "agentd/package.json",
+          "contains": "\"@resvg/resvg-wasm\": \"2.6.2\""
+        }
+      ],
+      "packages": [
+        "npm:@silvia-odwyer/photon-node",
+        "npm:@resvg/resvg-wasm"
+      ],
+      "usedFor": "The Windows Host draws a user theme's image files (PNG, JPEG, TIFF, GIF, SVG) once into its own small PNGs. The Mac app uses ImageIO and AppKit and never starts them.",
+      "usedIn": [
+        "agentd/src/features/ui-theme/raster.ts"
+      ],
+      "watchFor": [
+        "Decoder and SVG parser advisories. Photon is also in the tree through pi-coding-agent, so keep one version.",
+        "Whether resvg-wasm starts to load fonts or references by itself."
+      ],
+      "security": {
+        "level": "high",
+        "why": "Parses image files an agent or a user names. WebAssembly in a worker thread of the Host, without file or network access of its own; SVG is checked by svg-inspector.ts first."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
       "id": "chrome-devtools-mcp",
       "name": "chrome-devtools-mcp (CDP engine behind `picky chrome`)",
       "kind": "package",

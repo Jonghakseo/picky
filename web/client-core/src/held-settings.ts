@@ -1,6 +1,6 @@
 /**
  * Changes of the settings made while the Host is away (`PickyCoreSettingsMirror`): they show at once, and are sent when it is back. In memory
- * only, so a change made while it is away is lost when Picky quits before that. One that the Host then refuses goes without a word.
+ * only, so a change made while it is away is lost when Picky quits before that. One that the Host then refuses is told (`SettingsState.refused`).
  */
 import type { SettingChange } from "./page/protocol";
 

@@ -67,10 +67,13 @@ export class SettingsDelivery {
       settings.held.settle(owner, changes);
     } catch (error) {
       if (!(error instanceof HostCommandError)) throw error;
+      // One that was changed again meanwhile has gone to the Host with its newer value: the older one must not follow it, nor be told.
+      const waits = (change: SettingChange): boolean => settings.held.list(owner).includes(change);
       if (changes.length > 1) {
-        for (const change of changes) await this.sendHeld(owner, [change]);
+        for (const change of changes) if (waits(change)) await this.sendHeld(owner, [change]);
         return;
       }
+      if (!waits(changes[0]!)) return;
       log("a setting changed while the Host was away was refused", { owner, code: error.code });
       settings.held.settle(owner, changes);
       settings.heldRefused(changes[0]!, error);

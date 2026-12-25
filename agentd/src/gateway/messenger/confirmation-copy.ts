@@ -16,6 +16,7 @@
  */
 import type { PickyExtensionUiRequest } from "../../protocol.js";
 import { remoteMayOfferVaultScope } from "../../remote/vault-approval.js";
+import { forComputer } from "../computer-copy.js";
 import type { MessengerLanguage } from "./copy.js";
 
 type Presentation = NonNullable<PickyExtensionUiRequest["presentation"]>;
@@ -111,13 +112,17 @@ const en: ConfirmationCopy = {
   deadline: (seconds) => `Denied if there's no answer within ${seconds} seconds.`,
 };
 
+/** As written, for a Mac. */
+export const CONFIRMATION_COPY = { ko, en };
+const OWN = { ko: forComputer(ko), en: forComputer(en) };
+
 /** The messenger's wording for a confirmation Picky authored, or undefined when it cannot be shown here. */
 export function messengerConfirmation(request: PickyExtensionUiRequest, language: MessengerLanguage): MessengerConfirmation | undefined {
   const presentation = request.presentation;
   if (!presentation || request.method !== "askUserQuestion") return undefined;
   const question = request.questions?.length === 1 ? request.questions[0] : undefined;
   if (!question || question.type !== "radio" || !question.options || question.options.length === 0) return undefined;
-  const copy = language === "ko" ? ko : en;
+  const copy = OWN[language];
   if (presentation.code === "vaultUseApproval") {
     if (question.id !== "scope") return undefined;
     const { title, detail } = vaultText(presentation.params, copy);

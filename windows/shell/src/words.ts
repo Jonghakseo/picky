@@ -12,6 +12,7 @@ export const WORDS = {
   newPickle: { key: "hud.folderPicker.start", en: "Start", ko: "시작" },
   continuePickle: { key: "hud.workingFolder.panel.prompt", en: "Continue", ko: "이어가기" },
   quit: { key: "common.quit", en: "Quit", ko: "종료" },
+  restart: { key: "common.restart", en: "Restart", ko: "재시작" },
 } as const;
 
 export const words = (language: Language) => (word: keyof typeof WORDS): string => WORDS[word][language];

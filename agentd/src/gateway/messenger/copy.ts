@@ -5,6 +5,8 @@
  *
  * These are the bot's own lines. Agent replies are forwarded as they are.
  */
+import { forComputer } from "../computer-copy.js";
+
 export type MessengerLanguage = "ko" | "en";
 
 export function messengerLanguage(languageCode: string | undefined): MessengerLanguage {
@@ -233,6 +235,11 @@ const en: Copy = {
 
 export type MessengerCopy = Copy;
 
+const OWN = { ko: forComputer(ko), en: forComputer(en) };
+
 export function messengerCopy(language: MessengerLanguage): MessengerCopy {
-  return language === "ko" ? ko : en;
+  return OWN[language];
 }
+
+/** As written, for a Mac. */
+export const MESSENGER_COPY = { ko, en };

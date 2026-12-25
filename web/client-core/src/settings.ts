@@ -26,6 +26,9 @@ const UNTIL_KNOWN = {
   cursor: { showPiCursor: false, enableFollowSpringAnimation: true, enableIdleAnimations: true },
 } as AppSettings;
 
+/** More than a user can have waiting at once; each is told once, so older ones only take room. */
+const MAX_REFUSED = 20;
+
 export class Settings {
   private core: SettingsState["core"] = null;
   private app: SettingsState["app"] = null;
@@ -38,7 +41,7 @@ export class Settings {
   /** Pages load them from here. */
   readonly themeImages = new ThemeImages();
 
-  private refused?: NonNullable<SettingsState["refused"]>;
+  private refused: NonNullable<SettingsState["refused"]> = [];
   private readonly restart: RestartRequirement;
   private hostRunId?: string;
 
@@ -48,7 +51,7 @@ export class Settings {
 
   /** Nobody waits for an answer to a change that was kept, so the pages say it. */
   heldRefused(change: SettingChange, { code, message }: { code: string; message: string }): void {
-    this.refused = { id: (this.refused?.id ?? 0) + 1, code, message, ...("value" in change ? { value: change.value } : {}) };
+    this.refused = [...this.refused, { id: (this.refused.at(-1)?.id ?? 0) + 1, code, message, ...("value" in change ? { value: change.value } : {}) }].slice(-MAX_REFUSED);
   }
 
   connected(hostRunId: string | undefined): void {
@@ -58,7 +61,7 @@ export class Settings {
   state(): SettingsState {
     const core = this.core && { ...this.core, values: this.held.apply("core", this.core.values) };
     const app = this.app && { ...this.app, values: this.held.apply("app", this.app.values) };
-    return { core, app, values: { ...app?.values, ...core?.values }, themeImages: this.themeImages.state(), ...(app && this.restart.isRequired(app.values as AppSettings) ? { requiresRestart: true } : {}), ...(this.refused ? { refused: this.refused } : {}) };
+    return { core, app, values: { ...app?.values, ...core?.values }, themeImages: this.themeImages.state(), ...(app && this.restart.isRequired(app.values as AppSettings) ? { requiresRestart: true } : {}), ...(this.refused.length > 0 ? { refused: this.refused } : {}) };
   }
 
   /** Takes a settings frame; returns false for any other. */

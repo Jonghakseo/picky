@@ -5,6 +5,7 @@
  * the phone and web choose it too (`remoteAccess.webVaultAlwaysAllow`, read by the gateway from the settings file); Telegram
  * never offers it.
  */
+import { forComputer } from "./computer-copy.js";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -202,6 +203,6 @@ describe("with the Mac's switch that lets the phone choose Always allow", () => 
     await switchOn();
     const card = messengerConfirmation(vaultApproval("ask-1", "pickle-1", ["once", "session", "always"]), "en");
     expect(card?.request.questions?.[0]?.options?.map((option) => option.value)).toEqual(["once", "session"]);
-    expect(card?.note).toContain("You can choose Always allow on the Mac.");
+    expect(card?.note).toContain(forComputer({ text: "You can choose Always allow on the Mac." }).text);
   });
 });

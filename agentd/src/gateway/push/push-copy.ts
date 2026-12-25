@@ -9,6 +9,7 @@
  */
 import { shownPickleTitle } from "../../domain/pickle-placeholder-title.js";
 import { MAIN_ROOM_ID } from "../../remote/constants.js";
+import { forComputer } from "../computer-copy.js";
 import type { RemotePushPayload, RemoteRoomKind } from "../../remote/protocol.js";
 
 export type PushKind = RemotePushPayload["kind"];
@@ -75,7 +76,7 @@ export function pushBody(kind: RoomPushKind, locale: PushLocale): string {
   return ROOM_COPY[locale][kind];
 }
 
-export function buildPushPayload(notification: PushNotification, locale: PushLocale): RemotePushPayload {
+export function buildPushPayload(notification: PushNotification, locale: PushLocale, computer?: "Mac" | "PC"): RemotePushPayload {
   switch (notification.kind) {
     case "inbox":
       // The Picky room opens: the phone has no inbox screen, and Picky can read the item there.
@@ -84,7 +85,7 @@ export function buildPushPayload(notification: PushNotification, locale: PushLoc
       // An older service worker opens `roomId`: the Picky room is the closest place to the list it does not know.
       return { title: OTHER_COPY[locale].alarmTitle, body: notification.text, roomId: MAIN_ROOM_ID, kind: "alarm", badge: notification.badge, tag: `alarm:${notification.alarmId}`, open: "rooms" };
     case "remoteLocked":
-      return { title: OTHER_COPY[locale].lockedTitle, body: OTHER_COPY[locale].lockedBody, roomId: MAIN_ROOM_ID, kind: "remoteLocked", badge: notification.badge, tag: "remoteLocked", open: "rooms" };
+      return { title: OTHER_COPY[locale].lockedTitle, body: forComputer(OTHER_COPY[locale], computer).lockedBody, roomId: MAIN_ROOM_ID, kind: "remoteLocked", badge: notification.badge, tag: "remoteLocked", open: "rooms" };
     case "question":
     case "completed":
     case "failed":

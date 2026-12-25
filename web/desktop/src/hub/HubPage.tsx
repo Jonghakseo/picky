@@ -28,7 +28,8 @@ const NOTICE_MS = 5_000;
 
 export interface Hub {
   host: HubHost;
-  notice: Signal<{ text: string } | undefined>;
+  /** `isRefusal`: settings that did not hold, one line for each. */
+  notice: Signal<{ text: string; isRefusal?: true } | undefined>;
 }
 
 /** Everything that outlives the drawing. It follows the shell from now on. */
@@ -39,11 +40,13 @@ export function createHub(source: PageSource, shell: HubShell): Hub {
   // A change that waited for the Host did not hold: whoever made it was told that it was saved.
   let told = 0;
   effect(() => {
-    const refused = host.settings.value?.refused;
-    if (!refused || refused.id === told) return;
-    told = refused.id;
-    const { code, message, value } = refused;
-    host.say(failureText({ ...saveFailure({ code, message, uncertain: false }), ...(typeof value === "string" ? { path: value } : {}) }));
+    const refused = (host.settings.value?.refused ?? []).filter(({ id }) => id > told);
+    if (refused.length === 0) return;
+    told = refused.at(-1)!.id;
+    const lines = refused.map(({ code, message, value }) => failureText({ ...saveFailure({ code, message, uncertain: false }), ...(typeof value === "string" ? { path: value } : {}) }));
+    // The two owners of the settings answer one after the other.
+    const standing = notice.peek();
+    notice.value = { text: [...(standing?.isRefusal ? [standing.text] : []), ...lines].join("\n"), isRefusal: true };
   });
   effect(() => navigator.send({ type: "windowVisible", visible: shell.isVisible.value }));
   shell.onOpen((opening) => openHub(host, opening));
@@ -59,11 +62,12 @@ function Foot({ host, notice }: Hub): JSX.Element {
     if (problem !== undefined) return setWasGone(true);
     if (!wasGone || !host.isConnected.value) return;
     setWasGone(false);
-    host.say(t("desktop.connection.back"));
+    // What did not hold is told as the connection comes back, and says that it is.
+    if (!notice.peek()?.isRefusal) host.say(t("desktop.connection.back"));
   }, [problem, host.isConnected.value]);
   useEffect(() => {
     if (!said) return;
-    const timer = setTimeout(() => { if (notice.peek() === said) notice.value = undefined; }, NOTICE_MS);
+    const timer = setTimeout(() => { if (notice.peek() === said) notice.value = undefined; }, NOTICE_MS * said.text.split("\n").length);
     return () => clearTimeout(timer);
   }, [said]);
   return (

@@ -48,12 +48,12 @@ export function MenuRow<Value extends string | number>({ title, detail, options,
   return <HubSettingsRow title={title} detail={detail} {...(controlWidth ? { controlWidth } : {})}><HubMenuPicker label={title} options={options} value={value} width={menuWidth} isEnabled={isEnabled} onChange={onChange} /></HubSettingsRow>;
 }
 
-/** A path with "Choose". Picking one saves at once; typing waits for Return or Save. */
-export function PathRow({ section, field, kind, title, detail, placeholder, saved }: { section: Section; field: string; kind: PathKind; title: string; detail?: string; placeholder: string; saved: string }): JSX.Element {
+/** A path with "Choose". Picking one saves at once; typing waits for Return or Save. `startsAt`: where the dialog opens while the field is empty. */
+export function PathRow({ section, field, kind, title, detail, placeholder, saved, startsAt = "" }: { section: Section; field: string; kind: PathKind; title: string; detail?: string; placeholder: string; saved: string; startsAt?: string }): JSX.Element {
   const { draft, edit, save, actions } = useEditor();
   const value = draftValue(draft(section), field, saved);
   const choose = async (): Promise<void> => {
-    const chosen = await actions.choosePath(kind, value);
+    const chosen = await actions.choosePath(kind, value || startsAt);
     if (chosen === undefined) return;
     edit(section, field, chosen, saved);
     await save({}, section);

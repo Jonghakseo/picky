@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,8 +35,12 @@ class FakeProcess implements RemoteProcess {
     this.finish({ code, signal: null });
   }
 
+  /** Set to let the process take its time. */
+  leaves: Promise<void> | undefined;
+
   terminate = async (): Promise<void> => {
     this.terminated = true;
+    await this.leaves;
     this.exit(null);
   };
 }
@@ -114,6 +118,7 @@ afterEach(async () => {
 });
 
 describe("HostRemoteAccess", () => {
+  // parity: P21-223
   it("runs nothing while remote access is off, and says so in the state file", () => {
     writeSettings({ enabled: false });
     start();
@@ -174,6 +179,68 @@ describe("HostRemoteAccess", () => {
   });
 
   // parity: P24-006
+  // parity: P24-009
+  it("turned on again waits for the gateway before it to let go of the port, for 3 seconds at most", async () => {
+    vi.useFakeTimers();
+    writeSettings({ enabled: true });
+    const running = start();
+    const toggle = (): void => {
+      for (const enabled of [false, true]) {
+        writeSettings({ enabled });
+        running.poll();
+      }
+    };
+    let leave!: () => void;
+    gateways()[0]!.leaves = new Promise((resolve) => { leave = resolve; });
+    toggle();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(gateways()).toHaveLength(1);
+    leave();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gateways()).toHaveLength(2);
+
+    gateways()[1]!.leaves = new Promise((resolve) => { leave = resolve; });
+    toggle();
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(gateways()).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(gateways()).toHaveLength(3);
+    leave();
+  });
+
+  // parity: P24-004
+  it("runs the same gateway with the web closed while only Telegram is on", async () => {
+    writeSettings({ enabled: false, telegram: { enabled: true } });
+    start();
+    writeSettings({ enabled: true, telegram: { enabled: true } });
+    remote?.poll();
+    await waitUntil(() => gateways().length === 2);
+    expect(gateways().map(({ spec }) => spec.env.PICKY_GATEWAY_WEB)).toEqual(["0", "1"]);
+  });
+
+  // parity: P24-011, P24-056
+  it("keeps what the gateway and the tunnel print, in files that stay small", () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    start();
+    const { logs: gateway } = gateways()[0]!.spec;
+    const { logs: tunnel } = tunnels()[0]!.spec;
+    const MB = 1024 * 1024;
+    for (const [log, name, limit, copies] of [[gateway.stdout, "gateway.stdout.log", 5 * MB, 3], [gateway.stderr, "gateway.stderr.log", 5 * MB, 3], [tunnel.stderr, "cloudflared.log", 2 * MB, 1]] as const) {
+      const file = join(appSupportDir, "Logs", name);
+      for (let run = 0; run < copies + 1; run += 1) {
+        log!.append(`run ${run}\n`);
+        truncateSync(file, limit - 1);
+        log!.append(".");
+        expect(statSync(file).size, name).toBe(limit);
+      }
+      log!.append("newest\n");
+      expect(readFileSync(file, "utf8")).toBe("newest\n");
+      const kept = readdirSync(join(appSupportDir, "Logs")).filter((entry) => entry.startsWith(`${name}.`)).sort();
+      expect(kept).toEqual(Array.from({ length: copies }, (_, index) => `${name}.${index + 1}`));
+    }
+  });
+
   it("restarts a gateway that exited, with backoff", async () => {
     vi.useFakeTimers();
     writeSettings({ enabled: true });

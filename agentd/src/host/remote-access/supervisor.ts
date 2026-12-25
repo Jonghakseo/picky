@@ -42,6 +42,8 @@ export const GATEWAY_RESTART_BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 export const TUNNEL_RESTART_BACKOFF_MS = [2_000, 5_000, 10_000, 30_000];
 /** A busy port is tried again this often at most once the backoff has run up (see `gatewayExited`). */
 export const GATEWAY_PORT_IN_USE_RETRY_MS = 60_000;
+/** A new gateway waits this long at most for the one before it to let go of the port (`PickyRemoteGatewayLauncher`). */
+const GATEWAY_LEAVING_LIMIT_MS = 3_000;
 /** A missing `cloudflared` is looked for again this often, so installing it needs no other step. */
 export const TUNNEL_INSTALL_RECHECK_MS = 30_000;
 export const SETTINGS_POLL_MS = 2_000;
@@ -92,6 +94,8 @@ export class HostRemoteAccess {
   private gatewayRun?: GatewayRun;
   private gatewayFailures = 0;
   private gatewayTimer?: NodeJS.Timeout;
+  /** Settles when the gateway that was told to stop is gone, or has had its time. */
+  private gatewayLeaving?: Promise<void>;
   private tunnelPort?: number;
   private tunnelProcess?: RemoteProcess;
   private tunnelFailures = 0;
@@ -231,6 +235,12 @@ export class HostRemoteAccess {
   private startGateway(port: number): void {
     if (this.stopped || !needsGateway(this.settings) || this.settings.port !== port) return;
     if (this.gatewayRun?.process) return;
+    // The one before may still hold the port, which would be reported as taken.
+    const { gatewayLeaving } = this;
+    if (gatewayLeaving) {
+      void gatewayLeaving.then(() => { if (!this.gatewayRun) this.startGateway(port); });
+      return;
+    }
     this.gatewayFailures = 0;
     this.gatewayRun = { port, web: this.settings.enabled, portConflict: false };
     this.launchGateway();
@@ -341,7 +351,10 @@ export class HostRemoteAccess {
     const process = run?.process;
     if (!run || !process) return;
     run.process = undefined;
-    await process.terminate();
+    const gone = process.terminate();
+    const leaving = atMost(gone, GATEWAY_LEAVING_LIMIT_MS).then(() => { if (this.gatewayLeaving === leaving) this.gatewayLeaving = undefined; });
+    this.gatewayLeaving = leaving;
+    await gone;
     // A new gateway may have been started and recorded during the wait.
     if (!this.hasGatewayProcess()) this.options.recordGateway?.(undefined);
     this.options.log?.("remote gateway stopped", { port: run.port });
@@ -601,4 +614,11 @@ export function ensureHubToken(appSupportDir: string): string {
   writeFileSync(temporary, `${token}\n`, { mode: 0o600 });
   renameWithRetrySync(temporary, path);
   return token;
+}
+
+async function atMost(work: Promise<void>, limitMs: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, limitMs); });
+  await Promise.race([work, limit]);
+  clearTimeout(timer);
 }

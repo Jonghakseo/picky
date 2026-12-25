@@ -9,6 +9,8 @@ export type MemoryCleanup = Event<"memoryDreamingState">["state"];
 export type MemoryDraft = Pick<MemoryEntry, "scope" | "topic" | "title" | "content" | "tier"> & { projectId?: string | null };
 
 export interface MemoryState {
+  /** The user's folder, which paths show as `~`. */
+  home: string;
   /** Automatic cleanup, as the daemon last told it. Null before that and while there is no connection. */
   cleanup: MemoryCleanup | null;
 }

@@ -2,6 +2,7 @@
  * The plugin catalog and what may be done with each plugin. The Host keeps the list and reads the disk; what follows from an update, a
  * second copy, or a card that is busy is decided with the Host's own function (`decidePlugins`), so nothing is asked again for it.
  */
+import { homedir } from "node:os";
 import { decidePlugins, type DecisionInput } from "@src/host/plugins/decisions";
 import { packageIdentity } from "@src/host/plugins/package-source";
 import type { PluginCatalogResult } from "@src/host/plugin-catalog-protocol";
@@ -37,7 +38,7 @@ export class Plugins {
   constructor(private readonly options: PluginsOptions, readonly reload: PluginReload) {}
 
   state(): PluginsState {
-    return { catalog: this.catalog, states: this.states, updates: this.updates, conflicts: this.conflicts, reload: this.reload.state() };
+    return { home: homedir(), catalog: this.catalog, states: this.states, updates: this.updates, conflicts: this.conflicts, reload: this.reload.state() };
   }
 
   /** Whether somebody ever looked, so that a new connection reads again. */
@@ -62,7 +63,7 @@ export class Plugins {
 
   /** Asks the Host's catalog service and gives the answer of that kind. */
   async ask<K extends PluginCatalogResult["kind"]>(command: HostCommand, kind: K, timeoutMs = READ_TIMEOUT_MS): Promise<Extract<PluginCatalogResult, { kind: K }>> {
-    const frame = await requestReply(this.options.host, command, "pluginCatalogResult", timeoutMs);
+    const frame = await requestReply(this.options.host, command, "pluginCatalogResult", timeoutMs, { endsWithReply: true });
     const result = frame.result as PluginCatalogResult;
     if (result.kind !== kind) throw new Error(`The Host answered ${command.type} with ${result.kind}.`);
     return result as Extract<PluginCatalogResult, { kind: K }>;

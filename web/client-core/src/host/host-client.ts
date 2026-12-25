@@ -89,6 +89,8 @@ interface Pending {
   timer?: NodeJS.Timeout;
   /** The event that answers the command; it comes before the `ack`. */
   matches?: (frame: HostFrame) => boolean;
+  /** No `ack` follows that event. */
+  endsWithReply?: boolean;
   reply?: HostFrame;
 }
 
@@ -169,7 +171,7 @@ export class HostClient {
   }
 
   /** Resolves with the event that answers the command: by default the one that carries its id as `requestId` or `commandId`. */
-  async request(command: HostCommand, options: { id?: string; timeoutMs?: number; matches?: (frame: HostFrame) => boolean } = {}): Promise<HostFrame> {
+  async request(command: HostCommand, options: { id?: string; timeoutMs?: number; matches?: (frame: HostFrame) => boolean; endsWithReply?: boolean } = {}): Promise<HostFrame> {
     const id = options.id ?? randomUUID();
     const matches = options.matches ?? ((frame) => frame.commandId === id || frame.requestId === id);
     const reply = await this.dispatch(command, { ...options, id, matches });
@@ -199,7 +201,7 @@ export class HostClient {
     return this.greeted && this.socket?.readyState === WebSocket.OPEN ? this.socket : undefined;
   }
 
-  private dispatch(command: HostCommand, options: { id?: string; timeoutMs?: number; matches?: Pending["matches"]; onLateAck?: () => void }): Promise<HostFrame | undefined> {
+  private dispatch(command: HostCommand, options: { id?: string; timeoutMs?: number; matches?: Pending["matches"]; endsWithReply?: boolean; onLateAck?: () => void }): Promise<HostFrame | undefined> {
     const socket = this.readySocket();
     return socket ? this.exchange(socket, command, options) : Promise.reject(new HostNotConnectedError());
   }
@@ -207,7 +209,7 @@ export class HostClient {
   private exchange(
     socket: WebSocket,
     command: HostCommand,
-    { id = randomUUID(), timeoutMs = this.timing.commandTimeoutMs, matches, onLateAck }: { id?: string; timeoutMs?: number | "none"; matches?: Pending["matches"]; onLateAck?: () => void },
+    { id = randomUUID(), timeoutMs = this.timing.commandTimeoutMs, matches, endsWithReply, onLateAck }: { id?: string; timeoutMs?: number | "none"; matches?: Pending["matches"]; endsWithReply?: boolean; onLateAck?: () => void },
   ): Promise<HostFrame | undefined> {
     return new Promise((resolve, reject) => {
       const timer = timeoutMs === "none" ? undefined : setTimeout(() => {
@@ -215,7 +217,7 @@ export class HostClient {
         if (onLateAck) this.late.set(id, onLateAck);
         reject(new HostNoAnswerError(`The Host did not answer ${command.type} in time.`, "timeout"));
       }, timeoutMs);
-      this.pending.set(id, { type: command.type, resolve, reject, ...(timer ? { timer } : {}), ...(matches ? { matches } : {}) });
+      this.pending.set(id, { type: command.type, resolve, reject, ...(timer ? { timer } : {}), ...(matches ? { matches } : {}), ...(endsWithReply ? { endsWithReply } : {}) });
       this.write(socket, id, command);
     });
   }
@@ -374,9 +376,14 @@ export class HostClient {
     }
     // An error without a command is news of the daemon's own, for whoever listens.
     if (frame.type === "ack" || (frame.type === "error" && commandId !== undefined)) return this.settle(frame, commandId);
-    for (const pending of this.pending.values()) {
+    for (const [id, pending] of this.pending) {
       if (pending.reply || !pending.matches?.(frame)) continue;
       pending.reply = frame;
+      if (pending.endsWithReply) {
+        this.pending.delete(id);
+        clearTimeout(pending.timer);
+        pending.resolve(frame);
+      }
       break;
     }
     this.handlers.onFrame(frame);

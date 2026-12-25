@@ -19,6 +19,8 @@ export interface PluginReloadState {
 }
 
 export interface PluginsState {
+  /** The user's folder, which paths show as `~`. */
+  home: string;
   /** Texts are catalog keys. Null until the Host sent it. */
   catalog: PluginCatalog | null;
   /** What is installed and what may be done with it, for the activity `plugins.setActivity` named last. */

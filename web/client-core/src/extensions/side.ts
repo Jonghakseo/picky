@@ -2,6 +2,7 @@
  * What the Host and the primary daemon push for four pages of the Hub: Plugins, Integrations, Memory, and Remote access. Each topic holds
  * the last state they told; the commands are in `commands/{plugins,integrations,memory,remote}.ts`.
  */
+import { homedir } from "node:os";
 import type { RemoteActivity } from "@src/host/remote-access-protocol";
 import type { HostClient, HostCommand, HostFrame } from "../host/host-client";
 import { errorMessage, type Log } from "../log";
@@ -55,7 +56,7 @@ export class Extensions {
   private connectors: ConnectorsState = { connectors: null, changes: 0 };
   private mcp: McpState = { proposals: [], changes: 0 };
   private githubConnector: GithubConnectorState = { connector: null };
-  private memory: MemoryState = { cleanup: null };
+  private memory: MemoryState = { home: homedir(), cleanup: null };
   private remote: RemoteTopicState = { access: null };
   private remoteActivity: RemoteActivityState = { activity: null };
   private readonly remoteTurns = new Set<string>();
@@ -93,7 +94,7 @@ export class Extensions {
 
   disconnected(): void {
     this.githubConnector = { connector: null };
-    this.memory = { cleanup: null };
+    this.memory = { ...this.memory, cleanup: null };
     this.remote = { access: null };
     this.remoteActivity = { activity: null };
     for (const topic of ["githubConnector", "memory", "remote", "remoteActivity"] as const) this.options.onChanged(topic);
@@ -147,7 +148,7 @@ export class Extensions {
         return true;
       }
       case "memoryDreamingState":
-        this.set("memory", { cleanup: frame.state as MemoryCleanup });
+        this.set("memory", { ...this.memory, cleanup: frame.state as MemoryCleanup });
         return true;
       case "remoteAccessSnapshot":
         this.set("remote", { access: frame.state as RemoteAccessState });

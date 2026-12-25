@@ -68,9 +68,10 @@ interface Change {
   run: () => Promise<{ ok: true } | { ok: false; text: string }>;
 }
 
-export function createPlugins(port: PluginsPort, reloader: PluginReloader, { home, mainAgentName = () => "Picky", now = Date.now }: PluginsOptions = {}): PluginsModel {
+export function createPlugins(port: PluginsPort, reloader: PluginReloader, options: PluginsOptions = {}): PluginsModel {
   // The Host names texts by key, which the builds cannot see in the code.
   addPluginStrings();
+  const { mainAgentName = () => "Picky", now = Date.now } = options;
   const state = signal<PluginsState>({
     host: port.host.peek(), mainAgentName: mainAgentName(), isCheckingUpdates: false, hasCheckedUpdates: false, listing: { resources: [] }, isListing: false, hasListed: false,
     folders: [], pending: {}, leaving: [], busyResources: [], errors: {}, successes: {}, resourceErrors: {}, updated: [], kind: "extension", query: "", collapsed: new Set(),
@@ -167,7 +168,7 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
   };
 
   const model: PluginsModel = {
-    state, items, subagents, reloader, port, home, item: (id) => items.value.find((item) => item.id === id), refreshList,
+    state, items, subagents, reloader, port, get home() { return options.home; }, item: (id) => items.value.find((item) => item.id === id), refreshList,
 
     async refresh() {
       if (!state.peek().bulk) set({ updated: [] });

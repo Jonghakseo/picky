@@ -23,6 +23,7 @@ export function dockChange(visibility: DockVisibility, display: string, isVisibl
 export function useSidebar(host: HubHost): Omit<HubSidebarProps, "navigator"> {
   const { source, shell, say } = host;
   const inbox = useTopic(host, "inbox");
+  const isLocked = useTopic(host, "remote")?.access?.lock !== undefined;
   const settings = host.settings.value;
   const visibility = dockVisibility(settings);
   const display = shell.display.value;
@@ -33,7 +34,7 @@ export function useSidebar(host: HubHost): Omit<HubSidebarProps, "navigator"> {
   };
   const newCount = inbox?.newCount ?? 0;
   return {
-    badges: { inbox: { count: newCount, label: t(newCount === 1 ? "hub.inbox.newCount.one" : "hub.inbox.newCount.other", newCount) } },
+    badges: { inbox: { count: newCount, label: t(newCount === 1 ? "hub.inbox.newCount.one" : "hub.inbox.newCount.other", newCount) }, ...(isLocked ? { remote: { isLocked } } : {}) },
     dock: { displays: shell.displays.value, visibility, ...(display === undefined ? {} : { hubDisplay: display }) },
     quit: { requiresRestart: false, hostRunsInBackground: host.connection.value?.host?.lifetime === "background", isBusy: false },
     appearance: (settings?.app?.values as AppSettings | undefined)?.appearance ?? "dark",

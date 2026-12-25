@@ -55,6 +55,8 @@ export interface ConnectorsModel {
   startGmailPickle(): Promise<void>;
   /** The server behind Notion's card, for its tools; a failure is on the card. */
   notionServer(): Promise<McpServer | undefined>;
+  /** A list this page did not ask for: the one of an earlier run, or another page's. */
+  receive(connectors: readonly ConnectorStatus[]): void;
   /** The daemon says that a connection may have changed. */
   changed(): void;
 }
@@ -104,6 +106,10 @@ export function createConnectors(port: ConnectorsPort, remembered: readonly Conn
       return connectorCard(statusOf(connectors, id), { isConnecting: connecting.includes(id), isBusy: busy.includes(id), error: errors[id], isPickleWorking: id === "gmail" && setupPickle !== undefined && port.isPickleWorking(setupPickle) });
     },
     open: () => { if (!hasAsked) void refresh(); },
+    receive(listed) {
+      const connectors = knownConnectors(listed);
+      if (connectors.length > 0) set({ hasLoaded: true, connectors });
+    },
     changed: () => { if (hasAsked) void refresh(); },
     async connect(id, services) {
       if (state.peek().connecting.includes(id)) return;

@@ -28,7 +28,12 @@ async function world(answers: Record<string, (command: SentCommand, reply: Reply
     reloadPlugins: ({ id }, reply) => { reply({ type: "commandFanout", commandId: id, daemonCount: 1 }); reply({ type: "pluginsReloaded", requestId: id, failedCount: 0 }); },
     ...answers,
   };
-  host.answer = (command, reply) => all[command.type]?.(command, reply);
+  // The Host's catalog service ends a question with its result, without an `ack`.
+  host.answer = (command, reply) => {
+    let isResult = false;
+    const outcome = all[command.type]?.(command, (frame) => { isResult ||= frame.type === "pluginCatalogResult"; reply(frame); });
+    return isResult ? "handled" : outcome;
+  };
   const page = startCore(host, options);
   for (const topic of topics) page.client.subscribe(topic, () => {});
   await listed(page);

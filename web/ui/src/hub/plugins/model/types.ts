@@ -56,7 +56,7 @@ export interface PluginsPort {
 }
 
 export interface PluginsOptions {
-  /** `~` in paths. */
+  /** `~` in paths. Read at every drawing: a page may learn it late. */
   home?: string;
   mainAgentName?: () => string;
   now?: () => number;

@@ -86,7 +86,7 @@ export function memoryFailureText(failure: Failure<MemoryErrorCode>): string {
   }
 }
 
-export function createMemory(port: MemoryPort, { home }: { home?: string } = {}): MemoryModel {
+export function createMemory(port: MemoryPort, options: { home?: string } = {}): MemoryModel {
   const state = signal<MemoryState>({ isLoading: false, filter: NO_FILTER, isSending: false });
   const set = (part: Partial<MemoryState>): void => { state.value = { ...state.peek(), ...part }; };
   let turn = 0;
@@ -122,7 +122,7 @@ export function createMemory(port: MemoryPort, { home }: { home?: string } = {})
   const { cleanup } = port;
 
   return {
-    state, home, refresh,
+    state, get home() { return options.home; }, refresh,
     open() {
       void refresh();
       void send(cleanup.read);

@@ -59,7 +59,7 @@ it("keeps memories: what a page changes is what the daemon lists next", async ()
   expect((await run(page, "memory.list", {})).entries).toEqual([]);
   // Only the real runtime cleans up. The page shows no card then.
   expect(await page.client.command("memory.cleanup.read", {})).toMatchObject({ ok: false, error: { uncertain: false } });
-  expect(page.client.state("memory")).toEqual({ cleanup: null });
+  expect(page.client.state("memory")).toMatchObject({ cleanup: null });
 }, 120_000);
 
 // parity: P10-119, P22-237, P22-239
@@ -103,3 +103,15 @@ it("runs remote access: the Host's state is on the page, and a command changes i
   await run(page, "settings.change", { changes: [{ path: ["remoteAccess", "telegram", "enabled"], value: false }] });
   await until("it is off again", () => gateway() === "stopped", WAIT);
 }, 120_000);
+
+// parity: P09-011, P09-045
+it("offers plugins: what Pi's settings name is installed, and what the user keeps comes back as a patch", async () => {
+  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ packages: ["npm:@ryan_nookpi/pi-extension-auto-name@1.0.0"] }));
+  await run(page, "plugins.refresh", {});
+  const states = () => page.client.state("plugins")!.states!;
+  expect(states().plugins.find(({ id }) => id === "auto-name")).toMatchObject({ isInstalled: true, isPinned: true, canInstall: false });
+  expect(states().advice).toMatchObject([{ id: "auto-name-builtin-v1", isKept: false }]);
+  await run(page, "plugins.keepRecommendation", { recommendationId: "auto-name-builtin-v1" });
+  await until("it is kept", () => states().advice[0]?.isKept === true, WAIT);
+  expect((await run(page, "connectors.gmailSetup", {})).pages).toHaveLength(4);
+}, 60_000);

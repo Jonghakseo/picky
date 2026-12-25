@@ -12,7 +12,7 @@ import { blockerSummary, blockerText, jobTitle, OUTCOME_ICON, OUTCOME_TONE, outc
 import type { Occurrence } from "../model/projection";
 import { canCreateFolder, shownRecovery } from "../model/recovery";
 import type { CronJob, Instructions, JobBlocker, RecoveryState } from "../model/types";
-import { useWrapMark } from "./use-fits";
+import { useWrapMark } from "../../components/fit";
 
 export interface JobRecovery {
   states: Readonly<Record<string, RecoveryState>>;

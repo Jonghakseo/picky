@@ -8,7 +8,7 @@ import { clock, dateFormat, monthDay, monthDayWeekday } from "../model/clock";
 import { isSameDay, type CalendarMode } from "../model/days";
 import { headline, offersConnect, titleOf, type CalendarItem } from "../model/items";
 import type { GoogleStatus } from "../model/types";
-import { useWrapMark } from "./use-fits";
+import { useWrapMark } from "../../components/fit";
 
 export function periodTitle(mode: CalendarMode, anchor: number, days: readonly number[]): string {
   if (mode === "week") return `${monthDay(days[0]!)} \u2013 ${monthDay(days.at(-1)!)}`;

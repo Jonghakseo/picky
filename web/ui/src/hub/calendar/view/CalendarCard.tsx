@@ -5,6 +5,7 @@ import { t } from "../../../i18n";
 import { HubGlyphButton } from "../../components/buttons";
 import { HubDisclosureRow } from "../../components/cards";
 import { px, useHub } from "../../components/environment";
+import { HubPopover } from "../../components/popover";
 import { HubInlineStatus } from "../../components/states";
 import { movedAnchor, shownDays, spanOf, startOfDay, type CalendarMode, type Span } from "../model/days";
 import { itemsByDay, itemsOf, makeItems, showsConnectSentence, type CalendarItem } from "../model/items";
@@ -19,7 +20,6 @@ import { ItemDetail } from "./ItemDetail";
 import { JobDetail, type JobRecovery } from "./JobDetail";
 import { JobsLane } from "./JobsLane";
 import { MonthGrid } from "./MonthGrid";
-import { PlacedPopover } from "./PlacedPopover";
 import { canStep, currentRun, reconciled, runOfJob, selectedItem, selectItem, selectRuns, stepped, type Selection, type Shown } from "./selection";
 import { Toolbar } from "./Toolbar";
 import { useWidth } from "./use-width";
@@ -176,7 +176,7 @@ export function CalendarCard({ data, jobs, now, isActive, actions, recovery, onP
           )}
         </div>
       </div>
-      {width > 0 && !usesPanel && selection && opener.current?.isConnected && <PlacedPopover key={popoverKey} anchor={opener} label={item?.title || (run ? jobTitle(run.job) : t("hub.nav.calendar"))} onClose={close}><div class="hc-popover" data-kind={item ? "item" : run ? "run" : "day"} style={{ maxHeight: px(innerHeight - 32) }}>{details()}</div></PlacedPopover>}
+      {width > 0 && !usesPanel && selection && opener.current?.isConnected && <HubPopover key={popoverKey} anchor={opener} label={item?.title || (run ? jobTitle(run.job) : t("hub.nav.calendar"))} onClose={close}><div class="hc-popover" data-kind={item ? "item" : run ? "run" : "day"} style={{ maxHeight: px(innerHeight - 32) }}>{details()}</div></HubPopover>}
       {jobs.some((job) => job.isHistoryTruncated) && <HubInlineStatus tone="warning" message={t("hub.calendar.historyTruncated")} />}
       {layout.isTruncated && mode !== "month" && <HubInlineStatus tone="warning" message={t("hub.calendar.truncated")} />}
       {layout.unsupported.size > 0 && <HubInlineStatus tone="warning" message={t("hub.calendar.unsupportedRules")} />}

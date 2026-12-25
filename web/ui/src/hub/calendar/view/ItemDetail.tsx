@@ -9,7 +9,7 @@ import { monthDayWeekday } from "../model/clock";
 import { actionsText, answerOf, answerText, guestsText, isRecording, itemTime, titleOf, videoLink, warrantsCaution, type CalendarItem } from "../model/items";
 import { linkCandidates, recordChoice, recordPhase, startsRecording, type RecordChoice } from "../model/timeline";
 import type { CalendarActions, CalendarData, CalendarEvent, CalendarMeeting } from "../model/types";
-import { useWrapMark } from "./use-fits";
+import { useWrapMark } from "../../components/fit";
 
 export interface ItemDetailProps {
   item: CalendarItem;

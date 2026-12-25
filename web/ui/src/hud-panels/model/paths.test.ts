@@ -5,7 +5,7 @@ const MAC = { home: "/Users/kim", cwd: "/work/app" };
 const WINDOWS = { home: "C:\\Users\\kim", cwd: "D:\\work\\app" };
 
 describe("paths on a Mac", () => {
-  // parity: P08-028, P08-020
+  // parity: P08-028, P08-020, P21-214
   it("are written from the session's folder, then from the home folder", () => {
     expect(displayPath("/work/app/src/a.ts", MAC)).toBe("src/a.ts");
     expect(displayPath("/work/app2/a.ts", MAC)).toBe("/work/app2/a.ts");

@@ -102,6 +102,13 @@ describe("a request", () => {
     expect(readForm(server.requests[0]).fields.map(([name]) => name)).toEqual(["model", "prompt"]);
   });
 
+  // parity: P20-011
+  it("to Groq names the accurate Whisper model for an empty one, and no language for an empty one", async () => {
+    await dictate({ sttProvider: "groq", groqSTTModel: "", groqSTTLanguage: "" });
+    const fields = Object.fromEntries(readForm(server.requests[0]!).fields);
+    expect([fields.model, "language" in fields]).toEqual(["whisper-large-v3", false]);
+  });
+
   // parity: P13-151, P13-152
   it("to Groq uses its own address, key and model, and counts what it bills", async () => {
     const { real } = await dictate({ sttProvider: "groq", groqSTTLanguage: "en" }, { audio: tone(12) });

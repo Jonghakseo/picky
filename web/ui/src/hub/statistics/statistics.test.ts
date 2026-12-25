@@ -369,7 +369,7 @@ describe("the loader", () => {
     expect(asked.length).toBe(3);
   });
 
-  // parity: P12-010
+  // parity: P12-010, P23-200
   it("says why nothing came: no answer, no connection, or the daemon's own words", async () => {
     vi.useFakeTimers();
     const { asked, loader } = host();

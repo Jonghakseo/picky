@@ -34,18 +34,20 @@ function select(range: Range): string {
   return selection.toString();
 }
 
-export function useTextMenu(onReply: ((selection?: string) => void) | undefined): { open: (event: MouseEvent) => void; menu: TextMenuProps | undefined } {
+/** `words` finds the text in what was clicked on, where more than the text has the menu. */
+export function useTextMenu(onReply: ((selection?: string) => void) | undefined, words?: string): { open: (event: MouseEvent) => void; menu: TextMenuProps | undefined } {
   const [menu, setMenu] = useState<Pick<TextMenuProps, "at" | "items">>();
   const reply = useRef(onReply);
   reply.current = onReply;
   const open = (event: MouseEvent): void => {
-    const text = event.currentTarget as HTMLElement;
+    const row = event.currentTarget as HTMLElement;
+    const text = (words === undefined ? undefined : row.querySelector<HTMLElement>(words)) ?? row;
     event.preventDefault();
     // What is around the text may have a menu too.
     event.stopPropagation();
     const range = selectionIn(text);
     // As the page shows it, with a line for each block; `Range.toString` runs them together.
-    const words = range ? select(range).trim() : "";
+    const chosen = range ? select(range).trim() : "";
     const all = document.createRange();
     all.selectNodeContents(text);
     const { x, y, height } = text.getBoundingClientRect();
@@ -54,10 +56,10 @@ export function useTextMenu(onReply: ((selection?: string) => void) | undefined)
       at: event.clientX !== 0 || event.clientY !== 0 ? { x: event.clientX, y: event.clientY } : { x: x + 8, y: Math.max(y, 0) + Math.min(height / 2, 40) },
       items: [
         // The browser's own copy, so that bold text and tables go along as they do for the keyboard's.
-        ...(range && words !== "" ? [{ title: t("hud.report.copy"), onSelect: () => { select(range); document.execCommand("copy"); } }] : []),
+        ...(range && chosen !== "" ? [{ title: t("hud.report.copy"), onSelect: () => { select(range); document.execCommand("copy"); } }] : []),
         { title: t("menu.selectAll"), onSelect: () => void select(all) },
         ...(onReply ? ["divider" as const, { title: t("hud.message.reply"), onSelect: () => reply.current?.() }] : []),
-        ...(onReply && words !== "" ? [{ title: t("hud.message.replyToSelection"), onSelect: () => reply.current?.(words) }] : []),
+        ...(onReply && chosen !== "" ? [{ title: t("hud.message.replyToSelection"), onSelect: () => reply.current?.(chosen) }] : []),
       ],
     });
   };

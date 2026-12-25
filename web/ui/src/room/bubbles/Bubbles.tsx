@@ -127,6 +127,24 @@ export const UserBubble = memo(function UserBubble({
   const [expanded, setExpanded] = useState(false);
   const [tapped, setTapped] = useState(false);
   const body = foldable && !expanded ? folded : expandedBody;
+  // On a desktop who sent it stands under the text, and a header ends in the button, a chevron alone (PickyUserBubbleSurfaceView).
+  const inHeader = aside && headerKind;
+  const origin = fromMainAgent ? <div class="bubble-origin">{t("hud.message.fromMainAgent")}</div> : null;
+  const label = expanded ? t("common.collapse") : t("common.showMore");
+  const expand = foldable ? (
+    <button
+      class="bubble-expand"
+      type="button"
+      title={aside ? label : undefined}
+      onClick={(event: MouseEvent) => {
+        event.stopPropagation();
+        setExpanded((value) => !value);
+      }}
+    >
+      {inHeader ? null : <span>{label}</span>}
+      {expanded ? <ChevronUp /> : <ChevronDownSmall />}
+    </button>
+  ) : null;
   return (
     <div class="bubble-unit">
       <div class={`row row--user${tapped ? " row--tapped" : ""}`}>
@@ -141,28 +159,18 @@ export const UserBubble = memo(function UserBubble({
           <div class="sendtime">{time ?? ""}</div>
         )}
         <div class={`bubble bubble--user${fromPiExtension ? " bubble--pi" : ""}`} onClick={() => setTapped((value) => !value)}>
-          {fromMainAgent ? <div class="bubble-origin">{t("hud.message.fromMainAgent")}</div> : null}
+          {aside ? null : origin}
           {headerKind ? (
             <div class={`bubble-chip is-${headerKind}`}>
               {headerIcon(headerKind)}
               <span class="bubble-chip-name">{headerTitle}</span>
               <span class="bubble-chip-meta">{t(headerMetaKey(headerKind))}</span>
+              {inHeader ? expand : null}
             </div>
           ) : null}
           {body.length > 0 ? <Markdown text={body} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} /> : null}
-          {foldable ? (
-            <button
-              class="bubble-expand"
-              type="button"
-              onClick={(event: MouseEvent) => {
-                event.stopPropagation();
-                setExpanded((value) => !value);
-              }}
-            >
-              <span>{expanded ? t("common.collapse") : t("common.showMore")}</span>
-              {expanded ? <ChevronUp /> : <ChevronDownSmall />}
-            </button>
-          ) : null}
+          {aside ? origin : null}
+          {inHeader ? null : expand}
         </div>
       </div>
       {aside ? null : <BubbleActions open={tapped} side="user" text={actionText ?? null} onReuseText={onReuseText} onReply={onReply} onOpenAsReport={onOpenAsReport} />}

@@ -259,7 +259,7 @@ function SessionRows({
         env={env}
       />
     );
-    rows.push(slots ? <div key={message.id} class="msg" data-message-id={message.id}>{row}</div> : row);
+    rows.push(slots ? <div key={message.id} class="msg" role="group" data-message-id={message.id}>{row}</div> : row);
   }
 
   // Steers and follow-ups offer what the HUD offers for each. A steer is already
@@ -444,7 +444,7 @@ export const MessageRow = memo(function MessageRow({
       );
     }
     case "questionFallback":
-      return <AgentBubble text={message.text ?? t("hud.question.empty")} time={time} copyable={message.text !== undefined} {...links} />;
+      return <AgentBubble text={message.text ?? t("hud.question.empty")} time={time} copyable={message.text !== undefined} {...links} aside={aside()} />;
     case "error":
       return (
         <ErrorBubble
@@ -506,7 +506,9 @@ function UserMessage({ message, time, env }: UserMessageProps): JSX.Element {
   const content = userBubbleContent(message);
   const { actionText } = content;
   const github = message.githubActivity;
-  const onReply = actionText !== null ? replyAction(env.onReply, "user", actionText) : undefined;
+  // A desktop quotes what the bubble shows, without the links that are lines of their own.
+  const quoted = slots && content.references.length > 0 ? content.expanded : actionText;
+  const onReply = quoted !== null ? replyAction(env.onReply, "user", quoted) : undefined;
   const report = () => env.openReport(message);
   return (
     <>
@@ -517,7 +519,7 @@ function UserMessage({ message, time, env }: UserMessageProps): JSX.Element {
         <UserBubble
           folded={content.folded}
           expanded={content.expanded}
-          foldable={content.foldable}
+          foldable={content.foldable || slots?.cutsCode(content.expanded) === true}
           headerKind={content.headerKind}
           headerTitle={content.headerTitle}
           fromMainAgent={content.fromMainAgent}

@@ -8,9 +8,10 @@ export type VoiceProvider = AppSettings["sttProvider"];
 export const STT_PROVIDERS: readonly VoiceProvider[] = ["local", "groq", "openai", "azure", "elevenLabs"];
 export const TTS_PROVIDERS: readonly VoiceProvider[] = ["local", "openai", "azure", "elevenLabs", "edge"];
 
+/** The system's own speech has a name for each use, and another one on Windows. */
 export function providerName(provider: VoiceProvider, use: "transcription" | "speech"): string {
   switch (provider) {
-    case "local": return use === "transcription" ? "Apple Speech" : "macOS Speech";
+    case "local": return t(use === "transcription" ? "settings.voice.system.transcription" : "settings.voice.system.speech");
     case "openai": return "OpenAI";
     case "azure": return "Azure OpenAI";
     case "elevenLabs": return "ElevenLabs";

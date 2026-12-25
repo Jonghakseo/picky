@@ -94,6 +94,25 @@ describe("a page's topics", () => {
     expect(messages).toHaveLength(2);
   });
 
+  // parity: P21-104
+  it("get many changes of one moment as one, each page the same", () => {
+    vi.useFakeTimers();
+    let count = 0;
+    const { hub, client, messages } = pageOn(() => ({ count }));
+    // The dock of a second display, on the same hub.
+    const other = { client: new PageClient(), types: [] as string[], seen: [] as unknown[] };
+    const connection = new PageConnection(hub, async () => ({ ok: true, value: null }), { send: (text) => { other.types.push((JSON.parse(text) as CoreToPage).type); other.client.receive(text); }, bufferedBytes: () => 0 });
+    other.client.opened((text) => connection.receive(text));
+    const seen: unknown[] = [];
+    client.subscribe("dock", (state) => void seen.push(state));
+    other.client.subscribe("dock", (state) => void other.seen.push(state));
+    for (count = 1; count < 20; count += 1) hub.touch("dock");
+    expect(messages).toHaveLength(1);
+    vi.advanceTimersByTime(20);
+    expect([messages.map(({ type }) => type), other.types]).toEqual([["snapshot", "patch"], ["snapshot", "patch"]]);
+    expect([seen, other.seen]).toEqual([[{ count: 0 }, { count: 20 }], [{ count: 0 }, { count: 20 }]]);
+  });
+
   it("get a new snapshot after a patch was lost, instead of a wrong state", () => {
     let count = 1;
     const { hub, client, transport, sent } = pageOn(() => ({ count, list: [count] }));
@@ -143,6 +162,7 @@ describe("a page's topics", () => {
     expect(client.state("dock")).toEqual({ count: 2 });
   });
 
+  // parity: P21-104
   it("show what a command changed before its result", async () => {
     let count = 1;
     const box: { hub?: TopicHub } = {};

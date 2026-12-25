@@ -8,7 +8,7 @@
 import { homedir } from "node:os";
 import type { BrowserWindow, Screen } from "electron";
 import type { HitShapes } from "../../../web/desktop/src/page/shell";
-import { displayChange, pagePoint, type DisplayInfo, type Point } from "./geometry";
+import { displayChange, displaysOf, pagePoint, type DisplayInfo, type Point } from "./geometry";
 import { KeyboardLease, type LeasingWindow } from "./keyboard-lease";
 import type { Log } from "./log";
 import type { PageMessages } from "./page-messages";
@@ -49,10 +49,6 @@ export interface HudWindowsOptions {
 
 export function handleOf(window: BrowserWindow): number {
   return window.getNativeWindowHandle().readInt32LE(0);
-}
-
-export function displaysOf(screen: Screen): DisplayInfo[] {
-  return screen.getAllDisplays().map(({ id, label, bounds, workArea, scaleFactor }) => ({ id: String(id), name: label, bounds, workArea, scaleFactor }));
 }
 
 export class HudWindows {
@@ -138,8 +134,9 @@ export class HudWindows {
     this.displays = now;
     if (added.length + removed.length + changed.length > 0) this.options.log("displays", { now });
     for (const id of removed) {
-      this.windows.get(id)?.page.window.destroy();
+      const gone = this.windows.get(id);
       this.windows.delete(id);
+      if (gone) void this.options.messages.flush([gone.page]).then(() => { if (!gone.page.window.isDestroyed()) gone.page.window.destroy(); });
     }
     for (const display of changed) {
       const window = this.windows.get(display.id);

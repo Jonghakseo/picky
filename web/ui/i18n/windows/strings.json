@@ -217,5 +217,7 @@
   "vault.use.refused.valueMissing": { "ko": "이 PC에 값이 없어 쓰지 못했어요", "en": "Blocked: this PC has no value for the item" },
   "shellCommand.current.body": { "ko": "%@ 명령이 %@에 설치되어 있으며 현재 Picky를 사용해요.", "en": "The %@ command is installed at %@ and uses this copy of Picky." },
   "shellCommand.stale.body": { "ko": "%@ 명령(%@)이 다른 Picky를 사용하고 있어요:\n%@\n\n현재 Picky를 사용하려면 다시 설치하세요. 명령을 삭제할 수도 있어요.", "en": "The %@ command at %@ uses a different copy of Picky:\n%@\n\nReinstall to use this copy, or uninstall the command." },
-  "shellCommand.error.missing": { "ko": "%@에 Picky 명령 파일이 없어요. Picky를 다시 설치해 주세요.", "en": "The Picky command file is missing at %@. Reinstall Picky." }
+  "shellCommand.error.missing": { "ko": "%@에 Picky 명령 파일이 없어요. Picky를 다시 설치해 주세요.", "en": "The Picky command file is missing at %@. Reinstall Picky." },
+  "settings.voice.system.speech": { "ko": "이 PC의 목소리", "en": "This PC's voice" },
+  "settings.voice.system.transcription": { "ko": "기본 음성 인식", "en": "Built-in recognition" }
 }

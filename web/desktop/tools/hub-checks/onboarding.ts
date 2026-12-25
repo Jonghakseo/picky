@@ -72,9 +72,11 @@ export const checks: HubCheck[] = [
     await page.evaluate("document.querySelector('.ob-row button').click()");
     same(await sent(page, "permissions."), [["permissions.request", { id: "microphone" }]]);
     await hub.set("onboarding", setup({ stage: "practice", model: { kind: "ready" } }));
-    await said(page, "Control twice shortcut");
+    // The key's name on the system the page runs on.
+    const control = await page.evaluate("/Windows/.test(navigator.userAgent)") ? "Ctrl" : "Control";
+    await said(page, `${control} twice shortcut`);
     await hub.settings({ quickInputShortcut: { kind: "modifierCombo", modifiers: 262_144, keyCode: 49 } });
-    await said(page, "Control + Space shortcut");
+    await said(page, `${control} + Space shortcut`);
     for (const [problem, words] of [
       [{ code: "noReply" }, "Picky finished without a reply."], [{ code: "cancelled" }, "Request stopped."], [{ code: "interrupted" }, "The connection stopped before a reply arrived."],
       [{ message: "raw words", presentation: { code: "agentFailedWithoutDetail" } }, "What we found"], [{ message: "The model is busy." }, "The model is busy."],

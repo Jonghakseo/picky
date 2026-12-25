@@ -113,3 +113,10 @@ export function refusePermissionsOf(window: PageWindow): void {
   target.setPermissionRequestHandler((_contents, permission, answer) => answer(permission === "clipboard-sanitized-write"));
   target.setPermissionCheckHandler((_contents, permission) => permission === "clipboard-sanitized-write");
 }
+
+/** The window of a normal page (`AppWindowsOptions.newPage`). */
+export function newAppPage(options: PageWindowOptions, log: Log): PageWindow {
+  const page = new PageWindow(options, log);
+  refusePermissionsOf(page);
+  return page;
+}

@@ -42,7 +42,7 @@
 .vt-imported p, .vt-result p, .vt-body { color: var(--picky-hub-color-text-secondary); }
 .vt-imported .hb-glyph-button { margin: -8px -8px -8px 0; }
 .vt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--picky-hub-space-related); padding-bottom: var(--picky-hub-space-field); }
-.vt-search { order: 3; flex: 1 0 100%; }
+.vt-search { order: 3; flex: 1 0 100%; min-width: 0; }
 .vt-toolbar[data-one-line] { flex-wrap: nowrap; }
 [data-one-line] .vt-search { order: 0; flex: 0 0 calc(200px * var(--hud-font-scale)); }
 .vt-toolbar-buttons { display: flex; gap: var(--picky-hub-space-related); }

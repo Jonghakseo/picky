@@ -1,13 +1,14 @@
 /**
  * A background Host while no app is connected (docs/host-background-mode.md, "앱이 없는 동안"), with real processes (mock runtime):
  * a finished Pickle's banner becomes one inbox item in the app's language, the app that connects later is told once and reading the
- * Pickle settles it; every request for the app's share ends at once with a reason; and the Host holds `caffeinate` only while work runs.
+ * Pickle settles it; every request for the app's share ends at once with a reason; and the Host keeps the computer awake only while work runs.
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { contextPacket, type Frame, type Peer } from "./__tests__/real-host.js";
-import { createPickle, delay, open, runCleanups, startHost, supportFolder, waitUntil, type RunningHost } from "./__tests__/background-host.js";
+import { createPickle, delay, logText, open, runCleanups, startHost, supportFolder, waitUntil, type RunningHost } from "./__tests__/background-host.js";
+import { inspectProcess } from "../platform/process-inspector.js";
 import { isPidAlive } from "./process.js";
 
 afterEach(runCleanups);
@@ -19,6 +20,33 @@ async function registered(host: RunningHost, supportDir: string, profile: "core"
   const peer = await open(host, supportDir);
   await peer.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2", ...capabilities], profile }, 60_000);
   return peer;
+}
+
+/** The process that keeps the computer awake: on Windows the product's own, on a Mac a stand-in for /usr/bin/caffeinate. */
+function keepingAwake(supportDir: string): { environment: Record<string, string>; started: () => number[]; expectWatches: (hostPid: number) => Promise<void> } {
+  if (process.platform === "win32") {
+    const started = () => [...logText(supportDir).matchAll(/ sleep prevention held pid=(\d+)/g)].map((match) => Number(match[1]));
+    return {
+      environment: {},
+      started,
+      expectWatches: async (hostPid) => {
+        const command = (await inspectProcess(started()[0]!))?.commandLine;
+        expect(command).toContain(`Get-Process -Id ${hostPid}`);
+        expect(command).toContain("SetThreadExecutionState");
+      },
+    };
+  }
+  // Records what it was started with, then waits to be stopped.
+  const record = join(supportDir, "caffeinate.log");
+  const standIn = join(supportDir, "caffeinate");
+  writeFileSync(standIn, `#!/bin/sh\necho "$$ $*" >> "${record}"\nexec sleep 600\n`);
+  chmodSync(standIn, 0o755);
+  const lines = () => (existsSync(record) ? readFileSync(record, "utf8").trim().split("\n").filter(Boolean) : []);
+  return {
+    environment: { PICKY_HOST_CAFFEINATE_PATH: standIn },
+    started: () => lines().map((line) => Number.parseInt(line, 10)),
+    expectWatches: async (hostPid) => { expect(lines()[0]!.split(" ").slice(1)).toEqual(["-i", "-w", String(hostPid)]); },
+  };
 }
 
 describe("a background Host with no app connected", () => {
@@ -113,27 +141,22 @@ describe("a background Host with no app connected", () => {
     expect(ack).not.toHaveProperty("errorMessage");
   }, 300_000);
 
-  it("holds caffeinate for its own pid while a Pickle works, and lets it go when the work stops", async () => {
+  it("keeps the computer awake for as long as it runs while a Pickle works, and lets it sleep when the work stops", async () => {
     const supportDir = await supportFolder();
-    // A stand-in for /usr/bin/caffeinate: records what it was started with, then waits to be stopped.
-    const record = join(supportDir, "caffeinate.log");
-    const standIn = join(supportDir, "caffeinate");
-    writeFileSync(standIn, `#!/bin/sh\necho "$$ $*" >> "${record}"\nexec sleep 600\n`);
-    chmodSync(standIn, 0o755);
-    const host = await startHost(supportDir, { PICKY_HOST_CAFFEINATE_PATH: standIn, PICKY_HOST_KEEP_AWAKE_INTERVAL_MS: "200" });
-    const started = () => (existsSync(record) ? readFileSync(record, "utf8").trim().split("\n").filter(Boolean) : []);
+    const { environment, started, expectWatches } = keepingAwake(supportDir);
+    const host = await startHost(supportDir, { ...environment, PICKY_HOST_KEEP_AWAKE_INTERVAL_MS: "200" });
 
     await delay(1_000);
     expect(started()).toEqual([]);
 
     await createPickle(host, supportDir, "pickle-1", true);
-    await waitUntil(() => started().length === 1, 60_000, "caffeinate to be held");
-    const [pid, ...args] = started()[0]!.split(" ");
-    expect(args).toEqual(["-i", "-w", String(host.process.pid)]);
+    await waitUntil(() => started().length === 1, 60_000, "the computer to be kept awake");
+    const pid = started()[0]!;
+    await expectWatches(host.process.pid!);
 
     const client = await open(host, supportDir);
     await client.request({ type: "abort", sessionId: "pickle-1" }, 60_000);
-    await waitUntil(() => !isPidAlive(Number(pid)), 60_000, "caffeinate to be released");
+    await waitUntil(() => !isPidAlive(pid), 60_000, "the computer to be let go");
     expect(started()).toHaveLength(1);
   }, 300_000);
 });

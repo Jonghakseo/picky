@@ -247,6 +247,27 @@ try {
       same(await topOf(page), 0);
       same((await saved())?.comments.map(({ text }) => text), ["Is this rounded?"]);
     }],
+    ["the note as it was typed last is saved when the page says that Picky may quit", async (page) => {
+      // Quitting destroys the window without a word to its page; the shell asks first (windows/shell/src/last-words.ts).
+      const source = "window.pickyHub = { version: '', state: { isVisible: true, displays: [] }, onState() {}, onOpen: () => () => {}, close() {}, openExternal() {}, pathOf() {}, quit() {}, onFlush: (flush) => { globalThis.__flush = flush; } }";
+      const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", { source }) as { identifier: string };
+      await documents.open(page, review("uncommitted"));
+      await page.until("what was not sent", "document.querySelector('.rv-send')");
+      await page.click(".rv-send");
+      await page.until("the sheet", "document.querySelector('dialog[open] textarea')");
+      const note = async () => (await run("review.load", { sessionId: one })).saved?.overallNote;
+      const before = (await note())!;
+      await page.click("dialog[open] textarea");
+      await page.key("End", { keyCode: 35, modifiers: CTRL });
+      await page.type("!");
+      await page.evaluate("globalThis.__flush().then(() => true)");
+      same(await note(), `${before}!`);
+      await page.key("Backspace", { keyCode: 8 });
+      await page.evaluate("globalThis.__flush().then(() => true)");
+      same(await note(), before);
+      await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      await leave(page);
+    }],
     ["the review goes to the Pickle once, is counted for the badges, and leaves nothing behind", async (page) => {
       documents.client.subscribe("hubActivity", () => {});
       documents.client.subscribe(`session/${one}`, () => {});

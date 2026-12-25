@@ -30,7 +30,8 @@ export class Dialogs<Owner extends { focus(): void }> implements Pick<ShellPort,
     return folder ?? null;
   };
 
-  chooseFile: ShellPort["chooseFile"] = async ({ extensions }) => (await this.ask({ properties: ["openFile"], filters: only(extensions) }))[0] ?? null;
+  chooseFile: ShellPort["chooseFile"] = async ({ extensions, startIn }) =>
+    (await this.ask({ properties: ["openFile"], ...(startIn ? { defaultPath: startIn } : {}), filters: only(extensions) }))[0] ?? null;
 
   /** Recordings and transcripts for the Hub's meetings (`presentImportPanel`). */
   chooseFiles: ShellPort["chooseFiles"] = ({ extensions }) => {

@@ -9,10 +9,8 @@ import type { RowContext } from "./context";
 
 export function referencesOf(context: RowContext): (props: { message: PickySessionMessage; links: readonly ReferenceLink[]; grouped: boolean }) => JSX.Element | null {
   return function References({ message: { inboxItem }, links, grouped }) {
-    const shown = [...(inboxItem ? [{ link: `picky://inbox/${encodeURIComponent(inboxItem.id)}`, title: inboxItem.title }] : []), ...links.map(({ link }) => ({ link, title: undefined }))];
-    if (shown.length === 0) return null;
-    return (
-      <div class={`row row--user reference-links${grouped ? " is-grouped" : ""}`}>
+    const lines = (shown: ReadonlyArray<{ link: string; title?: string }>, isGrouped = false): JSX.Element | null => shown.length === 0 ? null : (
+      <div class={`row row--user reference-links${isGrouped ? " is-grouped" : ""}`}>
         <div class="reference-links-body">
           {shown.map(({ link, title }, index) => {
             const reference = referenceShown(link, context.titles, title);
@@ -25,5 +23,6 @@ export function referencesOf(context: RowContext): (props: { message: PickySessi
         </div>
       </div>
     );
+    return <>{lines(inboxItem ? [{ link: `picky://inbox/${encodeURIComponent(inboxItem.id)}`, title: inboxItem.title }] : [])}{lines(links.map(({ link }) => ({ link })), grouped)}</>;
   };
 }

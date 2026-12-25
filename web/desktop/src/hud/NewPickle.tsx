@@ -47,8 +47,6 @@ export interface NewPickleProps {
   at: Anchor;
   side: DockSide;
   folders: PickleFolders;
-  canEditFolders: boolean;
-  canCreateGroup: boolean;
   /** Active Pickles in dock order, for a new group's members. */
   rows: DockRow[];
   groupColors: number[];
@@ -76,7 +74,7 @@ export function NewPicklePopover(props: NewPickleProps): JSX.Element {
   );
 }
 
-function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFolder, isCheckout, onPin, onForget, onReorder, onNewGroup, meeting }: NewPickleProps & { onNewGroup: () => void }): JSX.Element {
+function Folders({ folders, onStart, onChooseFolder, isCheckout, onPin, onForget, onReorder, onNewGroup, meeting }: NewPickleProps & { onNewGroup: () => void }): JSX.Element {
   const [moving, setMoving] = useState<{ cwd: string; order: string[] } | undefined>(undefined);
   const sections = folderSections(moving ? { ...folders, pinned: moving.order } : folders);
   const titles = { pinned: "dock.recentFolders.pinned.title", frequent: "dock.recentFolders.frequent.title", recent: "dock.recentFolders.recent.title" } as const;
@@ -111,24 +109,20 @@ function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFol
                   <span><span class="hud-folder-name">{name}</span><span class="hud-folder-parent">{parent}</span></span>
                 </button>
                 {checkouts.has(cwd) ? <button type="button" class="hud-icon-button" data-worktree title={t("dock.recentFolders.startInWorktree")} aria-label={t("dock.recentFolders.startInWorktree")} aria-description={t("dock.recentFolders.startInWorktree.hint")} onClick={() => onStart(cwd, { newWorktree: true })}><Icon name="arrow.triangle.branch" size={12} /></button> : null}
-                {canEditFolders ? (
-                  <>
-                    {pinned && sections.pinned.length > 1 ? <FolderHandle cwd={cwd} order={sections.pinned} onMove={(order) => setMoving({ cwd, order })} onEnd={(order) => { setMoving(undefined); if (order) onReorder(order); }} /> : null}
-                    <button type="button" class="hud-icon-button" title={t(pinned ? "dock.recentFolders.unpin" : "dock.recentFolders.pin")} aria-label={t(pinned ? "dock.recentFolders.unpin" : "dock.recentFolders.pin")} onClick={() => onPin(cwd, !pinned)}>
-                      {pinned ? <PinSlashIcon size={13} /> : <PinIcon size={13} />}
-                    </button>
-                    {pinned ? null : (
-                      <button type="button" class="hud-icon-button" title={t(section === "recent" ? "dock.recentFolders.remove" : "dock.recentFolders.forgetFrequent")} aria-label={t(section === "recent" ? "dock.recentFolders.remove" : "dock.recentFolders.forgetFrequent")} onClick={() => onForget(cwd, section)}><Xmark size={9} /></button>
-                    )}
-                  </>
-                ) : null}
+                {pinned && sections.pinned.length > 1 ? <FolderHandle cwd={cwd} order={sections.pinned} onMove={(order) => setMoving({ cwd, order })} onEnd={(order) => { setMoving(undefined); if (order) onReorder(order); }} /> : null}
+                <button type="button" class="hud-icon-button" title={t(pinned ? "dock.recentFolders.unpin" : "dock.recentFolders.pin")} aria-label={t(pinned ? "dock.recentFolders.unpin" : "dock.recentFolders.pin")} onClick={() => onPin(cwd, !pinned)}>
+                  {pinned ? <PinSlashIcon size={13} /> : <PinIcon size={13} />}
+                </button>
+                {pinned ? null : (
+                  <button type="button" class="hud-icon-button" title={t(section === "recent" ? "dock.recentFolders.remove" : "dock.recentFolders.forgetFrequent")} aria-label={t(section === "recent" ? "dock.recentFolders.remove" : "dock.recentFolders.forgetFrequent")} onClick={() => onForget(cwd, section)}><Xmark size={9} /></button>
+                )}
               </div>
             );
           })}
         </section>
       ))}
       <button type="button" class="hud-text-button" onClick={onChooseFolder}>{t("dock.recentFolders.chooseFolder")}</button>
-      {canCreateGroup ? <button type="button" class="hud-text-button" onClick={onNewGroup}>{t("dock.recentFolders.newGroup")}</button> : null}
+      <button type="button" class="hud-text-button" onClick={onNewGroup}>{t("dock.recentFolders.newGroup")}</button>
     </>
   );
 }

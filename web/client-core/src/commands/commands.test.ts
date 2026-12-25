@@ -6,6 +6,7 @@ import type { CommandArgs, CommandName } from "../page/protocol";
 import { memoryStores } from "../stores";
 import { FAST, fakeHost, listed, openSession, run, settled, startCore, state } from "../testing/core-page";
 import { until, type FakeHost, type SentCommand } from "../testing/fake-host";
+import { QUERY_TIMEOUT_MS } from "./repository";
 
 const AT = "2026-12-01T00:00:00.000Z";
 const ID = "a";
@@ -183,7 +184,7 @@ describe("questions to a Pickle", () => {
     expect(await waiting).toMatchObject({ commands: [{ name: "new" }] });
   });
 
-  // parity: P21-145
+  // parity: P21-145, P23-072
   it("asks for suggestions again when the Pi session behind the Pickle changed, without an error", async () => {
     let generation = 1;
     const text = { lines: ["look at @src"], cursorLine: 0, cursorCol: 12 };
@@ -331,7 +332,7 @@ describe("archiving and restoring", () => {
     return { host, page, answers, asked, send };
   }
 
-  // parity: P21-173, P21-175
+  // parity: P21-173, P21-175, P22-086
   it("leaves a Pickle in the dock until its owner archived it, and asks for the choice background work needs", async () => {
     const { host, page } = await pickleOn({});
     const archive = (mode?: "continue") => page.client.command("session.archive", { sessionId: ID, ...(mode ? { mode } : {}) });
@@ -403,7 +404,7 @@ describe("rewinding", () => {
 
   const remove = (id: string): PickySessionProjectionMutation => ({ type: "messageRemove", messageId: id });
 
-  // parity: P21-168, P21-169, P21-170, P21-171, P22-100, P22-102, P22-128
+  // parity: P21-168, P21-169, P21-170, P21-171, P22-100, P22-102, P22-128, P23-075, P23-076
   it("puts the message back behind what the user was writing, and an undo takes it out again", async () => {
     const { host, page, view } = await rewoundPickle();
     expect(view().rewindUndo).toEqual({ removedMessageCount: 1 });
@@ -416,6 +417,10 @@ describe("rewinding", () => {
     await run(page, "session.rewindUndo", { sessionId: ID });
     expect(view().rewindUndo).toBeUndefined();
     expect(draftText(page)).toBe("half a thought");
+    // The Host's own commit has the messages, which show again in their old place.
+    host.commit(ID, [message("m2"), message("m3", "agent_text")].map((back): PickySessionProjectionMutation => ({ type: "messageAppend", message: back })));
+    await until("they are back", () => view().messages!.items.length === 3);
+    expect(view().messages!.items.map(({ id }) => id)).toEqual(["m1", "m2", "m3"]);
   });
 
   // parity: P22-102
@@ -523,6 +528,9 @@ describe("repository questions", () => {
     void before;
   });
 
+  // parity: P22-151
+  it("waits a minute for a small answer", () => expect(QUERY_TIMEOUT_MS).toBe(60_000));
+
   it("goes on for the others when one stops waiting, and stops the Host after the last", async () => {
     const { host, page } = await pickleOn({});
     const controllers = [new AbortController(), new AbortController()];
@@ -560,7 +568,7 @@ describe("what the Host pushes for the dock", () => {
     expect(state(page, "alarms").alarms).toEqual([alarm]);
   });
 
-  const pull = (number: number, change = {}) => ({ repo: "o/r", number, title: "PR", activity: null, ...change });
+  const pull = (number: number, change = {}) => ({ repo: "o/r", number, title: "PR", reviewers: [], ci: { state: "passing" }, activity: null, ...change });
   const news = (at: string) => ({ kind: "review", at });
   const update = (full: boolean, sessions: unknown[], watching = true) => ({ type: "githubPullRequestsUpdated", revision: 1, full, watching, sessions });
 

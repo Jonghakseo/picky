@@ -58,6 +58,7 @@
 .sm-panel h3 { display: flex; gap: var(--ds-space-1); margin: 0; padding: 0 var(--ds-space-2); font: var(--hud-type-status-semibold); color: var(--ds-color-text-secondary); }
 .sm-panel h3 > span { font: var(--hud-type-status); color: var(--ds-color-text-tertiary); }
 .sm-row, .sm-confirm { position: relative; display: flex; align-items: center; gap: var(--ds-space-2); padding: var(--ds-space-1) var(--ds-space-2); border-radius: var(--ds-radius-small, 6px); font: var(--hud-type-body-compact); }
+.sm-row.is-sending { opacity: 0.6; }
 .sm-row > svg { color: var(--ds-color-text-tertiary); }
 .sm-row:is([data-hover], :focus-within) { background: var(--ds-color-surface3); }
 .sm-text { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -112,10 +113,8 @@
 .by > :is(.by-button, .by-time) { opacity: 0; }
 .bubble-unit:is([data-hover], :focus-within) .by > :is(.by-button, .by-time), .by > .is-shown-beside { opacity: 1; }
 .by-button.is-shown-beside { background: var(--ds-color-accent-subtle); color: var(--ds-color-accent-text); }
-/* PickyOpenAsReportHoverIcon: 4 inside the corner of a message without a time. */
-.hud-card .row:has(> .by-corner) { position: relative; width: fit-content; max-width: 100%; }
-.by-corner { position: absolute; top: 4px; right: 4px; }
-.by-corner > .by-button { width: 20px; height: 20px; border-radius: 5px; background: color-mix(in srgb, var(--ds-color-surface1) 95%, transparent); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ds-color-accent-text) 28%, transparent); color: var(--ds-color-accent-text); opacity: 0; transition: opacity 0.12s ease-out; }
+/* PickyOpenAsReportHoverIcon; its place is in bubbles.css. */
+.by-corner:where(:not(.is-plain)) > .by-button { width: 20px; height: 20px; border-radius: 5px; background: color-mix(in srgb, var(--ds-color-surface1) 95%, transparent); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ds-color-accent-text) 28%, transparent); color: color-mix(in srgb, var(--ds-color-accent-text) 95%, transparent); opacity: 0; transition: opacity var(--picky-hud-motion-bubble-action-reveal-duration) var(--picky-hud-motion-bubble-action-reveal-easing); }
 .bubble-unit:is([data-hover], :focus-within) .by-corner > .by-button, .by-corner > .is-shown-beside { opacity: 1; }
 /* A message on its way is dimmed and has no clock; it keeps the room its reply button will take. */
 .hud-card .pending-send .sendtime { flex: 0 0 var(--by-gutter); min-height: calc(25px + 1.2em); }

@@ -110,7 +110,7 @@ describe("a row", () => {
     expect(rowCommands(cron, rowStatus(cron, context()))).toEqual(["detail", "cronJobs", "cronSetup", "reveal"]);
   });
 
-  // parity: P09-071
+  // parity: P09-071, P22-250
   it("offers in its menu what fits it", () => {
     const commands = (row: Parameters<typeof rowStatus>[0], part?: Partial<RowContext>) => rowCommands(row, rowStatus(row, context(part)));
     expect(commands(catalog({ hasUpdate: true, canRemoveDuplicates: true }, "clipboard", pack("clip", { loadError: "boom" })))).toEqual(["detail", "update", "duplicates", "reload", "reveal", "remove"]);

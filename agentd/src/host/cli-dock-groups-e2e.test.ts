@@ -4,7 +4,7 @@
  * that group in the layout every client has before the first frame of the session (docs/multi-platform-plan.md 6.7, step 2f, F9).
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { contextPacket, Peer, startRealHost, type Frame, type RealHost } from "./__tests__/real-host.js";
+import { contextPacket, folderNobodyCanMake, Peer, startRealHost, type Frame, type RealHost } from "./__tests__/real-host.js";
 
 let host: RealHost | undefined;
 afterEach(async () => {
@@ -127,7 +127,7 @@ describe("a Pickle created into a group", () => {
     await create(client, host, "s-kept", { dockGroupId: "g-1" });
     await later(() => expect(shapeOf(layouts(client).at(-1))).toEqual(["Work[s-kept]"]));
 
-    const failed = await client.requestRaw({ type: "createEmptyPickleSession", sessionId: "s-broken", dockGroupId: "g-1", context: contextPacket("context-broken", "/nonexistent/picky-e2e-folder") }, 120_000);
+    const failed = await client.requestRaw({ type: "createEmptyPickleSession", sessionId: "s-broken", dockGroupId: "g-1", context: contextPacket("context-broken", await folderNobodyCanMake(host.supportDir)) }, 120_000);
 
     expect(failed.type).toBe("error");
     await later(() => expect(shapeOf(layouts(client).at(-1))).toEqual(["Work[s-kept]"]));

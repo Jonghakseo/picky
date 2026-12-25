@@ -10,7 +10,7 @@ function started() {
   const state = { storage: () => ({}), setStorage: () => undefined };
   const messages = new PageMessages(state, (_text, details) => { dropped.push(details); }, { ipc, openExternal: async (url) => { opened.push(url); } });
   const page = { sender: "hub" };
-  const window: MessageWindow = { isFrom: (event) => Object.is(event, page), window: new EventEmitter() };
+  const window: MessageWindow = { isFrom: (event) => Object.is(event, page), window: Object.assign(new EventEmitter(), { isDestroyed: () => false }), contents: { isCrashed: () => false }, send: () => undefined };
   messages.add(window, "hub", {});
   return { opened, dropped, say: (value: unknown) => ipc.emit("page:external", page, value), stranger: (value: unknown) => ipc.emit("page:external", { sender: "other" }, value) };
 }

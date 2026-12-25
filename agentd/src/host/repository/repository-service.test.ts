@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -426,6 +427,22 @@ describe("the macOS folder walk", () => {
     for (const result of [{ spawnError: "spawn /usr/bin/find ENOENT" }, { exitCode: 64 }]) {
       const answer = await queryRepository({ runner: walkerAnswers(result) }, workspace.root, { kind: "files", repository: PLAIN });
       expect(answer).toEqual({ kind: "files", paths: ["a.txt", "src/b.txt"], isTruncated: false });
+    }
+  });
+
+  it("leaves out a folder that may not be read, and lists the others", async () => {
+    const workspace = plainFolder();
+    const closed = path.join(workspace.root, "src");
+    // Everyone (S-1-1-0) may not list it, whatever else is allowed.
+    const icacls = (...change: string[]) => execFileSync("icacls.exe", [closed, ...change], { stdio: "ignore" });
+    if (process.platform === "win32") icacls("/deny", "*S-1-1-0:(RD)");
+    else chmodSync(closed, 0o000);
+    try {
+      const answer = await queryRepository({ runner: walkerAnswers({ spawnError: "spawn /usr/bin/find ENOENT" }) }, workspace.root, { kind: "files", repository: PLAIN });
+      expect(answer).toEqual({ kind: "files", paths: ["a.txt"], isTruncated: false });
+    } finally {
+      if (process.platform === "win32") icacls("/remove:d", "*S-1-1-0");
+      else chmodSync(closed, 0o700);
     }
   });
 

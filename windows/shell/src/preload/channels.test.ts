@@ -8,6 +8,7 @@ it("takes what the pages send", () => {
   expect(VALID["hud:shown"]({ card: null, isMinimized: false })).toBe(true);
   expect(VALID["hub:quit"]("quit")).toBe(true);
   expect(VALID["page:storage"]({ "picky.display.1": "{}" })).toBe(true);
+  expect(VALID["page:flushed"](null)).toBe(true);
 });
 
 it("refuses anything else", () => {

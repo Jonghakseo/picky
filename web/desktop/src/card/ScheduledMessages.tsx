@@ -57,7 +57,7 @@ export function ScheduledMessages({ source, sessionId, groups, maxHeight, onEdit
                   <button type="button" class="is-danger" onClick={() => remove(row)}>{t("hud.scheduled.delete.action")}</button>
                 </div>
               ) : (
-                <div key={row.id} class={`sm-row${failure?.id === row.id ? " has-failed" : ""}`} data-scheduled={row.id} onClick={row.kind === "cron" ? openCalendar : undefined}>
+                <div key={row.id} class={`sm-row${failure?.id === row.id ? " has-failed" : ""}${row.isSending ? " is-sending" : ""}`} data-scheduled={row.id} onClick={row.kind === "cron" ? openCalendar : undefined}>
                   {row.kind === "cron" ? <Icon name="clock" size={11} /> : null}
                   <span class="sm-text" title={row.text}>{row.text}</span>
                   {row.meta ? <span class="sm-meta">{row.meta}</span> : null}

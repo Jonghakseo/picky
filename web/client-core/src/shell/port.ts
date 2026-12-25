@@ -24,7 +24,7 @@ export interface ShellNotice {
   about: NoticeTarget;
 }
 
-export type NoticeTarget = { kind: "session"; sessionId: string } | { kind: "inbox"; itemId: string } | { kind: "meeting"; meetingId: string };
+export type NoticeTarget = { kind: "session"; sessionId: string } | { kind: "inbox"; itemId: string } | { kind: "meeting"; meetingId: string } | /** The Hub's Remote access page. */ { kind: "remote" };
 
 /** What a folder is chosen for: the dialog says it. */
 export type FolderUse = "newPickle" | "continuePickle";
@@ -41,6 +41,11 @@ export interface ShellPort {
   showNotice(notice: ShellNotice): void;
   /** The notice is settled: it leaves the screen and the notification list. */
   withdrawNotice(noticeId: string): void;
+  /**
+   * Has the taskbar button of the open Hub ask for a look, or stop it. Nothing without such a button, or while the user works in that
+   * window. A shell without it leaves it at the notice.
+   */
+  requestAttention?(isWanted: boolean): void;
   /** Always http or https. */
   openUrl(url: string): Promise<void>;
   /** With the program the user chose for it. The shell refuses what would run instead of open (programs, scripts, shortcuts). */
@@ -50,7 +55,7 @@ export interface ShellPort {
   /** The system's folder dialog. Null when the user closed it, or when one is open already: that one comes to the front. */
   chooseFolder(options: { startIn?: string; use?: FolderUse }): Promise<string | null>;
   /** The system's dialog for one file, offering files with these extensions. Null when the user closed it. */
-  chooseFile(options: { extensions: string[] }): Promise<string | null>;
+  chooseFile(options: { extensions: string[]; startIn?: string }): Promise<string | null>;
   /** The same dialog for several files at once, which says what they are chosen for. Empty when the user closed it, or when one is open already. */
   chooseFiles(options: { extensions: string[]; use: "meetingImport" }): Promise<string[]>;
   readClipboardText(): Promise<string>;

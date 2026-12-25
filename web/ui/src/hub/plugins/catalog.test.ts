@@ -112,7 +112,7 @@ describe("the list", () => {
 });
 
 describe("one plugin", () => {
-  // parity: P10-114, P09-014
+  // parity: P10-114, P09-014, P19-181
   it("says what state a bundled plugin is in, and never touches a folder that is the user's", () => {
     const bundled = (part: Partial<Row>) => find(items({ bundled: [row("picky-cli", part)] }), "picky-cli");
     const all = (["notInstalled", "installed", "outdated", "legacySymlink"] as const).map((name) => bundled({ state: name }));
@@ -124,7 +124,7 @@ describe("one plugin", () => {
     expect(own.map(statusExplanation)).toEqual([expect.stringContaining("/dev/cli"), expect.stringContaining("someone else's")]);
   });
 
-  // parity: P09-035, P19-177
+  // parity: P09-035, P19-177, P22-244
   it("blocks an install beside another copy and lists where the copies are", () => {
     const source = `${NPM}extension-web-access`;
     const conflicts = [conflict(source, { ownerPath: "/b" }), conflict(source, { ownerPath: "/a", removal: { kind: "trash", path: "/a" } }), conflict(source, { ownerPath: "/a" })];

@@ -1,0 +1,11 @@
+{
+  "id": "remote-cmd-answer-remote-dictation-failed",
+  "protocolVersion": "2026-08-25",
+  "type": "answerRemoteDictation",
+  "requestId": "dictation-1",
+  "outcome": {
+    "ok": false,
+    "code": "noSpeech",
+    "message": "Nothing was said."
+  }
+}

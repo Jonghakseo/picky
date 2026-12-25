@@ -11,19 +11,29 @@ export interface LinkBadge { id: string; kind: LinkBadgeKind; url: string; title
 /** Everything but files, which have a list of their own. */
 export const trayArtifacts = (artifacts: readonly PickyArtifact[]): PickyArtifact[] => artifacts.filter(({ kind }) => kind !== "file");
 
+/** A pull request by its repository and number, whatever stands behind that (`linkBadgeArtifacts(suppressingPullRequest:)`). */
+function shownKey(address: string): string {
+  const [, owner, name, number] = /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:[/?#]|$)/i.exec(address) ?? [];
+  return number === undefined ? address : `${owner}/${name}#${number}`.toLowerCase();
+}
+
 /**
- * `shown`: pull requests that are there already, as the chip or as an unlinked row. Several links of one service that have no name of
+ * `shown`: the pull request that is there already as the chip, left out with every page of it. `unlinked`: only their exact address, as
+ * they have a row of their own. Several links of one service that have no name of
  * their own are told apart by a number.
  */
-export function linkBadges(artifacts: readonly PickyArtifact[], shown: readonly string[]): LinkBadge[] {
-  const known = new Set(shown.map((url) => url.toLowerCase()));
+export function linkBadges(artifacts: readonly PickyArtifact[], shown: readonly string[], unlinked: readonly string[] = []): LinkBadge[] {
+  const known = new Set(shown.map(shownKey));
+  const listed = new Set(unlinked.map((url) => url.toLowerCase()));
   const links = trayArtifacts(artifacts).flatMap((artifact): Array<LinkBadge & { alike: string }> => {
     const kind = linkBadgeKind(artifact);
-    if (kind === null || !artifact.url || known.has(artifact.url.toLowerCase())) return [];
+    // An address nobody can open has no badge; the list of links still has its title.
+    if (kind === null || !artifact.url || known.has(shownKey(artifact.url)) || listed.has(artifact.url.toLowerCase()) || !URL.canParse(artifact.url)) return [];
+    const { href, hostname } = new URL(artifact.url);
     // A plain link has no service: two of one site look the same.
-    const alike = kind === "generic" ? new URL(artifact.url).hostname.toLowerCase() : kind;
+    const alike = kind === "generic" ? hostname.toLowerCase() : kind;
     const text = linkBadgeReference(artifact, kind) ?? (NAMED.has(kind) ? artifact.title : undefined);
-    return [{ id: artifact.id, kind, url: artifact.url, title: kind === "generic" ? artifact.url : artifact.title, alike, ...(text ? { text } : {}) }];
+    return [{ id: artifact.id, kind, url: href, title: kind === "generic" ? artifact.url : artifact.title, alike, ...(text ? { text } : {}) }];
   });
   return links.slice(0, MOST_BADGES).map(({ alike, ...link }) => {
     const same = links.filter((other) => other.alike === alike);

@@ -42,6 +42,7 @@ import type { RemoteFileKind } from "@src/remote/protocol";
 import type { OverlayState } from "../voice/overlay-state";
 import type { StatisticsPageCommands, StatisticsTopicStates } from "./protocol-statistics";
 import type { VaultPageCommands, VaultPageTopicStates } from "./protocol-vault-items";
+import type { AttentionCommands } from "./protocol-attention";
 import type { HubHomeCommands, HubHomeTopicStates, MeetingState, MeetingTopic } from "./protocol-hub-home";
 import type { DocumentCommands, WindowState, WindowTopic } from "./protocol-documents";
 import type { MeetingSideCommands, MeetingSideTopicStates } from "./protocol-meetings";
@@ -54,6 +55,7 @@ import type { MainActivityCard, MainAgentCommands } from "./protocol-main-agent"
 import type { FolderExistCommands } from "./protocol-folder-exist";
 import type { LinkIconCommands } from "./protocol-link-icon";
 import type { RemoteActivityState, RemoteCommands, RemoteTopicState } from "./protocol-remote";
+import type { CardCommands, CardTopicStates } from "./protocol-cards";
 import type { ShellCommandCommands, ShellCommandTopicStates } from "./protocol-shell-command";
 
 export type * from "./protocol-hub-home";
@@ -66,10 +68,11 @@ export type * from "./protocol-main-agent";
 export type * from "./protocol-accounts";
 export type * from "./protocol-onboarding";
 export type * from "./protocol-shell-command";
+export type * from "./protocol-cards";
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
-export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates, HubHomeTopicStates, MeetingSideTopicStates, ShellCommandTopicStates {
+export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates, HubHomeTopicStates, MeetingSideTopicStates, ShellCommandTopicStates, CardTopicStates {
   connection: ConnectionState;
   dock: DockState;
   main: MainState;
@@ -142,7 +145,7 @@ export interface ConnectionState {
    * sessions may be missing and nothing was removed.
    */
   sessions: "pending" | "partial" | "complete";
-  /** Sessions were listed at least once since client-core started: an empty dock is now really empty. */
+  /** Sessions were listed at least once since client-core started, or the Host is connected and has not listed them for four seconds. */
   everLoaded: boolean;
   /**
    * The Host this client starts itself, for the status panel. Absent when it only attaches to one. `running` says that the process
@@ -296,7 +299,7 @@ export interface SessionRetry {
 type SessionMetaField =
   | "id" | "title" | "titleOrigin" | "status" | "cwd" | "piSessionFilePath" | "createdAt" | "updatedAt" | "lastSummary" | "thinkingPreview"
   | "contextUsage" | "currentAssistantRun" | "notifyMainOnCompletion" | "notifyMacOSOnCompletion" | "muteCompletionUnread" | "archived"
-  | "archivedAt" | "pinned" | "lastRequest" | "asyncWorkSummary" | "fastMode" | "fastModeSupported" | "runtimeRecovery" | "promptCache";
+  | "archivedAt" | "pinned" | "lastRequest" | "asyncWorkSummary" | "fastMode" | "fastModeSupported" | "runtimeRecovery" | "promptCache" | "agentCycle";
 
 /**
  * The working line, with the holds that keep it from flickering already in it: a page draws what is here and keeps no time of its own but the
@@ -435,6 +438,10 @@ export interface SettingsState {
    * image; a `symbol` has no file.
    */
   themeImages: Record<string, string>;
+  /** A change waits for the next start of Picky, which has to read it as it starts. */
+  requiresRestart?: true;
+  /** The last change that waited for the Host and was refused then: the Host's value is back. `value` is what was refused. */
+  refused?: { id: number; code: string; message: string; value?: unknown };
 }
 
 /** What a speech service said to a stored key. */
@@ -475,8 +482,10 @@ export interface InboxState {
   loaded: boolean;
   /** Arrived and not opened yet. */
   newCount: number;
-  /** Items that arrived since client-core started, newest last, until `inbox.dismissArrival`. */
+  /** Items that arrived within the last seconds, newest last: the dock's row for them. It goes by itself, or with `inbox.dismissArrival`. */
   arrivals: InboxItemSummary[];
+  /** How many came before the newest one while the row was up, also those that `arrivals` has no room for. */
+  otherArrivals: number;
 }
 
 export interface VaultState {
@@ -556,7 +565,7 @@ export interface ConversationFile {
 
 export type ShellWindow =
   /**
-   * `itemId`: an inbox item or a meeting, `atMs` a place in that meeting's recording. `section`: of the settings, as a `picky://settings/<section>`
+   * `itemId`: an inbox item, a meeting, or on `integrations` the response style whose editor opens, `atMs` a place in that meeting's recording. `section`: of the settings, as a `picky://settings/<section>`
    * link names it. `dialog`: one that opens over whatever page is shown.
    */
   | { kind: "hub"; page?: string; itemId?: string; section?: string; atMs?: number; dialog?: "feedback" }
@@ -582,7 +591,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands, FolderExistCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands, FolderExistCommands, CardCommands, AttentionCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a
@@ -775,6 +784,8 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands,
   "shell.openFile": { args: OnSession<{ path: string; reveal?: boolean }>; result: Done };
   /** `use` words the dialog as the Mac does; without it the dialog only asks for a folder. */
   "shell.chooseFolder": { args: { startIn?: string; use?: "newPickle" | "continuePickle" }; result: { path: string | null } };
+  /** One program, in the system's file dialog. */
+  "shell.chooseProgram": { args: { startIn?: string }; result: { path: string | null } };
   "shell.readClipboard": { args: Record<string, never>; result: { text: string } };
   "shell.writeClipboard": { args: { text: string }; result: Done };
   "ui.select": { args: OnSession; result: Done };

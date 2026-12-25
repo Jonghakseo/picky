@@ -31,7 +31,8 @@ function Dialog({ presented, isLeaving, host }: { presented: Presented; isLeavin
     const root = box.current!;
     (root.querySelector<HTMLElement>("[data-initial-focus]") ?? root.querySelector<HTMLElement>("[data-close-focus]") ?? (root.querySelector("[data-default]") ? root : focusableIn(root)[0]) ?? root).focus({ preventScroll: true });
   }, []);
-  useEffect(() => {
+  // With the dialog, not a frame after it: an Esc that follows the click at once is the dialog's too.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       const root = box.current;
       if (!root?.isConnected || isLeaving || isComposingKey(event)) return;

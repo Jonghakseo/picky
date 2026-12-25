@@ -2,6 +2,7 @@
  * Displays and shapes, without Electron. Pages and Electron count in device-independent pixels of one display; the mouse hook counts in
  * the physical pixels of the whole desktop.
  */
+import type { Screen } from "electron";
 import type { Rect } from "../../../web/desktop/src/dock/layout";
 
 export type { Rect };
@@ -15,6 +16,10 @@ export interface DisplayInfo {
   bounds: Rect;
   workArea: Rect;
   scaleFactor: number;
+}
+
+export function displaysOf(screen: Pick<Screen, "getAllDisplays">): DisplayInfo[] {
+  return screen.getAllDisplays().map(({ id, label, bounds, workArea, scaleFactor }) => ({ id: String(id), name: label, bounds, workArea, scaleFactor }));
 }
 
 /** A shape of a page whose window begins at the physical `origin`. */
@@ -71,11 +76,21 @@ export function centered(size: Size, area: Rect): Rect {
 /** How much of a title bar must be on a display for the user to get hold of the window. */
 const GRIP = { width: 80, height: 24 };
 
-/** Where a window was left, if it can still be reached there: a display may be gone or smaller since. */
+const gap = (from: number, length: number, start: number, size: number): number => Math.max(start - (from + length), from - (start + size), 0);
+
+/**
+ * Where a window was left. One whose title bar can no longer be reached, because a display is gone or smaller, keeps its size as far as the
+ * nearest display has room for it and comes back onto that display (`constrainFrameRect`).
+ */
 export function restoredFrame(saved: Rect | undefined, minimum: Size, areas: readonly Rect[]): Rect | undefined {
-  if (!saved) return undefined;
-  const area = areas.find(({ x, y, width, height }) =>
+  if (!saved || areas.length === 0) return undefined;
+  const reachable = areas.find(({ x, y, width, height }) =>
     Math.min(saved.x + saved.width, x + width) - Math.max(saved.x, x) >= GRIP.width && saved.y >= y && saved.y + GRIP.height <= y + height);
-  if (!area) return undefined;
-  return { x: saved.x, y: saved.y, width: Math.max(minimum.width, Math.min(saved.width, area.width)), height: Math.max(minimum.height, Math.min(saved.height, area.height)) };
+  const distance = ({ x, y, width, height }: Rect): number => Math.hypot(gap(saved.x, saved.width, x, width), gap(saved.y, saved.height, y, height));
+  const area = reachable ?? areas.reduce((nearest, other) => (distance(other) < distance(nearest) ? other : nearest));
+  const width = Math.max(minimum.width, Math.min(saved.width, area.width));
+  const height = Math.max(minimum.height, Math.min(saved.height, area.height));
+  if (reachable) return { x: saved.x, y: saved.y, width, height };
+  const inside = (from: number, length: number, start: number, size: number): number => Math.max(start, Math.min(from, start + size - length));
+  return { x: inside(saved.x, width, area.x, area.width), y: inside(saved.y, height, area.y, area.height), width, height };
 }

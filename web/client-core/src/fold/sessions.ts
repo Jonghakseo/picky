@@ -9,6 +9,7 @@ import {
   type SessionProjectionMeta,
   type SessionProjectionState,
 } from "@src/domain/session-projection-reducer";
+import { AsyncTaskDetailSchema } from "@src/domain/async-task-contract";
 import { PickySessionProjectionMutationVariantSchema, type PickyAgentSession, type PickySessionProjectionMutation } from "@src/protocol";
 import type { HostFrame } from "../host/host-client";
 import type { Log } from "../log";
@@ -187,8 +188,9 @@ export class Sessions {
 
   private applySnapshot(frame: SnapshotFrame): void {
     const previous = this.held.get(frame.sessionId)?.state;
-    const state = applySessionProjectionSnapshot(previous, frame);
-    this.held.set(frame.sessionId, { state, incomplete: new Set(frame.omittedFields) });
+    const readable = withReadableTasks(frame);
+    const state = applySessionProjectionSnapshot(previous, readable);
+    this.held.set(frame.sessionId, { state, incomplete: new Set(readable.omittedFields) });
     this.dropReplacedPresence(previous, state);
     this.handlers.onChanged(frame.sessionId);
   }
@@ -224,6 +226,24 @@ function withoutRestated(incomplete: ReadonlySet<string>, mutations: readonly Pi
   return restated.size === 0 ? incomplete : new Set([...incomplete].filter((field) => !restated.has(field)));
 }
 
+/**
+ * Background work of a state this build does not know, or a list that does not hold together, says nothing: shown, it could read as
+ * success. The card then says that the details are missing (`PickyAsyncTaskDetail.validate`).
+ */
+function isReadableDetail(detail: unknown): boolean {
+  const parsed = AsyncTaskDetailSchema.safeParse(detail);
+  // More about a task than this build knows is no fault of the list.
+  return parsed.success || parsed.error.issues.every(({ code }) => code === "unrecognized_keys");
+}
+
+const TASK_FIELDS = ["asyncTasks", "completionTickets"] as const;
+
+function withReadableTasks(frame: SnapshotFrame): SnapshotFrame {
+  const { asyncTasks, completionTickets = [], ...projection } = frame.projection;
+  if (asyncTasks === undefined || isReadableDetail({ tasks: asyncTasks, tickets: completionTickets })) return frame;
+  return { ...frame, complete: false, omittedFields: [...new Set([...frame.omittedFields, ...TASK_FIELDS])], projection: projection as PickyAgentSession };
+}
+
 function isSnapshot(frame: HostFrame): frame is HostFrame & SnapshotFrame {
   const projection = frame.projection as { id?: unknown } | null | undefined;
   return typeof frame.sessionId === "string"
@@ -244,13 +264,14 @@ function isTransaction(frame: HostFrame): frame is HostFrame & TransactionFrame 
     && (frame.mutations as unknown[]).every((mutation) => isMutationFor(mutation, frame.sessionId as string));
 }
 
-/** A known change, and not another Pickle's question or background work. */
+/** A known change that holds together, and not another Pickle's question or background work. */
 function isMutationFor(mutation: unknown, sessionId: string): boolean {
   if (typeof mutation !== "object" || mutation === null) return false;
   const { type } = mutation as { type?: unknown };
   if (typeof type !== "string" || !MUTATION_TYPES.has(type)) return false;
   const change = mutation as PickySessionProjectionMutation;
   if (change.type === "extensionUiRequestSet") return !change.request || change.request.sessionId === sessionId;
-  if (change.type === "asyncTaskDetailSet") return !change.detail || [...change.detail.tasks, ...change.detail.tickets].every((owned) => owned.sessionId === sessionId);
+  if (change.type === "messageReplace") return change.message.id === change.messageId;
+  if (change.type === "asyncTaskDetailSet") return !change.detail || (isReadableDetail(change.detail) && [...change.detail.tasks, ...change.detail.tickets].every((owned) => owned.sessionId === sessionId));
   return true;
 }

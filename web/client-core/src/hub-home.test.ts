@@ -35,6 +35,9 @@ async function started(options: Parameters<typeof startCore>[1] = {}) {
   host.add({ id: "p1", title: "Fix it", status: "running", notifyMacOSOnCompletion: true });
   const page = startCore(host, options);
   await listed(page);
+  // The client asks for the conversation as it connects, and the Host's answer is an empty one: a conversation that a test
+  // broadcasts must come after it. Once the Host has the question its answer is on the way, before anything sent later.
+  await until("the Host was asked for the conversation", () => host.commandsOf("listMainMessages").length > 0);
   for (const topic of ["meetings", "mailbox", "handedPickles", "cronJobs"] as const) page.client.subscribe(topic, () => {});
   return { host, page };
 }
@@ -277,11 +280,13 @@ describe("the mailbox topic", () => {
     expect(state(page, "mailbox").items.items).toEqual([]);
   });
 
-  // parity: P11-199, P12-192, P23-251
+  // parity: P11-199, P12-192, P23-251, P22-200, P22-201
   it("reads a body and sends each change", async () => {
     const { host, page } = await started();
     answerWith(host, { getInboxItem: () => ({ type: "inboxCommandResult", item: { ...item("i"), body: "words", attachments: [] } }) });
     expect((await run(page, "mailbox.item", { itemId: "i" })).body).toBe("words");
+    // Only `inbox.markOpened` says that somebody opened it.
+    expect(host.commandsOf("markInboxItemOpened")).toEqual([]);
     await run(page, "mailbox.setDone", { itemId: "i", done: true });
     await run(page, "mailbox.reschedule", { itemId: "i", deliverAt: LATER });
     await run(page, "mailbox.reschedule", { itemId: "i", now: true });
@@ -292,6 +297,7 @@ describe("the mailbox topic", () => {
     expect(host.commandsOf("removeInboxItem")).toMatchObject([{ itemId: "i" }]);
   });
 
+  // parity: P23-254
   it("opens an item's own attachment and no other file", async () => {
     const shell = new FakeShell();
     const { host, page } = await started({ shell });

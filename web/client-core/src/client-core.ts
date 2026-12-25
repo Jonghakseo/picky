@@ -2,8 +2,10 @@
  * client-core: the one process of the desktop client that holds the Host connection and the client's state. It folds what the
  * Host sends, answers pages through the page protocol (`page/protocol.ts`), and is the only writer of every store.
  */
+import { sectionValue } from "@src/domain/session-projection-reducer";
 import { access } from "node:fs/promises";
 import { parse } from "node:path";
+import type { AppSettingsSnapshotEvent } from "@src/host/app-settings-protocol";
 import type { PickyExtensionUiRequest } from "@src/protocol";
 import { runCommand } from "./commands";
 import { resourcesKey } from "./commands/composer";
@@ -31,6 +33,7 @@ import { sessionList, sessionView } from "./fold/session-view";
 import { metaOf, Sessions, type RemovalReason } from "./fold/sessions";
 import { SlashCommands } from "./fold/slash-commands";
 import { UnreadMarks, type Mark } from "./fold/unread";
+import { PhoneDictation } from "./extensions/phone-dictation";
 import { Extensions, type ExtensionTopic } from "./extensions/side";
 import { WarmHints } from "./fold/warm-hints";
 import type { HostEndpoint, VerifyHost } from "./host/connection-info";
@@ -45,14 +48,17 @@ import type { ConnectionState, FixedTopicStates, HostConnectionStatus, HostServi
 import type { NativeEvents, NativePort } from "./native/port";
 import { Presentation } from "./presentation";
 import { Settings } from "./settings";
+import { SettingsDelivery } from "./settings-delivery";
 import type { ShellEvents, ShellPort, ShellVault } from "./shell/port";
 import { memoryStores, type ClientStores } from "./stores";
 import type { ThemeImages } from "./theme-images";
 import { PageConnection, type PageTransport } from "./topics/page-connection";
 import { TopicHub } from "./topics/topic-hub";
+import { CardMemories } from "./card-memory";
 import { UiSelection } from "./ui-state";
 import { readEdgeEndpoint } from "./voice/edge-voice";
 import { HostSecrets } from "./voice/host-secrets";
+import { systemClock } from "./voice/ports";
 import type { SessionPresence } from "./voice/turn-runtime";
 import { VoiceHostLink } from "./voice/voice-host";
 import { VoiceSide, type VoiceSideOptions } from "./voice/voice-side";
@@ -61,6 +67,8 @@ import { VoiceSide, type VoiceSideOptions } from "./voice/voice-side";
 const STALL_RECONNECT_INTERVAL_MS = 30_000;
 /** A quit waits this long for changes of the settings that are on their way to the Host. */
 const SETTINGS_SAVE_WAIT_MS = 5_000;
+/** `initialSnapshotWatchdogNanoseconds`: a list that is late does not hide the dock for longer (P21-097). */
+const LOADING_MS = 4_000;
 /** How long a presenter has to say that it took a notice. */
 const NOTICE_ACKNOWLEDGE_MS = 10_000;
 
@@ -91,7 +99,7 @@ export interface ClientCoreOptions {
    */
   environment?: NodeJS.ProcessEnv;
   /**
-   * Hand an empty dock layout and folder list to a Host that has none, without which it refuses every change. The Host takes
+   * Hand the dock layout this client last saw, or an empty one, and an empty folder list to a Host that has none, without which it refuses every change. The Host takes
    * only the first copy it is offered, so this is off unless the embedder knows that no Picky.app has a real one to hand over: the
    * Windows shell, the demo, and tests on their own Host.
    */
@@ -100,7 +108,7 @@ export interface ClientCoreOptions {
   hostService?: HostService;
   /** The `picky` command of the user's terminals, for the one client that may install it. */
   shellCommand?: ShellCommand;
-  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number; archiveUndoMs?: number; permissionPollMs?: number };
+  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number; archiveUndoMs?: number; permissionPollMs?: number; loadingMs?: number };
   log?: Log;
 }
 
@@ -143,6 +151,7 @@ export class ClientCore {
   readonly mainQuestions = this.main.questions;
   private readonly alarmRings: AlarmRings;
   private readonly ui: UiSelection;
+  private readonly cards = new CardMemories(() => this.hub.touch("cards"));
   private readonly notices: NoticeDesk;
   private readonly boards: NoticeBoards;
   private readonly presentation: Presentation;
@@ -167,9 +176,17 @@ export class ClientCore {
   /** The ones asked for before this connection: its complete list has them, or they never were. */
   private expectedBefore: string[] = [];
   private readonly sessionWaiters = new Set<() => void>();
+  /** Restores the Host was asked for and has not answered. */
+  private readonly restoring = new Map<string, Promise<unknown>>();
+  private readonly loadingMs: number;
+  private loadingTimer?: NodeJS.Timeout;
   private readonly context: CommandContext;
   private connection: ConnectionState = { status: "stopped", sessions: "pending", everLoaded: false, host: null };
   private readonly settings: Settings;
+  private readonly delivery: SettingsDelivery;
+  private readonly phoneDictation: PhoneDictation;
+  /** Dictation, a phone's too, and meetings share the user's limits at Groq. */
+  private readonly groqAudio: GroqAudioBudget;
   private readonly voice: VoiceSide;
   private readonly extensions: Extensions;
   private readonly documents: DocumentSide;
@@ -190,6 +207,7 @@ export class ClientCore {
   constructor(private readonly options: ClientCoreOptions) {
     this.log = options.log ?? silentLog;
     this.stores = options.stores ?? memoryStores();
+    this.groqAudio = new GroqAudioBudget(groqUsageFile(options.supportDir), this.log);
     this.hostControl = new HostControl(options.supportDir, options.verifyHost);
     this.ui = new UiSelection(this.stores.selection);
     this.hub = new TopicHub((topic) => this.read(topic), (topic) => this.watched(topic), (topic) => this.left(topic));
@@ -202,8 +220,9 @@ export class ClientCore {
       decisions: () => this.main.state().decisions,
       session: (sessionId) => this.sessions.get(sessionId),
     });
-    this.settings = new Settings(options.systemLanguages);
-    const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, archiveUndoMs, permissionPollMs, ...hostTiming } = options.timing ?? {};
+    this.settings = new Settings(options.systemLanguages, options.supportDir, options.environment);
+    const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, archiveUndoMs, permissionPollMs, loadingMs = LOADING_MS, ...hostTiming } = options.timing ?? {};
+    this.loadingMs = loadingMs;
     this.presenter = options.presenter;
     if (options.shell) {
       this.desktop = new Desktop({
@@ -213,6 +232,7 @@ export class ClientCore {
         isPresenting: () => this.presenter !== undefined,
         isListed: () => this.connection.sessions !== "pending",
         openCard: (sessionId) => this.openCard(sessionId),
+        dismissedMeetings: () => this.meetings.desk.state.dismissed,
         ...(archiveUndoMs === undefined ? {} : { archiveUndoMs }),
       });
     }
@@ -225,14 +245,7 @@ export class ClientCore {
       options.shell?.playSound("alarm");
       if (!isReminder) this.voice.running?.announce(alarm.message);
     });
-    this.boards = new NoticeBoards({
-      onAlarms: (alarms) => this.alarmRings.apply(alarms),
-      send: (command) => this.sendQuietly(command),
-      onChanged: (topic) => this.hub.touch(topic),
-      onArrived: (item) => this.desktop?.arrived(item) ?? true,
-      onVaultUnseen: () => this.vaultShown(false),
-      language: () => this.settings.language,
-    }, noticeAcknowledgeMs);
+    this.boards = this.makeBoards(noticeAcknowledgeMs);
     this.presentation = new Presentation(noticeAcknowledgeMs, () => this.hub.touch("presentation"), this.log);
     this.presentation.setAttached(options.presenter !== undefined);
     this.unread = new UnreadMarks(this.stores.reads);
@@ -254,7 +267,7 @@ export class ClientCore {
       onListed: (outcome) => this.sessionsListed(outcome),
       onStalled: (sessionId) => this.sessionStalled(sessionId),
     }, this.log, recoveryDeadlineMs);
-    this.dock = new Dock(this.sessions, (sessionId) => this.isUnread(sessionId), (sessionId) => this.hubHome.cron.runsOf(sessionId));
+    this.dock = this.makeDock();
     this.host = new HostClient({
       supportDir: options.supportDir,
       registration: () => registrationFor({ presenter: this.presenter !== undefined, shell: options.shell !== undefined, voice: this.hasNative, vault: this.showsVault, recorder: this.meetings.canRecord }),
@@ -269,6 +282,7 @@ export class ClientCore {
         onCommand: (command) => this.debug.commandSent(command),
       },
     });
+    this.delivery = new SettingsDelivery({ host: this.host, settings: this.settings, onChanged: () => this.settingsChanged(), log: this.log });
     this.meetings = this.makeMeetings();
     this.meetings.setPresenting(options.presenter !== undefined, undefined);
     this.accounts = new Accounts({
@@ -290,6 +304,7 @@ export class ClientCore {
     this.onboarding = this.makeOnboarding();
     this.debug = this.makeDebug();
     this.voice = this.makeVoice();
+    this.phoneDictation = this.makePhoneDictation();
     this.voice.setPresenting(options.presenter !== undefined);
     this.alarmRings.listen(options.presenter !== undefined);
     this.onboarding.setPresenting(options.presenter !== undefined);
@@ -313,6 +328,7 @@ export class ClientCore {
   /** Ends the Host connection and every page. The Host and its Pickles go on. */
   async stop(): Promise<void> {
     await this.context.settings.saved(SETTINGS_SAVE_WAIT_MS);
+    clearTimeout(this.loadingTimer);
     this.host.stop();
     this.notices.stop();
     this.boards.stop();
@@ -364,11 +380,13 @@ export class ClientCore {
     this.native = native;
     const detach = this.voice.attach(native);
     const detachMeetings = this.meetings.attach(native);
+    this.phoneDictation.refresh();
     this.nativeChanged(true);
     return () => {
       if (this.native === native) this.native = undefined;
       detachMeetings();
       detach();
+      this.phoneDictation.refresh();
       this.nativeChanged(this.voice.hasHelper);
     };
   }
@@ -399,6 +417,26 @@ export class ClientCore {
     if (topic.startsWith("session/")) this.presenceLines.forget(topic.slice("session/".length));
   }
 
+  private makeDock(): Dock {
+    return new Dock(this.sessions, {
+      isUnread: (sessionId) => this.isUnread(sessionId),
+      cronRunsOf: (sessionId) => this.hubHome.cron.runsOf(sessionId),
+      isRestoring: (sessionId) => this.restoring.has(sessionId),
+      copies: this.stores.dockCopies,
+    });
+  }
+
+  private makeBoards(noticeAcknowledgeMs: number): NoticeBoards {
+    return new NoticeBoards({
+      onAlarms: (alarms) => this.alarmRings.apply(alarms),
+      send: (command) => this.sendQuietly(command),
+      onChanged: (topic) => this.hub.touch(topic),
+      onArrived: (item) => this.desktop?.arrived(item) ?? "dock",
+      onVaultUnseen: () => this.vaultShown(false),
+      language: () => this.settings.language,
+    }, noticeAcknowledgeMs);
+  }
+
   private makeHubRecords(): HubRecords {
     return new HubRecords({ send: (command) => this.sendQuietly(command), onChanged: (topic) => this.hub.touch(topic) });
   }
@@ -421,8 +459,6 @@ export class ClientCore {
 
   private makeVoice(): VoiceSide {
     const { ui, options } = this;
-    // Dictation and meetings share the user's limits at Groq.
-    const groqAudio = new GroqAudioBudget(groqUsageFile(options.supportDir), this.log);
     return new VoiceSide({
       secrets: new HostSecrets(this.host, this.log),
       ...options.voice,
@@ -431,7 +467,7 @@ export class ClientCore {
       language: () => this.settings.language,
       agentName: () => this.settings.agentName,
       edgeEndpoint: () => readEdgeEndpoint(options.supportDir),
-      onGroqAudio: (seconds) => groqAudio.record(seconds, "dictation", new Date()),
+      onGroqAudio: (seconds) => this.groqAudio.record(seconds, "dictation", new Date()),
       log: this.log,
       pickles: {
         target: () => ui.state().armedTarget,
@@ -458,6 +494,24 @@ export class ClientCore {
       observer: this.debug.observer,
       replyRead: (contextId) => this.hubRecords.activity.replyRead(contextId),
       dictated: (draftId, text) => this.drafts.append(draftId, text),
+    });
+  }
+
+  /** A phone's recording has the settings, keys and limits of the talk key's. */
+  private makePhoneDictation(): PhoneDictation {
+    const { voice, environment = process.env } = this.options;
+    return new PhoneDictation({
+      secrets: voice?.secrets ?? new HostSecrets(this.host, this.log),
+      environment: voice?.environment ?? environment,
+      clock: voice?.clock ?? systemClock,
+      settings: () => this.settings.values,
+      hasKey: (account) => this.settings.state().app?.secrets[account as keyof AppSettingsSnapshotEvent["secrets"]] === "set",
+      language: () => this.settings.language,
+      agentName: () => this.settings.agentName,
+      onDevice: () => (this.native?.audioFiles ? { recognizer: this.native.recognizer, files: this.native.audioFiles } : undefined),
+      onGroqAudio: (seconds) => this.groqAudio.record(seconds, "dictation", new Date()),
+      send: (command) => this.sendQuietly(command),
+      log: this.log,
     });
   }
 
@@ -507,6 +561,8 @@ export class ClientCore {
       onChanged: (topic) => this.hub.touch(topic),
       isPresenting: () => this.presenter !== undefined,
       ...(shell ? { openUrl: (url) => shell.openUrl(url), openRemotePage: () => this.desktop?.openWindow({ kind: "hub", page: "remote" }) } : {}),
+      onRemoteAttention: (attention) => this.desktop?.remoteAttention(attention),
+      dictation: this.phoneDictation,
       onRemoteTurn: (contextId, remoteChannel) => this.voice.receive({ type: "remoteMainInput", contextId, remoteChannel }),
       log: this.log,
     });
@@ -522,10 +578,12 @@ export class ClientCore {
       dock: this.dock,
       main: this.main,
       ui: this.ui,
+      cards: this.cards,
       notices: this.notices,
       boards: this.boards,
       presentation: this.presentation,
       settings: this.settings,
+      delivery: this.delivery,
       voice: this.voice,
       drafts: this.drafts,
       displays: this.stores.displays,
@@ -552,7 +610,8 @@ export class ClientCore {
       isExpected: (sessionId) => this.expected.has(sessionId),
       dropExpected: (sessionId) => this.dropExpected(sessionId),
       waitForSession: (sessionId, timeoutMs, active) => this.waitForSession(sessionId, timeoutMs, active),
-      restoring: new Map(),
+      restoring: this.restoring,
+      deleting: new Set(),
       touch: (topic) => this.hub.touch(topic),
       log: this.log,
       extensions: this.extensions,
@@ -628,6 +687,7 @@ export class ClientCore {
     dock: () => this.dock.state(),
     main: () => this.main.state(),
     ui: () => ({ ...this.ui.state(), notices: this.notices.list() }),
+    cards: () => this.cards.state(),
     settings: () => this.settings.state(),
     voice: () => this.voice.state(),
     presentation: () => this.presentation.state(),
@@ -671,6 +731,8 @@ export class ClientCore {
     const rewindUndo = this.rewindUndo.get(sessionId);
     const resourcesRevision = this.slashCommands.revision(sessionId);
     const readThrough = this.stores.positions.get(sessionId);
+    // On its way back it is the Pickle of the dock already.
+    if (this.restoring.has(sessionId)) view.meta.archived = false;
     return { availability: "ready", session: { ...view, resourcesRevision, ...(readThrough ? { readThrough } : {}), ...(rewindUndo ? { rewindUndo } : {}) } };
   }
 
@@ -717,7 +779,9 @@ export class ClientCore {
     };
     this.hub.touch("connection");
     this.voice.connectionChanged(live);
+    if (!live) clearTimeout(this.loadingTimer);
     if (live) {
+      this.settings.connected(endpoint?.hostRunId);
       this.sendQuietly({ type: "listMainMessages" });
       this.sendQuietly({ type: "getCoreSettings" });
       this.boards.connected();
@@ -726,6 +790,7 @@ export class ClientCore {
       this.debug.connected();
       return;
     }
+    this.settings.disconnected();
     this.meetings.disconnected();
     this.boards.disconnected();
     this.hubRecords.disconnected();
@@ -746,6 +811,15 @@ export class ClientCore {
     // Another run of the Host may have other plugins.
     this.slashCommands.invalidateAll();
     this.dock.setLive(true);
+    clearTimeout(this.loadingTimer);
+    this.loadingTimer = setTimeout(() => this.endLoading(), this.loadingMs);
+  }
+
+  private endLoading(): void {
+    if (this.connection.everLoaded) return;
+    this.log("sessions are late, showing the dock without them");
+    this.connection = { ...this.connection, everLoaded: true };
+    this.hub.touch("connection");
   }
 
   private hubHomeChanged(topic: HubHomeTopic): void {
@@ -763,7 +837,10 @@ export class ClientCore {
     if (this.accounts.receive(frame)) return;
     if (this.desktop?.receive(frame) || this.debug.receive(frame)) return;
     this.voice.receive(frame);
-    if (this.settings.receive(frame)) return this.settingsChanged();
+    if (this.settings.receive(frame)) {
+      this.settingsChanged();
+      return void this.delivery.deliver(frame.type === "coreSettingsSnapshot" ? "core" : "app");
+    }
     if (this.extensions.receive(frame)) return;
     if (this.sessions.receive(frame) || this.receiveBoards(frame)) return;
     if (this.main.receive(frame)) return this.hub.touch("main");
@@ -808,6 +885,7 @@ export class ClientCore {
   private settingsChanged(): void {
     this.hub.touch("settings");
     this.voice.running?.settingsChanged();
+    this.phoneDictation.refresh();
     this.onboarding.settingsChanged(this.settings.state());
     const { language } = this.settings;
     if (this.language !== undefined && this.language !== language) {
@@ -854,7 +932,7 @@ export class ClientCore {
     const wanted = this.dock.unseeded();
     if (wanted.layout && !this.seeded.layout) {
       this.seeded.layout = true;
-      this.sendQuietly({ type: "seedDockLayout", layout: { entries: [] }, appendOrder: this.dock.creationOrder() });
+      this.sendQuietly({ type: "seedDockLayout", ...this.dock.seed() });
     }
     if (wanted.folders && !this.seeded.folders) {
       this.seeded.folders = true;
@@ -871,6 +949,8 @@ export class ClientCore {
     const session = this.sessions.get(sessionId)!;
     const messages = sessionList(session, "messages");
     if (messages) this.rewindUndo.conversationChanged(sessionId, messages);
+    const steps = sectionValue(session.state.sections.todo)?.tasks ?? [];
+    this.cards.planChanged(sessionId, steps.length > 0 ? steps.every(({ status }) => status === "completed") : undefined);
     const resources = resourcesKey(session);
     if (this.resources.has(sessionId) && this.resources.get(sessionId) !== resources) this.slashCommands.invalidate(sessionId);
     this.resources.set(sessionId, resources);
@@ -894,6 +974,7 @@ export class ClientCore {
     this.slashCommands.forget(sessionIds);
     for (const sessionId of sessionIds) this.presenceLines.forget(sessionId);
     this.boards.forget(sessionIds);
+    this.cards.forget(sessionIds);
     this.voice.running?.sessionsRemoved(sessionIds);
     this.desktop?.sessionsRemoved(sessionIds);
     for (const sessionId of sessionIds) {
@@ -917,6 +998,7 @@ export class ClientCore {
   }
 
   private sessionsListed(outcome: "partial" | "complete"): void {
+    clearTimeout(this.loadingTimer);
     this.connection = { ...this.connection, sessions: outcome, everLoaded: true };
     this.hub.touch("connection");
     this.hub.touchAll("session/");

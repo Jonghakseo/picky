@@ -43,6 +43,7 @@ describe("Picky's own sentences", () => {
       "hud.question.gmail.search.detail",
       "hud.question.allow",
       "hud.question.deny",
+      "hud.question.requested",
       "hud.message.googleAiUltra.notEligible",
       "hud.message.googleAiUltra.allowanceReached",
       "hud.message.googleAiUltra.resetsIn",
@@ -79,6 +80,16 @@ describe("Picky's own sentences", () => {
     expect(messageBodyText(message({ text: "Cancelled by user", presentation: { code: "sessionCancelledByUser" } }))).toBe(
       "사용자가 작업을 중단했어요",
     );
+  });
+
+  // parity: P01-012
+  it("says an error or a question of a message that has no text, in the Mac's order", () => {
+    const question = { id: "q", sessionId: "s", method: "input", createdAt: "2026-11-09T01:00:00.000Z" } as PickyExtensionUiRequest;
+    expect(messageBodyText(message({ text: "", errorMessage: "529 overloaded", question }))).toBe("529 overloaded");
+    expect(messageBodyText(message({ question: { ...question, title: "Name", prompt: "Which name?" } }))).toBe("Which name?");
+    expect(messageBodyText(message({ question: { ...question, title: "Name" } }))).toBe("Name");
+    expect(messageBodyText(message({ question }))).toBe("입력이 필요해요");
+    expect(messageBodyText(message({}))).toBe("");
   });
 
   // parity: P03-210

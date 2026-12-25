@@ -57,6 +57,8 @@ export interface ClientStores {
   /** Unsent review work by Pickle, and pinned branches by repository (`documents/reviews.ts`). */
   reviews: RecordStore;
   branchPins: RecordStore;
+  /** The dock's layout as the Host last sent it (`fold/dock.ts`). */
+  dockCopies: RecordStore;
   flush(): Promise<void>;
   /** After `flush`: nothing is written any more. */
   close?(): void;
@@ -64,11 +66,11 @@ export interface ClientStores {
 
 /** Called after every change; `value` undefined means the entry is gone. */
 export type OnStored = (table: StoreTable, key: string, value: unknown) => void;
-export type StoreTable = "drafts" | "displays" | "reads" | "selection" | "positions" | "reviews" | "branchPins";
+export type StoreTable = "drafts" | "displays" | "reads" | "selection" | "positions" | "reviews" | "branchPins" | "dockCopies";
 export type StoredState = Record<StoreTable, Map<string, unknown>>;
 
 export function emptyStoredState(): StoredState {
-  return { drafts: new Map(), displays: new Map(), reads: new Map(), selection: new Map(), positions: new Map(), reviews: new Map(), branchPins: new Map() };
+  return { drafts: new Map(), displays: new Map(), reads: new Map(), selection: new Map(), positions: new Map(), reviews: new Map(), branchPins: new Map(), dockCopies: new Map() };
 }
 
 const SELECTED = "sessionId";
@@ -85,7 +87,7 @@ export function memoryStores(state: StoredState = emptyStoredState(), onStored: 
     } else map.set(key, value);
     onStored(table, key, value);
   };
-  const records = (table: "reviews" | "branchPins"): RecordStore => ({
+  const records = (table: "reviews" | "branchPins" | "dockCopies"): RecordStore => ({
     get: (key) => state[table].get(key),
     set: (key, value) => put(table, state[table], key, value),
     ids: () => [...state[table].keys()],
@@ -119,6 +121,7 @@ export function memoryStores(state: StoredState = emptyStoredState(), onStored: 
     },
     reviews: records("reviews"),
     branchPins: records("branchPins"),
+    dockCopies: records("dockCopies"),
     flush: async () => {},
   };
 }

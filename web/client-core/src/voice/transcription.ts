@@ -71,17 +71,24 @@ async function keyOf({ key, missingKey }: UploadService, { secrets, environment 
   return value;
 }
 
+export interface AudioFile {
+  readonly bytes: Buffer;
+  readonly name: string;
+  readonly type: string;
+}
+const recording = (pcm: Uint8Array): AudioFile => ({ bytes: wavFile(pcm), name: "picky-voice.wav", type: "audio/wav" });
+
 /** Written here because `FormData` turns the line breaks of the prompt into CRLF, which the Mac does not send. */
-function multipart(wav: Buffer, fields: ReturnType<UploadService["fields"]>): { readonly body: Buffer; readonly type: string } {
+function multipart(audio: AudioFile, fields: ReturnType<UploadService["fields"]>): { readonly body: Buffer; readonly type: string } {
   const boundary = `PickyVoiceBoundary-${randomUUID()}`;
   const texts = fields.map(([name, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`);
-  const file = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="picky-voice.wav"\r\nContent-Type: audio/wav\r\n\r\n`;
-  return { body: Buffer.concat([Buffer.from(texts.join("") + file), wav, Buffer.from(`\r\n--${boundary}--\r\n`)]), type: `multipart/form-data; boundary=${boundary}` };
+  const file = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${audio.name}"\r\nContent-Type: ${audio.type}\r\n\r\n`;
+  return { body: Buffer.concat([Buffer.from(texts.join("") + file), audio.bytes, Buffer.from(`\r\n--${boundary}--\r\n`)]), type: `multipart/form-data; boundary=${boundary}` };
 }
 
 /** Sends the recording and returns what was heard, as the service wrote it. */
-export async function transcribe(service: UploadService, wav: Buffer, fields: ReturnType<UploadService["fields"]>, options: UploadOptions, signal: AbortSignal): Promise<string> {
-  const { body: form, type } = multipart(wav, fields);
+export async function transcribe(service: UploadService, audio: AudioFile, fields: ReturnType<UploadService["fields"]>, options: UploadOptions, signal: AbortSignal): Promise<string> {
+  const { body: form, type } = multipart(audio, fields);
   const headers = { ...service.authorization(await keyOf(service, options)), "Content-Type": type };
   const response = await sendRequest({ url: service.url, method: "POST", headers, body: form, timeoutSeconds: options.timeoutSeconds ?? REQUEST_TIMEOUT_SECONDS }, signal);
   const body = (await readAll(response)).toString("utf8");
@@ -142,12 +149,12 @@ class UploadSession implements TranscriptionSession {
   private async upload(pcm: Buffer): Promise<void> {
     const { service, options, control } = this;
     const { log, clock } = options;
-    const wav = wavFile(pcm);
+    const audio = recording(pcm);
     const startedAt = clock.now();
-    const fields = () => ({ provider: service.logName, ms: Math.round((clock.now() - startedAt) * 1000), audioBytes: wav.length });
-    log("sttRequestStarted", { provider: service.logName, audioBytes: wav.length });
+    const fields = () => ({ provider: service.logName, ms: Math.round((clock.now() - startedAt) * 1000), audioBytes: audio.bytes.length });
+    log("sttRequestStarted", { provider: service.logName, audioBytes: audio.bytes.length });
     try {
-      const text = await transcribe(service, wav, service.fields(this.hints), options, control.signal);
+      const text = await transcribe(service, audio, service.fields(this.hints), options, control.signal);
       log("sttRequestFinished", { ...fields(), chars: text.length });
       service.onAccepted?.(pcm.length / 2 / RECORDED_SAMPLE_RATE);
       if (control.signal.aborted) return;
@@ -174,7 +181,7 @@ export async function checkTranscription(service: UploadService, options: Upload
   try {
     // Neither a language nor hints: only the model is under test.
     const model = service.fields({ agentName: "", contextTerms: [] }).filter(([name]) => name === "model" || name === "model_id");
-    await transcribe(service, wavFile(new Uint8Array(RECORDED_SAMPLE_RATE * 2)), model, options, signal);
+    await transcribe(service, recording(new Uint8Array(RECORDED_SAMPLE_RATE * 2)), model, options, signal);
     return { result: "connected", milliseconds: Math.round((options.clock.now() - startedAt) * 1000) };
   } catch (error) {
     if (!(error instanceof VoiceProblem)) throw error;

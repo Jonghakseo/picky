@@ -88,7 +88,7 @@ it("pairs a phone from a window of the Host, and closes the port when remote acc
   await expect.poll(() => fetch(origin).then(() => "open", () => "closed"), { timeout: 10_000 }).toBe("closed");
 }, 240_000);
 
-// parity: P24-031
+// parity: P24-031, P24-010
 it("takes the gateway along when the Host stops", async () => {
   const port = await freePort();
   host = await startRealHost({ env: { PICKY_HOST_APP_SETTINGS: "host" } });
@@ -104,6 +104,25 @@ it("takes the gateway along when the Host stops", async () => {
   expect(await host.exited).toEqual({ code: 0, signal: null });
   expect(host.output()).toContain("remote gateway stopped");
   await expect(fetch(`http://127.0.0.1:${port}`)).rejects.toThrow();
+}, 240_000);
+
+// parity: P24-013
+it("keeps the computer awake while the gateway runs with \"Prevent sleep\" on, also in a Host that ends with its client", async () => {
+  const port = await freePort();
+  host = await startRealHost({ env: { PICKY_HOST_APP_SETTINGS: "host" } });
+  const window = await host.open();
+  await window.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2", "appSettings", "remoteAccess"], profile: "desktop" });
+  const count = (line: string): number => host!.output().split(line).length - 1;
+  await change(window, "entrance", "localOnly");
+  await change(window, "port", port);
+  await change(window, "enabled", true);
+  await until(window, (state) => state.gateway.kind === "running");
+  expect(count("sleep prevention held")).toBe(0);
+  await change(window, "keepAwake", true);
+  await expect.poll(() => count("sleep prevention held"), { timeout: 30_000 }).toBe(1);
+  expect(count("sleep prevention released")).toBe(0);
+  await change(window, "enabled", false);
+  await expect.poll(() => count("sleep prevention released"), { timeout: 30_000 }).toBe(1);
 }, 240_000);
 
 it("leaves the hub's place to the Mac app in a background Host that the app started", async () => {

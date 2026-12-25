@@ -1,7 +1,7 @@
 # Windows parity ledger
 
 The checklist the Windows client is measured against (`docs/multi-platform-plan.md`, section 10.6). `ledger.jsonl`
-holds one JSON object per line: 5,762 behaviors a user can meet in the macOS app, read from the Swift sources under
+holds one JSON object per line: 5,765 behaviors a user can meet in the macOS app, read from the Swift sources under
 `Picky/` at commit `800ad0bf4` (2026-12-24). The Windows port is finished when every row is tied to a passing test or
 to a difference the owner approved.
 

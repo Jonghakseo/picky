@@ -107,106 +107,106 @@
 {"id": "P01-114", "verdict": "proves", "inProduct": true}
 {"id": "P01-115", "verdict": "proves", "inProduct": true}
 {"id": "P01-116", "verdict": "proves", "inProduct": true}
-{"id": "P01-117", "verdict": "partial", "inProduct": true, "missing": "the words \"Step done\"; that a finished file tool (read, edit, write) never reads as done"}
-{"id": "P01-118", "verdict": "partial", "inProduct": true, "missing": "a finished question tool on either side; a finished subagent in client-core"}
-{"id": "P01-119", "verdict": "partial", "inProduct": true, "missing": "on the card's own path (`presenceAt`): the count going down each second and the return to \"Retrying 2/5\"; both are asserted only on the phone's `derivePresence`"}
-{"id": "P01-120", "verdict": "partial", "inProduct": true, "missing": "nothing is retried until the network returns"}
-{"id": "P01-121", "verdict": "partial", "inProduct": true, "missing": "static dots, no elapsed time"}
+{"id": "P01-117", "verdict": "proves", "inProduct": true}
+{"id": "P01-118", "verdict": "proves", "inProduct": true}
+{"id": "P01-119", "verdict": "proves", "inProduct": true}
+{"id": "P01-120", "verdict": "proves", "inProduct": true}
+{"id": "P01-121", "verdict": "proves", "inProduct": true}
 {"id": "P01-122", "verdict": "proves", "inProduct": true}
 {"id": "P01-123", "verdict": "proves", "inProduct": true}
 {"id": "P01-124", "verdict": "proves", "inProduct": true}
-{"id": "P01-125", "verdict": "partial", "inProduct": true, "missing": "that the time is counted from the turn's beginning, and its place after the text; the reserved slot"}
+{"id": "P01-125", "verdict": "proves", "inProduct": true}
 {"id": "P01-126", "verdict": "proves", "inProduct": true}
-{"id": "P01-127", "verdict": "does-not-prove", "inProduct": true, "missing": "title and detail read once; the countdown read as \"Retrying\""}
-{"id": "P01-128", "verdict": "partial", "inProduct": true, "missing": "the words, the chevron, collapsed at first"}
+{"id": "P01-127", "verdict": "proves", "inProduct": true}
+{"id": "P01-128", "verdict": "proves", "inProduct": true}
 {"id": "P01-129", "verdict": "proves", "inProduct": true}
-{"id": "P01-130", "verdict": "partial", "inProduct": true, "missing": "the per-kind grid leaves todo out (only waited for, :94)"}
-{"id": "P01-131", "verdict": "partial", "inProduct": true, "missing": "chevron at 90 degrees, 0.15 s fade"}
+{"id": "P01-130", "verdict": "proves", "inProduct": true}
+{"id": "P01-131", "verdict": "proves", "inProduct": true}
 {"id": "P01-132", "verdict": "proves", "inProduct": true}
-{"id": "P01-133", "verdict": "partial", "inProduct": true, "missing": "the icon; the context cut at its head; a duration for a finished call of 1 s or longer (the only long call in the recording has failed)"}
-{"id": "P01-134", "verdict": "partial", "inProduct": true, "missing": "cross icon and red; the whole running half"}
-{"id": "P01-135", "verdict": "partial", "inProduct": true, "missing": "the accent-subtle background"}
-{"id": "P01-136", "verdict": "partial", "inProduct": true, "missing": "the counts, 3 per row, the filled box, the click that opens the tool history"}
-{"id": "P01-137", "verdict": "partial", "inProduct": true, "missing": "the label with title and status, the hint"}
-{"id": "P01-138", "verdict": "partial", "inProduct": true, "missing": "\"Request failed\", the context line, the cap and the free 36, the red tint, the monospaced box"}
+{"id": "P01-133", "verdict": "proves", "inProduct": true}
+{"id": "P01-134", "verdict": "proves", "inProduct": true}
+{"id": "P01-135", "verdict": "proves", "inProduct": true}
+{"id": "P01-136", "verdict": "proves", "inProduct": true}
+{"id": "P01-137", "verdict": "proves", "inProduct": true}
+{"id": "P01-138", "verdict": "proves", "inProduct": true}
 {"id": "P01-139", "verdict": "proves", "inProduct": true}
-{"id": "P01-140", "verdict": "partial", "inProduct": true, "missing": "an error Picky worded is shown in the page's language"}
+{"id": "P01-140", "verdict": "proves", "inProduct": true}
 {"id": "P01-141", "verdict": "proves", "inProduct": true}
-{"id": "P01-142", "verdict": "partial", "inProduct": true, "missing": "the text that is sent: the check reads only its kind, the unit test passes the prompt in itself"}
+{"id": "P01-142", "verdict": "proves", "inProduct": true}
 {"id": "P01-143", "verdict": "proves", "inProduct": true}
 {"id": "P01-144", "verdict": "proves", "inProduct": true}
-{"id": "P01-145", "verdict": "does-not-prove", "inProduct": true, "missing": "cap 88%, accent border, question icon, \"Your input needed\", key icon for the Vault"}
-{"id": "P01-146", "verdict": "partial", "inProduct": true, "missing": "the title falling back to the only question's prompt; duplicates not repeated"}
-{"id": "P01-147", "verdict": "partial", "inProduct": true, "missing": "the question's own prompt, the option labels and their descriptions"}
+{"id": "P01-145", "verdict": "proves", "inProduct": true}
+{"id": "P01-146", "verdict": "proves", "inProduct": true}
+{"id": "P01-147", "verdict": "proves", "inProduct": true}
 {"id": "P01-148", "verdict": "proves", "inProduct": true}
-{"id": "P01-149", "verdict": "partial", "inProduct": true, "missing": "a click on an option answers at once (the check presses Skip); three options, 8 characters and 18 in total still in a row"}
-{"id": "P01-150", "verdict": "partial", "inProduct": true, "missing": "the hints 1 to 9 on the rows; a click"}
-{"id": "P01-151", "verdict": "partial", "inProduct": true, "missing": "Skip beside it; `editor`"}
-{"id": "P01-152", "verdict": "partial", "inProduct": true, "missing": "that pressing it closes the question for the agent"}
-{"id": "P01-153", "verdict": "does-not-prove", "inProduct": true, "missing": "a form with one question: all in one step; square boxes and \"Choose any\"; \"Required\""}
-{"id": "P01-154", "verdict": "partial", "inProduct": true, "missing": "the bar of 3, Next, Previous, no Skip"}
-{"id": "P01-155", "verdict": "partial", "inProduct": true, "missing": "the label, a click that goes back, wrapping, \"—\" for an empty answer"}
-{"id": "P01-156", "verdict": "partial", "inProduct": true, "missing": "the disabled button, the red"}
+{"id": "P01-149", "verdict": "proves", "inProduct": true}
+{"id": "P01-150", "verdict": "proves", "inProduct": true}
+{"id": "P01-151", "verdict": "proves", "inProduct": true}
+{"id": "P01-152", "verdict": "proves", "inProduct": true}
+{"id": "P01-153", "verdict": "proves", "inProduct": true}
+{"id": "P01-154", "verdict": "proves", "inProduct": true}
+{"id": "P01-155", "verdict": "proves", "inProduct": true}
+{"id": "P01-156", "verdict": "proves", "inProduct": true}
 {"id": "P01-157", "verdict": "proves", "inProduct": true}
-{"id": "P01-158", "verdict": "partial", "inProduct": true, "missing": "the fill and border of a picked row, the hover"}
-{"id": "P01-159", "verdict": "partial", "inProduct": true, "missing": "modifiers: Ctrl+2 is pressed while 2 is already picked and nothing is read after it"}
-{"id": "P01-160", "verdict": "does-not-prove", "inProduct": true, "missing": "Return while the bubble has the keyboard; ignored with a modifier; the \"↩ Submit\" hint"}
+{"id": "P01-158", "verdict": "proves", "inProduct": true}
+{"id": "P01-159", "verdict": "proves", "inProduct": true}
+{"id": "P01-160", "verdict": "proves", "inProduct": true}
 {"id": "P01-161", "verdict": "proves", "inProduct": true}
-{"id": "P01-162", "verdict": "partial", "inProduct": true, "missing": "55%; the other controls locked"}
-{"id": "P01-163", "verdict": "partial", "inProduct": true, "missing": "unlocked controls; that the second answer equals the first; repeating a skip"}
-{"id": "P01-164", "verdict": "partial", "inProduct": true, "missing": "that it is a cancel; Cancel and Deny; the question then reads \"Skipped\""}
-{"id": "P01-165", "verdict": "partial", "inProduct": true, "missing": "another Pickle and back on the card (room-check.ts:231 never leaves it); gone after quit"}
-{"id": "P01-166", "verdict": "partial", "inProduct": true, "missing": "once per request: an unpicked default does not come back"}
-{"id": "P01-167", "verdict": "partial", "inProduct": true, "missing": "full progress bar, the others at 50%, no way to change it"}
-{"id": "P01-168", "verdict": "partial", "inProduct": true, "missing": "\"Skipped\"; the click that expands; 0.18 s"}
-{"id": "P01-169", "verdict": "partial", "inProduct": true, "missing": "Deny and the Allow-style button; scopes only when there is a choice"}
-{"id": "P01-170", "verdict": "partial", "inProduct": true, "missing": "\"Question 2 of 3\" (:107 accepts any 2 in the markup); a plain label; hidden key hints"}
+{"id": "P01-162", "verdict": "proves", "inProduct": true}
+{"id": "P01-163", "verdict": "proves", "inProduct": true}
+{"id": "P01-164", "verdict": "partial", "inProduct": true, "missing": "that an answer of cancelled:true is what calls it (agentd/src/runtime/extension-ui-bridge.ts:348 has no test of its own), and Deny"}
+{"id": "P01-165", "verdict": "proves", "inProduct": true}
+{"id": "P01-166", "verdict": "proves", "inProduct": true}
+{"id": "P01-167", "verdict": "proves", "inProduct": true}
+{"id": "P01-168", "verdict": "proves", "inProduct": true}
+{"id": "P01-169", "verdict": "proves", "inProduct": true}
+{"id": "P01-170", "verdict": "proves", "inProduct": true}
 {"id": "P01-171", "verdict": "proves", "inProduct": true}
 {"id": "P01-172", "verdict": "proves", "inProduct": true}
-{"id": "P01-173", "verdict": "partial", "inProduct": true, "missing": "\"Cancel this message?\"; a second click that removes it (the check only has it refused)"}
-{"id": "P01-174", "verdict": "does-not-prove", "inProduct": true, "missing": "removed first; the text added to the draft; nothing added when the removal failed"}
-{"id": "P01-175", "verdict": "partial", "inProduct": true, "missing": "the words, red, gone after 4 s"}
-{"id": "P01-176", "verdict": "partial", "inProduct": true, "missing": "the footer shows the work instead"}
-{"id": "P01-183", "verdict": "partial", "inProduct": true, "missing": "photo icon, file name, middle cut, tooltip, the frame's shape"}
-{"id": "P01-184", "verdict": "does-not-prove", "inProduct": true, "missing": "every clause"}
-{"id": "P01-185", "verdict": "does-not-prove", "inProduct": true, "missing": "the final size on the first frame for a tool's image"}
-{"id": "P01-186", "verdict": "partial", "inProduct": true, "missing": "that the new picture and its size are shown: the answer is the same picture both times"}
-{"id": "P01-187", "verdict": "partial", "inProduct": true, "missing": "the words and the icon; a file that exists but cannot be decoded"}
+{"id": "P01-173", "verdict": "proves", "inProduct": true}
+{"id": "P01-174", "verdict": "proves", "inProduct": true}
+{"id": "P01-175", "verdict": "proves", "inProduct": true}
+{"id": "P01-176", "verdict": "proves", "inProduct": true}
+{"id": "P01-183", "verdict": "proves", "inProduct": true}
+{"id": "P01-184", "verdict": "proves", "inProduct": true}
+{"id": "P01-185", "verdict": "proves", "inProduct": true}
+{"id": "P01-186", "verdict": "proves", "inProduct": true}
+{"id": "P01-187", "verdict": "proves", "inProduct": true}
 {"id": "P01-188", "verdict": "proves", "inProduct": true}
-{"id": "P01-189", "verdict": "partial", "inProduct": true, "missing": "the items' words (only their number is read)"}
-{"id": "P01-190", "verdict": "partial", "inProduct": true, "missing": "132 for a single one, at most 120 high, the Hub's 176 and 160"}
-{"id": "P01-191", "verdict": "does-not-prove", "inProduct": true, "missing": "both clauses"}
-{"id": "P01-192", "verdict": "does-not-prove", "inProduct": true, "missing": "darkening by 16%, the button only under the pointer"}
-{"id": "P01-193", "verdict": "partial", "inProduct": true, "missing": "Reveal and Copy Path of a screenshot, the items' words"}
-{"id": "P01-194", "verdict": "partial", "inProduct": true, "missing": "320 wide, a popover, window, address, selection, screens, time, empty fields left out"}
-{"id": "P01-195", "verdict": "does-not-prove", "inProduct": true, "missing": "every clause"}
-{"id": "P01-196", "verdict": "does-not-prove", "inProduct": true, "missing": "the only clause"}
-{"id": "P01-197", "verdict": "partial", "inProduct": true, "missing": "the screen's name and size; the action that shows the details"}
-{"id": "P01-198", "verdict": "partial", "inProduct": true, "missing": "one line cut at its tail, the 2 pt bar, the tooltip, not clickable"}
-{"id": "P01-199", "verdict": "partial", "inProduct": true, "missing": "envelope, title, hover, the click"}
-{"id": "P01-200", "verdict": "does-not-prove", "inProduct": true, "missing": "waveform; the message's own meeting"}
-{"id": "P01-201", "verdict": "partial", "inProduct": true, "missing": "that the other color is the stronger one: any difference passes"}
-{"id": "P01-202", "verdict": "partial", "inProduct": true, "missing": "the line stands in place of the instruction; the words of the review count (the test reads a key name)"}
-{"id": "P01-203", "verdict": "partial", "inProduct": true, "missing": "comments; conflict (uncited at :57); at most 2 lines"}
-{"id": "P01-204", "verdict": "partial", "inProduct": true, "missing": "the click, the disabled button, the hover"}
-{"id": "P01-205", "verdict": "partial", "inProduct": true, "missing": "centered, the 1 pt lines, a heading for readers"}
-{"id": "P01-206", "verdict": "does-not-prove", "inProduct": true, "missing": "Today, Yesterday, month with day and weekday, the year"}
-{"id": "P01-207", "verdict": "partial", "inProduct": true, "missing": "the divider when the history marker shows; passing midnight"}
-{"id": "P01-214", "verdict": "does-not-prove", "inProduct": true, "missing": "mark, \"#812\" drawn, state color, padding, border, 5% and 10%"}
-{"id": "P01-215", "verdict": "partial", "inProduct": true, "missing": "draft, closed; the word after the number on the chip"}
-{"id": "P01-216", "verdict": "partial", "inProduct": true, "missing": "approved; the symbols and the orange; nothing while only waiting"}
-{"id": "P01-217", "verdict": "partial", "inProduct": true, "missing": "the open check and \"1/3\" on the chip, the neutral color"}
-{"id": "P01-218", "verdict": "partial", "inProduct": true, "missing": "the number on the chip"}
-{"id": "P01-219", "verdict": "partial", "inProduct": true, "missing": "passing, running; one check when it is approved and passing"}
-{"id": "P01-220", "verdict": "partial", "inProduct": true, "missing": "6 pt, the corner, the ring"}
-{"id": "P01-221", "verdict": "partial", "inProduct": true, "missing": "pulsing, one or two bars, \"Loading\""}
-{"id": "P01-222", "verdict": "partial", "inProduct": true, "missing": "Return, blur, 0.7 s, an unchanged value is not sent"}
-{"id": "P01-223", "verdict": "partial", "inProduct": true, "missing": "the 500 and the field that uses it (PullRequestPopover.tsx:19, :396)"}
-{"id": "P01-224", "verdict": "does-not-prove", "inProduct": true, "missing": "both clauses"}
-{"id": "P01-225", "verdict": "does-not-prove", "inProduct": true, "missing": "the only clause"}
+{"id": "P01-189", "verdict": "proves", "inProduct": true}
+{"id": "P01-190", "verdict": "proves", "inProduct": true}
+{"id": "P01-191", "verdict": "proves", "inProduct": true}
+{"id": "P01-192", "verdict": "proves", "inProduct": true}
+{"id": "P01-193", "verdict": "proves", "inProduct": true}
+{"id": "P01-194", "verdict": "proves", "inProduct": true}
+{"id": "P01-195", "verdict": "proves", "inProduct": true}
+{"id": "P01-196", "verdict": "proves", "inProduct": true}
+{"id": "P01-197", "verdict": "proves", "inProduct": true}
+{"id": "P01-198", "verdict": "proves", "inProduct": true}
+{"id": "P01-199", "verdict": "proves", "inProduct": true}
+{"id": "P01-200", "verdict": "proves", "inProduct": true}
+{"id": "P01-201", "verdict": "proves", "inProduct": true}
+{"id": "P01-202", "verdict": "proves", "inProduct": true}
+{"id": "P01-203", "verdict": "proves", "inProduct": true}
+{"id": "P01-204", "verdict": "proves", "inProduct": true}
+{"id": "P01-205", "verdict": "proves", "inProduct": true}
+{"id": "P01-206", "verdict": "proves", "inProduct": true}
+{"id": "P01-207", "verdict": "proves", "inProduct": true}
+{"id": "P01-214", "verdict": "proves", "inProduct": true}
+{"id": "P01-215", "verdict": "proves", "inProduct": true}
+{"id": "P01-216", "verdict": "proves", "inProduct": true}
+{"id": "P01-217", "verdict": "proves", "inProduct": true}
+{"id": "P01-218", "verdict": "proves", "inProduct": true}
+{"id": "P01-219", "verdict": "proves", "inProduct": true}
+{"id": "P01-220", "verdict": "proves", "inProduct": true}
+{"id": "P01-221", "verdict": "proves", "inProduct": true}
+{"id": "P01-222", "verdict": "proves", "inProduct": true}
+{"id": "P01-223", "verdict": "proves", "inProduct": true}
+{"id": "P01-224", "verdict": "proves", "inProduct": true}
+{"id": "P01-225", "verdict": "proves", "inProduct": true}
 {"id": "P01-226", "verdict": "proves", "inProduct": true}
-{"id": "P01-227", "verdict": "does-not-prove", "inProduct": true, "missing": "both clauses"}
-{"id": "P01-228", "verdict": "wrong-layer", "inProduct": true, "missing": "the popover's side: that each control sends its command, with the commit that was on screen; edit style"}
+{"id": "P01-227", "verdict": "proves", "inProduct": true}
+{"id": "P01-228", "verdict": "partial", "inProduct": true, "missing": "edit style; the row is uncited"}
 {"id": "P02-001", "verdict": "partial", "inProduct": true, "missing": "12 pt padding, 12 pt gaps, the order header/notices/status/activity/scroll/footer, opens without animation"}
 {"id": "P02-002", "verdict": "partial", "inProduct": true, "missing": "live redraw for the detail, an action result and an edited response style"}
 {"id": "P02-003", "verdict": "proves", "inProduct": true}

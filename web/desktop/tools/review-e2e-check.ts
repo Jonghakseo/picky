@@ -248,6 +248,7 @@ try {
       same((await saved())?.comments.map(({ text }) => text), ["Is this rounded?"]);
     }],
     ["the note as it was typed last is saved when the page says that Picky may quit", async (page) => {
+      // parity: P07-014
       // Quitting destroys the window without a word to its page; the shell asks first (windows/shell/src/last-words.ts).
       const source = "window.pickyHub = { version: '', state: { isVisible: true, displays: [] }, onState() {}, onOpen: () => () => {}, close() {}, openExternal() {}, pathOf() {}, quit() {}, onFlush: (flush) => { globalThis.__flush = flush; } }";
       const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", { source }) as { identifier: string };

@@ -22,7 +22,7 @@ function picky() {
 }
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
-// parity: P22-097
+// parity: P22-097, P07-014
 it("destroys the windows only when every page has handed over what was typed last, then ends client-core", async () => {
   const { did, words, quit } = picky();
   expect(quit()).toHaveBeenCalledOnce();
@@ -35,7 +35,7 @@ it("destroys the windows only when every page has handed over what was typed las
   expect(did).toEqual(["ask hud", "ask review", "detach", "destroy", "stop", "exit"]);
 });
 
-// parity: P22-097
+// parity: P22-097, P07-014
 it("does not wait longer than a second for a page that hangs", async () => {
   const { did, quit } = picky();
   quit();

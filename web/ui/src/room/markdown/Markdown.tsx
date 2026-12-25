@@ -46,6 +46,8 @@ export interface MarkdownProps {
   /** Extra class on the wrapper, for example `md md--report`. */
   class?: string;
   form?: MarkdownForm;
+  /** One line without block syntax, whatever it begins with. `label`: of a control, so a link in it is its words alone. */
+  line?: "text" | "label" | undefined;
   parts?: MarkdownParts | undefined;
 }
 

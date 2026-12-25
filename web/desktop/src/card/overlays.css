@@ -8,7 +8,7 @@
 .hud-card .activity-head[aria-expanded="true"] svg { transform: rotate(90deg); }
 .ac-list { display: flex; flex-direction: column; padding-left: var(--ds-space-3); animation: hud-card-fade var(--ds-duration-fast) ease-out; }
 .ac-list .ac-row { display: flex; align-items: center; gap: var(--ds-space-2); width: 100%; min-width: 0; padding: var(--ds-space-1) var(--ds-space-2); border-radius: var(--ds-radius-compact); font: var(--hud-type-status); color: var(--ds-color-text-secondary); text-align: start; }
-.ac-list .ac-row[data-hover] { filter: brightness(1.06); }
+.ac-list .ac-row[data-hover] { filter: var(--hover-light); }
 .ac-icon { flex: none; width: 12px; color: var(--ds-color-text-tertiary); }
 .ac-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-list .ac-context { flex: 1 1000 0; min-width: 0; color: var(--ds-color-text-tertiary); }

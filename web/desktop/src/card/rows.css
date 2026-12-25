@@ -1,6 +1,13 @@
 /* The rows of the conversation that are no plain bubble, as the Mac draws them (Picky/HUD/Conversation/Bubbles/), over the shared room's:
  * questions, errors, pictures, what stands around a request, and a steer that waits. */
 
+/* `hoverAffordance` adds its brightness to every color channel. A contrast below 1 and a brightness above it are that sum: with b = 1 + 2a,
+ * c * b = 1 and (1 - c) / 2 * b = a. `brightness(1 + a)` multiplies, which a dark color hardly shows. */
+.hud-card {
+  --hover-lift: calc(1 + 2 * var(--picky-hud-interaction-hover-brightness));
+  --hover-light: contrast(calc(1 / var(--hover-lift))) brightness(var(--hover-lift));
+}
+
 /* PickyQuestionBubbleView, PickyErrorBubbleView: as wide as they may be however little they say, with 36 free on the other side. */
 .hud-card :is(.q-bubble, .e-bubble) { box-sizing: border-box; flex: none; width: round(down, min(88%, 100% - 36px, var(--bubble-most)), var(--bubble-step)); max-width: none; }
 
@@ -10,7 +17,7 @@
 .hud-card .q-closed-title { font: var(--hud-type-body-semibold); }
 .hud-card .q-closed-text.q-body { font: var(--hud-type-body); color: var(--ds-color-text-primary); }
 .hud-card .q-closed-text.q-description { font: var(--hud-type-supporting); }
-.hud-card .q-opt :is(a, .md-file-link) { pointer-events: none; }
+.hud-card .q-bubble :is(a, .md-file-link) { color: var(--ds-color-link); cursor: pointer; }
 /* The line lies over the box: a picked one has a wider line and the same size. The row that opened for the user's own words is one box. */
 .hud-card :is(.q-opt, .q-other.is-selected, .q-chip, .q-locked-text) { border: 0; box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle); }
 .hud-card :is(.q-opt.is-selected, .q-other.is-selected, .q-chip.is-viewing) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-accent) 70%, transparent); }
@@ -18,14 +25,16 @@
 .hud-card .q-chip { padding: 2px 8px; border-radius: var(--ds-radius-control); }
 .hud-card .q-locked-text { padding: 6px 8px; }
 .hud-card :is(.q-opts > .q-opt:not(.is-locked), .q-other, .q-chip, .q-chip-btn, .q-btn:not(.is-primary), .q-collapse) { transition: filter var(--ds-duration-fast) ease-out; }
-.hud-card :is(.q-opts > .q-opt:not(.is-locked), .q-other, .q-chip, .q-chip-btn, .q-btn:not(.is-primary), .q-collapse):not(:disabled)[data-hover] { filter: brightness(1.06); }
+.hud-card :is(.q-opts > .q-opt:not(.is-locked), .q-other, .q-chip, .q-chip-btn, .q-btn:not(.is-primary), .q-collapse):not(:disabled)[data-hover] { filter: var(--hover-light); }
 /* While the answer is on its way the controls step back, not the question. */
 .hud-card .q-bubble.is-sending :is(.q-title, .q-body, .q-description, .q-q > *) { opacity: 1; }
 .hud-card .q-bubble.is-sending > .q-foot { opacity: 0.55; }
 /* The line of the buttons: what it says is on the left. */
 .hud-card .q-foot { flex-wrap: nowrap; }
 .hud-card .q-foot > :is(.va-deadline, .q-deadline) { flex: 0 1 auto; color: var(--ds-color-text-tertiary); white-space: nowrap; }
-.hud-card .q-foot > :is(.q-return, .va-deadline, .q-deadline) + .q-btn { margin-left: auto; }
+.hud-card .q-foot > :is(.q-return, .va-deadline, .q-deadline, .q-failed) + .q-btn { margin-left: auto; }
+.hud-card .q-foot > .q-failed { gap: 6px; white-space: nowrap; }
+.hud-card .q-failed > .q-link { min-height: 0; font: inherit; }
 .q-return { display: none; min-width: 0; overflow: hidden; font: var(--hud-type-meta); color: var(--ds-color-text-tertiary); text-overflow: ellipsis; white-space: nowrap; }
 /* Another button that has the keyboard does its own thing on Return. */
 .q-bubble:focus-within:not(:has(.q-chip:focus, .q-link:focus, .q-btn:not(.is-primary):focus)) .q-return { display: block; }
@@ -39,7 +48,7 @@
 .hud-card :is(.tool-image-thumb, .screen-context-thumb) { position: relative; box-shadow: none; }
 .hud-card :is(.tool-image-thumb, .screen-context-thumb)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle); }
 .hud-card .tool-image-thumb { display: grid; place-items: center; color: var(--ds-color-text-tertiary); transition: filter var(--ds-duration-fast) ease-out; }
-.hud-card .tool-image-thumb[data-hover] { filter: brightness(1.06); }
+.hud-card .tool-image-thumb[data-hover] { filter: var(--hover-light); }
 .hud-card .tool-image-name { flex: 0 1 auto; text-overflow: clip; }
 .hud-card .screen-context-thumb { width: 100%; height: 100%; max-height: none; }
 .hud-card .screen-context-thumb img { height: 100%; max-height: none; }
@@ -68,5 +77,6 @@
 /* PickyPendingSteerBubbleView */
 .hud-card .steer .bubble-unit { width: 100%; }
 .hud-card .steer-links button { transition: filter var(--ds-duration-fast) ease-out; }
-.hud-card .steer-links button[data-hover] { filter: brightness(1.18); }
+/* It asks for three times as much. */
+.hud-card .steer-links button[data-hover] { --hover-lift: 1.36; filter: contrast(calc(1 / var(--hover-lift))) brightness(var(--hover-lift)); }
 @media (prefers-reduced-motion: reduce) { .hud-card :is(.q-bubble, .q-bubble *, .tool-image-thumb, .steer-links button) { transition: none; } }

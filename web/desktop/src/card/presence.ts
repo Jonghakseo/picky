@@ -16,7 +16,7 @@ export function presenceAt(line: PresenceLine | null, now: number): Presence | n
   return {
     ...said,
     // Without the seconds, which would be old by the time they are heard (`accessibilityTitle`).
-    spoken: [presenceTitle(said), words].filter(Boolean).join(", "),
+    row: { "aria-label": [presenceTitle(said), words].filter(Boolean).join(", "), title: t("hud.toolCall.row.hint") },
     ...(left > 0 ? { retryInSeconds: Math.ceil(left / 1_000) } : {}),
     ...(words === undefined ? {} : { detail: words }), ...(path === undefined ? {} : { detailHelp: path }),
     ...(startedAt === undefined ? {} : { startedAt }),

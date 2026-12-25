@@ -60,15 +60,15 @@ export interface QuestionBubbleProps {
   /** Opens an http(s) link in the title, body or description. */
   onOpenExternal?: ((url: string) => void) | undefined;
   onOpenFile?: ((path: string) => void) | undefined;
-  /** First in the line of the buttons; `action` is what Return does. With it the bubble itself can take the keyboard. */
+  /** First in the line of the buttons: what Return does, or in its place a failure to send. With it the bubble itself can take the keyboard. */
   note?: QuestionNote | undefined;
 }
 
-export type QuestionNote = (action?: string, hasOwnDeadline?: boolean) => ComponentChildren;
+export type QuestionNote = (says: ComponentChildren, hasOwnDeadline?: boolean) => ComponentChildren;
 
-/** Question copy is a label: inline markdown only, so block syntax is dropped (`PickyQuestionMarkdown`). */
-function QuestionText({ text, onOpenExternal, onOpenFile }: { text: string } & Pick<QuestionBubbleProps, "onOpenExternal" | "onOpenFile">): JSX.Element {
-  return <Markdown class="md md--inline" text={inlineQuestionMarkdown(text)} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
+/** Question copy is a label: inline markdown only, so block syntax is dropped (`PickyQuestionMarkdown`). Inside a button nothing else can be pressed. */
+function QuestionText({ text, line = "text", onOpenExternal, onOpenFile }: { text: string; line?: "text" | "label" } & Pick<QuestionBubbleProps, "onOpenExternal" | "onOpenFile">): JSX.Element {
+  return <Markdown class="md md--inline" line={line} text={inlineQuestionMarkdown(text)} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
 }
 
 export function QuestionBubble({
@@ -217,6 +217,7 @@ export function QuestionBubble({
       {method === null ? (
         // A method this phone cannot draw still has to be closable, or the Pickle waits for it forever.
         <div class="q-foot">
+          {note?.(failure)}
           <button class="q-btn is-ghost" type="button" disabled={disabled} onClick={() => void send(CANCELLED_ANSWER)}>
             {t("common.dismiss")}
           </button>
@@ -225,7 +226,7 @@ export function QuestionBubble({
 
       {method === "confirm" ? (
         <div class="q-foot">
-          {note?.(failed ? undefined : t("hud.question.allow"))}
+          {note?.(failure ?? t("hud.question.allow"))}
           <button class="q-btn is-ghost" type="button" disabled={disabled} onClick={() => void send(CANCELLED_ANSWER)}>
             {t("common.cancel")}
           </button>
@@ -261,12 +262,12 @@ export function QuestionBubble({
               >
                 <span class="q-ind is-radio" aria-hidden="true" />
                 <span class="q-opt-text">
-                  <span class="q-opt-label"><QuestionText text={option} /></span>
+                  <span class="q-opt-label"><QuestionText line="label" text={option} /></span>
                 </span>
               </button>
             ))}
           </div>
-          <div class="q-foot">{skipButton()}</div>
+          <div class="q-foot">{note?.(failure)}{skipButton()}</div>
         </Fragment>
       ) : null}
 
@@ -282,7 +283,7 @@ export function QuestionBubble({
             onInput={(event: TargetedEvent<HTMLInputElement>) => setText(event.currentTarget.value)}
           />
           <div class="q-foot">
-            {note?.(failed ? undefined : t("hud.question.submit"))}
+            {note?.(failure ?? t("hud.question.submit"))}
             {skipButton()}
             <button
               class="q-btn is-primary"
@@ -341,8 +342,8 @@ export function QuestionBubble({
           )}
 
           <div class="q-foot">
-            {note?.(failed || !primaryEnabled ? undefined : t(stepped && !isLastStep ? "hud.question.next" : "hud.question.submit"))}
-            {!primaryEnabled ? <span class="q-foot-hint">{t("hud.question.required")}</span> : null}
+            {note?.(failure ?? (primaryEnabled ? t(stepped && !isLastStep ? "hud.question.next" : "hud.question.submit") : null))}
+            {!primaryEnabled && !(note && failed) ? <span class="q-foot-hint">{t("hud.question.required")}</span> : null}
             {stepped && stepIndex > 0 ? (
               <button class="q-btn is-secondary" type="button" disabled={disabled} onClick={() => setStep(stepIndex - 1)}>
                 {t("hud.question.previous")}
@@ -372,7 +373,7 @@ export function QuestionBubble({
         </Fragment>
       ) : null}
 
-      {failure}
+      {note && !(method === "select" && layout === "inlineRow") ? null : failure}
     </div>
   );
 }
@@ -463,8 +464,8 @@ function QuestionFields({ question, index, form, disabled, hidePrompt, otherFiel
               >
                 {indicator(selected)}
                 <span class="q-opt-text">
-                  <span class="q-opt-label"><QuestionText text={option.label} /></span>
-                  {option.description ? <span class="q-opt-desc"><QuestionText text={option.description} /></span> : null}
+                  <span class="q-opt-label"><QuestionText line="label" text={option.label} /></span>
+                  {option.description ? <span class="q-opt-desc"><QuestionText line="label" text={option.description} /></span> : null}
                 </span>
               </button>
             );
@@ -667,8 +668,8 @@ function LockedFields({ question, index, form, hidePrompt }: LockedFieldsProps):
           {question.type === "checkbox" && selected ? <Checkmark size={9} /> : null}
         </span>
         <span class="q-opt-text">
-          <span class="q-opt-label"><QuestionText text={label} /></span>
-          {description ? <span class="q-opt-desc"><QuestionText text={description} /></span> : null}
+          <span class="q-opt-label"><QuestionText line="label" text={label} /></span>
+          {description ? <span class="q-opt-desc"><QuestionText line="label" text={description} /></span> : null}
         </span>
       </div>
     );

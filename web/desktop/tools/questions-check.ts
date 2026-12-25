@@ -3,7 +3,7 @@
 import type { PickyExtensionUiRequest } from "@src/protocol";
 import { asking, request } from "../src/testing/transcript";
 import { answers, change, has, open, press, REFUSED, sent, site, text } from "./card-kit";
-import { boxes, boxOf, card, colorOf, draws, one, styleOf, token } from "./bubble-kit";
+import { boxes, boxOf, card, colorOf, draws, one, pixel, styleOf, token } from "./bubble-kit";
 import { near, ok, runChecks, same, type Page } from "./checks";
 
 type Question = NonNullable<PickyExtensionUiRequest["questions"]>[number];
@@ -84,7 +84,22 @@ try {
       for (const [selector, words] of Object.entries(parts)) same(await drawn(selector), [`${words} x.ts`, words, "x.ts"]);
       same([await text(page, ".q-body"), await text(page, ".q-description")], [["quoted"], ["fenced"]]);
       same(await page.evaluate("document.querySelectorAll('.q-bubble :is(h1, h2, blockquote, pre)').length"), 0);
+      // One line whatever it begins with, and nothing in it can be pressed by itself.
+      const odd = ["- none", "[A]: yes", "1. x", "---", "+ y", "See https://example.com/a or [docs](docs/a.md)"];
+      const flat = [...odd.slice(0, 5), "See https://example.com/a or docs"];
+      const nested = "[...document.querySelectorAll('.q-opt')].flatMap((node) => [...node.querySelectorAll('a, button, [role=link], [tabindex], ul, ol, hr')]).length";
+      await show(page, form([{ id: "a", type: "checkbox", prompt: "- one\n- two", options: odd.map((label, index) => ({ value: `${index}`, label, description: label })) }]));
+      await page.until("Markdown", "document.querySelector('.q-opt-label .md > p:not(.md-plain)')");
+      same([await text(page, ".q-opt:not(.is-other) .q-opt-label"), await text(page, ".q-opt-desc"), await page.evaluate(nested), await text(page, ".q-prompt")], [flat, flat, 0, ["- one - two"]]);
+      await show(page, { id: "s", method: "select", title: "- Which?", options: odd });
+      await page.until("Markdown", "document.querySelector('.q-opt-label .md > p:not(.md-plain)')");
+      same([await text(page, ".q-opt-label"), await page.evaluate(nested), await text(page, ".q-title")], [flat, 0, ["- Which?"]]);
+      const at = await page.evaluate("(() => { const range = document.createRange(); const words = [...document.querySelectorAll('.q-opt-label')].at(-1).querySelectorAll('span')[0]; range.selectNodeContents(words); const { x, y, width, height } = range.getBoundingClientRect(); return { x: x + width / 2, y: y + height / 2 }; })()") as { x: number; y: number };
+      await page.evaluate("(() => { __picky.shell.openExternal = (url) => (globalThis.__opened ??= []).push(url); })()");
+      await page.click(at);
+      same([await taken(page), await page.evaluate("globalThis.__opened ?? null")], [[odd.at(-1)], null]);
       // The answered form says it in the same way.
+      await show(page, more);
       await close(page, more, { answerValues: { a: "1", why: "so" } });
       await page.until("locked", has(".q-bubble.is-answered"));
       await press(page, ".q-chip");
@@ -266,8 +281,18 @@ try {
       same(await look(0), [await token(page, "surface1"), `${await token(page, "border-subtle")} 0px 0px 0px 0.5px inset`]);
       const box = await boxOf(page, one(".q-opt"));
       const corner = { x: box.right - 3, y: box.bottom - 3 };
-      await page.move(corner);
-      await page.until("it brightens", `getComputedStyle(${one(".q-opt")}).filter === 'brightness(1.06)'`);
+      // What is drawn: the Mac adds 0.06 to every channel, which shows on the dark row too.
+      const spot = { x: Math.round(box.right - 60), y: Math.round(box.y + box.height / 2) };
+      for (const theme of ["dark", "light"]) {
+        await page.evaluate(`(() => { document.documentElement.dataset.theme = "${theme}"; })()`);
+        await page.move({ x: 5, y: 5 });
+        await page.until("at rest", `getComputedStyle(${one(".q-opt")}).filter === 'none'`);
+        const rest = await pixel(page, spot);
+        await page.move(corner);
+        await page.until("under the pointer", `getComputedStyle(${one(".q-opt")}).filter !== 'none' && document.getAnimations().every((animation) => animation.playState === 'finished' || animation.effect.getTiming().iterations === Infinity)`);
+        const lit = await pixel(page, spot);
+        lit.forEach((channel, index) => near(channel, Math.min(255, rest[index]! + 0.06 * 255), 1.5, `${theme}: ${rest} to ${lit}`));
+      }
       same(await styleOf(page, one(".q-opt", 1), "filter"), ["none"]);
       await page.click(corner);
       same(await picked(page), [true, false, false, false]);
@@ -358,6 +383,7 @@ try {
       await page.click(".q-opt");
       await click(page, "Submit");
       await page.until("it says so", has(".q-failed"));
+      ok((await boxOf(page, one(".q-failed"))).y < (await boxOf(page, one(".q-foot"))).bottom && (await boxOf(page, one(".q-failed"))).right <= (await boxOf(page, one(".q-foot .q-btn"))).x, "in the line of the buttons");
       same([await text(page, ".q-failed-text"), await styleOf(page, one(".q-failed-text"), "color"), await text(page, ".q-link")], [["Could not send your answer."], [await token(page, "destructive-text")], ["Retry"]]);
       same(await page.evaluate("[...document.querySelectorAll('.q-bubble button')].some((node) => node.disabled)"), false);
       await press(page, ".q-link");
@@ -484,6 +510,18 @@ try {
       same(await page.evaluate("[document.querySelectorAll('.q-opt').length, document.querySelector('.va-deadline')]"), [0, null]);
       await click(page, "Deny");
       same(await taken(page), [{ cancelled: true }]);
+      // parity: P01-163
+      for (const name of ["Deny", "Allow"]) {
+        await ask(["once"], 90);
+        await answers(page, { "session.answer": REFUSED });
+        await click(page, name);
+        await page.until("it says so", has(".q-foot .q-failed"));
+        same([await text(page, ".q-failed"), await page.evaluate("document.querySelector('.va-deadline')")], [["Could not send your answer. Retry"], null]);
+        await press(page, ".q-link");
+        await page.until("a second time", "__picky.source.sent.filter(({ name }) => name === 'session.answer').length === 2");
+        const [first, second] = await taken(page);
+        same([second, first], [first, name === "Deny" ? { cancelled: true } : { value: { scope: "once" } }]);
+      }
     }],
     ["a reader hears where it is, what is offered and what is picked, and no keys", async (page) => {
       // parity: P01-170

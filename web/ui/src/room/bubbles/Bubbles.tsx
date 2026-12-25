@@ -589,7 +589,7 @@ export function PresenceRow({ presence, now, onOpen }: PresenceRowProps): JSX.El
   return (
     <Row
       {...(onOpen ? { type: "button" as const, "aria-haspopup": "dialog" as const, title: t("hud.toolHistory.open") } : {})}
-      aria-label={presence.spoken}
+      {...presence.row}
       class={`presence${waiting ? " presence--waiting" : ""}${tapped ? " presence--tapped" : ""}${onOpen ? " presence--opens" : ""}`}
       onClick={onOpen ?? (() => setTapped((value) => !value))}
     >

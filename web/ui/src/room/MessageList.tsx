@@ -6,7 +6,7 @@
  * and their order come from `policy/message.ts`, so the phone never decides on
  * its own what a message looks like.
  */
-import type { ComponentProps, JSX } from "preact";
+import type { ComponentChildren, ComponentProps, JSX } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type {
@@ -205,8 +205,6 @@ function SessionRows({
     () => ({ sessionId, actions, send, openReport, onReuseText, onReply, openActivity, slots }),
     [sessionId, actions, send, openReport, onReuseText, onReply, openActivity, slots],
   );
-  /** What waits offers its own links instead of a reply or a second try. */
-  const waitingEnv = useMemo<RowEnvironment>(() => ({ ...env, onReuseText: undefined, onReply: undefined }), [env]);
   const pending = session.pendingExtensionUiRequest;
   const history = useHistoryWindow(sessionId, messages, pending, readAnchorId);
   // Only the newest error of a failed Pickle offers recovery; the rest are history.
@@ -238,8 +236,8 @@ function SessionRows({
     const message = messages[index];
     const at = parseTimestamp(message.createdAt);
     if (at !== null) {
-      // On a desktop a turn that runs past midnight stays whole (PickyConversationListView.dateDividerTitle).
-      const mayDivide = previousDay === null ? leadingDivider : !slots || isTurnBoundary(message);
+      // A turn that runs past midnight stays whole (PickyConversationListView.dateDividerTitle).
+      const mayDivide = previousDay === null ? leadingDivider : isTurnBoundary(message);
       if (mayDivide && crossesDay(previousDay, at)) rows.push(<DateDivider key={`day-${message.id}`} title={dateDividerTitle(at, now, language)} />);
       previousDay = at;
     }
@@ -292,7 +290,7 @@ function SessionRows({
         onRemove={() => (itemId ? send({ type: "session.queue.remove", sessionId, itemId }) : undefined)}
         // One stray tap must not lose the message (PickyPendingSteerBubbleView).
         confirmRemove
-        body={slots && <UserMessage message={{ id: `queued-steer-${itemId}`, kind: "user_text", createdAt: item.enqueuedAt, text }} time={timeOfDay(Date.parse(item.enqueuedAt), language)} env={waitingEnv} />}
+        body={slots && <UserMessage message={{ id: `queued-steer-${itemId}`, kind: "user_text", createdAt: item.enqueuedAt, text }} time={timeOfDay(Date.parse(item.enqueuedAt), language)} env={{ ...env, onReply: undefined }} />}
       />,
     );
   }
@@ -380,9 +378,6 @@ function SessionRows({
   );
 }
 
-/** Failures a connected account ends, besides the first (PickyMessagePresentationCopy.swift, `isFixedByConnectingAnAccount`). */
-const ACCOUNT_CODES: ReadonlySet<string | undefined> = new Set(["googleAiUltraSignInRequired", "googleAiUltraNotEligible"]);
-
 interface MessageRowProps {
   message: PickySessionMessage;
   kind: Exclude<BubbleKind, "hidden">;
@@ -433,7 +428,7 @@ export const MessageRow = memo(function MessageRow({
       const { request, active } = resolveQuestionRequest(copy, pendingRequest, message.cancelledAt);
       const onAnswer = (value: unknown) => send({ type: "session.answer", sessionId, requestId: request.id, value });
       const desktop = isVaultUseApproval(request) ? desktopApproval.value : undefined;
-      const note = active && slots ? (action?: string, hasOwnDeadline?: boolean) => <slots.QuestionNote request={request} action={action} hasOwnDeadline={hasOwnDeadline} /> : undefined;
+      const note = active && slots ? (says: ComponentChildren, hasOwnDeadline?: boolean) => <slots.QuestionNote request={request} says={says} hasOwnDeadline={hasOwnDeadline} /> : undefined;
       if (desktop && active) return <desktop.Card key={request.id} request={request} onAnswer={onAnswer} note={note} {...links} />;
       return (
         <QuestionBubble
@@ -460,7 +455,7 @@ export const MessageRow = memo(function MessageRow({
           recovery={recoverable ? errorRecovery(message, lastRequest, t(CONTINUE_PROMPT_KEY)) : null}
           onConnectAccount={actions.connectAccount}
           accountIcon={slots?.accountIcon}
-          connectAccountOnMac={recoverable === true && (message.presentation?.code === "providerAuthRequired" || (slots !== undefined && ACCOUNT_CODES.has(message.presentation?.code)))}
+          connectAccountOnMac={recoverable === true && (slots?.offersAccount(message) ?? message.presentation?.code === "providerAuthRequired")}
           onRecover={(choice: ErrorRecovery) => {
             void send({ type: "session.send", sessionId, text: choice.text, kind: "steer" });
           }}

@@ -231,7 +231,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
       openHistory: (range) => onDesk.current.openHistory(sessionId, range), openLink: (url) => host.openExternal(url),
       picture: files.picture, lookAgain: files.lookAgain, openFile: actions.openFile, revealFile: (path) => onCard.current.revealFile(path),
     };
-    return { signals, titles, rows: { Activity: activityOf(context), Aside: asideOf(context), References: referencesOf(context), QuestionNote, ToolImage: toolImageOf(context), ScreenContext: screenContextOf(context), accountIcon: <Icon name="person.crop.circle.badge.plus" size={11} />, cutsCode: hasLongCode, hidesWaiting: true } };
+    return { signals, titles, rows: { Activity: activityOf(context), Aside: asideOf(context), References: referencesOf(context), QuestionNote, ToolImage: toolImageOf(context), ScreenContext: screenContextOf(context), accountIcon: <Icon name="person.crop.circle.badge.plus" size={11} />, offersAccount, cutsCode: hasLongCode, hidesWaiting: true } };
   }, []);
   useEffect(() => () => inRows.titles.dispose(), []);
   useLayoutEffect(() => {
@@ -508,6 +508,10 @@ function useEditorGrowth(card: { current: HTMLElement | null }, mounts: boolean)
   }, [mounts]);
   return growth;
 }
+
+/** Failures a connected account ends (PickyMessagePresentationCopy.swift, `isFixedByConnectingAnAccount`). */
+const ACCOUNT_CODES: ReadonlySet<string | undefined> = new Set(["providerAuthRequired", "googleAiUltraSignInRequired", "googleAiUltraNotEligible"]);
+const offersAccount = ({ presentation }: PickySessionMessage): boolean => ACCOUNT_CODES.has(presentation?.code);
 
 /** For the key that opens it as a report. */
 const latestReply = (messages: readonly PickySessionMessage[]): PickySessionMessage | undefined => messages.filter(({ kind, text }) => kind === "agent_text" && (text ?? "").trim() !== "").at(-1);

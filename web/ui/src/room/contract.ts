@@ -224,12 +224,13 @@ export interface RoomRowSlots {
   Aside: ComponentType<BubbleAsideProps>;
   /** The lines under a message that name the inbox item it is about, and pasted `picky://` links. `grouped`: there is nothing else. */
   References: ComponentType<{ message: PickySessionMessage; links: readonly ReferenceLink[]; grouped: boolean }>;
-  /** First in the line of the buttons of a question that waits. `action`: what Return does now. */
-  QuestionNote: ComponentType<{ request: PickyExtensionUiRequest; action?: string | undefined; hasOwnDeadline?: boolean | undefined }>;
+  /** First in the line of the buttons of a question that waits. `says`: what Return does now, as words, or a failure to send. */
+  QuestionNote: ComponentType<{ request: PickyExtensionUiRequest; says: ComponentChildren; hasOwnDeadline?: boolean | undefined }>;
   ToolImage: ComponentType<{ toolImage: PickyToolImage }>;
   ScreenContext: ComponentType<{ message: PickySessionMessage; screenContext: PickyScreenContextAttachment }>;
-  /** In the button that connects an AI account. */
+  /** In the button that connects an AI account, and whether a failure offers it. */
   accountIcon: ComponentChildren;
+  offersAccount(message: PickySessionMessage): boolean;
   /** The bubble of this message of the user cuts a block of code in it, so it offers "Show more" however short the text is. */
   cutsCode(text: string): boolean;
   /** Messages that wait are listed elsewhere: only a steer has a row. */

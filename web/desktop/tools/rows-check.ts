@@ -38,6 +38,8 @@ try {
       };
       // parity: P01-127
       same(await spoken(), ["Step failed, Run the tests"]);
+      // parity: P01-126
+      same(await page.evaluate("document.querySelector('.presence').title"), "Shows the call beside the card");
       // parity: P01-119
       const retryAt = await page.evaluate("new Date(Date.now() + 3400).toISOString()") as string;
       await page.evaluate("(() => { globalThis.__said = []; const look = () => { const words = document.querySelector('.presence-text')?.innerText.replace(/\\s+/g, ' ').trim(); if (globalThis.__said.at(-1) !== words) globalThis.__said.push(words); }; new MutationObserver(look).observe(document.body, { childList: true, characterData: true, subtree: true }); look(); })()");

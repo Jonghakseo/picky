@@ -43,8 +43,8 @@ export interface Presence {
   retryInSeconds?: number;
   /** Human-written description of the step. Never a raw command or JSON argument. */
   detail?: string;
-  /** What a screen reader says instead of the line as it is drawn. */
-  spoken?: string;
+  /** The row's own label and tooltip, where they are not the phone's. */
+  row?: { "aria-label": string; title: string };
   /** Full text behind a shortened detail, such as the path behind a file name. */
   detailHelp?: string;
   startedAt?: string;

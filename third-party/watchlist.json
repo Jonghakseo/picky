@@ -1240,6 +1240,54 @@
       ]
     },
     {
+      "id": "electron",
+      "name": "Electron (the Windows shell) and electron-builder",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        { "repo": "electron/electron", "npm": "electron" },
+        { "repo": "electron-userland/electron-builder", "npm": "electron-builder" }
+      ],
+      "version": "45.8.2",
+      "pins": [
+        { "path": "windows/shell/package.json", "contains": "\"electron\": \"45.8.2\"" },
+        { "path": "windows/shell/package.json", "contains": "\"electron-builder\": \"26.18.0\"" }
+      ],
+      "packages": ["npm:electron", "npm:electron-builder"],
+      "usedFor": "Picky.exe on Windows: windows, tray, notifications. electron-builder downloads that Electron and puts the folder and the installer together; it does not ship.",
+      "usedIn": ["windows/shell/"],
+      "watchFor": [
+        "Chromium security releases of the 45.x line.",
+        "Changes to transparent windows, setIgnoreMouseEvents, setFocusable and toast activation on Windows: windows/shell/tools/vm has to pass again.",
+        "The browser checks and Mac picture comparisons were made against one Chromium version."
+      ],
+      "security": { "level": "high", "why": "A browser engine that draws model output beside a process with the user's rights." },
+      "detectedBy": ["renovate"],
+      "notes": "Electron is MIT; Chromium's and FFmpeg's (LGPL-2.1, a separate ffmpeg.dll) licenses ship as LICENSE.electron.txt and LICENSES.chromium.html beside Picky.exe."
+    },
+    {
+      "id": "koffi",
+      "name": "Koffi (native calls of the Windows shell)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [{ "repo": "Koromix/koffi", "npm": "koffi" }],
+      "version": "3.5.1",
+      "pins": [
+        { "path": "windows/shell/package.json", "contains": "\"koffi\": \"3.5.1\"" },
+        { "path": "windows/shell/package.json", "contains": "\"@koromix/koffi-win32-arm64\": \"3.5.1\"" },
+        { "path": "windows/shell/package.json", "contains": "\"@koromix/koffi-win32-x64\": \"3.5.1\"" }
+      ],
+      "packages": ["npm:koffi", "npm:@koromix/koffi-win32-arm64", "npm:@koromix/koffi-win32-x64"],
+      "usedFor": "The mouse hook and the foreground window, until the native helper (windows/native) has them.",
+      "usedIn": ["windows/shell/src/native/win32.ts"],
+      "watchFor": ["Nothing to gain from an update; remove it with the stand-in."],
+      "security": { "level": "normal", "why": "Loads a prebuilt native library into the shell's process; it is given no data from outside." },
+      "detectedBy": ["renovate"],
+      "notes": "MIT. The package brings its license text, which ships with it."
+    },
+    {
       "id": "cua-driver",
       "name": "Cua Driver (device control engine)",
       "kind": "binary",

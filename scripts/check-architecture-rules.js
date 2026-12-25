@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const platformCoupling = require("./architecture-rules/platform-coupling.js");
 const webPackages = require("./architecture-rules/web-packages.js");
+const windowsShell = require("./architecture-rules/windows-shell.js");
 
 const root = path.resolve(__dirname, "..");
 const strict = process.env.PICKY_ARCH_GUARD_STRICT === "1";
@@ -2572,6 +2573,7 @@ function main() {
   }
   if (process.argv.includes("--self-test=web-packages")) {
     webPackages.checkWebPackagesFixtures(ruleContext());
+    windowsShell.checkWindowsShellFixtures(ruleContext());
     finish();
     return;
   }
@@ -2712,7 +2714,9 @@ function main() {
     platformCoupling.checkPlatformCouplingFixtures(ruleContext());
     platformCoupling.checkPlatformCoupling(ruleContext());
     webPackages.checkWebPackagesFixtures(ruleContext());
+    windowsShell.checkWindowsShellFixtures(ruleContext());
     webPackages.checkWebPackages(ruleContext());
+    windowsShell.checkWindowsShell(ruleContext());
   }
 
   finish();

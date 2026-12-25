@@ -379,10 +379,11 @@ run_step "remote access answers match the Swift code" scripts/remote-access-fixt
 run_step "plugin catalog answers match the Swift plugin rules" scripts/plugin-catalog-fixture/run.sh --check
 run_step "scheduled job answers match the Swift readers" scripts/cron-jobs-fixture/run.sh --check
 run_step "agentd: typecheck" pnpm --dir agentd run typecheck
-run_step "agentd: typecheck (phone web app, client-core, desktop pages)" pnpm --dir agentd run typecheck:web
+run_step "agentd: typecheck (phone web app, client-core, desktop pages, Windows shell)" pnpm --dir agentd run typecheck:web
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint
 # client-core's tests are part of agentd's test:ci below (agentd/vitest.config.ts); the architecture guard checks that they stay there.
 run_step "web/client-core: lint (zero warnings)" pnpm --dir web/client-core run lint
+run_step "windows/shell: lint (zero warnings)" pnpm --dir windows/shell run lint
 run_step "Lint suppression guard" pnpm run check:eslint-suppressions
 run_step "agentd: anti-slop lint rule tests" pnpm --dir agentd run test:lint-rules
 run_step "agentd: web screen checks (headless Chrome)" run_web_checks

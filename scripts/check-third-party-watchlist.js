@@ -19,6 +19,7 @@ const NPM_MANIFESTS = [
   { path: "web/client-core/package.json", fields: ["dependencies", "devDependencies"], required: ["dependencies"] },
   { path: "web/desktop/package.json", fields: ["dependencies", "devDependencies"], required: ["dependencies"] },
   { path: "web/ui/package.json", fields: ["dependencies", "devDependencies"], required: ["dependencies"] },
+  { path: "windows/shell/package.json", fields: ["dependencies", "devDependencies"], required: ["dependencies"] },
   { path: "picky-backend/package.json", fields: ["dependencies"], required: ["dependencies"] },
 ];
 

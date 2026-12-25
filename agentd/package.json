@@ -18,7 +18,7 @@
     "dev:web": "node ../web/phone/build.mjs --watch",
     "dev:remote": "tsx src/gateway/dev/dev-stack.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "typecheck:web": "pnpm --dir ../web/ui run typecheck && pnpm --dir ../web/phone run typecheck && pnpm --dir ../web/client-core run typecheck && pnpm --dir ../web/desktop run typecheck",
+    "typecheck:web": "pnpm --dir ../web/ui run typecheck && pnpm --dir ../web/phone run typecheck && pnpm --dir ../web/client-core run typecheck && pnpm --dir ../web/desktop run typecheck && pnpm --dir ../windows/shell run typecheck",
     "check:web-taps": "node ../web/phone/tools/hit-test.mjs",
     "check:web-keyboard": "node ../web/phone/tools/keyboard-check.mjs",
     "check:web-flows": "node ../web/phone/tools/room-flow-check.mjs",

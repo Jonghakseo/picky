@@ -1,0 +1,32 @@
+{
+  "name": "@picky/windows-shell",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "description": "Picky for Windows: the Electron shell around client-core.",
+  "scripts": {
+    "build": "node build.mjs",
+    "package": "node package.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint -c ../../agentd/.oxlintrc.json src --max-warnings 0",
+    "test": "pnpm --dir ../../agentd exec vitest run windows/shell/"
+  },
+  "dependencies": {
+    "koffi": "3.5.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@koromix/koffi-win32-arm64": "3.5.1",
+    "@koromix/koffi-win32-x64": "3.5.1",
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.5.13",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.1",
+    "oxlint": "1.87.0",
+    "oxlint-tsgolint": "7.0.2003",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.12"
+  }
+}

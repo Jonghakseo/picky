@@ -49,7 +49,7 @@
  *   order (the first one left of the last), a short or Korean one shows whole, and a long one hides its start, not its end.
  * - Questions (room/bubbles/QuestionBubble.tsx): inline markdown only, a chip for a step left empty, one retry at a time, a
  *   taken answer locks the form until the Mac closes the question, typing survives leaving at once, an answered one opened
- *   again says what was asked.
+ *   again says what was asked. Day dividers (room/MessageList.tsx) are headings and stand between turns.
  * - Dictation (room/composer/Composer.tsx `VoiceRow`): the recording timer counts in a room that is not working.
  *
  * Exits 1 and lists every failed expectation. Chrome runs with a throwaway profile and is killed by pid.
@@ -1593,6 +1593,20 @@ async function main() {
       const unfolded = await run(`document.querySelector(".q-bubble.is-closed").innerText`);
       expect("answered question: folded it names the answer", folded.includes("gpt-5-codex") && !folded.includes("어떤 모델로 돌릴까요?"), folded);
       expect("answered question: opened it says what was asked, and the answer once", unfolded.includes("어떤 모델로 돌릴까요?") && unfolded.split("gpt-5-codex").length === 2, unfolded);
+
+      // Days: a heading for a screen reader, between turns and not inside one that ran past midnight.
+      await setSession("s-models", `() => {
+        const at = (days, hour) => { const day = new Date(); day.setDate(day.getDate() - days); day.setHours(hour, 0, 0, 0); return day.toISOString(); };
+        return { pendingExtensionUiRequest: undefined, messages: [
+          { id: "n1", kind: "user_text", text: "하나", createdAt: at(3, 23) }, { id: "n2", kind: "agent_text", text: "자정 뒤", createdAt: at(2, 1) },
+          { id: "n3", kind: "user_text", text: "둘", createdAt: at(2, 2) }, { id: "n4", kind: "user_text", text: "셋", createdAt: at(1, 9) },
+        ] };
+      }`);
+      await sleep(300);
+      const order = await run(`[...document.querySelectorAll(".msgs .date-divider, .msgs .bubble")].map((node) => (node.matches(".date-divider") ? "|" : node.innerText.trim())).join(" ")`);
+      expect("days: a turn that ran past midnight is not divided", order === "| 하나 자정 뒤 둘 | 셋", order);
+      const headings = await run(`[...document.querySelectorAll(".msgs .date-divider")].every((node) => node.getAttribute("role") === "heading" && node.getAttribute("aria-level") !== null)`);
+      expect("days: a divider is a heading", headings, headings);
     }
 
     // Both the settings action and the launch answer must work without a socket revoke event.

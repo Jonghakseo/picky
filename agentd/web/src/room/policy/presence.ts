@@ -12,6 +12,7 @@ import type { PickyAgentSession, PickyToolActivity } from "../../../../src/proto
 import type { RemoteAutoRetry } from "../../../../src/remote/protocol";
 import type { RoomAutoRetry } from "../contract";
 import { t } from "../i18n";
+import { taskElapsedText } from "./main-tasks";
 
 export type PresencePhase =
   | "thinking"
@@ -273,13 +274,10 @@ export function isAgentResponding(session: Pick<PickyAgentSession, "agentCycle">
   return phase !== "idle" && phase !== "settled";
 }
 
-/** mm:ss elapsed since `startedAt`, like the HUD's hover badge. */
+/** Elapsed since `startedAt`, like the HUD's hover badge: 9:05, and 1:02:05 from an hour on. */
 export function elapsedText(startedAt: string | undefined, now: number): string | null {
   if (!startedAt) return null;
   const started = Date.parse(startedAt);
   if (Number.isNaN(started)) return null;
-  const seconds = Math.max(0, Math.floor((now - started) / 1000));
-  const minutes = Math.floor(seconds / 60);
-  const rest = seconds % 60;
-  return `${minutes}:${String(rest).padStart(2, "0")}`;
+  return taskElapsedText(started, now);
 }

@@ -40,7 +40,7 @@ import {
 
 export function DateDivider({ title }: { title: string }): JSX.Element {
   return (
-    <div class="date-divider">
+    <div class="date-divider" role="heading" aria-level={2}>
       <span>{title}</span>
     </div>
   );

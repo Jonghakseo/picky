@@ -42,6 +42,26 @@ try {
       near(short.width, words + 20, 0.5, "a short one hugs its words");
       ok((await boxOf(page, one(".bubble--user", 1))).height > 60, "a long one wraps");
     }],
+    ["the bars above the composer keep 12 from the card's edges, as the composer does", async (page) => {
+      // parity: P01-003
+      const at = new Date(Date.now() - 65_000).toISOString();
+      const task = { sessionId: "one", piSessionId: "p", runtimeInstanceId: "r", providerId: "pi.async-tasks", providerInstanceId: "i", taskId: "t", rootTaskId: "t", kind: "bash", title: "Reindex", execution: "running", presence: "active", registration: "spawned", providerRevision: 1, controlGeneration: 1, createdAt: at, updatedAt: at, details: { startedAt: at } };
+      const work = { tracking: "ready", activeRootCount: 1, pendingCompletionCount: 0, uncertainExecutionCount: 0, attentionCount: 0, workRevision: 1, canReleaseRuntime: false };
+      const measure = async (bars: string[]): Promise<void> => {
+        for (const width of [446, 1_000]) {
+          await card(page, width, 800);
+          await page.until("the card is that wide", `document.querySelector('[data-card]').offsetWidth === ${width}`);
+          const frame = await boxOf(page, one("[data-card]"));
+          for (const bar of bars) { const box = await boxOf(page, one(bar)); same([bar, width, box.x - frame.x, frame.right - box.right], [bar, width, 12, 12]); }
+        }
+      };
+      await open(page, { ...items(user("Go"), agent("Done")), meta: { runtimeRecovery: { phase: "restarted", updatedAt: at }, piSessionFilePath: "/s.jsonl", asyncWorkSummary: work }, backgroundTasks: { older: 0, items: [task] } });
+      await page.until("both bars", "document.querySelector('.recovery-banner') && document.querySelector('.bg-work')");
+      await measure([".recovery-banner", ".bg-work", ".composer"]);
+      await change(page, { meta: { archived: true } });
+      await page.until("the bar of an archived Pickle", has(".restore-bar"));
+      await measure([".restore-bar"]);
+    }],
     ["everything about a bubble that is text grows with the text size, at once", async (page) => {
       // parity: P01-006, P01-054
       const table = "| a | b | c | d |\n|---|---|---|---|\n| 1111 | 2 | 3 | 4 |";

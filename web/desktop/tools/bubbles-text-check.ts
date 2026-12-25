@@ -304,6 +304,43 @@ try {
       await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x + 40, y: at.y + 12, deltaX: 120, deltaY: 0 });
       await page.until("it scrolled", `${grid}.scrollLeft > 50`);
     }],
+    ["no table moves under the pointer: one that fits gets no bar, one that does not gets it under its outline", async (page) => {
+      // parity: P01-086, P01-090
+      await reply(page, "| a | b |\n|---|---|\n| 1 | 2 |", `| a | b |\n|---|---|\n| ${"x".repeat(60)} | ${"y".repeat(60)} |`);
+      for (const [index, overflows] of [[0, false], [1, true]] as const) {
+        const scroller = `${md(index)}.querySelector('.md-table-scroll')`;
+        // The box that draws the outline, whichever it is, the bubble, and the last row.
+        const look = `(() => { const outlined = [...${md(index)}.querySelectorAll('.md-table, .md-table *')].filter((node) => getComputedStyle(node).boxShadow !== 'none'); return JSON.stringify([...outlined, ${one(".bubble--agent", index)}, ${md(index)}.querySelector('tr:last-child')].map((node) => { const { x, y, width, height } = node.getBoundingClientRect(); return [x, y, width, height]; })); })()`;
+        await page.move({ x: 5, y: 5 });
+        await page.until("at rest", `!${scroller}.matches('[data-hover]')`);
+        const rest = await page.evaluate(look) as string;
+        same((JSON.parse(rest) as unknown[]).length, 3);
+        const table = await boxOf(page, `${md(index)}.querySelector('table')`);
+        near((JSON.parse(rest) as number[][])[0]![3]!, table.height, 0.1, "the outline is as high as the table");
+        // Every frame from before the pointer comes until after it is there.
+        await page.evaluate(`(() => { globalThis.__looks = new Set(); globalThis.__hovered = 0; const step = () => { __looks.add(${look}); if (${scroller}.matches('[data-hover]')) __hovered += 1; if (__hovered < 10) requestAnimationFrame(step); }; step(); })()`);
+        await page.move({ x: table.x + 20, y: table.y + 12 });
+        await page.until("ten frames under the pointer", "__hovered >= 10");
+        same(await page.evaluate("[...__looks]"), [rest]);
+        same(await page.evaluate(`[${scroller}.scrollWidth > ${scroller}.clientWidth, ${scroller}.offsetHeight - ${scroller}.clientHeight]`), [overflows, overflows ? 8 : 0]);
+      }
+    }],
+    ["a diagram wider than the bubble has its bar under the pointer alone, in the padding under it", async (page) => {
+      const nodes = Array.from({ length: 9 }, (_, index) => `N${index}[Step number ${index}]`).join(" --> ");
+      await reply(page, `\`\`\`mermaid\ngraph LR\n  ${nodes}\n\`\`\``);
+      const scroller = `${md()}.querySelector('.md-mermaid-scroll')`;
+      await page.until("the drawing", `${scroller}?.querySelector('svg text')`);
+      await page.move({ x: 5, y: 5 });
+      await page.until("at rest", `!${scroller}.matches('[data-hover]')`);
+      const look = (): Promise<unknown[]> => page.evaluate(`(() => { const node = ${scroller}; return [node.scrollWidth > node.clientWidth, node.offsetHeight - node.clientHeight, node.offsetHeight, node.closest('.bubble').offsetHeight]; })()`);
+      const [wide, bar, height, bubble] = await look();
+      same([wide, bar], [true, 0]);
+      const at = await boxOf(page, scroller);
+      await page.move({ x: at.x + 40, y: at.y + 12 });
+      await page.until("under the pointer", `${scroller}.matches('[data-hover]')`);
+      same(await look(), [true, 8, height, bubble]);
+      same((await styleOf(page, scroller, "scrollbar-width"))[0], "auto");
+    }],
     ["links of a question have the hand as well, and a diagram of the user's no way to its source", async (page) => {
       const question = { sessionId: "one", id: "q", method: "confirm", createdAt: "2026-12-20T01:00:00Z", title: "Deploy?", prompt: "See [the plan](docs/plan.md) and [web](https://a.com)" };
       await open(page, { ...items(user("```mermaid\ngraph TD\n  A --> B\n```"), { kind: "agent_question", question }), question }, { ...TALL, recording: "waiting" });
@@ -344,7 +381,7 @@ try {
       same(await styleOf(page, cell(1, 0), "height"), await styleOf(page, cell(2, 2), "height"));
       const edges = async (row: number, column: number): Promise<boolean[]> => (await styleOf(page, cell(row, column), "border-top-width", "border-right-width", "border-bottom-width", "border-left-width")).map((width) => parseFloat(width) > 0 && parseFloat(width) <= 1);
       same([await edges(0, 0), await edges(1, 1), await edges(1, 2)], [[false, true, true, false], [false, true, true, false], [false, false, true, false]]);
-      const ground = `${md()}.querySelector('.md-table-scroll')`;
+      const ground = `${md()}.querySelector('.md-table')`;
       same(await styleOf(page, ground, "background-color", "box-shadow", "border-radius"), [await token(page, "surface2"), `${await token(page, "border-subtle")} 0px 0px 0px 0.8px inset`, "0px"]);
       same(await boxOf(page, ground), await boxOf(page, `${md()}.querySelector('table')`));
       const [rule] = await page.evaluate("[...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => rule.selectorText?.includes('.md-table') && rule.style.borderWidth?.includes('0.5px 0.5px')).map((rule) => rule.style.borderWidth)") as string[];

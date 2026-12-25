@@ -46,6 +46,15 @@ nonisolated final class PickyVaultFakeKeychainItems: PickyVaultKeychainItems, @u
     /// Whether the user answers the bundle's question with "Always Allow", which puts this build on its access list.
     var alwaysAllowsBundle = false
 
+    /// Whether the Keychain refuses to delete old items, even ones this build may read.
+    var refusesLegacyDeletes = false
+    /// Runs once, after the next listing of the old items and before the caller gets it: another call in between.
+    var afterNextLegacyListing: (() throws -> Void)?
+    /// The names in the bundle.
+    var bundled: Set<String> {
+        get throws { try JSONDecoder().decode(PickyVaultBundleIndex.self, from: bundleIndex() ?? Data("{}".utf8)).accounts }
+    }
+
     /// Whether the Keychain refuses to write the bundle.
     var refusesBundleWrites = false
 
@@ -83,7 +92,12 @@ nonisolated final class PickyVaultFakeKeychainItems: PickyVaultKeychainItems, @u
     }
 
     func legacyItems() throws -> [String: Int64] {
-        locked { legacy.mapValues(\.modified) }
+        let listed = locked { legacy.mapValues(\.modified) }
+        if let between = afterNextLegacyListing {
+            afterNextLegacyListing = nil
+            try between()
+        }
+        return listed
     }
 
     func readLegacy(_ account: String, askingUser: Bool) throws -> String? {
@@ -99,7 +113,7 @@ nonisolated final class PickyVaultFakeKeychainItems: PickyVaultKeychainItems, @u
         locked {
             quiet += 1
             guard let item = legacy[account] else { return true }
-            guard item.trusted else { return false }
+            guard item.trusted, !refusesLegacyDeletes else { return false }
             legacy[account] = nil
             return true
         }
@@ -282,20 +296,38 @@ struct PickyVaultKeychainTests {
         #expect(keychain.questions == 2)
     }
 
-    /// "Allow" lets one read through: the write is not followed by a second question, and nothing old is deleted unseen.
-    @Test func allowingTheBundleOnceAsksOnceAndKeepsTheOldItems() throws {
+    /// The bundle is read by the program that made it, so one "Allow" for one value must not put every old value there.
+    @Test func allowingTheBundleOnceMovesOnlyTheValueInUseAndKeepsTheOldItems() throws {
         let (store, keychain) = try makeReleaseWithADebugBundle(oldItems: 5)
 
         #expect(try store.read(itemID: "item-3", slot: .password) == "value-3")
         #expect(keychain.questions == 1)
+        #expect(try keychain.bundled == ["a.token", "item-3.password"])
         #expect(keychain.legacyLeft.count == 5)
         PickyVaultKeychain(items: keychain).migrateLegacyValues()
         #expect(keychain.legacyLeft.count == 5)
 
         try store.write("new", itemID: "item-4", slot: .password)
         #expect(keychain.questions == 2)
+        #expect(try keychain.bundled == ["a.token", "item-3.password", "item-4.password"])
         #expect(try store.read(itemID: "item-4", slot: .password) == "new")
-        #expect(try store.read(itemID: "item-1", slot: .password) == "value-1")
+
+        // "Always Allow" later in the same run still moves the rest.
+        keychain.alwaysAllowsBundle = true
+        #expect(try store.read(itemID: "a", slot: .token) == "tok-a")
+        #expect(try keychain.bundled.count == 6)
+    }
+
+    @Test func aValueDeletedWhileAReadMovesTheOldItemsDoesNotComeBack() throws {
+        let (store, keychain) = try makeReleaseWithADebugBundle(oldItems: 5)
+        keychain.alwaysAllowsBundle = true
+        keychain.refusesLegacyDeletes = true
+        keychain.afterNextLegacyListing = { try store.delete([PickyVaultStoredValue("item-2", .password)]) }
+
+        #expect(try store.read(itemID: "a", slot: .token) == "tok-a")
+        #expect(try keychain.bundled == ["a.token", "item-0.password", "item-1.password", "item-3.password", "item-4.password"])
+        #expect(try store.read(itemID: "item-2", slot: .password) == nil)
+        #expect(try !store.storedValues().contains(PickyVaultStoredValue("item-2", .password)))
     }
 
     @Test func aWriteThatOpensTheBundleKeepsTheNewValueOverTheOldItem() throws {

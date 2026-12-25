@@ -21,9 +21,10 @@
 //    the bundle and moves again.
 //  - A later start tries again only until the first refusal, and reads no old item when the bundle itself would ask, so the prompt
 //    switch goes off a bounded number of times per start.
-//  - When the bundle itself would ask at the start (another signature made it), the first use or write the user allows also takes
-//    every old item this build can read, in that one write: one question moves them all, not one item per question. Those old
-//    items stay until a later start that opens the bundle without asking.
+//  - When the bundle itself would ask at the start (another signature made it), the first use or write after the user answers
+//    "Always Allow" also takes every old item this build can read, in that one write: one question moves them all, not one item per
+//    question. A one-time "Allow" moves only the value in use: the program that made the bundle can read what is put in it. Those
+//    old items stay until a later start that opens the bundle without asking.
 //
 
 import Foundation
@@ -116,7 +117,7 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
         let value = try locked { () -> String? in
             let values = try loadValues(askingUser: true)
             // The value is in hand: a move that fails leaves the old items as they are and does not fail the use.
-            let waiting = takeWaitingLegacy(legacy, index: index, except: [])
+            let waiting = takeWaitingLegacy(legacy, except: [])
             if !waiting.isEmpty { try? save(values, adding: waiting, legacy: legacy) }
             return values[account]
         }
@@ -151,7 +152,7 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
         let stale = try locked { () -> [String] in
             var values = try loadValues(askingUser: true)
             var index = try loadIndex()
-            let waiting = takeWaitingLegacy(legacy, index: index, except: Set(written.keys))
+            let waiting = takeWaitingLegacy(legacy, except: Set(written.keys))
             values.merge(waiting) { _, old in old }
             values.merge(written) { _, new in new }
             _ = Self.supersede(Set(waiting.keys), legacy: legacy, in: &index)
@@ -197,7 +198,7 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
         guard let legacy = try? items.legacyItems(), !legacy.isEmpty, let index = try? locked({ try loadIndex() }) else { return }
         // Moving needs the bundle's values. When this build would be asked for them (another signature made the bundle, or it is
         // refused), no old item is read this start: what was read could not be kept, and the next start would read it all again.
-        // The next opening the user allows moves them (`takeWaitingLegacy`).
+        // The first opening after "Always Allow" moves them (`takeWaitingLegacy`).
         let canMove = locked { () -> Bool in
             let opens = (try? loadValues(askingUser: false)) != nil
             movesLegacyWhenOpened = !opens
@@ -244,7 +245,7 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
             var values = try loadValues(askingUser: askingUser)
             var index = try loadIndex()
             if askingUser, movesLegacyWhenOpened, let others = try? items.legacyItems() {
-                let waiting = takeWaitingLegacy(others, index: index, except: Set(legacy.keys))
+                let waiting = takeWaitingLegacy(others, except: Set(legacy.keys))
                 values.merge(waiting) { _, old in old }
                 _ = Self.supersede(Set(waiting.keys), legacy: others, in: &index)
             }
@@ -255,11 +256,13 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
         deleteSuperseded(stale)
     }
 
-    /// The old items a start left because the bundle was closed to this build, now that the user let it in: every one this build can
-    /// read without asking. Tried once per start, on every item, since one another signature made says nothing about the next.
-    /// Must be called holding the lock, with the bundle's values already read.
-    private func takeWaitingLegacy(_ legacy: [String: Int64], index: PickyVaultBundleIndex, except: Set<String>) -> [String: String] {
-        guard movesLegacyWhenOpened else { return [:] }
+    /// The old items a start left because the bundle was closed to this build, now that the user always lets it in: every one this
+    /// build can read without asking. After a one-time "Allow" the bundle still would ask, and nothing is taken: another signature
+    /// made the bundle, and one answer about one value must not hand it all of them. Taken once per start, trying every item, since
+    /// one another signature made says nothing about the next. The index is read here, under the lock, so a value deleted since the
+    /// caller listed the old items does not come back. Must be called holding the lock, with the bundle's values already read.
+    private func takeWaitingLegacy(_ legacy: [String: Int64], except: Set<String>) -> [String: String] {
+        guard movesLegacyWhenOpened, (try? loadValues(askingUser: false)) != nil, let index = try? loadIndex() else { return [:] }
         movesLegacyWhenOpened = false
         var found: [String: String] = [:]
         for (account, modified) in legacy where !except.contains(account) && index.isLive(account, modified: modified) {

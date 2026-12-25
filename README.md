@@ -16,7 +16,7 @@ For development, start with [AGENTS.md](AGENTS.md) and [ARCHITECTURE.md](ARCHITE
 
 Proprietary; see [LICENSE](LICENSE). This repository is public so you can read the source, but no right to use, copy, modify, or distribute the code is granted. Official builds from [picky.day](https://picky.day) may be used under the terms in [LICENSE](LICENSE).
 
-Source code published under the Apache License 2.0 before 2026-10-17 (up to commit `c8e0dfcd`) remains available under that license to anyone who obtained it under those terms (LICENSE section 4).
+Source code published under the Apache License 2.0 before 2026-10-17 (up to commit `55def79a8`) remains available under that license to anyone who obtained it under those terms (LICENSE section 4).
 
 ## Contributing
 

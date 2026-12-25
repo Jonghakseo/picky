@@ -4,9 +4,9 @@ Goal: make `Jonghakseo/picky` private and ship the dmg and Sparkle updates from 
 
 Status legend: `[x]` done and verified, `[~]` in progress or partly done, `[ ]` not started, `[?]` needs a decision.
 
-Last updated: 2026-12-16
+Last updated: 2026-12-25
 
-**Current state:** the migration is complete. The repository has been private since 2026-10-17, installs read `https://dl.picky.day/appcast.xml`, R2 keeps only the newest 3 betas, and releases run from `scripts/release-local.sh`. The rollout instructions below are historical records, not steps to repeat. Since 2026-12-16 the release script writes nothing to GitHub Releases: no release, asset, notes, or `auto-update` appcast. Slack and the script's last line link the `dl.picky.day` DMG. Nothing in this migration remains open.
+**Current state:** the migration is complete. The repository was private from 2026-10-17 to 2026-12-25 and is public again; installs still read `https://dl.picky.day/appcast.xml`, R2 keeps only the newest 3 betas, and releases run from `scripts/release-local.sh`. The rollout instructions below are historical records, not steps to repeat. Since 2026-12-16 the release script writes nothing to GitHub Releases: no release, asset, notes, or `auto-update` appcast. Slack and the script's last line link the `dl.picky.day` DMG. Nothing in this migration remains open.
 
 ## Why the order matters
 
@@ -125,7 +125,7 @@ Before going public, the old GitHub release files were removed (user decision: d
 - [x] `auto-update` now holds only a bridge `appcast.xml`: one stable and one beta item, both 0.23.23 (3824). Since 2026-12-17 both enclosures point at the stable `dl.picky.day` zip (`releases/0.23.23/`) with its EdDSA signature and length. Stable releases are never pruned from R2, so the bridge keeps working; old beta installs (allowed channel `beta` only) take that stable build and stay on the stable channel from then on. The earlier beta item pointed at the `0.23.23-beta.2` zip, which R2 prunes after three more betas.
 - [x] Release notes edited (bodies only; tags, titles, prerelease, Latest, and assets unchanged): in the notarized-build block the `Apple notary submission ID` and `UI gate:` lines were removed; download links of every beta and of every stable that no longer answers became `Download: no longer available. Get the current version at https://picky.day`, without the `Install:` steps (stable `dl.picky.day` links that answer stay); notes with Korean were translated to English, and version-bump memos in them were dropped. `auto-update` was renamed "Update feed for Picky builds before 0.17.0" with a short body. Original bodies: `releases-before-notes-edit.json` in the backup; the one-off scripts, new bodies, diffs, and `apply-log.txt` are in its `notes-edit/`. To undo one release, `gh release edit <tag> --notes-file` with its `body` from that JSON.
 - [x] Second pass: the `Version:` / `Version note:` paragraphs (version-bump reasoning) were removed from the English notes too. Where one carried something a user needs, it became a plain sentence: a downgrade warning (`Compatibility: ...`), a promotion (`Same commit as ...`), a tag that was never published, or a known limit. Failed UI gate remarks were cut from the 0.20.4 and 0.19.20 notes. Bodies before this pass: `releases-before-memo-edit.json`; script, diffs, and log in `notes-edit/memo/`.
-- [ ] After the repository goes public, check from a signed-out client:
+- [x] After the repository went public (2026-12-25), checked from a signed-out client; every line gave the expected result:
 
   ```bash
   curl -sI https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml | head -1   # 302, then 200
@@ -163,3 +163,4 @@ Before going public, the old GitHub release files were removed (user decision: d
 - 2026-12-16: GitHub release notes edited before going public: 394 bodies (348 dead or beta download links replaced, 44 live stable links kept, 392 notary ID and 108 UI gate lines removed, 57 notes translated from Korean) plus the `auto-update` title and body, 0 failures. Afterwards no note has Korean, a notary ID, or a dead download link; tags, prerelease, Latest (0.23.23), and assets matched the backup; `check-distribution-health.py` passed.
 - 2026-12-16: Second notes pass: 83 bodies (64 version memos removed, 17 rewritten as user-facing sentences, 2 UI gate remarks cut), 0 failures. Afterwards no note has a version memo or a UI gate paragraph, the first pass's checks still hold, and `check-distribution-health.py` passed.
 - 2026-12-17: Bridge beta item repointed at the stable 0.23.23 zip (user decision, so pruning `0.23.23-beta.2` cannot break it). The new `appcast.xml` matches `bridge-appcast-beta-to-stable.xml` in the backup; the previous feed and release list are saved there as `*-before-bridge-edit-20261217T101234Z.*`. Releases, notes, and tags stay (user decision).
+- 2026-12-25: Repository switched back to public. The old `auto-update` feed answers signed-out clients again with its two bridge items, the deleted GitHub zip returns 404, and `check-distribution-health.py` passed.

@@ -55,11 +55,11 @@ export function PanelHeader({ back, symbol, title, isFailed = false, subtitle, c
   );
 }
 
-/** Copies and says so for a moment. */
-export function useCopy(copyText: (text: string) => void): [isCopied: boolean, copy: (text: string) => void] {
+/** Copies and says so for a moment, or until `subject` is another one. */
+export function useCopy(copyText: (text: string) => void, subject?: string): [isCopied: boolean, copy: (text: string) => void] {
   const [isCopied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => { clearTimeout(timer.current); setCopied(false); }, [subject]);
   return [isCopied, (text) => {
     copyText(text);
     setCopied(true);
@@ -120,6 +120,12 @@ export const Spinner = ({ size = 14 }: { size?: number }): JSX.Element => <span 
 export const isTyping = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
 /** The Mac's Command key is Control on Windows. */
 export const hasCommand = (event: KeyboardEvent): boolean => (event.ctrlKey || event.metaKey) && !event.altKey;
+
+/** What a command was pressed with. Where the input source writes another script (Korean), the key's place says which letter it is. */
+export function commandKey(event: KeyboardEvent): string {
+  const key = event.key.toLowerCase();
+  return /^[ -~]$/.test(key) ? key : /^Key[A-Z]$/.test(event.code) ? event.code.slice(3).toLowerCase() : key;
+}
 
 /* Menus ----------------------------------------------------------------------------------------------------------------------- */
 

@@ -3,7 +3,7 @@ import type { PanelActions } from "@ui/hud-panels/components/parts";
 import type { PageBase } from "./document";
 import { cardFiles } from "../card/files";
 import type { DockState, WindowState } from "../../../client-core/src/page/protocol";
-import { groupAccent, groupName, pickleName } from "../dock/text";
+import { groupAccent, groupName, NO_GROUP_ACCENT, pickleName } from "../dock/text";
 import { t } from "@ui/i18n";
 
 export interface PickleLook {
@@ -14,7 +14,7 @@ export interface PickleLook {
 
 export function pickleLook(sessionId: string, pickle: WindowState["pickle"] | undefined, dock: DockState | undefined): PickleLook {
   const group = dock?.entries.flatMap((entry) => (entry.kind === "group" && entry.group.memberIds.includes(sessionId) ? [entry.group] : []))[0];
-  return { title: pickle ? pickleName(pickle as Parameters<typeof pickleName>[0]) : "", ...(group ? { groupName: groupName(group) } : {}), color: group ? groupAccent(group.colorRaw) : "var(--ds-color-accent)" };
+  return { title: pickle ? pickleName(pickle as Parameters<typeof pickleName>[0]) : "", ...(group ? { groupName: groupName(group) } : {}), color: group ? groupAccent(group.colorRaw) : NO_GROUP_ACCENT };
 }
 
 export function panelActions(page: PageBase): PanelActions & { openPath(path: string): void } {

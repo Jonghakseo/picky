@@ -7,14 +7,14 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { PickySessionMessage } from "@src/protocol";
-import { NoRoomToast } from "@ui/hud-panels/components/Notices";
+import { NoRoomNotice } from "@ui/hud-panels/components/Notices";
 import type { PanelActions } from "@ui/hud-panels/components/parts";
 import { ReportWindow, type ReportPreferences } from "@ui/hud-panels/components/ReportViewer";
 import { ToolHistoryWindow } from "@ui/hud-panels/components/ToolHistoryWindow";
-import { TOAST_MS } from "@ui/hud-panels/model/notices";
 import type { PathPlace } from "@ui/hud-panels/model/paths";
-import { closeTab, firstWindowFrame, HISTORY_WINDOW, openTab, REPORT_WINDOW, reportWindowFrame, type ReportDocument, type ReportTabs } from "@ui/hud-panels/model/report";
+import { closeTab, openTab, type ReportDocument, type ReportTabs } from "@ui/hud-panels/model/report";
 import { ToolDetails } from "@ui/hud-panels/model/tool-detail";
+import { firstWindowFrame, HISTORY_WINDOW, REPORT_WINDOW, reportWindowFrame } from "@ui/hud-panels/model/window-frame";
 import { Icon } from "@ui/icon/Icon";
 import { t } from "@ui/i18n";
 import type { ToolHistoryRange } from "@ui/room/policy/tool-history-scope";
@@ -27,7 +27,7 @@ import type { PageSource } from "../page/source";
 import type { DisplayStore } from "./display-state";
 
 export type PanelWindow =
-  | { kind: "report"; sessionId: string; tabs: ReportTabs; frame: Rect; /** Why the window opened and not the panel. */ noRoom: boolean }
+  | { kind: "report"; sessionId: string; tabs: ReportTabs; frame: Rect; /** How often it opened for want of room beside the card. */ noRoom: number }
   | { kind: "toolHistory"; sessionId: string; range: ToolHistoryRange; frame: Rect };
 
 const same = (a: Pick<PanelWindow, "kind" | "sessionId">, b: Pick<PanelWindow, "kind" | "sessionId">): boolean => a.kind === b.kind && a.sessionId === b.sessionId;
@@ -66,7 +66,7 @@ export function usePanelWindows(display: DisplayStore, area: Size): PanelWindows
     openReport: (document, noRoom = false) => setList((held) => {
       const { sessionId } = document;
       const known = held.find((window) => same(window, { kind: "report", sessionId })) as Extract<PanelWindow, { kind: "report" }> | undefined;
-      return put({ kind: "report", sessionId, tabs: openTab(known?.tabs ?? { tabs: [] }, document), frame: known?.frame ?? frameFor("report", sessionId, held), noRoom })(held);
+      return put({ kind: "report", sessionId, tabs: openTab(known?.tabs ?? { tabs: [] }, document), frame: known?.frame ?? frameFor("report", sessionId, held), noRoom: (known?.noRoom ?? 0) + (noRoom ? 1 : 0) })(held);
     }),
     openHistory: (sessionId, range) => setList((held) => {
       const known = held.find((window) => same(window, { kind: "toolHistory", sessionId }));
@@ -122,12 +122,6 @@ export function PanelWindowView(props: PanelWindowProps): JSX.Element {
   const messages = (session?.messages?.items ?? []) as readonly PickySessionMessage[];
   const close = (): void => windows.close(own);
   const actions = useMemo(() => props.actions(files), []);
-  const noRoom = own.kind === "report" && own.noRoom;
-  useEffect(() => {
-    if (!noRoom) return;
-    const timer = setTimeout(() => windows.change({ ...(own as Extract<PanelWindow, { kind: "report" }>), noRoom: false }), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [noRoom]);
   const { minimumWidth, minimumHeight } = isHistory ? HISTORY_WINDOW : REPORT_WINDOW;
   return (
     <FloatingWindow
@@ -143,7 +137,7 @@ export function PanelWindowView(props: PanelWindowProps): JSX.Element {
             onCloseTab={(id) => { const tabs = closeTab(own.tabs, id); if (tabs) windows.change({ ...own, tabs }); else close(); }}
             onOpenPickle={() => props.openPickle(sessionId)} onRevealFile={() => { const shown = own.tabs.tabs.find(({ id }) => id === own.tabs.selected); if (shown) props.onRevealReport(shown); }} onOpenPath={(path) => props.onOpenPath(files, path)} onClose={close}
           />
-          {own.noRoom ? <div class="hud-window-toast"><NoRoomToast onDismiss={() => windows.change({ ...own, noRoom: false })} /></div> : null}
+          <NoRoomNotice asked={own.noRoom} class="hud-window-toast" />
         </>
       )}
     </FloatingWindow>

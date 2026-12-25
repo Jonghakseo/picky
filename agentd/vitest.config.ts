@@ -9,6 +9,8 @@ export default defineConfig({
       { find: /^@ui\//, replacement: fileURLToPath(new URL("../web/ui/src/", import.meta.url)) },
       // What web/ui asks its page; an app's build answers with its own module.
       { find: /^picky:(layout|navigation|platform)$/, replacement: fileURLToPath(new URL("../web/ui/src/standalone/$1.ts", import.meta.url)) },
+      // The shell's tests see what Electron is asked for; Electron itself runs on Windows only.
+      { find: /^electron$/, replacement: fileURLToPath(new URL("../windows/shell/src/testing/electron.ts", import.meta.url)) },
     ],
   },
   test: {

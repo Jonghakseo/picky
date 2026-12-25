@@ -22,7 +22,7 @@ import { ArchivedPopover } from "./ArchivedPopover";
 import { CornerNotices } from "./CornerNotices";
 import { ALARM_SNOOZE_MINUTES, dockAlarm, dockMail, firstAlarm, serviceNotice } from "./notices";
 import { PanelWindowView, usePanelWindows } from "./Windows";
-import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName } from "../dock/text";
+import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, NO_GROUP_ACCENT, pickleName } from "../dock/text";
 import { connectionText } from "../page/connection-text";
 import { DOWNLOAD_PAGE } from "../page/service-health";
 import type { HudShell } from "../page/shell";
@@ -456,7 +456,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
         return (
           <PanelWindowView
             key={`${window.kind}:${window.sessionId}`} source={source} window={window} windows={windows} display={display} area={area} place={{ home: shell.home, cwd: rows[window.sessionId]?.cwd }} locale={locale}
-            pickle={{ title: names.current(window.sessionId), ...(group ? { groupName: groupName(group) } : {}), color: group ? groupAccent(group.colorRaw) : "var(--ds-color-accent)" }}
+            pickle={{ title: names.current(window.sessionId), ...(group ? { groupName: groupName(group) } : {}), color: group ? groupAccent(group.colorRaw) : NO_GROUP_ACCENT }}
             actions={(files) => ({ copyText, openUrl: openUrl, readImage: files.image, openFile: async (path) => (await files.open(path)).ok, revealFile: async (path) => (await files.reveal(path)).ok })}
             onOpenPath={(files, path) => void files.open(path).then((result) => { if (!result.ok) unopened(path, result.error); })} onRevealReport={desk.revealReport} preferences={desk.preferences} onPreferences={desk.onPreferences} openPickle={(id) => showCard(id, shown)}
           />

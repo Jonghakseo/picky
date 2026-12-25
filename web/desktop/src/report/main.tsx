@@ -8,15 +8,16 @@ import "@ui/styles/desktop-fonts.css";
 import "@ui/room/styles/room.css";
 import "@ui/hud-panels/hud-panels.css";
 import "./report.css";
-import { NoRoomToast } from "@ui/hud-panels/components/Notices";
+import { NoRoomNotice } from "@ui/hud-panels/components/Notices";
+import { commandKey, hasCommand } from "@ui/hud-panels/components/parts";
 import { ReportWindow } from "@ui/hud-panels/components/ReportViewer";
-import { TOAST_MS } from "@ui/hud-panels/model/notices";
 import { closeTab, openTab, type ReportTabs } from "@ui/hud-panels/model/report";
 import { currentLocale, t } from "@ui/i18n";
 import type { PickySessionMessage } from "@src/protocol";
 import { sessionFeed } from "../card/session-feed";
 import { currentReport } from "../card/SidePanelHost";
 import { startDocument, type DocumentPage } from "../page/document";
+import { NO_GROUP_ACCENT } from "../dock/text";
 import { panelActions, pickleLook, type PickleLook } from "../page/panel-window";
 import { topicSignal } from "../page/source";
 import { readReport, type OpenReport } from "./documents";
@@ -31,8 +32,9 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
   const tabs = signal<ReportTabs | undefined>(undefined);
   const opened = new Map<string, OpenReport>();
   /** Name, group and color as they were when the last report was opened. */
-  const look = signal<PickleLook>({ title: "", color: "var(--ds-color-accent)" });
-  const noRoom = signal(false);
+  const look = signal<PickleLook>({ title: "", color: NO_GROUP_ACCENT });
+  /** How often a report came here for want of room beside its card. */
+  const noRoom = signal(0);
   const isMissing = signal(false);
 
   // One after another: the tabs stand in the order they were asked for.
@@ -42,7 +44,7 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
       const report = await readReport(source, request, currentLocale());
       look.value = pickleLook(sessionId, page.window.peek()?.pickle, dock.peek());
       document.title = t("hud.report.windowTitle", look.value.title);
-      if (request.noRoom) noRoom.value = true;
+      if (request.noRoom) noRoom.value += 1;
       if (!report) {
         isMissing.value = tabs.peek() === undefined;
         if (!isMissing.value) page.say(t("desktop.report.missing"));
@@ -60,12 +62,6 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
     const held = tabs.value;
     const state = feed.state.value;
     const messages = (state?.availability === "ready" ? state.session.messages?.items ?? [] : []) as readonly PickySessionMessage[];
-    const showsNotice = noRoom.value;
-    useEffect(() => {
-      if (!showsNotice) return;
-      const timer = setTimeout(() => { noRoom.value = false; }, TOAST_MS);
-      return () => clearTimeout(timer);
-    }, [showsNotice]);
     const close = (): void => shell.close();
     if (!held) return isMissing.value ? <EmptyWindow onClose={close} /> : null;
     // A message that is cut in the topic is read whole by the feed; until then the tab keeps the text it was opened with.
@@ -91,7 +87,7 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
           }}
           onClose={close}
         />
-        {showsNotice ? <div class="dw-toast"><NoRoomToast onDismiss={() => { noRoom.value = false; }} /></div> : null}
+        <NoRoomNotice asked={noRoom.value} class="dw-toast" />
       </>
     );
   };
@@ -99,11 +95,12 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
 
 function EmptyWindow({ onClose }: { onClose: () => void }): JSX.Element {
   useEffect(() => {
-    const typed = (event: KeyboardEvent): void => { if (event.ctrlKey && event.key.toLowerCase() === "w") { event.preventDefault(); onClose(); } };
+    const typed = (event: KeyboardEvent): void => { if (hasCommand(event) && commandKey(event) === "w") { event.preventDefault(); onClose(); } };
     addEventListener("keydown", typed);
     return () => removeEventListener("keydown", typed);
   }, []);
-  return <p class="dw-missing">{t("desktop.report.missing")}</p>;
+  // Without a title row the window could not be moved.
+  return <p class="dw-missing" data-window-drag>{t("desktop.report.missing")}</p>;
 }
 
 void startDocument("report", open);

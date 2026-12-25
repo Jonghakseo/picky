@@ -15,7 +15,7 @@ import { usePlatformStrings } from "../../src/desktop/platform-strings";
 import { setLocale, type Locale } from "../../src/i18n";
 import { ArchiveDialogs, ArchivedList, ArtifactList } from "../../src/hud-panels/components/Lists";
 import { HandoffSheet, MeetingActionList, MeetingCard, type MeetingCardActions } from "../../src/hud-panels/components/MeetingCard";
-import { AlarmCardView, HudToastView, NoRoomToast, ServiceCard, VaultCards } from "../../src/hud-panels/components/Notices";
+import { AlarmCardView, HudToastView, NoRoomNotice, ServiceCard, VaultCards } from "../../src/hud-panels/components/Notices";
 import type { PanelActions } from "../../src/hud-panels/components/parts";
 import { ReportPanel, ReportWindow, type ReportPreferences } from "../../src/hud-panels/components/ReportViewer";
 import { SidePanel } from "../../src/hud-panels/components/SidePanel";
@@ -114,7 +114,7 @@ function Window(): JSX.Element | null {
     <>
       <ReportWindow pickle={{ title: "로그인 테스트가 실패하는 원인 찾기", groupName: "쇼핑몰", color: "var(--ds-group-purple)" }} tabs={state.tabs} selectedId={state.selected} preferences={preferences} onPreferences={setPreferences} actions={actions}
         onSelectTab={(selected) => setState({ ...state, selected })} onCloseTab={(id) => { const next = closeTab(state, id); if (!next) record("close"); setState(next); }} onOpenPickle={() => record("openPickle")} onRevealFile={() => record("revealReport")} onOpenPath={(name) => record("openPath", name)} onClose={() => record("close")} />
-      <div style={{ position: "absolute", top: "74px", right: "12px" }}><NoRoomToast onDismiss={() => record("dismiss")} /></div>
+      <NoRoomNotice asked={1} class="stage-notice" />
     </>
   );
 }

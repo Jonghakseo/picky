@@ -1,7 +1,7 @@
 "use strict";
 
 // The Windows shell (`windows/shell/`): windows, tray, notifications, and nothing Picky decides (docs/multi-platform-plan.md 10.3, 10.8).
-// It reaches the rest of Picky through types and three small modules, holds no Host token, and gives a page no more than its bridge.
+// It reaches the rest of Picky through types and a few small modules, holds no Host token, and gives a page no more than its bridge.
 
 const { isBuiltin } = require("node:module");
 const path = require("node:path");
@@ -13,7 +13,7 @@ const ELECTRON_FREE = new Set(["core-page", "core-process", "core-session", "geo
 const NATIVE_CALLS = `${SHELL}native/win32.ts`;
 /** Code the shell loads from the rest of Picky. Types may come from anywhere in web/. */
 const VALUE_MODULES = new Set(["@src/platform/app-support-dir", "@src/platform/atomic-file"]);
-const VALUE_FILES = new Set(["web/client-core/src/page/client", "web/desktop/src/page/window-colors"]);
+const VALUE_FILES = new Set(["web/client-core/src/page/client", "web/desktop/src/page/window-colors", "web/ui/src/hud-panels/model/window-frame"]);
 /** What a window is created with. Each line has to stay in page-windows.ts, the one place that makes windows. */
 const WINDOW_LOCKS = ["contextIsolation: true", "sandbox: true", "nodeIntegration: false", "webviewTag: false"];
 

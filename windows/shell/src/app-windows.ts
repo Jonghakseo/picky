@@ -1,6 +1,9 @@
 /**
  * The normal windows: the Hub, and one per document (a review, a report, a tool history). Each is made when it is first asked for and
  * remembers where it was. A closed Hub is only hidden, so its pages stay as they were.
+ *
+ * Reports and tool histories open at the top right the first time, and the reports of two Pickles never lie exactly on each other
+ * (Picky/HUD/Artifacts/PickyReportViewer.swift). A report's own first row is its title bar, with Windows' buttons at its end.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +11,8 @@ import type { Screen } from "electron";
 import type { ShellWindow } from "../../../web/client-core/src/page/protocol";
 import type { HubOpening, HubWindowState } from "../../../web/desktop/src/page/shell";
 import { colorRef } from "../../../web/desktop/src/page/window-colors";
-import { centered, restoredFrame, type Size } from "./geometry";
+import { firstWindowFrame, HISTORY_WINDOW, REPORT_WINDOW, reportWindowFrame } from "../../../web/ui/src/hud-panels/model/window-frame";
+import { centered, restoredFrame, type Rect, type Size } from "./geometry";
 import { displaysOf } from "./hud-windows";
 import type { Log } from "./log";
 import { PageWindow, refusePermissionsOf, type PageAddress, type PageMessages } from "./page-windows";
@@ -18,14 +22,26 @@ import type { StateFile } from "./state-file";
 type DocumentWindow = Exclude<ShellWindow, { kind: "hub" } | { kind: "quickInput" }>;
 type AppWindowKind = "hub" | DocumentWindow["kind"];
 
-/** The sizes of the Mac's windows (PickyHubTheme.Layout, PickyReviewWindowPresenter, PickyToolHistoryViewer). */
-const LOOK: Record<AppWindowKind, { document: string; size: Size; minimum: Size }> = {
+const minimumOf = ({ minimumWidth, minimumHeight }: typeof REPORT_WINDOW | typeof HISTORY_WINDOW): Size => ({ width: minimumWidth, height: minimumHeight });
+
+/** The sizes of the Mac's windows (PickyHubTheme.Layout, PickyReviewWindowPresenter, PickyReportViewer, PickyToolHistoryViewer). */
+const LOOK: Record<AppWindowKind, { document: string; size: Size; minimum: Size; isAtCorner?: boolean }> = {
   hub: { document: "hub.html", size: { width: 1020, height: 760 }, minimum: { width: 760, height: 560 } },
   review: { document: "review.html", size: { width: 1200, height: 800 }, minimum: { width: 760, height: 480 } },
-  report: { document: "report.html", size: { width: 820, height: 900 }, minimum: { width: 480, height: 400 } },
-  toolHistory: { document: "tool-history.html", size: { width: 900, height: 640 }, minimum: { width: 620, height: 420 } },
+  report: { document: "report.html", size: REPORT_WINDOW, minimum: minimumOf(REPORT_WINDOW), isAtCorner: true },
+  toolHistory: { document: "tool-history.html", size: HISTORY_WINDOW, minimum: minimumOf(HISTORY_WINDOW), isAtCorner: true },
 };
 const FRAME_SETTLE_MS = 400;
+/** `PickyReportChromeMetrics.minimumTitleBarHeight`: the row of the page that Windows' buttons stand in. */
+const TITLE_ROW = 38;
+
+type Frame = Rect & { isMaximized?: boolean };
+
+/** Windows' buttons over a page whose first row is the title bar: nothing behind them, so that the group's stripe runs to the edge. */
+function captionButtons(background: string): { color: string; symbolColor: string; height: number } {
+  const [red, green, blue] = [1, 3, 5].map((at) => parseInt(background.slice(at, at + 2), 16)) as [number, number, number];
+  return { color: "#00000000", symbolColor: red * 0.299 + green * 0.587 + blue * 0.114 < 128 ? "#FFFFFF" : "#000000", height: TITLE_ROW };
+}
 
 interface OpenWindow {
   kind: AppWindowKind;
@@ -54,6 +70,8 @@ export interface AppWindowsOptions {
 
 export class AppWindows {
   private readonly open = new Map<string, OpenWindow>();
+  /** Where each Pickle's report window was in this run. */
+  private readonly reportFrames = new Map<string, Frame>();
   private isQuitting = false;
 
   constructor(private readonly options: AppWindowsOptions) {
@@ -95,6 +113,7 @@ export class AppWindows {
     const color = this.options.background(kind);
     window.setBackgroundColor(color);
     this.options.colorTitleBar?.(window.getNativeWindowHandle().readInt32LE(0), colorRef(color));
+    if (kind === "report") window.setTitleBarOverlay(captionButtons(color));
   }
 
   close(): void {
@@ -123,21 +142,19 @@ export class AppWindows {
 
   private create(kind: AppWindowKind, key: string, document: string): OpenWindow {
     const { options } = this;
-    const { size, minimum } = LOOK[kind];
-    const saved = options.state.frame(kind);
-    const near = options.screen.getDisplayNearestPoint(options.screen.getCursorScreenPoint()).workArea;
-    const frame = restoredFrame(saved, minimum, displaysOf(options.screen).map(({ workArea }) => workArea)) ?? centered(size, near);
+    const { minimum } = LOOK[kind];
+    const { isMaximized, ...frame } = this.frameFor(kind, key);
     const page = new PageWindow({
       name: key.replace(/[^\w-]/g, "_"),
       document,
       preload: options.preload,
       arguments: [asArgument("version", options.version), asArgument("state", JSON.stringify(this.stateOf()))],
-      window: { ...frame, minWidth: minimum.width, minHeight: minimum.height, show: false, autoHideMenuBar: true, title: "Picky", backgroundColor: options.background(kind) },
+      window: { ...frame, minWidth: minimum.width, minHeight: minimum.height, show: false, autoHideMenuBar: true, title: "Picky", backgroundColor: options.background(kind), ...(kind === "report" ? { titleBarStyle: "hidden", titleBarOverlay: captionButtons(options.background(kind)) } : {}) },
     }, options.log);
     refusePermissionsOf(page);
     this.paint(page.window, kind);
     const { window } = page;
-    if (saved?.isMaximized) window.maximize();
+    if (isMaximized) window.maximize();
     const entry: OpenWindow = { kind, page, isLoaded: false, isListening: false, waiting: [] };
     this.open.set(key, entry);
     options.messages.add(page, kind, {
@@ -149,16 +166,24 @@ export class AppWindows {
       },
     });
     let settling: NodeJS.Timeout | undefined;
+    const frameNow = (): Frame => ({ ...window.getNormalBounds(), isMaximized: window.isMaximized() });
+    const keep = (): void => {
+      clearTimeout(settling);
+      settling = undefined;
+      if (!window.isDestroyed() && !window.isMinimized()) options.state.setFrame(kind, frameNow());
+    };
+    if (kind === "report") this.reportFrames.set(key, { ...frame, isMaximized: isMaximized === true });
     const moved = (): void => {
       this.tellState();
+      if (kind === "report" && !window.isMinimized()) this.reportFrames.set(key, frameNow());
       clearTimeout(settling);
-      settling = setTimeout(() => {
-        if (!window.isDestroyed() && !window.isMinimized()) options.state.setFrame(kind, { ...window.getNormalBounds(), isMaximized: window.isMaximized() });
-      }, FRAME_SETTLE_MS);
+      settling = setTimeout(keep, FRAME_SETTLE_MS);
     };
     for (const event of ["move", "resize", "maximize", "unmaximize"] as const) window.on(event as "move", moved);
     for (const event of ["show", "hide", "minimize", "restore"] as const) window.on(event as "show", () => this.tellState());
     window.on("close", (event) => {
+      // Moved and closed at once: the next window still opens there.
+      if (settling !== undefined) keep();
       if (kind !== "hub" || this.isQuitting) return;
       event.preventDefault();
       window.hide();
@@ -168,6 +193,20 @@ export class AppWindows {
       this.open.delete(key);
     });
     return entry;
+  }
+
+  /** The saved frame while it can be reached, else the first one. Only reports step aside for one another, and return to their own place. */
+  private frameFor(kind: AppWindowKind, key: string): Frame {
+    const { screen, state } = this.options;
+    const { size, minimum, isAtCorner } = LOOK[kind];
+    const areas = displaysOf(screen).map(({ workArea }) => workArea);
+    const saved = state.frame(kind);
+    const near = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    const first = restoredFrame(saved, minimum, areas) ?? (isAtCorner ? firstWindowFrame(size, near) : centered(size, near));
+    if (kind !== "report") return { ...first, isMaximized: saved?.isMaximized === true };
+    const known = this.reportFrames.get(key);
+    const others = [...this.open.values()].filter((entry) => entry.kind === kind && !entry.page.window.isDestroyed()).map(({ page }) => page.window.getNormalBounds());
+    return { ...(restoredFrame(reportWindowFrame(first, restoredFrame(known, minimum, areas), others), minimum, areas) ?? first), isMaximized: (known ?? saved)?.isMaximized === true };
   }
 
   private stateOf(window?: Electron.BrowserWindow): HubWindowState {

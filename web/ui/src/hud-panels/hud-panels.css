@@ -283,6 +283,7 @@
 .pn-notice::after { content: ""; position: absolute; inset: 0; border: 0.8px solid color-mix(in srgb, var(--ds-color-border-subtle) 55%, transparent); border-radius: inherit; pointer-events: none; }
 .pn-notice[data-emphasized]::after { border-color: color-mix(in srgb, var(--pn-tone) 55%, transparent); }
 @media (prefers-reduced-transparency: reduce) { .pn-notice, .pn-outline { background: var(--ds-color-surface1); backdrop-filter: none; } }
+[data-leaving] > .pn-notice { opacity: 0; transition: opacity var(--pn-fade) ease-out; pointer-events: none; }
 @keyframes pn-appear { from { opacity: 0; } }
 .pn-notice[data-tone="info"] { --pn-tone: var(--ds-color-accent-text); }
 .pn-notice[data-tone="success"] { --pn-tone: var(--ds-color-success-text); }

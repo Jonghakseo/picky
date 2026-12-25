@@ -7,6 +7,9 @@ import type { PickySessionMessage } from "@src/protocol";
 import type { SymbolName } from "../../icon/Icon";
 import { t } from "../copy";
 import { folded } from "./tool-history";
+import type { Rect } from "./window-frame";
+
+export type { Rect };
 
 export interface ReportDocument {
   /** Stable for one message, so opening it again selects what is open. */
@@ -128,7 +131,6 @@ export function backTitle(path: readonly PanelPage[]): string | undefined {
   return page.kind === "report" ? page.document.title : page.kind === "workProcess" ? t("hud.workProcess.title") : page.backTitle;
 }
 
-export interface Rect { x: number; y: number; width: number; height: number }
 export type PanelSide = "left" | "right";
 
 export const SIDE_PANEL = { preferredWidth: 600, minimumWidth: 420, gap: 10, screenMargin: 8 } as const;
@@ -155,11 +157,6 @@ export function sidePanelFrame(card: Rect, workArea: Rect, dockSide: "left" | "r
 export const openReportSymbol = (side: PanelSide | undefined): SymbolName => (side === "left" ? "sidebar.left" : side === "right" ? "sidebar.right" : "macwindow");
 export const openReportHelp = (side: PanelSide | undefined): string => (side === undefined ? t("hud.message.openReport.help") : t("hud.message.openReportPanel.help"));
 
-/** The button sits on the send time at the bubble's end; a bubble shorter than both gets this much space above it. */
-export const REPORT_BUTTON = { size: 22, gap: 3 } as const;
-export const reportButtonInset = (bubbleHeight: number, timeHeight: number, timeBottomInset: number, buttons = 1): number =>
-  Math.max(0, Math.ceil(buttons * (REPORT_BUTTON.size + REPORT_BUTTON.gap) + timeHeight + timeBottomInset - bubbleHeight));
-
 /* The report window ----------------------------------------------------------------------------------------------------------- */
 
 export interface ReportTabs { tabs: ReportDocument[]; selected: string }
@@ -177,22 +174,3 @@ export function closeTab(state: ReportTabs, id: string): ReportTabs | undefined 
   if (tabs.length === 0) return undefined;
   return { tabs, selected: state.selected === id ? tabs[Math.max(0, index - 1)]!.id : state.selected };
 }
-
-/**
- * Where a Pickle's report window opens (`PickyReportWindowPlacement`): where it was in this run, else the saved frame moved right
- * and down until its corner is not on another report window's.
- */
-export function reportWindowFrame(saved: Rect, remembered: Rect | undefined, open: readonly Rect[]): Rect {
-  if (remembered) return remembered;
-  let frame = saved;
-  for (let tries = 0; tries < open.length && open.some((other) => Math.abs(other.x - frame.x) <= 4 && Math.abs(other.y - frame.y) <= 4); tries += 1) frame = { ...frame, x: frame.x + 28, y: frame.y + 28 };
-  return frame;
-}
-
-/** First position: the top right of the work area, 24 points in. Report 860x680, tool history 900x720. */
-export function firstWindowFrame(size: { width: number; height: number }, workArea: Rect): Rect {
-  const [width, height] = [Math.min(size.width, workArea.width - 48), Math.min(size.height, workArea.height - 48)];
-  return { x: workArea.x + workArea.width - width - 24, y: workArea.y + 24, width, height };
-}
-export const REPORT_WINDOW = { width: 860, height: 680, minimumWidth: 620, minimumHeight: 420 } as const;
-export const HISTORY_WINDOW = { width: 900, height: 720, minimumWidth: 620, minimumHeight: 420 } as const;

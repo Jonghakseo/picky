@@ -163,3 +163,35 @@ struct PickyReviewSessionContext {
     /// Other Pickles' folders, so the branch picker can name the branches they have checked out.
     var otherPickles: () -> [PickyReviewPickleFolder] = { [] }
 }
+
+/// One file of the diff as it is after the change, read when a reveal or a Markdown preview needs it.
+enum PickyReviewNewSideText: Equatable {
+    /// Being read since the load with this session token; a later load drops the answer.
+    case loading(session: Int)
+    case loaded([String])
+    /// Unreadable, or not the version the diff was made from (it changed since): nothing can be revealed.
+    case unavailable
+
+    /// Whether a refresh, now the load `session`, has to ask for the text again: there is none, and no answer is coming.
+    func needsAnotherRead(session current: Int) -> Bool {
+        switch self {
+        case .loaded: false
+        case .loading(let session): session != current
+        case .unavailable: true
+        }
+    }
+}
+
+extension PickyReviewStore {
+    static func message(for error: Error) -> String {
+        switch error as? PickyReviewLoadError {
+        case .notGitRepository: return L10n.t("hud.changes.notGitRepository")
+        case .noBranchBase: return L10n.t("hud.review.scope.branch.unavailable")
+        case .gitFailed(let message): return L10n.t("hud.changes.error", message)
+        case .resultTooLarge: return L10n.t("hud.review.error.tooLarge")
+        case .hostUnavailable: return L10n.t("hud.review.error.hostUnavailable")
+        // Only a loader's own `PickyReviewLoadError` reaches here. Anything else is an internal type whose text means nothing to the reader.
+        case nil: return L10n.t("hud.review.error.hostUnavailable")
+        }
+    }
+}

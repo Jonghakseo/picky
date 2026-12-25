@@ -55,7 +55,7 @@ export interface ShellPort {
   /** The system's folder dialog. Null when the user closed it, or when one is open already: that one comes to the front. */
   chooseFolder(options: { startIn?: string; use?: FolderUse }): Promise<string | null>;
   /** The system's dialog for one file, offering files with these extensions. Null when the user closed it. */
-  chooseFile(options: { extensions: string[] }): Promise<string | null>;
+  chooseFile(options: { extensions: string[]; startIn?: string }): Promise<string | null>;
   readClipboardText(): Promise<string>;
   writeClipboardText(text: string): Promise<void>;
   /** The system's warning sound: what was asked for cannot be done here. */

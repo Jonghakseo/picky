@@ -39,7 +39,7 @@ export class FakeShell implements ShellPort, ShellVault {
   /** What the user picks; null closes the dialog. */
   file: string | null = "/chosen/logins.csv";
 
-  async chooseFile(options: { extensions: string[] }): Promise<string | null> {
+  async chooseFile(options: { extensions: string[]; startIn?: string }): Promise<string | null> {
     await this.note("chooseFile", options);
     return this.file;
   }

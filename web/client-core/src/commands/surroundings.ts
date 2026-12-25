@@ -147,7 +147,11 @@ export const SURROUNDINGS_ROWS: Rows<Exclude<Extract<CommandName, `file.${string
     args: z.object({ startIn: Folder.refine(isAbsolute, "the folder must be an absolute path").optional(), use: z.enum(["newPickle", "continuePickle"]).optional() }),
     run: async (args, context) => ({ path: await shellOf(context).chooseFolder(args) }),
   },
-  "shell.chooseProgram": { args: Nothing, run: async (_args, context) => ({ path: await shellOf(context).chooseFile({ extensions: PROGRAMS }) }) },
+  "shell.chooseProgram": {
+    // What the field says: a folder that is none, or a `~`, only leaves the dialog where it was last.
+    args: z.object({ startIn: z.string().max(4_096).optional() }),
+    run: async ({ startIn }, context) => ({ path: await shellOf(context).chooseFile({ extensions: PROGRAMS, ...(startIn !== undefined && isAbsolute(startIn) ? { startIn } : {}) }) }),
+  },
   "shell.readClipboard": { args: Nothing, run: async (_args, context) => ({ text: await shellOf(context).readClipboardText() }) },
   "shell.writeClipboard": { args: z.object({ text: z.string().max(MAX_TEXT_CHARS) }), run: ({ text }, context) => done(shellOf(context).writeClipboardText(text)) },
 };

@@ -49,15 +49,31 @@ export class SettingsDelivery {
     if (changes.length === 0 || this.sending.has(owner)) return;
     this.sending.add(owner);
     try {
-      await host.send(command(owner, changes));
-      settings.held.settle(owner, changes);
+      await this.sendHeld(owner, changes);
     } catch (error) {
-      log("settings changed while the Host was away were not taken", { owner, error: errorMessage(error) });
-      // Without an answer they go again with the next connection. A refusal gives the settings back to the Host.
-      if (error instanceof HostCommandError) settings.held.settle(owner, changes);
+      // They go again with the next connection.
+      log("settings changed while the Host was away got no answer", { owner, error: errorMessage(error) });
     } finally {
       this.sending.delete(owner);
       onChanged();
+    }
+  }
+
+  /** All at once; when the Host refuses that, one by one, so that a folder that is gone costs no other change. */
+  private async sendHeld(owner: SettingsOwner, changes: readonly SettingChange[]): Promise<void> {
+    const { host, settings, log } = this.options;
+    try {
+      await host.send(command(owner, changes));
+      settings.held.settle(owner, changes);
+    } catch (error) {
+      if (!(error instanceof HostCommandError)) throw error;
+      if (changes.length > 1) {
+        for (const change of changes) await this.sendHeld(owner, [change]);
+        return;
+      }
+      log("a setting changed while the Host was away was refused", { owner, code: error.code });
+      settings.held.settle(owner, changes);
+      settings.heldRefused(changes[0]!, error);
     }
   }
 }

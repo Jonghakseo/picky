@@ -10,7 +10,7 @@ import { defaultCoreSettings } from "@src/features/core-settings/defaults";
 import { knownCoreValues } from "./core-values";
 import { HeldSettings, type SettingsOwner } from "./held-settings";
 import type { HostFrame } from "./host/host-client";
-import type { SettingsState } from "./page/protocol";
+import type { SettingChange, SettingsState } from "./page/protocol";
 import { RestartRequirement } from "./restart-requirement";
 import { ThemeImages } from "./theme-images";
 
@@ -38,11 +38,17 @@ export class Settings {
   /** Pages load them from here. */
   readonly themeImages = new ThemeImages();
 
+  private refused?: NonNullable<SettingsState["refused"]>;
   private readonly restart: RestartRequirement;
   private hostRunId?: string;
 
   constructor(private readonly systemLanguages: () => readonly string[] = systemPreferredLanguages, private readonly supportDir = "", environment: NodeJS.ProcessEnv = process.env) {
     this.restart = new RestartRequirement(environment);
+  }
+
+  /** Nobody waits for an answer to a change that was kept, so the pages say it. */
+  heldRefused(change: SettingChange, { code, message }: { code: string; message: string }): void {
+    this.refused = { id: (this.refused?.id ?? 0) + 1, code, message, ...("value" in change ? { value: change.value } : {}) };
   }
 
   connected(hostRunId: string | undefined): void {
@@ -52,7 +58,7 @@ export class Settings {
   state(): SettingsState {
     const core = this.core && { ...this.core, values: this.held.apply("core", this.core.values) };
     const app = this.app && { ...this.app, values: this.held.apply("app", this.app.values) };
-    return { core, app, values: { ...app?.values, ...core?.values }, themeImages: this.themeImages.state(), ...(app && this.restart.isRequired(app.values as AppSettings) ? { requiresRestart: true } : {}) };
+    return { core, app, values: { ...app?.values, ...core?.values }, themeImages: this.themeImages.state(), ...(app && this.restart.isRequired(app.values as AppSettings) ? { requiresRestart: true } : {}), ...(this.refused ? { refused: this.refused } : {}) };
   }
 
   /** Takes a settings frame; returns false for any other. */

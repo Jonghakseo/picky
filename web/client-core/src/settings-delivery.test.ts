@@ -88,7 +88,7 @@ describe("while the Host is away", () => {
   });
 
   // Not as on the Mac (contracts/windows-parity/differences.jsonl): P19-200
-  it("a change that the Host then refuses goes without a word, and the Host's value is back", async () => {
+  it("a change that the Host then refuses is told, and the Host's value is back", async () => {
     const { host, page, values, change } = await connected();
     await away(host, page, async () => { await change(["pickleAgent.model"], "x/refused"); });
     host.answer = (command: SentCommand, reply) => {
@@ -101,6 +101,26 @@ describe("while the Host is away", () => {
     host.broadcast(core(2));
     await settled(page);
     expect(sent(host, "updateCoreSettings")).toHaveLength(1);
+    expect(state(page, "settings").refused).toEqual({ id: 1, code: "bad_message", message: "no", value: "x/refused" });
+  });
+
+  it("one refused change costs no other that waited with it", async () => {
+    const { host, page, values, change } = await connected();
+    await away(host, page, async () => {
+      await change(["piCodingAgentDir"], "/gone");
+      await change(["appearance"], "light");
+    });
+    host.answer = (command: SentCommand, reply) => {
+      if (command.type !== "changeAppSettings" || !JSON.stringify(command.changes).includes("/gone")) return undefined;
+      reply({ type: "error", code: "appSettingsInvalidPiFolder", message: "Not a folder: /gone", commandId: command.id });
+      return "handled";
+    };
+    host.broadcast(app(1));
+    await until("each was tried", () => sent(host, "changeAppSettings").length === 3);
+    host.broadcast(app(2, { appearance: "light" }));
+    await until("it is told", () => state(page, "settings").refused !== undefined);
+    expect(sent(host, "changeAppSettings").at(-1)).toEqual([{ path: ["appearance"], value: "light" }]);
+    expect([state(page, "settings").refused, values().appearance, values().piCodingAgentDir]).toEqual([{ id: 1, code: "appSettingsInvalidPiFolder", message: "Not a folder: /gone", value: "/gone" }, "light", runtimeSettings().piCodingAgentDir]);
   });
 
   it("a change is refused before anybody said what the settings are", async () => {
@@ -142,7 +162,7 @@ it("a changed Pi folder waits for a restart, until it is changed back or another
   };
   expect(waits()).toBe(false);
   // Pi's program, or the folder it uses anyway, asks for nothing.
-  expect([await says(6, ""), await says(7, "~/.pi/agent"), await says(8, "~/elsewhere"), await says(9, "")]).toEqual([false, false, true, false]);
+  expect([await says(6, ""), await says(7, "~/.pi/agent/"), await says(8, "~/elsewhere"), await says(9, "")]).toEqual([false, false, true, false]);
   expect(await says(10, "~/elsewhere")).toBe(true);
   // The same run after a break has still not read it.
   await away(host, page, async () => {});

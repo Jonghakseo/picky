@@ -438,6 +438,8 @@ export interface SettingsState {
   themeImages: Record<string, string>;
   /** A change waits for the next start of Picky, which has to read it as it starts. */
   requiresRestart?: true;
+  /** The last change that waited for the Host and was refused then: the Host's value is back. `value` is what was refused. */
+  refused?: { id: number; code: string; message: string; value?: unknown };
 }
 
 /** What a speech service said to a stored key. */
@@ -781,7 +783,7 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands,
   /** `use` words the dialog as the Mac does; without it the dialog only asks for a folder. */
   "shell.chooseFolder": { args: { startIn?: string; use?: "newPickle" | "continuePickle" }; result: { path: string | null } };
   /** One program, in the system's file dialog. */
-  "shell.chooseProgram": { args: Record<string, never>; result: { path: string | null } };
+  "shell.chooseProgram": { args: { startIn?: string }; result: { path: string | null } };
   "shell.readClipboard": { args: Record<string, never>; result: { text: string } };
   "shell.writeClipboard": { args: { text: string }; result: Done };
   "ui.select": { args: OnSession; result: Done };

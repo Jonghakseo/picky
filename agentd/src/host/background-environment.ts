@@ -175,11 +175,14 @@ function findPi(pathValue: string | undefined, homeDir: string, platform: NodeJS
   return undefined;
 }
 
-/** Trimmed, `~` expanded, and normalized (on Windows also a Git Bash path made native); undefined for an empty value. */
+/** Trimmed, `~` expanded, and normalized (on Windows also a Git Bash path made native), without a separator at its end, as `standardizingPath` leaves it; undefined for an empty value. */
 function normalizedPath(value: string | undefined, homeDir: string, platform: NodeJS.Platform): string | undefined {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
-  return pathFor(platform).normalize(expandHome(toNativePath(trimmed, platform), homeDir, platform));
+  const { normalize, parse, sep } = pathFor(platform);
+  const normalized = normalize(expandHome(toNativePath(trimmed, platform), homeDir, platform));
+  // A drive or the file system's own root is nothing without its separator.
+  return normalized.endsWith(sep) && normalized.length > parse(normalized).root.length ? normalized.slice(0, -sep.length) : normalized;
 }
 
 function setOrRemove(env: NodeJS.ProcessEnv, key: string, value: string | undefined): void {

@@ -35,7 +35,9 @@ function settingsActions(host: HubHost): SettingsActions {
       return outcome.ok;
     },
     async choosePath(kind, from) {
-      const outcome = kind === "piProgram" ? await source.command("shell.chooseProgram", {}) : await source.command("shell.chooseFolder", from === "" ? {} : { startIn: from });
+      const piFolder = (host.settings.peek()?.values.piCodingAgentDir ?? "") as string;
+      const startIn = from || (kind === "piProgram" ? piFolder : "");
+      const outcome = await source.command(kind === "piProgram" ? "shell.chooseProgram" : "shell.chooseFolder", startIn === "" ? {} : { startIn });
       if (outcome.ok) return outcome.value.path ?? undefined;
       say(outcome.error.code === "noShell" ? t("desktop.hub.needsApp") : saveFailure(outcome.error).detail!);
       return undefined;

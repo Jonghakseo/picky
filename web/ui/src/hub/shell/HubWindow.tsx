@@ -71,7 +71,8 @@ export function HubWindow({ navigator, modals, pages, sidebar, fontScale, mainAg
   useEffect(() => markInput(root.current!), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key.toLowerCase() !== "w" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      // The key itself: with the Korean input source on, some systems name it by its letter there.
+      if ((event.code !== "KeyW" && event.key.toLowerCase() !== "w") || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       event.preventDefault();
       onClose?.();
     };

@@ -192,8 +192,10 @@ function FloatingWindow({ kind, label, frame, area, minimum, isFront, onFrame, o
       onPointerMove={(event) => move(event, false)} onPointerUp={(event) => move(event, true)} onPointerCancel={(event) => move(event, true)}
       onKeyDown={(event) => {
         // The keys of a window are its own: Esc and Return do nothing to the card behind it.
-        if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "w" && !event.defaultPrevented) { event.preventDefault(); onClose(); }
-        if (event.key === "Escape" || event.key === "Enter" || (event.ctrlKey && ["w", "k"].includes(event.key.toLowerCase()))) event.stopPropagation();
+        // Also where the Korean input source names the key by its letter.
+        const isW = event.code === "KeyW" || event.key.toLowerCase() === "w";
+        if (event.ctrlKey && !event.shiftKey && !event.altKey && isW && !event.defaultPrevented) { event.preventDefault(); onClose(); }
+        if (event.key === "Escape" || event.key === "Enter" || (event.ctrlKey && (isW || event.key.toLowerCase() === "k"))) event.stopPropagation();
       }}
     >
       {children}

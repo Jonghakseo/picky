@@ -178,7 +178,7 @@ describe("connecting an account", () => {
 });
 
 describe("picky telegram-*", () => {
-  // parity: P24-096
+  // parity: P24-096, P19-077, P23-153, P23-154
   it("connects from the clipboard only after a click here, and never hands out the link", async () => {
     const harness = make();
     harness.clipboard = `  ${TOKEN}\n`;
@@ -204,7 +204,7 @@ describe("picky telegram-*", () => {
     expect(harness.window.pagesShown).toBe(2);
   });
 
-  // parity: P24-098
+  // parity: P24-098, P23-153
   it("changes nothing when the user declines, nobody answers, or nobody is there to ask", async () => {
     const harness = make();
     const declined = codeOf(connect(harness, { token: TOKEN }));

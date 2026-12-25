@@ -9,6 +9,7 @@ import type { Accounts } from "../fold/accounts";
 import type { Onboarding } from "../fold/onboarding";
 import { FINISH_SETUP } from "../fold/onboarding";
 import type { Permissions } from "../fold/permissions";
+import type { ShellCommand } from "../desktop/shell-command";
 import type { Drafts } from "../drafts";
 import type { Extensions } from "../extensions/side";
 import type { FileAccess } from "../files";
@@ -40,8 +41,8 @@ export interface HostService {
 }
 
 export interface CommandContext {
-  host: Pick<HostClient, "send" | "sendForOutcome" | "request" | "openStream" | "sendUnanswered">;
   supportDir: string;
+  host: Pick<HostClient, "send" | "sendForOutcome" | "request" | "openStream" | "sendUnanswered">;
   sessions: Sessions;
   dock: Dock;
   main: MainConversation;
@@ -69,6 +70,7 @@ export interface CommandContext {
   desktop?: { openLink(url: string): Promise<void>; meetingProblem(meetingId: string, text: string): void };
   /** Absent when this client only attaches to a Host. */
   hostService?: HostService;
+  shellCommand?: ShellCommand;
   isUnread(sessionId: string): boolean;
   /** Hides the dot now and tells the daemon. */
   markRead(sessionId: string): Promise<void>;

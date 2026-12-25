@@ -12,7 +12,7 @@ import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type { TypedRequests } from "../fold/onboarding";
 import type { HostFrame } from "../host/host-client";
 import type { SessionStatus } from "../page/protocol";
-import type { TurnView } from "../interaction/turn-composition";
+import type { TurnEnvironment, TurnView } from "../interaction/turn-composition";
 import { composeTurn, viewTurn } from "../interaction/turn-composition";
 import type { ArmedTarget, SpeechSettings, TurnEffect, TurnInput, TurnNotice, TurnState } from "../interaction/turn-state";
 import { initialTurnState } from "../interaction/turn-state";
@@ -66,6 +66,13 @@ export interface MeetingSide {
   holdListening(isHeld: boolean): void;
 }
 
+/** Hears what the voice does, for diagnostics. */
+export interface VoiceObserver {
+  interaction(step: Parameters<NonNullable<TurnEnvironment["observe"]>>[0]): void;
+  /** How far the sound of a sentence got, with the service that makes it. Picky's own words belong to no context. */
+  speech(kind: "synthesisFinished" | "audioStarted", service: string, sentence: { readonly speechID: string; readonly contextID?: string }): void;
+}
+
 export interface VoiceRuntimeOptions extends Omit<HostInputOptions, "styles">, Pick<SpeechServiceOptions, "edgeEndpoint">, Pick<TranscriptionServiceOptions, "onGroqAudio"> {
   readonly ports: VoicePorts;
   readonly clock: Clock;
@@ -76,6 +83,7 @@ export interface VoiceRuntimeOptions extends Omit<HostInputOptions, "styles">, P
   readonly agentName: () => string;
   readonly pickles: ArmedPickle;
   readonly log: Log;
+  readonly observer?: VoiceObserver;
   /** Some display's overlay may look different now. */
   readonly overlayChanged: () => void;
   readonly meeting?: MeetingSide;
@@ -204,6 +212,7 @@ export class VoiceRuntime {
       text: (key, ...args) => this.text(key, ...args),
       takeScreenChoice: () => options.takeScreenChoice?.() ?? {},
       clearActivity: () => this.activityCleared(),
+      observer: options.observer,
       replyStarted: (contextID) => { if (this.applied.ttsEnabled) options.replyRead?.(contextID); },
       armedMode: () => settings().armedPickleDispatchMode,
       makeID: this.makeID,
@@ -234,6 +243,16 @@ export class VoiceRuntime {
 
   get view(): TurnView {
     return viewTurn(this.state);
+  }
+
+  /** For diagnostics. */
+  get turn(): TurnState {
+    return this.state;
+  }
+
+  /** A typed request is on its way. */
+  get isSending(): boolean {
+    return this.runner.isSending;
   }
 
   get voiceInputs(): { readonly current?: string; readonly target?: string; readonly known: readonly string[] } {
@@ -270,7 +289,7 @@ export class VoiceRuntime {
   }
 
   private step(input: TurnInput): void {
-    const { state, effects } = composeTurn(this.state, input, { now: this.options.clock.now(), makeID: this.makeID, notice: (notice) => this.notice(notice) });
+    const { state, effects } = composeTurn(this.state, input, { now: this.options.clock.now(), makeID: this.makeID, notice: (notice) => this.notice(notice), observe: this.options.observer?.interaction });
     if (state.overlayContextID !== this.state.overlayContextID) this.noteRequest(state.overlayContextID);
     this.state = state;
     this.visibility.project(state.interaction.overlay);
@@ -579,11 +598,10 @@ export class VoiceRuntime {
   }
 
   /** A typed request for the main agent, or from Quick Input for the Pickle that was armed when it was sent. */
-  submitText(text: string, options: { readonly isQuickInput: boolean; readonly sessionId?: string; readonly replyTo?: PickyReplyReference }): Promise<SubmitOutcome> {
+  submitText(text: string, options: { readonly isQuickInput: boolean; readonly sessionId?: string; readonly replyTo?: PickyReplyReference; readonly inputId?: string }): Promise<SubmitOutcome> {
     const message = text.trim();
     if (message === "" || !this.isReady) return Promise.resolve({ isDelivered: false });
-    const { isQuickInput, sessionId, replyTo } = options;
-    const id = this.makeID();
+    const { isQuickInput, sessionId, replyTo, inputId: id = this.makeID() } = options;
     const outcome = this.runner.expectText(id, { text: message, isQuickInput, replyTo });
     if (isQuickInput && sessionId !== undefined) this.apply({ type: "pickleTextSubmitted", token: id, sessionID: sessionId });
     else {

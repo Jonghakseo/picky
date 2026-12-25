@@ -73,6 +73,7 @@ describe("spawning a Pickle daemon", () => {
     expect(lastSnapshot(h).children).toEqual([]);
   });
 
+  // parity: P23-193
   it("kills a child that is not ready in 30 seconds and fails with a timeout, once it is really gone", async () => {
     const h = harness();
     const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
@@ -96,6 +97,7 @@ describe("spawning a Pickle daemon", () => {
     expect(second.generation).toBe(2);
   });
 
+  // parity: P23-193
   it("fails when the child exits before it is ready", async () => {
     const h = harness();
     const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
@@ -232,6 +234,7 @@ describe("releasing a Pickle daemon", () => {
 });
 
 describe("unexpected child exits", () => {
+  // parity: P23-194
   it("broadcasts an unrequested exit with its status and forgets the child", async () => {
     const h = harness();
     const { process } = await spawnReady(h, "s1");
@@ -243,6 +246,7 @@ describe("unexpected child exits", () => {
     expect((await spawnReady(h, "s1", 5001)).generation).toBe(2);
   });
 
+  // parity: P23-194
   it("reports the signal when the child was killed", async () => {
     const h = harness();
     const { process } = await spawnReady(h, "s1");
@@ -371,6 +375,7 @@ describe("a primary started while children are alive", () => {
     expect(h.launcher.spawned).toHaveLength(1);
   });
 
+  // parity: P23-193
   it("fails a held request when the primary exits before it is ready, and when the Host shuts down", async () => {
     const h = harness();
     h.supervisor.startPrimary();

@@ -92,6 +92,7 @@ describe("messenger app control", () => {
     expect(h.results()).toEqual([{ type: "appControlResult", commandId: "cmd-1", action: "messengerOwnerLink", handledBy: "app", messenger: snapshot }]);
   });
 
+  // parity: P23-154
   it("never hands the owner link itself to the caller, even if an app sends it", async () => {
     const h = harness({ app: true });
     const running = h.run({ action: "messengerOwnerLink", messenger: { channel: "telegram" } });
@@ -102,6 +103,7 @@ describe("messenger app control", () => {
     expect(h.results()[0]).toMatchObject({ messenger: { ownerLink: { expiresAt: "2026-12-10T09:32:00.000Z", openedOnMac: false } } });
   });
 
+  // parity: P19-078
   it("refuses a messenger action without a channel, a token where none belongs, and two token sources", async () => {
     const h = harness({ app: true });
     const refused = async (frame: Record<string, unknown>) => (await h.run(frame).catch((error: unknown) => error)) as AppControlError;

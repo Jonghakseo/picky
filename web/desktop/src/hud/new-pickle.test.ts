@@ -33,7 +33,7 @@ it("counts running members from two, and stops at nine", () => {
   expect([1, 2, 9, 10].map(runningLabel)).toEqual([undefined, "2", "9", "9+"]);
 });
 
-// parity: P04-027
+// parity: P04-027, P26-175
 it("tells the time in whole units of the page's language", () => {
   const now = Date.parse("2026-12-20T00:00:00Z");
   const ago = (seconds: number, locale: string) => relativeTime(new Date(now - seconds * 1_000).toISOString(), now, locale);

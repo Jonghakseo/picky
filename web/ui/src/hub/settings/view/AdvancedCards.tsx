@@ -73,6 +73,7 @@ function DiagnosticsCard(): JSX.Element {
   return (
     <>
       <HubSettingsCard title={t("hub.settings.diagnostics.title")}>
+        <HubSettingsRow title={t("hub.settings.shellCommand")} detail={t("hub.settings.shellCommand.detail")}><HubButton id="hub-shell-command" title={t("hub.settings.shellCommand.action")} role="secondary" icon="terminal" onPress={actions.manageCommand} /></HubSettingsRow>
         <HubSettingsRow title={t("hub.settings.statisticsReset")} detail={t("hub.settings.statisticsReset.detail")}><HubButton id="hub-statistics-reset" title={t("hub.settings.statisticsReset.action")} role="danger" isBusy={reset.kind === "pending"} onPress={ask} /></HubSettingsRow>
       </HubSettingsCard>
       {reset.kind === "pending" && <HubInlineStatus tone="neutral" message={t("hub.settings.statisticsReset.pending")} />}

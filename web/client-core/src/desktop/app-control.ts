@@ -39,7 +39,10 @@ export class AppControl {
   private async perform(action: string, target: string | undefined): Promise<void> {
     switch (action) {
       case "open": return await this.open(target);
-      case "stopMain": return requireDone(await this.options.run("main.abort"), "Picky could not stop the main agent.");
+      case "stopMain": {
+        if (!(await this.options.run("main.abort")).ok) throw new Refusal("APP_CONTROL_FAILED", "Picky could not stop the main agent.");
+        return;
+      }
       case "newMainConversation": {
         if (this.startsConversation) throw new Refusal("APP_CONTROL_FAILED", "Picky could not start a new main conversation.");
         this.startsConversation = true;

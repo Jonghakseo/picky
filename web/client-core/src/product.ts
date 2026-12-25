@@ -3,9 +3,11 @@ import { join, resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { parseArgs } from "node:util";
 import { defaultPickyAppSupportDir } from "@src/platform/app-support-dir";
+import { userCommandFolder } from "@src/platform/user-path";
 import { PageServer } from "./bridge/page-server";
 import { ClientCore } from "./client-core";
 import { pruneReports } from "./documents/report-files";
+import { ShellCommand } from "./desktop/shell-command";
 import { HostLauncher, type HostLauncherOptions } from "./launcher/host-launcher";
 import { errorMessage, type Log } from "./log";
 import { StdioShell, type FromShell } from "./shell/stdio";
@@ -38,6 +40,13 @@ export function readOptions(args: string[], environment: NodeJS.ProcessEnv): Pro
   };
 }
 
+/** Only the Picky that keeps the user's own files: a test or a second Picky on another folder must not give the user a command. */
+function userShellCommand(supportDir: string, agentdRoot: string, environment: NodeJS.ProcessEnv = process.env, log: Log): ShellCommand | undefined {
+  const folder = userCommandFolder(process.platform, environment);
+  const { PICKY_APP_SUPPORT_DIR: _, ...own } = environment;
+  return folder !== undefined && resolve(supportDir) === resolve(defaultPickyAppSupportDir({ env: own })) ? new ShellCommand({ folder, supportDir, agentdRoot, log }) : undefined;
+}
+
 export interface Product {
   /** Also when the shell asked for it, or went away. */
   readonly stopped: Promise<void>;
@@ -64,6 +73,7 @@ export async function startProduct(options: ProductOptions, pipes: { input: Read
     onClipboard: (text) => void shell.writeClipboardText(text).catch((error: unknown) => log("a tool's copy did not reach the clipboard", { error: errorMessage(error) })),
     log,
   });
+  const shellCommand = isProduct && agentdRoot !== undefined ? userShellCommand(supportDir, agentdRoot, pipes.environment, log) : undefined;
   const core = new ClientCore({
     supportDir,
     stores: openClientStores(supportDir, log),
@@ -72,6 +82,7 @@ export async function startProduct(options: ProductOptions, pipes: { input: Read
     samplePages: join(options.pages, "onboarding"),
     ...(pipes.environment ? { environment: pipes.environment } : {}),
     ...(launcher ? { verifyHost: launcher.verify, hostService: launcher } : {}),
+    ...(shellCommand ? { shellCommand } : {}),
     log,
   });
   const server = new PageServer(core, options.pages);
@@ -126,5 +137,6 @@ export async function startProduct(options: ProductOptions, pipes: { input: Read
   launcher?.start();
   // Beside a Mac app the folder is that app's.
   if (isProduct) void pruneReports(supportDir, log);
+  void shellCommand?.installAtStart();
   return { stopped, stop };
 }

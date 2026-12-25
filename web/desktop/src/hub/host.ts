@@ -6,7 +6,7 @@ import type { ModalHost } from "@ui/hub/model/modal-host";
 import type { HubNavigator } from "@ui/hub/model/navigator";
 import { HUB_PAGES, type HubPageId } from "@ui/hub/model/pages";
 import type { HubPageEntry } from "@ui/hub/shell/registry";
-import type { ConnectionState, DockState, SettingsState, Topic, TopicState } from "../../../client-core/src/page/protocol";
+import type { ConnectionState, DockState, SettingsState, ShellCommandState, Topic, TopicState } from "../../../client-core/src/page/protocol";
 import type { HubOpening, HubShell } from "../page/shell";
 import { topicSignal, type PageSource } from "../page/source";
 import { openFeedback } from "./shared/feedback";
@@ -99,4 +99,4 @@ export function firstState<T extends Extract<Topic, keyof KnownStates>>(source: 
     if (isDone) stop();
   });
 }
-interface KnownStates { dock: DockState; settings: SettingsState; connection: ConnectionState }
+interface KnownStates { dock: DockState; settings: SettingsState; connection: ConnectionState; shellCommand: ShellCommandState }

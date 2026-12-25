@@ -37,6 +37,8 @@ export class FakeHost {
   refuseWith?: number;
   supportedVersions: string[] = [PROTOCOL_VERSION];
   partial = false;
+  /** Lets a client connect and says nothing until `greet`. */
+  holdsHello = false;
   /** Runs before the default answer; `"handled"` replaces it (also with silence). */
   answer?: Answer;
 
@@ -133,8 +135,17 @@ export class FakeHost {
     };
   }
 
-  private accept(socket: WebSocket): void {
+  greet(): void {
+    this.holdsHello = false;
+    for (const socket of this.sockets.clients) this.sayHello(socket);
+  }
+
+  private sayHello(socket: WebSocket): void {
     send(socket, { type: "hello", serverName: "picky-agentd", supportedProtocolVersions: this.supportedVersions });
+  }
+
+  private accept(socket: WebSocket): void {
+    if (!this.holdsHello) this.sayHello(socket);
     socket.on("message", (data) => {
       const command = JSON.parse(data.toString()) as SentCommand;
       this.commands.push(command);

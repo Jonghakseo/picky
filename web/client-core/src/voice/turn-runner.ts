@@ -12,7 +12,7 @@ import type { OverlayVisibility } from "./overlay-visibility";
 import type { Clock } from "./ports";
 import { ScreensProblem } from "./ports";
 import type { SpeechVoice } from "./speech-voice";
-import type { SubmitOutcome } from "./turn-runtime";
+import type { SubmitOutcome, VoiceObserver } from "./turn-runtime";
 import type { VoiceHost } from "./voice-host";
 import type { VoiceTextKey } from "./voice-text";
 
@@ -44,6 +44,7 @@ export interface TurnRunnerOptions {
   readonly clearActivity: () => void;
   /** The voice took a sentence of a reply. Picky's own words belong to no request. */
   readonly replyStarted: (contextID: string) => void;
+  readonly observer?: VoiceObserver;
   readonly armedMode: () => ArmedTarget["mode"];
   readonly makeID: () => string;
   readonly typed?: TypedRequests;
@@ -85,6 +86,10 @@ export class TurnRunner {
     this.pointer = undefined;
   }
 
+  get isSending(): boolean {
+    return this.typed.size > 0;
+  }
+
   get isQuickInputSending(): boolean {
     return [...this.typed.values()].some(({ isQuickInput }) => isQuickInput);
   }
@@ -114,7 +119,7 @@ export class TurnRunner {
   }
 
   private makeRunners(): Runners {
-    const { apply, dictation, context, voice, visibility, host, disarm, takeScreenChoice, clearActivity, replyStarted, log } = this.options;
+    const { apply, dictation, context, voice, visibility, host, disarm, takeScreenChoice, clearActivity, replyStarted, observer, log } = this.options;
     return {
       startDictation: ({ inputID }) => dictation.start(inputID, "shortcut"),
       stopDictation: () => dictation.stop("shortcut"),
@@ -148,7 +153,11 @@ export class TurnRunner {
         const speaker = voice();
         speaker.setReply(contextID);
         const isAccepted = speaker.speak(text, {
-          started: (service) => log("speechHeard", { provider: service }),
+          synthesized: (service) => observer?.speech("synthesisFinished", service, { speechID, contextID }),
+          started: (service) => {
+            log("speechHeard", { provider: service });
+            observer?.speech("audioStarted", service, { speechID, contextID });
+          },
           over: (isSaid) => apply({ type: "speechEnded", speechID, didFinish: isSaid }),
         });
         if (isAccepted && contextID !== undefined) replyStarted(contextID);

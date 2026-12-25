@@ -12,10 +12,12 @@ describe("resolveLocale", () => {
 });
 
 describe("formatString", () => {
+  // parity: P26-175
   it("fills catalog specifiers in order", () => {
     expect(formatString("%@개 중 %lld개 완료", ["12", 4])).toBe("12개 중 4개 완료");
   });
 
+  // parity: P26-175
   it("fills positional specifiers", () => {
     expect(formatString("%2$@를 %1$@에 보냈어요", ["Picky", "보고서"])).toBe("보고서를 Picky에 보냈어요");
   });
@@ -36,6 +38,7 @@ describe("createTranslator", () => {
     expect(createTranslator(tables, "ko")("hud.a")).toBe("실행 중");
   });
 
+  // parity: P26-174
   it("falls back to English, then to the key itself", () => {
     const t = createTranslator(tables, "ko");
     expect(t("hud.b")).toBe("Only English");

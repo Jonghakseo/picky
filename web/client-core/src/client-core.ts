@@ -9,7 +9,9 @@ import { runCommand } from "./commands";
 import { resourcesKey } from "./commands/composer";
 import { MEETING_TIMEOUT_MS, readMeeting, readTranscript } from "./commands/meetings";
 import { isArchived, SESSION_COMMAND_TIMEOUT_MS, type CommandContext, type HostService } from "./commands/context";
+import { DebugChannel } from "./debug/debug-channel";
 import { Desktop } from "./desktop/desktop";
+import type { ShellCommand } from "./desktop/shell-command";
 import { DocumentSide } from "./documents/side";
 import { Drafts, MAIN_DRAFT_ID } from "./drafts";
 import { FileAccess, type Conversation } from "./files";
@@ -56,6 +58,8 @@ import { VoiceSide, type VoiceSideOptions } from "./voice/voice-side";
 
 /** One stuck session must not make its neighbours reconnect again and again. */
 const STALL_RECONNECT_INTERVAL_MS = 30_000;
+/** A quit waits this long for changes of the settings that are on their way to the Host. */
+const SETTINGS_SAVE_WAIT_MS = 5_000;
 /** How long a presenter has to say that it took a notice. */
 const NOTICE_ACKNOWLEDGE_MS = 10_000;
 
@@ -93,6 +97,8 @@ export interface ClientCoreOptions {
   seedHostStores?: boolean;
   /** Whoever starts this client's own Host (`launcher/`). It reports through `hostServiceChanged`. */
   hostService?: HostService;
+  /** The `picky` command of the user's terminals, for the one client that may install it. */
+  shellCommand?: ShellCommand;
   timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number; archiveUndoMs?: number; permissionPollMs?: number };
   log?: Log;
 }
@@ -165,12 +171,14 @@ export class ClientCore {
   private readonly accounts: Accounts;
   private readonly permissions: Permissions;
   private readonly onboarding: Onboarding;
+  private readonly debug: DebugChannel;
   private hasNative = false;
   /** A page can show waiting Vault uses. True until one was missed. */
   private showsVault = true;
   private language?: string;
   private seeded = { layout: false, folders: false };
   private lastStallReconnect = -Infinity;
+  private readonly unusedEvents = new Set<string>();
 
   constructor(private readonly options: ClientCoreOptions) {
     this.log = options.log ?? silentLog;
@@ -251,6 +259,7 @@ export class ClientCore {
         onStatus: (status, endpoint) => this.statusChanged(status, endpoint),
         onRegistering: (bootstrapId) => this.registering(bootstrapId),
         onFrame: (frame) => this.receive(frame),
+        onCommand: (command) => this.debug.commandSent(command),
       },
     });
     this.meetings = this.makeMeetings();
@@ -272,6 +281,7 @@ export class ClientCore {
       log: this.log,
     });
     this.onboarding = this.makeOnboarding();
+    this.debug = this.makeDebug();
     this.voice = this.makeVoice();
     this.voice.setPresenting(options.presenter !== undefined);
     this.alarmRings.listen(options.presenter !== undefined);
@@ -283,8 +293,10 @@ export class ClientCore {
       isMissing: (sessionId) => this.connection.sessions === "complete" && this.sessions.entries().size > 0 && !this.expected.has(sessionId),
     });
     this.nativeEvents = { attach: (native) => this.attachNative(native) };
+    if (options.shellCommand) options.shellCommand.onChanged = () => this.hub.touch("shellCommand");
     this.warmHints = new WarmHints((sessionId) => this.sendQuietly({ type: "warmSession", sessionId }));
     this.context = {
+      supportDir: options.supportDir,
       host: this.host,
       sessions: this.sessions,
       dock: this.dock,
@@ -296,7 +308,6 @@ export class ClientCore {
       settings: this.settings,
       voice: this.voice,
       drafts: this.drafts,
-      supportDir: options.supportDir,
       displays: this.stores.displays,
       positions: this.stores.positions,
       slashCommands: this.slashCommands,
@@ -309,6 +320,7 @@ export class ClientCore {
       ...(options.shell ? { shell: options.shell } : {}),
       ...(this.desktop ? { desktop: this.desktop } : {}),
       ...(options.hostService ? { hostService: options.hostService } : {}),
+      ...(options.shellCommand ? { shellCommand: options.shellCommand } : {}),
       isUnread: (sessionId) => this.isUnread(sessionId),
       markRead: (sessionId) => this.markRead(sessionId),
       warm: (sessionId) => this.warm(sessionId),
@@ -338,6 +350,7 @@ export class ClientCore {
 
   /** Ends the Host connection and every page. The Host and its Pickles go on. */
   async stop(): Promise<void> {
+    await this.context.settings.saved(SETTINGS_SAVE_WAIT_MS);
     this.host.stop();
     this.notices.stop();
     this.boards.stop();
@@ -480,6 +493,7 @@ export class ClientCore {
       meeting: this.meetings.talkKey,
       isReady: () => this.onboarding.admit(),
       typed: this.onboarding.typed,
+      observer: this.debug.observer,
       replyRead: (contextId) => this.hubRecords.activity.replyRead(contextId),
       dictated: (draftId, text) => this.drafts.append(draftId, text),
     });
@@ -502,6 +516,22 @@ export class ClientCore {
       changed: (topic) => this.hub.touch(topic),
       notesReady: (meeting) => this.desktop?.meetingNotesReady(meeting),
       talkFailed: (meetingId, failure) => this.desktop?.talkFailed(meetingId, failure),
+      log: this.log,
+    });
+  }
+
+  private makeDebug(): DebugChannel {
+    return new DebugChannel({
+      send: (command) => this.host.send(command),
+      voice: () => this.voice.running,
+      // Without the voice there are no screens to take along, as for everything typed then.
+      submitText: async (text, inputId) => (await this.voice.submit(text, { isQuickInput: false, inputId }))?.isDelivered
+        ?? (await runCommand(this.context, "main.send", { text }, new AbortController().signal)).ok,
+      readsAloud: () => this.settings.values.ttsEnabled === true,
+      pickles: () => {
+        const { armedTarget, selectedSessionId } = this.ui.state();
+        return { armed: armedTarget?.sessionId, selected: selectedSessionId ?? undefined };
+      },
       log: this.log,
     });
   }
@@ -595,6 +625,7 @@ export class ClientCore {
       case "permissions": return this.permissions.state();
       case "onboarding": return this.onboarding.state();
       case "hubActivity": case "vaultItems": case "vaultImport": return this.hubRecords.state(topic);
+      case "shellCommand": return this.options.shellCommand?.state() ?? { status: "unavailable" };
       case "alarms": case "github": case "inbox": case "vault": return this.boards.state(topic);
     }
     const extension = this.extensions.read(topic) ?? this.documents.read(topic);
@@ -673,6 +704,7 @@ export class ClientCore {
       this.boards.connected();
       this.extensions.connected();
       this.onboarding.connected();
+      this.debug.connected();
       return;
     }
     this.meetings.disconnected();
@@ -710,7 +742,7 @@ export class ClientCore {
     this.meetings.receive(frame);
     this.onboarding.receive(frame);
     if (this.accounts.receive(frame)) return;
-    if (this.desktop?.receive(frame)) return;
+    if (this.desktop?.receive(frame) || this.debug.receive(frame)) return;
     this.voice.receive(frame);
     if (this.settings.receive(frame)) return this.settingsChanged();
     if (this.extensions.receive(frame)) return;
@@ -734,7 +766,13 @@ export class ClientCore {
         // The one request of an extension that nobody answers: it puts text in the box (P22-101).
         const { method, sessionId, text } = frame.request as PickyExtensionUiRequest;
         if (method === "set_editor_text" && this.sessions.get(sessionId)) this.drafts.replaceText(sessionId, (text ?? "").trim());
+        return;
       }
+      default:
+        // Of a newer Host, or nothing for this client: its name is for the log, once.
+        if (this.unusedEvents.has(frame.type)) return;
+        this.unusedEvents.add(frame.type);
+        this.log("host event not used", { type: frame.type });
     }
   }
 

@@ -314,6 +314,7 @@ describe("picky settings on a Host that owns the settings", () => {
     expect(await saved()).toMatchObject({ hudDockVisible: false, hudDockVisibilityByDisplayID: {} });
   });
 
+  // parity: P20-107
   it.each<[Json, string]>([
     [{ key: "not.a.setting", value: 1 }, "SETTINGS_KEY_UNKNOWN"],
     [{ key: "mainAgent.displayName", value: "x" }, "SETTINGS_KEY_UNKNOWN"],

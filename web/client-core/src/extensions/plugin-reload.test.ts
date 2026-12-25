@@ -22,7 +22,7 @@ function world() {
   return { reload, sent, line, reached, answered, state: () => reload.state() };
 }
 
-// parity: P10-121, P23-197
+// parity: P10-121, P23-197, P23-008
 it("is done when every daemon that got it answered, and counts no other client's reload", () => {
   const { reload, reached, answered, state } = world();
   reload.noteChanged();

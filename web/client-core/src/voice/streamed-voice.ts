@@ -144,6 +144,7 @@ export class StreamedVoice implements SpeechVoice {
       ended: (error) => {
         if (this.active !== active) return;
         if (error) log("ttsRequestFailed", { provider: service.logName, isHeard: hasSound, ...problemFields(error) });
+        if (!error && hasSound) listener.synthesized?.(service.logName);
         if (hasSound) return sound.end();
         sound.stop();
         finish(false);

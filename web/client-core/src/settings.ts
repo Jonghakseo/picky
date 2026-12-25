@@ -24,6 +24,8 @@ const UNTIL_KNOWN = {
 export class Settings {
   private core: SettingsState["core"] = null;
   private app: SettingsState["app"] = null;
+  /** Changes the Host did not answer yet. */
+  private readonly saving = new Set<Promise<unknown>>();
 
   constructor(private readonly systemLanguages: () => readonly string[] = systemPreferredLanguages) {}
 
@@ -41,6 +43,22 @@ export class Settings {
     const { revision, file, settings, secrets } = frame as HostFrame & AppSettingsSnapshotEvent;
     this.app = { revision, file, values: settings, secrets };
     return true;
+  }
+
+  /** A change on its way to the Host. */
+  save<T>(change: Promise<T>): Promise<T> {
+    this.saving.add(change);
+    const forget = (): void => void this.saving.delete(change);
+    change.then(forget, forget);
+    return change;
+  }
+
+  /** The changes under way were answered, or the time is over. */
+  async saved(limitMs: number): Promise<void> {
+    if (this.saving.size === 0) return;
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([Promise.allSettled(this.saving), new Promise<void>((resolve) => { timer = setTimeout(resolve, limitMs); })]);
+    clearTimeout(timer);
   }
 
   get values(): AppSettings {

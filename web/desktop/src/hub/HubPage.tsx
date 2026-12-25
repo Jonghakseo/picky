@@ -9,6 +9,7 @@ import { HubWindow } from "@ui/hub/shell/HubWindow";
 import { connectionText } from "../page/connection-text";
 import type { HubShell } from "../page/shell";
 import type { PageSource } from "../page/source";
+import { systemLanguage } from "../page/system-language";
 import { createHubHost, openHub, type HubHost } from "./host";
 import { useOnboarding } from "./onboarding";
 import { lookOf, paint, redrawWords, speak } from "./look";
@@ -71,7 +72,7 @@ function Window({ host, fontScale }: { host: HubHost; fontScale: number }): JSX.
 }
 
 export function HubPage({ hub }: { hub: Hub }): JSX.Element {
-  const { locale, appearance, fontScale, theme } = lookOf(hub.host.settings.value, navigator.language);
+  const { locale, appearance, fontScale, theme } = lookOf(hub.host.settings.value, systemLanguage());
   const root = document.documentElement;
   speak(locale, root);
   useLayoutEffect(() => paint({ appearance, fontScale, theme }, root), [appearance, fontScale, theme]);

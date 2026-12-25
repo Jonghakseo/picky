@@ -142,5 +142,5 @@ export const settingsActions = recorded<SettingsActions>({
   restorePickle: (id) => change({ archived: settings.value.archived.filter((item) => item.id !== id) }),
   deletePickle: (id) => change({ archived: settings.value.archived.filter((item) => item.id !== id) }),
   setClassification: (isOn) => change({ classification: { ...settings.value.classification, isOn } }),
-  reloadClassification: () => undefined, resetClassification: () => undefined,
+  reloadClassification: () => undefined, resetClassification: () => undefined, manageCommand: () => undefined,
 });

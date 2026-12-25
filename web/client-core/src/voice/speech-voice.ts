@@ -3,6 +3,8 @@ import type { Player, Sound } from "./player";
 import type { Clock, SystemVoicePort } from "./ports";
 
 export interface SpeechListener {
+  /** The whole sound is there, for diagnostics. It may already be heard. */
+  synthesized?(service: string): void;
   /** The first sound was heard, for diagnostics. Drawings follow the moment `speak` accepted the text, as on the Mac. */
   started?(service: string): void;
   /** Said to its end, or not at all. Not called for a text that was replaced or stopped. */
@@ -76,6 +78,7 @@ export class SystemVoice implements SpeechVoice {
     Promise.all([this.port.synthesize(words, active.control.signal), pause]).then(
       ([{ pcm, sampleRate }]) => {
         if (this.active !== active) return;
+        listener.synthesized?.("system");
         active.sound = this.player.play({ encoding: "pcm16", sampleRate }, { started: () => listener.started?.("system"), over: finish });
         active.sound.write(pcm);
         active.sound.end();
@@ -129,6 +132,7 @@ export class FallbackVoice implements SpeechVoice {
     const { replyID } = this;
     if (this.isLost) return this.speakFallback(id, text, listener);
     const isStarted = this.primary.speak(text, {
+      synthesized: listener.synthesized,
       started: listener.started,
       over: (isSaid) => {
         if (this.speaking !== id) return;
@@ -144,7 +148,7 @@ export class FallbackVoice implements SpeechVoice {
 
   private speakFallback(id: number, text: string, listener: SpeechListener): boolean {
     this.primary.stop();
-    return this.fallback.speak(text, { started: listener.started, over: (isSaid) => { if (this.speaking === id) listener.over(isSaid); } });
+    return this.fallback.speak(text, { synthesized: listener.synthesized, started: listener.started, over: (isSaid) => { if (this.speaking === id) listener.over(isSaid); } });
   }
 
   stop(): void {

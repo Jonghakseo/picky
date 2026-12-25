@@ -57,7 +57,7 @@ describe("links", () => {
     expect([isPickyLink("picky://else/a"), isPickyLink("https://example.com")]).toEqual([true, false]);
   });
 
-  // parity: P10-197, P10-198
+  // parity: P10-197, P10-198, P19-065, P19-066
   it("lead to the settings group that has the control now, and to the control itself", () => {
     const target = (route: string): unknown => { const { id: _, ...request } = open(`picky://settings/${route}`).requests.settings!; return request; };
     expect(target("accounts")).toEqual({ group: "agents" });
@@ -69,7 +69,9 @@ describe("links", () => {
     expect(target("cursorBubbles")).toEqual({ group: "overlay", leaf: "cursorBubbles" });
     expect(target("notification")).toEqual({ group: "privacy", leaf: "notifications" });
     expect(target("tools")).toEqual({ group: "advanced", leaf: "builtinTools" });
-    expect(target("")).toEqual({ group: "general" });
+    for (const route of ["", "index", "general"]) expect(target(route), route).toEqual({ group: "general" });
+    expect(target("oauth")).toEqual({ group: "agents" });
+    expect(target("builtinTools")).toEqual({ group: "advanced", leaf: "builtinTools" });
     for (const [leaf, group] of Object.entries(LEAF_GROUP)) expect(navigate(INITIAL_NAVIGATOR, { type: "showSettings", leaf: leaf as keyof typeof LEAF_GROUP }).requests.settings).toMatchObject({ group, leaf });
   });
 
@@ -88,7 +90,7 @@ describe("links", () => {
     expect(navigator.state.value.requests.settings).toBe(second);
   });
 
-  // parity: P10-199
+  // parity: P10-199, P19-067, P19-068
   it("select one inbox item, or a meeting and a time in it", () => {
     expect(open("picky://inbox/a%2Fb").requests.inbox).toMatchObject({ itemId: "a/b" });
     expect(open("picky://reminder/x").page).toBe("inbox");

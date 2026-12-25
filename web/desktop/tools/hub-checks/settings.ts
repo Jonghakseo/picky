@@ -66,4 +66,52 @@ export const checks: HubCheck[] = [
     same(await sent(page, "voice.checkKey"), [{ provider: "groq", model: "whisper-large-v3", baseUrl: "" }]);
     same(await page.evaluate(`${field}.value.includes("gsk")`), false);
   }],
+  ["settings and dashboard: the `picky` command is installed, replaced, and removed from its dialog, and each says how it went", async (page, hub) => {
+    // parity: P20-114, P20-115, P20-116, P20-117, P20-118, P20-119, P26-176
+    await openSettings(page, hub);
+    const at = "C:\\\\Tools\\\\picky.cmd";
+    const command = (state: object): Promise<void> => hub.set("shellCommand", { path: "C:\\Tools\\picky.cmd", ...state });
+    const dialog = `document.querySelector("#hub-shell-command-dialog")`;
+    const buttons = (): Promise<string[]> => page.evaluate(`[...${dialog}.querySelectorAll("button")].map((node) => node.textContent)`);
+    const press = (title: string): Promise<unknown> => page.evaluate(`[...${dialog}.querySelectorAll("button")].find((node) => node.textContent === ${JSON.stringify(title)}).click()`);
+    const opens = async (words: string): Promise<void> => {
+      await page.until("the last dialog is gone", `${dialog} === null`);
+      await page.evaluate(`document.querySelector("#hub-shell-command").click()`);
+      await page.until(words, `${dialog}?.textContent.includes(${JSON.stringify(words)})`);
+    };
+    const answers = (outcome: string): Promise<unknown> => page.evaluate(`__hub.source.answer = (name) => name.startsWith("shellCommand.") ? ${outcome} : undefined`);
+    await answers(`{ ok: true, value: { path: "${at}" } }`);
+    await command({ status: "notInstalled" });
+    await opens("Install picky Shell Command");
+    ok(await page.evaluate(`${dialog}.textContent.includes("C:\\\\Tools\\\\picky.cmd")`), "the path");
+    same(await buttons(), ["Cancel", "Install"]);
+    await press("Install");
+    await page.until("it says where it is and what to do when it is not found", `${dialog}?.textContent.includes("Installed picky at") && ${dialog}.textContent.includes("open a new terminal")`);
+    same(await sent(page, "shellCommand.install"), [{}]);
+    await press("OK");
+    await command({ status: "current" });
+    await opens("and uses this");
+    same(await buttons(), ["Uninstall", "Done", "Reinstall"]);
+    await press("Uninstall");
+    await page.until("it is gone", `${dialog}?.textContent.includes("Removed picky from")`);
+    await press("OK");
+    await command({ status: "stale", app: "D:\\Other Picky" });
+    await opens("D:\\Other Picky");
+    same(await buttons(), ["Uninstall", "Cancel", "Reinstall"]);
+    await answers(`{ ok: false, error: { code: "shellCommandWrite", message: "Access is denied.", uncertain: false } }`);
+    await press("Reinstall");
+    await page.until("the reason", `${dialog}?.textContent.includes("Installation failed") && ${dialog}.textContent.includes("Access is denied.")`);
+    await press("OK");
+    await command({ status: "foreign" });
+    await opens("Picky will not overwrite it");
+    same(await buttons(), ["OK"]);
+    await press("OK");
+    await page.until("the last dialog is gone", `${dialog} === null`);
+    await page.click("#hub-nav-dashboard");
+    await command({ status: "stale", app: "D:\\Other Picky" });
+    await page.until("the dashboard warns", `document.querySelector("#hub-page-dashboard .hd-setup")?.textContent.includes("points at a different")`);
+    same(await page.evaluate(`document.querySelector("#hub-page-dashboard .hd-stale strong code")?.textContent`), "picky");
+    await command({ status: "current" });
+    await page.until("and stops at once", `!document.querySelector("#hub-page-dashboard .hd-setup")`);
+  }],
 ];

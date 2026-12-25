@@ -30,6 +30,7 @@ import { MEMORY_ROWS } from "./commands/memory";
 import { PLUGIN_ROWS } from "./commands/plugins";
 import { REMOTE_ROWS } from "./commands/remote";
 import { repositoryRows } from "./commands/repository";
+import { SHELL_COMMAND_ROWS } from "./commands/shell-command";
 import { STATISTICS_ROWS } from "./commands/statistics";
 import { SURROUNDINGS_ROWS } from "./commands/surroundings";
 import { vaultItemsRows } from "./commands/vault-items";
@@ -131,6 +132,7 @@ const ROWS: Rows<CommandName> = {
   ...DOCUMENT_ROWS,
   ...MEETING_SIDE_ROWS,
   ...ACCOUNT_ROWS,
+  ...SHELL_COMMAND_ROWS,
   "session.send": {
     args: OnSession.extend({
       kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional(), reviewComments: z.number().int().min(1).max(10_000).optional(),
@@ -482,18 +484,18 @@ const ROWS: Rows<CommandName> = {
         z.strictObject({ path: SettingPath, value: z.unknown() }),
       ])).min(1).max(100),
     }),
-    run: changeSettings,
+    run: (args, context) => context.settings.save(changeSettings(args, context)),
   },
   "settings.storeKey": {
     args: z.object({ account: z.enum(SPEECH_SECRET_ACCOUNTS), key: z.string().max(2_000) }),
-    run: ({ account, key }, context) => sendToHost(context, { type: "writeAppSecret", account, value: key }),
+    run: ({ account, key }, context) => context.settings.save(sendToHost(context, { type: "writeAppSecret", account, value: key })),
   },
   "settings.updateCore": {
     args: z.object({ values: z.record(z.string(), z.unknown()) }),
     run: ({ values }, context) => {
       const patch = CoreSettingsPatchSchema.safeParse(values);
       if (!patch.success) throw new CommandRefusal("invalid", patch.error.issues[0]?.message ?? "invalid settings");
-      return sendToHost(context, { type: "updateCoreSettings", value: patch.data });
+      return context.settings.save(sendToHost(context, { type: "updateCoreSettings", value: patch.data }));
     },
   },
   "draft.set": {

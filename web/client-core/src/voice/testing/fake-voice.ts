@@ -24,6 +24,12 @@ export class FakeVoice implements SpeechVoice {
     return true;
   }
 
+  /** Its sound is made and the first of it is heard. */
+  sound(service = "edge"): void {
+    this.listener?.synthesized?.(service);
+    this.listener?.started?.(service);
+  }
+
   end(isSaid = true): void {
     const { listener } = this;
     this.listener = undefined;

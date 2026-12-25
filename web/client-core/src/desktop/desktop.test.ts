@@ -59,7 +59,7 @@ describe("notices of Pickles", () => {
     expect(shell.notices).toHaveLength(2);
   });
 
-  // parity: P22-073, P23-170
+  // parity: P22-073, P23-170, P19-080, P19-083
   it("tells each question once and opens its Pickle on a click", async () => {
     const { host, shell, page, events } = await desktop();
     ask(host, "a", question("q1", { title: "Title", prompt: "Which branch?" }));
@@ -71,7 +71,10 @@ describe("notices of Pickles", () => {
     expect(shell.notices.map(({ title, body }) => [title, body])).toEqual([["Input needed", "Which branch?"], ["Input needed", "Research"]]);
     events.noticeClicked(shell.notices[0]!.id);
     await until("the card opens", () => state(page, "ui").cardRequest?.sessionId === "a");
-    expect(opened(shell)).toEqual([]);
+    const { revision } = state(page, "ui").cardRequest!;
+    events.noticeClicked("one of an earlier run");
+    await settled(page);
+    expect([opened(shell), state(page, "ui").cardRequest!.revision]).toEqual([[], revision]);
   });
 
   // parity: P23-066, P23-067
@@ -165,9 +168,17 @@ describe("mail", () => {
 });
 
 describe("picky:// links", () => {
-  // parity: P21-018, P23-151
+  // parity: P21-018, P23-151, P19-064, P19-065, P19-067, P19-068, P19-069
   it.each([
     ["picky://hub", { kind: "hub" }],
+    ["picky://hub/statistics", { kind: "hub", page: "statistics" }],
+    ["picky://panel/status", { kind: "hub", page: "dashboard" }],
+    ["picky://panel/settings", { kind: "hub", page: "settings" }],
+    ["picky://settings", { kind: "hub", page: "settings" }],
+    ["picky://settings/builtinTools", { kind: "hub", page: "settings", section: "builtinTools" }],
+    ["picky://inbox", { kind: "hub", page: "inbox" }],
+    ["picky://inbox/i1", { kind: "hub", page: "inbox", itemId: "i1" }],
+    ["picky://meeting/m1?t=04:12", { kind: "hub", page: "meetings", itemId: "m1", atMs: 252_000 }],
     ["picky://hub/Updates", { kind: "hub", page: "guides" }],
     ["picky://panel/messages", { kind: "hub", page: "conversation" }],
     ["picky://settings/cursorBubbles", { kind: "hub", page: "settings", section: "cursorBubbles" }],
@@ -178,6 +189,7 @@ describe("picky:// links", () => {
     expect(parsePickyLink(link)).toEqual({ kind: "window", window });
   });
 
+  // parity: P19-061, P19-062, P19-063, P19-064, P19-070, P19-072
   it("that name nothing are refused, and what an agent wrote opens no Pickle", async () => {
     for (const link of ["https://picky.day", "picky://hub/constructor", "picky://settings/nowhere", "picky://pickle", "picky://pickle/a/b", "picky://inbox/%E0%A4%A", "nonsense"]) expect(parsePickyLink(link), link).toBeUndefined();
     expect(firstPickyLink("picky://hub/inbox or [here](picky://hub/vault) or [there](picky://hub)")).toBe("picky://hub/vault");
@@ -186,15 +198,17 @@ describe("picky:// links", () => {
     expect(await page.client.command("shell.openLink", { url: "picky://pickle/a" })).toMatchObject({ ok: false, error: { code: "notFound" } });
     host.broadcast({ type: "mainMessagesSnapshot", messages: [{ role: "assistant", text: "[old](picky://hub/memory)", createdAt: "2026-12-01T00:00:00.000Z" }] });
     host.broadcast({ type: "mainMessageAppended", message: { role: "user", text: "[mine](picky://hub/memory)", createdAt: "2026-12-01T00:00:01.000Z" } });
-    host.broadcast({ type: "mainMessageAppended", message: { role: "assistant", text: "Open [settings](picky://settings/voice).", createdAt: "2026-12-01T00:00:02.000Z" } });
+    host.broadcast({ type: "mainMessageAppended", message: { role: "assistant", text: "Type picky://hub/plugins.", createdAt: "2026-12-01T00:00:02.000Z" } });
+    host.broadcast({ type: "mainMessageAppended", message: { role: "assistant", text: "Open [settings](picky://settings/voice), not [this](picky://hub/remote).", createdAt: "2026-12-01T00:00:03.000Z" } });
     await until("the reply's link opened", () => opened(shell).length === 2);
     expect(opened(shell)).toEqual([{ kind: "hub", page: "vault" }, { kind: "hub", page: "settings", section: "voice" }]);
-    await until("the page has all", () => state(page, "main").messages.items.length === 3);
+    await until("the page has all", () => state(page, "main").messages.items.length === 4);
+    expect(shell.calls.map(([name]) => name), "an address of Picky's never goes to the browser").toEqual(["openWindow", "openWindow"]);
   });
 });
 
 describe("the CLI", () => {
-  // parity: P21-217, P23-151, P23-152, P23-155, P16-053
+  // parity: P21-217, P23-151, P23-152, P23-155, P16-053, P19-071, P19-072, P19-073, P19-074, P19-075, P19-076, P19-079
   it("does what the matching control does and says why when it cannot", async () => {
     const { host, shell, page } = await desktop([{ id: "a" }, { id: "old", archived: true }]);
     expect(host.commandsOf("registerAppCapabilities").at(-1)!.capabilities).toContain("appControl");
@@ -206,18 +220,29 @@ describe("the CLI", () => {
       expect(answers()[count]!.requestId).toBe(`r${count}`);
       return answers()[count]!.errorCode;
     };
+    const said = () => answers().at(-1)!.errorMessage;
     expect(await control("open", "picky://hub/inbox")).toBeUndefined();
     expect(opened(shell)).toEqual([{ kind: "hub", page: "inbox" }]);
     expect(await control("open", "picky://pickle/a")).toBeUndefined();
     await until("its card opens", () => state(page, "ui").cardRequest?.sessionId === "a");
     expect(await control("open", "picky://pickle/old")).toBe("APP_CONTROL_PICKLE_ARCHIVED");
+    expect(said()).toBe("Pickle old is archived. Run picky pickle-unarchive old first, then open it.");
     expect(await control("open", "picky://pickle/none")).toBe("APP_CONTROL_TARGET_NOT_FOUND");
     expect(await control("open", "picky://nowhere")).toBe("APP_CONTROL_TARGET_UNKNOWN");
     expect(await control("open")).toBe("APP_CONTROL_TARGET_REQUIRED");
+    expect(said()).toMatch(/^Name what to open: picky:\/\/hub, .* or picky:\/\/pickle\/<session id>\.$/);
     expect(await control("stopMain")).toBeUndefined();
     expect(host.commandsOf("abortMainAgent")).toHaveLength(1);
     expect(await control("messengerStatus")).toBe("APP_CONTROL_UNAVAILABLE");
     expect(await control("somethingNew")).toBe("APP_CONTROL_ACTION_UNKNOWN");
+    expect(said()).toBe("This version of Picky cannot do somethingNew. Update Picky and try again.");
+    host.answer = (command, reply) => {
+      if (command.type !== "abortMainAgent" && command.type !== "resetMainAgent") return undefined;
+      reply({ type: "error", code: "bad_message", message: "The main agent is busy.", commandId: command.id });
+      return "handled";
+    };
+    expect([await control("stopMain"), said()]).toEqual(["APP_CONTROL_FAILED", "Picky could not stop the main agent."]);
+    expect([await control("newMainConversation"), said()]).toEqual(["APP_CONTROL_FAILED", "The main agent is busy."]);
     let release = () => {};
     host.answer = (command, reply) => {
       if (command.type !== "resetMainAgent") return undefined;
@@ -225,7 +250,7 @@ describe("the CLI", () => {
       return "handled";
     };
     host.broadcast({ type: "appControlRequested", requestId: "first", action: "newMainConversation" });
-    await until("the reset is under way", () => host.commandsOf("resetMainAgent").length === 1);
+    await until("the reset is under way", () => host.commandsOf("resetMainAgent").length === 2);
     expect(await controlRaw(host, "second")).toMatchObject({ errorCode: "APP_CONTROL_FAILED" });
     release();
     await until("the first one ended", () => answers().some(({ requestId }) => requestId === "first"));

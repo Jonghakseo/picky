@@ -1,5 +1,5 @@
 /** How a turn sends to the Host. The Mac's client calls a message sent once it is on the socket and hears of a refusal later; so does this. */
-import { HostCommandError, HostNoAnswerError } from "../host/errors";
+import { HostCommandError, HostNoAnswerError, HostNotConnectedError } from "../host/errors";
 import type { HostClient, HostCommand } from "../host/host-client";
 import type { Log } from "../log";
 import { errorMessage } from "../log";
@@ -26,8 +26,9 @@ export class VoiceHostLink implements VoiceHost {
     const answer = this.host.send(command).catch((error: unknown) => {
       if (!hasLeft) throw error;
       this.log("voice command refused", { type: command.type, error: errorMessage(error) });
-      // A lost connection and a slow answer are not refusals; the connection's own events tell of them.
-      if (error instanceof HostCommandError) refused(error.message);
+      // A lost connection and a slow answer are not refusals; the connection's own events tell of them. One that waited for a connection
+      // that never came did not leave after all.
+      if (error instanceof HostCommandError || error instanceof HostNotConnectedError) refused(error.message);
     });
     // Without a connection the refusal is there at once.
     await Promise.race([answer, new Promise<void>((resolve) => { setImmediate(resolve); })]);

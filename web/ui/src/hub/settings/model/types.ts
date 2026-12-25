@@ -138,4 +138,6 @@ export interface SettingsActions {
   setClassification(isOn: boolean): void;
   reloadClassification(): void;
   resetClassification(): void;
+  /** Asks what to do with the `picky` command of the user's terminals. */
+  manageCommand(): void;
 }

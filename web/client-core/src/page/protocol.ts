@@ -52,6 +52,7 @@ import type { OnboardingCommands, OnboardingState } from "./protocol-onboarding"
 import type { PluginCommands, PluginsState } from "./protocol-plugins";
 import type { MainActivityCard, MainAgentCommands } from "./protocol-main-agent";
 import type { RemoteActivityState, RemoteCommands, RemoteTopicState } from "./protocol-remote";
+import type { ShellCommandCommands, ShellCommandTopicStates } from "./protocol-shell-command";
 
 export type * from "./protocol-hub-home";
 export type * from "./protocol-meetings";
@@ -62,10 +63,11 @@ export type * from "./protocol-documents";
 export type * from "./protocol-main-agent";
 export type * from "./protocol-accounts";
 export type * from "./protocol-onboarding";
+export type * from "./protocol-shell-command";
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
-export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates, HubHomeTopicStates, MeetingSideTopicStates {
+export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates, HubHomeTopicStates, MeetingSideTopicStates, ShellCommandTopicStates {
   connection: ConnectionState;
   dock: DockState;
   main: MainState;
@@ -169,12 +171,12 @@ export interface HostFailure {
   restartAttempts: number;
   lastExitCode?: number;
   port?: number;
-  /** Who holds the support folder. With `lifetime: "background"` the user may have it stopped (`host.stopOther`); any other ends with its own app. */
-  holder?: { pid?: number; lifetime?: "app" | "background"; buildId?: string };
   /** With `portInUse`, a moment later than the rest and only when the system named it: the program to quit. */
   portOwner?: { pid: number; name: string };
   /** The Node or the agentd folder is one a developer named or checked out, so `message` is for the user: no install can mend it. */
   isDevelopment?: true;
+  /** Who holds the support folder. With `lifetime: "background"` the user may have it stopped (`host.stopOther`); any other ends with its own app. */
+  holder?: { pid?: number; lifetime?: "app" | "background"; buildId?: string };
 }
 
 export type HostServiceState =
@@ -573,7 +575,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a
@@ -700,10 +702,10 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands,
   "host.retry": { args: Record<string, never>; result: Done };
   /** The user agreed that another Picky's background work stops: it is stopped, then this client's Host starts. Only for `otherHostRunning`. */
   "host.stopOther": { args: Record<string, never>; result: Done };
-  "main.send": { args: { text: string; attachments?: string[]; replyTo?: PickyReplyReference; meeting?: MessageSubject; inboxItem?: MessageSubject }; result: { contextId: string } };
-  /** One main message in full. */
   /** The Host's error log in the file manager, or the folder of the logs while there is none. */
   "host.showLogs": { args: Record<string, never>; result: Done };
+  "main.send": { args: { text: string; attachments?: string[]; replyTo?: PickyReplyReference; meeting?: MessageSubject; inboxItem?: MessageSubject }; result: { contextId: string } };
+  /** One main message in full. */
   "main.message": { args: { messageId: string }; result: MainMessage };
   "main.abort": { args: Record<string, never>; result: Done };
   "main.answer": { args: { requestId: string; value?: unknown }; result: Done };

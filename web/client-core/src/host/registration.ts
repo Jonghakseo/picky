@@ -52,8 +52,8 @@ const SERVED_CAPABILITIES: readonly string[] = ["sessionProjectionV2", DOCK_LAYO
  * list comes whether or not a page shows waiting uses. Never `vaultValues`: it would take the values out of the Host's hands.
  */
 const HUB_CAPABILITIES: readonly string[] = [HUB_ACTIVITY_CAPABILITY, VAULT_IMPORT_CAPABILITY, VAULT_LIST_CAPABILITY, VAULT_HOST_VALUES_CAPABILITY];
-/** `picky open`, `picky stop`, and `picky main-new` go to the app the user sees. */
-const SHELL_CAPABILITIES: readonly string[] = ["appControl"];
+/** `picky open`, `picky stop`, and `picky main-new` go to the app the user sees, and so does what `picky-debug` asks. */
+const SHELL_CAPABILITIES: readonly string[] = ["appControl", "debugControl"];
 /** A stored value is read out only after the shell had the system verify the user. */
 const SHELL_VAULT_CAPABILITIES: readonly string[] = [VAULT_REVEAL_CAPABILITY];
 /** The CLI may ask for what the user sees, and press the talk key. */

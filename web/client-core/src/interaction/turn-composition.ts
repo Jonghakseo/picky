@@ -15,6 +15,7 @@
 import type { CursorVoiceInputs } from "./cursor-voice-policy";
 import { resolveCursorVoiceState } from "./cursor-voice-policy";
 import type { InteractionCorrelation, InteractionEvent } from "./interaction-event";
+import type { InteractionState } from "./interaction-state";
 import type { InteractionProjection, ReadingPosition } from "./interaction-projection";
 import { projectInteraction } from "./interaction-projection";
 import { reduceInteraction } from "./interaction-reducer";
@@ -39,6 +40,8 @@ export interface TurnEnvironment {
   readonly makeID: () => string;
   /** Picky's own sentence in the user's language. */
   readonly notice: (notice: TurnNotice) => string;
+  /** Every event of the interaction machine with the states around it, for diagnostics. */
+  readonly observe?: (step: { readonly event: InteractionEvent; readonly correlation: InteractionCorrelation; readonly previousState: InteractionState; readonly state: InteractionState }) => void;
 }
 
 export interface TurnTransition {
@@ -127,8 +130,10 @@ export class TurnPass {
     for (let next = this.queue.shift(); next; next = this.queue.shift()) {
       const { now, makeID } = this.env;
       const envelope = { id: makeID(), occurredAt: now, event: next.event, correlation: next.correlation };
-      const { state, effects } = reduceInteraction(this.state.interaction, envelope, makeID);
+      const previousState = this.state.interaction;
+      const { state, effects } = reduceInteraction(previousState, envelope, makeID);
       this.state.interaction = state;
+      this.env.observe?.({ event: next.event, correlation: next.correlation, previousState, state });
       this.publish(projectInteraction(state));
       for (const effect of effects) runInteractionEffect(this, effect);
       next.inTurn?.();

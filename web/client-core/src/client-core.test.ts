@@ -320,7 +320,7 @@ describe("repairing a missed update", () => {
     expect(host.commandsOf("registerAppCapabilities")).toHaveLength(1);
   });
 
-  // parity: P20-195, P20-200
+  // parity: P20-195, P20-200, P20-201
   it("reads on after a message that is broken, and takes one of 16 MB", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -407,12 +407,13 @@ describe("command results", () => {
     await until("it registers", () => register !== undefined);
     const sent = page.client.command("main.send", { text: "early" });
     await until("the message left", () => host.commandsOf("routeTask").length === 1);
-    expect(host.commands.map(({ type }) => type)).toEqual(["registerAppCapabilities", "routeTask"]);
+    // The trace of the request leaves beside it.
+    expect(host.commands.map(({ type }) => type).filter((type) => type !== "publishDebugTrace")).toEqual(["registerAppCapabilities", "routeTask"]);
     register!();
     expect(await sent).toMatchObject({ ok: true });
   });
 
-  // parity: P23-007
+  // parity: P23-007, P20-207
   it("tells accepted, refused, and unknown apart, and never sends a command twice", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -586,6 +587,7 @@ describe("answers that take their time", () => {
     expect(await page.client.command("pickle.create", { cwd: "/work" })).toMatchObject({ ok: true, value: { firstMessage: "none" } });
   });
 
+  // parity: P20-207
   it("takes silence for a command that answers when it is done as accepted, but not a lost connection", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });

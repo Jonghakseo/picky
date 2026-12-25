@@ -37,6 +37,8 @@ export interface HostClientHandlers {
   onRegistering(bootstrapId: string): void;
   /** Every frame that is not an answer to a command, in the order the Host sent it. */
   onFrame(frame: HostFrame): void;
+  /** A command is about to leave. */
+  onCommand?(command: HostCommand): void;
 }
 
 export interface HostClientTiming {
@@ -56,6 +58,8 @@ export interface HostClientTiming {
    */
   registrationIdleMs: number;
   commandTimeoutMs: number;
+  /** How long a command waits for the `hello` of a connection that is being made. */
+  readyTimeoutMs: number;
 }
 
 const DEFAULT_TIMING: HostClientTiming = {
@@ -67,6 +71,7 @@ const DEFAULT_TIMING: HostClientTiming = {
   stepTimeoutMs: 10_000,
   registrationIdleMs: 40_000,
   commandTimeoutMs: 10_000,
+  readyTimeoutMs: 5_000,
 };
 /** Refusals in a row after which the user is told. */
 const REPORTED_REGISTRATION_REFUSALS = 3;
@@ -116,6 +121,10 @@ export class HostClient {
   /** The registration left on this socket. Commands may follow it: the Host reads them in order. */
   private greeted = false;
   private registered = false;
+  /** An attempt is under way: from the look for the Host to its `hello`. */
+  private isConnecting = false;
+  /** Commands given meanwhile, in their order. */
+  private readonly waitingForHello = new Set<(socket?: WebSocket) => void>();
   private running = false;
   /** Grows whenever the current attempt is given up, so what an older one still does is ignored. */
   private attempt = 0;
@@ -220,7 +229,23 @@ export class HostClient {
 
   private dispatch(command: HostCommand, options: { id?: string; timeoutMs?: number | "none"; matches?: Pending["matches"]; endsWithReply?: boolean; onLateAck?: () => void }): Promise<HostFrame | undefined> {
     const socket = this.readySocket();
-    return socket ? this.exchange(socket, command, options) : Promise.reject(new HostNotConnectedError());
+    if (socket) return this.exchange(socket, command, options);
+    if (!this.isConnecting) return Promise.reject(new HostNotConnectedError());
+    return new Promise((resolve, reject) => {
+      const go = (ready?: WebSocket): void => {
+        clearTimeout(timer);
+        this.waitingForHello.delete(go);
+        if (ready) this.exchange(ready, command, options).then(resolve, reject);
+        else reject(new HostNotConnectedError());
+      };
+      const timer = setTimeout(go, this.timing.readyTimeoutMs);
+      this.waitingForHello.add(go);
+    });
+  }
+
+  private endWaiting(socket?: WebSocket): void {
+    this.isConnecting = false;
+    for (const go of [...this.waitingForHello]) go(socket);
   }
 
   private exchange(
@@ -240,6 +265,7 @@ export class HostClient {
   }
 
   private write(socket: WebSocket, id: string, command: HostCommand): void {
+    this.handlers.onCommand?.(command);
     socket.send(JSON.stringify({ ...command, id, protocolVersion: PROTOCOL_VERSION }));
   }
 
@@ -273,10 +299,12 @@ export class HostClient {
       socket.terminate();
     }
     this.failWaiting();
+    this.endWaiting();
   }
 
   private async connect(): Promise<void> {
     const attempt = this.attempt;
+    this.isConnecting = true;
     const found = await findHostEndpoint(this.options.supportDir, this.options.verifyHost);
     if (attempt !== this.attempt) return;
     if (found.kind === "missing") return this.retry("hostMissing");
@@ -345,6 +373,7 @@ export class HostClient {
     const command = { type: "registerAppCapabilities", ...this.options.registration() };
     const answered = this.exchange(socket, command, { id, timeoutMs: "none" });
     this.greeted = true;
+    this.endWaiting(socket);
     answered.then(
       () => {
         if (this.socket !== socket) return;
@@ -365,6 +394,7 @@ export class HostClient {
   }
 
   private retry(status: HostConnectionStatus, endpoint?: HostEndpoint, immediately = false): void {
+    this.endWaiting();
     if (!this.running) return;
     this.handlers.onStatus(status, endpoint);
     const attempt = this.attempt;

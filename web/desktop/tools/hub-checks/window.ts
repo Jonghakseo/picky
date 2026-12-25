@@ -42,7 +42,7 @@ export const checks: HubCheck[] = [
     await page.evaluate("__hub.host.shell.isVisible.value = true");
     same(await page.evaluate("[document.querySelector('.hb-page:not([data-hidden])').id, __hub.host.navigator.state.value.isWindowVisible]"), ["hub-page-memory", true]);
   }],
-  // parity: P10-196, P10-197, P10-199
+  // parity: P10-196, P10-197, P10-199, P19-061, P19-070
   ["a link of an agent, of the shell and of a window request opens its page; another one says so", async (page, hub) => {
     await hub.open();
     const at = (): Promise<string> => page.evaluate("document.querySelector('.hb-page:not([data-hidden])').id");
@@ -115,7 +115,7 @@ export const checks: HubCheck[] = [
     await hub.settings();
     await page.until("back", `${look}[0] === 'dark' && ${look}[1] !== 'rgb(17, 34, 51)' && ${look}[2] === '13px'`);
   }],
-  // parity: P21-004, P10-218
+  // parity: P21-004, P10-218, P26-171
   ["another language changes every word of the window, and neither the place nor what is typed", async (page, hub) => {
     const pages = ["dashboard", "inbox", "meetings", "guides", "statistics", "plugins", "integrations", "vault", "memory", "calendar", "remote", "conversation", "settings"];
     const visit = async (): Promise<void> => {

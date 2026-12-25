@@ -14,6 +14,7 @@ import { openFeedback } from "../shared/feedback";
 import { identityActions, identityOf } from "../shared/identity";
 import { hasNoUsableModel, models } from "../shared/models";
 import { plugins } from "../shared/plugins";
+import { installShellCommand } from "../shared/shell-command";
 import { statistics } from "../shared/statistics";
 import { pendingCommand, usePendingTopic, useTopic } from "../topics";
 
@@ -60,7 +61,7 @@ function dashboardActions(host: HubHost): DashboardActions {
     identity: identityActions(source),
     health: healthActions(host),
     update: { run: pending, openReleaseNotes: pending, later: pending, noticeEnded: () => {} },
-    setup: { grant: pending, findApp: pending, connectAccount: () => host.openLink("picky://settings/accounts"), reinstallCommand: pending, setLoginItem: pending, openLoginItems: pending, loginItemSeen: () => {} },
+    setup: { grant: pending, findApp: pending, connectAccount: () => host.openLink("picky://settings/accounts"), reinstallCommand: () => void installShellCommand(host), setLoginItem: pending, openLoginItems: pending, loginItemSeen: () => {} },
     plugins: { install: (id) => void model.install(id), remove: (id) => void model.remove(id) },
     openPickle(id) {
       const isListed = host.shared(listed).rows.has(id);
@@ -91,6 +92,7 @@ function Dashboard({ host, parts, ...props }: HubPageProps & { host: HubHost; pa
   const memory = useKept(memoryReview(usePendingTopic<MemoryTopic>(host, "memory", isActive)));
   const expired = useKept(expiredServices(usePendingTopic<ConnectorsTopic>(host, "connectors", isActive)));
   const remote = remoteSummary(settings?.values.remoteAccess, usePendingTopic<RemoteTopic>(host, "remote", isActive));
+  const command = useTopic(host, "shellCommand", isActive);
   // The page itself asks when it comes into view, and every 30 seconds.
   useEffect(() => { if (isActive && isConnected) actions.refresh(); }, [isConnected]);
   // An account may have been connected since the page was last in view.
@@ -106,8 +108,8 @@ function Dashboard({ host, parts, ...props }: HubPageProps & { host: HubHost; pa
     // The shell does not say who is signed in to the computer yet: the greeting goes without a name.
     userName: "", identity, activity, sessions, expiredServices: expired ?? [],
     ...(health ? { health } : {}), ...(askedAt === undefined ? {} : { mainAskedAt: askedAt }), ...(jobs ? { jobs } : {}), ...(memory ? { memory } : {}), ...(remote ? { remote } : {}),
-    // Permissions, the login item and the `picky` command are the shell's to report.
-    setup: { permissions: [], hasNoUsableModel: hasNoUsableModel(host.shared(models).state.value), isCommandStale: false },
+    // Permissions and the login item are the shell's to report.
+    setup: { permissions: [], hasNoUsableModel: hasNoUsableModel(host.shared(models).state.value), isCommandStale: command?.status === "stale" },
     guides: [], plugins: recommendedPlugins(model.items.value), ...(feedback ? (feedback.isError ? { pluginError: feedback.text } : { pluginFeedback: feedback.text }) : {}),
   };
   return <DashboardPage {...props} data={data} actions={actions} parts={parts} mediaUrl={(name) => name} />;

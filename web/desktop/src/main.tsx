@@ -14,7 +14,8 @@ import { desktopApproval } from "@ui/room/vault-scope";
 import { answeredApproval } from "@ui/vault-approval/approval";
 import { ApprovalCard } from "@ui/vault-approval/ApprovalCard";
 import { DisplayStore, type KeyValueStore } from "./hud/display-state";
-import { HudPage, type HudPageProps } from "./hud/HudPage";
+import { HudInLanguage } from "./hud/HudInLanguage";
+import type { HudPageProps } from "./hud/HudPage";
 import { startHover } from "./page/hover";
 import type { DockSide } from "./tokens";
 import { displayStorage } from "./page/display-storage";
@@ -79,13 +80,13 @@ async function start(root: HTMLElement): Promise<void> {
     const kept = new Map<string, string>();
     const positions = readPositions({ getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value) });
     Object.assign(globalThis, { __picky: { source, shell, store, positions } });
-    render(<><IconSprite /><HudPage source={source} shell={shell} display={store} positions={positions} locale={locale} recorded={page ?? {}} /></>, root);
+    render(<><IconSprite /><HudInLanguage source={source} shell={shell} display={store} positions={positions} {...(params.has("lang") ? { fixed: locale } : {})} isWaiting={false} recorded={page ?? {}} /></>, root);
     return;
   }
   const storage = browserStorage();
   const source = socketSource(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/pages`);
   const display = new DisplayStore(shell.display, await displayStorage(source, shell.display));
-  render(<><IconSprite /><HudPage source={source} shell={shell} display={display} positions={readPositions(storage)} locale={locale} /></>, root);
+  render(<><IconSprite /><HudInLanguage source={source} shell={shell} display={display} positions={readPositions(storage)} /></>, root);
 }
 
 const root = document.getElementById("hud");

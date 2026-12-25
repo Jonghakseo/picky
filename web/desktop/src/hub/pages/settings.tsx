@@ -14,6 +14,7 @@ import { models } from "../shared/models";
 import { permissionRows } from "../onboarding";
 import { accountActions, accountProviders } from "../shared/accounts";
 import { limits } from "../shared/limits";
+import { manageShellCommand } from "../shared/shell-command";
 import { statistics } from "../shared/statistics";
 import { useTopic } from "../topics";
 
@@ -70,6 +71,7 @@ function settingsActions(host: HubHost): SettingsActions {
     setClassification: (isOn) => void host.shared(statistics).setClassification(isOn),
     reloadClassification: () => void host.shared(statistics).refresh(),
     resetClassification: () => void host.shared(statistics).resetClassifications(),
+    manageCommand: () => void manageShellCommand(host),
   };
 }
 

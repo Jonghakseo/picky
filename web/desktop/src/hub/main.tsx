@@ -8,6 +8,7 @@ import "./hub-page.css";
 import { usePlatformStrings } from "@ui/desktop/platform-strings";
 import { BrowserHubShell } from "../page/shell";
 import { RecordedSource, socketSource } from "../page/source";
+import { systemLanguage } from "../page/system-language";
 import { openHub } from "./host";
 import { createHub, HubPage, type Hub } from "./HubPage";
 import { lookOf, paint, speak } from "./look";
@@ -26,7 +27,7 @@ function settingsOrTimeout({ host }: Hub): Promise<void> {
 
 async function start(root: HTMLElement): Promise<void> {
   usePlatformStrings();
-  const { locale, ...look } = lookOf(undefined, navigator.language);
+  const { locale, ...look } = lookOf(undefined, systemLanguage());
   speak(locale, document.documentElement);
   const unpaint = paint(look, document.documentElement);
   const recorded = __PICKY_RECORDINGS__ && new URLSearchParams(location.search).has("recording") ? new RecordedSource({}) : undefined;

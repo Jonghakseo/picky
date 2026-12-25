@@ -112,6 +112,7 @@ export class EdgeVoice implements SpeechVoice {
     audio.then(
       (data) => {
         if (this.active !== active) return;
+        listener.synthesized?.("edge");
         active.sound = player.play({ encoding: "mp3" }, { started: () => listener.started?.("edge"), over: finish });
         active.sound.write(data);
         active.sound.end();

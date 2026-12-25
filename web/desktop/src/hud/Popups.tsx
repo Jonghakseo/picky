@@ -193,6 +193,8 @@ function Submenu({ label, items, indented, onClose }: { label: string; items: Me
 export interface DialogButton {
   label: string;
   kind?: "primary" | "danger";
+  /** Has the keyboard first, in place of the button that acts. */
+  isInitial?: true;
   onSelect: () => void;
 }
 
@@ -222,7 +224,7 @@ export function Dialog({ title, message, buttons, onClose, children }: { title: 
         {message ? <p>{message}</p> : null}
         {children}
         <div class="hud-dialog-buttons">
-          {buttons.map((button) => <button key={button.label} type="button" class={button.kind ? `is-${button.kind}` : ""} onClick={button.onSelect}>{button.label}</button>)}
+          {buttons.map((button) => <button key={button.label} type="button" class={button.kind ? `is-${button.kind}` : ""} {...(button.isInitial ? { "data-autofocus": "" } : {})} onClick={button.onSelect}>{button.label}</button>)}
         </div>
       </div>
     </div>

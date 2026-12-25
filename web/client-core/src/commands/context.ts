@@ -41,6 +41,7 @@ export interface HostService {
 
 export interface CommandContext {
   host: Pick<HostClient, "send" | "sendForOutcome" | "request" | "openStream" | "sendUnanswered">;
+  supportDir: string;
   sessions: Sessions;
   dock: Dock;
   main: MainConversation;

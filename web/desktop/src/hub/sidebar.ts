@@ -5,6 +5,7 @@ import { withDockVisible, type DockVisibility } from "@ui/hub/model/dock-control
 import type { AppSettings } from "@ui/hub/settings/model/types";
 import type { SettingChange, SettingsState } from "../../../client-core/src/page/protocol";
 import type { HubHost } from "./host";
+import { openFeedback } from "./shared/feedback";
 import { useTopic } from "./topics";
 
 export function dockVisibility(settings: SettingsState | undefined): DockVisibility {
@@ -44,7 +45,7 @@ export function useSidebar(host: HubHost): Omit<HubSidebarProps, "navigator"> {
       // Never pressed: without an updater there is no row.
       runUpdate: () => {},
       setDockVisible: (id, isVisible) => void change(dockChange(dockVisibility(host.settings.peek()), id, isVisible)),
-      sendFeedback: () => say(t("desktop.hub.actionPending")),
+      sendFeedback: () => openFeedback(host),
       setAppearance: (appearance) => void change({ path: ["appearance"], value: appearance }),
       quit: (choice) => (shell.quit ? shell.quit(choice) : say(t("desktop.hub.needsApp"))),
     },

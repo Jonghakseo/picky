@@ -171,6 +171,10 @@ export interface HostFailure {
   port?: number;
   /** Who holds the support folder. With `lifetime: "background"` the user may have it stopped (`host.stopOther`); any other ends with its own app. */
   holder?: { pid?: number; lifetime?: "app" | "background"; buildId?: string };
+  /** With `portInUse`, a moment later than the rest and only when the system named it: the program to quit. */
+  portOwner?: { pid: number; name: string };
+  /** The Node or the agentd folder is one a developer named or checked out, so `message` is for the user: no install can mend it. */
+  isDevelopment?: true;
 }
 
 export type HostServiceState =
@@ -544,9 +548,9 @@ export interface ConversationFile {
 export type ShellWindow =
   /**
    * `itemId`: an inbox item or a meeting, `atMs` a place in that meeting's recording. `section`: of the settings, as a `picky://settings/<section>`
-   * link names it.
+   * link names it. `dialog`: one that opens over whatever page is shown.
    */
-  | { kind: "hub"; page?: string; itemId?: string; section?: string; atMs?: number }
+  | { kind: "hub"; page?: string; itemId?: string; section?: string; atMs?: number; dialog?: "feedback" }
   /** `show`: the uncommitted changes, or the whole branch. Without it the window picks what has changes, else the files. */
   | { kind: "review"; sessionId: string; show?: "uncommitted" | "branch" }
   /** A tab for the message, or for the answer of a subagent's run. `noRoom`: it opened because there was no room beside the card. */
@@ -698,6 +702,8 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands,
   "host.stopOther": { args: Record<string, never>; result: Done };
   "main.send": { args: { text: string; attachments?: string[]; replyTo?: PickyReplyReference; meeting?: MessageSubject; inboxItem?: MessageSubject }; result: { contextId: string } };
   /** One main message in full. */
+  /** The Host's error log in the file manager, or the folder of the logs while there is none. */
+  "host.showLogs": { args: Record<string, never>; result: Done };
   "main.message": { args: { messageId: string }; result: MainMessage };
   "main.abort": { args: Record<string, never>; result: Done };
   "main.answer": { args: { requestId: string; value?: unknown }; result: Done };

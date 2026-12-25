@@ -174,6 +174,8 @@ const CLIENT_CORE_MODULES = new Set([
   "platform/app-support-dir",
   "platform/atomic-file",
   "platform/process-control",
+  "platform/node-launcher",
+  "platform/port-owner",
   "platform/system-language",
   "protocol",
   "protocol-base",

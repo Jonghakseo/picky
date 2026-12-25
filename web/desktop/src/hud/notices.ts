@@ -2,43 +2,21 @@
  * The page's topics as the HUD's cards and the dock's rows say them: the Host this client starts, alarms, stored credentials about to be
  * used, and the inbox (Picky/App/DaemonHealth/PickyDaemonHealthPresentation.swift, Picky/Vault/PickyVaultNoticePresentation.swift).
  */
-import { alarmCard, type AlarmCard, type ServiceAction, type ServiceNotice, type VaultNotice } from "@ui/hud-panels/model/notices";
+import { alarmCard, type AlarmCard, type ServiceNotice, type VaultNotice } from "@ui/hud-panels/model/notices";
 import { t } from "@ui/i18n";
 import { sourceText } from "@ui/hub/inbox/presentation";
-import type { AlarmsState, HostFailure, HostServiceState, InboxState, VaultNotice as WaitingUse } from "../../../client-core/src/page/protocol";
+import type { AlarmsState, HostServiceState, InboxState, VaultNotice as WaitingUse } from "../../../client-core/src/page/protocol";
 import type { AlarmNotice, MailNotice } from "../dock/model";
+import { serviceHealth } from "../page/service-health";
 
-/** The first restart usually takes a second: a card for it would only flash. */
-const FIRST_SHOWN_RESTART = 2;
-
+/** The dashboard's card says the same, with its technical line. The first action is the card's button; the rest are the Hub's. */
 export function serviceNotice(service: HostServiceState | undefined): ServiceNotice | undefined {
-  if (service?.status === "restarting" && service.attempt >= FIRST_SHOWN_RESTART) return { kind: "restarting", title: t("daemonHealth.restarting.title"), detail: t("daemonHealth.restarting.detail"), actions: [] };
-  if (service?.status !== "failed") return undefined;
-  const { failure } = service;
-  return { kind: "failed", ...failureWords(failure), actions: failureActions(failure) };
+  const health = serviceHealth(service);
+  if (!health) return undefined;
+  const { kind, title, detail, primary, secondary } = health;
+  return { kind, title, detail, actions: [...(primary ? [primary] : []), ...secondary] };
 }
 
-function failureWords({ cause, port, restartAttempts, holder }: HostFailure): { title: string; detail: string } {
-  switch (cause) {
-    // Windows keeping a port for itself reads the same to a user: something else has it. There is no wording of its own yet.
-    case "portInUse": case "portReserved": return { title: t("daemonHealth.portInUse.title", String(port ?? 0)), detail: t("daemonHealth.portInUse.detail") };
-    case "repeatedCrash": return { title: t("daemonHealth.repeatedCrash.title"), detail: t("daemonHealth.repeatedCrash.detail", restartAttempts) };
-    case "filesMissing": case "nodeUnsupported": return { title: t("daemonHealth.reinstall.title"), detail: t("daemonHealth.reinstall.detail") };
-    case "hostStopped": return { title: t("daemonHealth.hostStopped.title"), detail: t("daemonHealth.hostStopped.detail") };
-    case "otherHostRunning":
-      return holder?.lifetime === "background" ? { title: t("daemonHealth.otherHost.title"), detail: t("daemonHealth.otherHost.detail") } : { title: t("daemonHealth.otherApp.title"), detail: t("daemonHealth.otherApp.detail") };
-    case "launchFailed": return { title: t("daemonHealth.launchFailed.title"), detail: t("daemonHealth.launchFailed.detail") };
-  }
-}
-
-/** The first one is the card's button; the rest are the Hub's. */
-function failureActions({ cause, holder }: HostFailure): ServiceAction[] {
-  if (cause === "filesMissing" || cause === "nodeUnsupported") return ["openDownloadPage", "viewLogs"];
-  if (cause === "otherHostRunning" && holder?.lifetime === "background") return ["stopOtherHostAndStart", "viewLogs"];
-  return cause === "repeatedCrash" || cause === "launchFailed" ? ["retry", "reportProblem", "viewLogs"] : ["retry", "viewLogs"];
-}
-
-export const DOWNLOAD_PAGE = "https://picky.day";
 export const ALARM_SNOOZE_MINUTES = 5;
 
 export const firstAlarm = (state: AlarmsState | undefined): AlarmCard | undefined => alarmCard((state?.alarms ?? []).map(({ id, message, state: held, fireAt }) => ({ id, message, state: held, fireAt })));

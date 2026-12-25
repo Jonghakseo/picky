@@ -296,6 +296,7 @@ export class ClientCore {
       settings: this.settings,
       voice: this.voice,
       drafts: this.drafts,
+      supportDir: options.supportDir,
       displays: this.stores.displays,
       positions: this.stores.positions,
       slashCommands: this.slashCommands,

@@ -19,10 +19,11 @@ import { MinimizedDock, Rail } from "../dock/Rail";
 import { MeetingPanel } from "./MeetingPanel";
 import { ArchivedPopover } from "./ArchivedPopover";
 import { CornerNotices } from "./CornerNotices";
-import { ALARM_SNOOZE_MINUTES, dockAlarm, dockMail, DOWNLOAD_PAGE, firstAlarm, serviceNotice } from "./notices";
+import { ALARM_SNOOZE_MINUTES, dockAlarm, dockMail, firstAlarm, serviceNotice } from "./notices";
 import { PanelWindowView, usePanelWindows } from "./Windows";
 import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName } from "../dock/text";
 import { connectionText } from "../page/connection-text";
+import { DOWNLOAD_PAGE } from "../page/service-health";
 import type { HudShell } from "../page/shell";
 import { topicSignal, type PageSource } from "../page/source";
 import { readReport, reportedMessage } from "../report/documents";
@@ -450,6 +451,8 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
           if (action === "retry") void change("host.retry", {});
           else if (action === "openDownloadPage") shell.openExternal(DOWNLOAD_PAGE);
           else if (action === "stopOtherHostAndStart") setQuestion({ kind: "stopOtherHost" });
+          else if (action === "viewLogs") void change("host.showLogs", {});
+          else if (action === "reportProblem") void openWindow({ kind: "hub", dialog: "feedback" });
           else openHub("dashboard");
         }}
       />
@@ -553,7 +556,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       return <Dialog title={title} message={help} onClose={close} buttons={[{ label: t("common.close"), kind: "primary", onSelect: close }]}><p class="hud-dialog-path">{asked.path}</p></Dialog>;
     }
     if (asked.kind === "stopOtherHost") {
-      return <Dialog title={t("daemonHealth.otherHost.confirm.title")} message={t("daemonHealth.otherHost.confirm.body")} onClose={close} buttons={[{ label: t("common.cancel"), onSelect: close }, { label: t("daemonHealth.otherHost.confirm.stop"), kind: "danger", onSelect: () => { close(); void change("host.stopOther", {}); } }]} />;
+      return <Dialog title={t("daemonHealth.otherHost.confirm.title")} message={t("daemonHealth.otherHost.confirm.body")} onClose={close} buttons={[{ label: t("common.cancel"), isInitial: true, onSelect: close }, { label: t("daemonHealth.otherHost.confirm.stop"), kind: "danger", onSelect: () => { close(); void change("host.stopOther", {}); } }]} />;
     }
     const group = groupWithId(layout, asked.groupId);
     if (!group) return null;

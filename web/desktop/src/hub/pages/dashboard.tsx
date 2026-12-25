@@ -10,6 +10,7 @@ import { weekRules } from "@ui/hub/statistics/calendar";
 import { DOWNLOAD_PAGE, serviceHealth } from "../../page/service-health";
 import type { HubHost, HubPageModule } from "../host";
 import { dashboardActivity, dashboardSessions, expiredServices, jobsRead, mainAskedAt, memoryReview, recommendedPlugins, remoteSummary, type ConnectorsTopic, type CronJobsTopic, type MemoryTopic, type RemoteTopic } from "../shared/dashboard";
+import { openFeedback } from "../shared/feedback";
 import { identityActions, identityOf } from "../shared/identity";
 import { hasNoUsableModel, models } from "../shared/models";
 import { plugins } from "../shared/plugins";
@@ -24,9 +25,9 @@ function useKept<Value>(value: Value | undefined): Value | undefined {
 }
 
 function healthActions(host: HubHost): (action: HealthAction) => void {
-  const run = async (name: "host.retry" | "host.stopOther"): Promise<void> => {
+  const run = async (name: "host.retry" | "host.stopOther" | "host.showLogs"): Promise<void> => {
     const outcome = await host.source.command(name, {});
-    if (!outcome.ok) host.say(t("desktop.action.failed", outcome.error.message));
+    if (!outcome.ok) host.say(outcome.error.code === "noShell" ? t("desktop.hub.needsApp") : t("desktop.action.failed", outcome.error.message));
   };
   return (action) => {
     switch (action) {
@@ -35,7 +36,9 @@ function healthActions(host: HubHost): (action: HealthAction) => void {
       case "stopOtherHostAndStart": return void confirm(host.modals, {
         title: t("daemonHealth.otherHost.confirm.title"), message: t("daemonHealth.otherHost.confirm.body"), confirmTitle: t("daemonHealth.otherHost.confirm.stop"), onConfirm: () => void run("host.stopOther"),
       });
-      case "reportProblem": case "viewLogs": case "switchNow": return host.say(t("desktop.hub.actionPending"));
+      case "viewLogs": return void run("host.showLogs");
+      case "reportProblem": return openFeedback(host);
+      case "switchNow": return host.say(t("desktop.hub.actionPending"));
     }
   };
 }

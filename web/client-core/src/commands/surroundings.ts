@@ -8,6 +8,7 @@ import type { HostFrame } from "../host/host-client";
 import type { CommandName } from "../page/protocol";
 import type { ShellPort } from "../shell/port";
 import { jsonBytes } from "../topics/budget";
+import { showLogs } from "../desktop/show-logs";
 import { CommandRefusal, Folder, Id, MAX_TEXT_CHARS, Nothing, OnSession, sendToHost, type CommandContext, type HostService, type Rows } from "./context";
 import { DisplayId } from "./voice";
 
@@ -19,7 +20,7 @@ const FilePath = z.string().min(1).max(4_096);
 const PullRequest = OnSession.extend({ repo: GithubRepoSchema, number: GithubNumberSchema });
 const StyleId = z.string().min(1).max(100);
 const Window = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("hub"), page: Id.optional(), itemId: Id.optional(), section: Id.optional(), atMs: z.number().int().nonnegative().optional() }),
+  z.object({ kind: z.literal("hub"), page: Id.optional(), itemId: Id.optional(), section: Id.optional(), atMs: z.number().int().nonnegative().optional(), dialog: z.literal("feedback").optional() }),
   ...DOCUMENT_WINDOWS,
   z.object({ kind: z.literal("quickInput"), at: z.object({ x: z.number(), y: z.number() }).optional() }),
 ]);
@@ -121,6 +122,7 @@ export const SURROUNDINGS_ROWS: Rows<Exclude<Extract<CommandName, `file.${string
 
   "host.retry": { args: Nothing, run: async (_args, context) => onService(context, (service) => service.retry()) },
   "host.stopOther": { args: Nothing, run: async (_args, context) => onService(context, (service) => service.stopOtherHostAndStart()) },
+  "host.showLogs": { args: Nothing, run: (_args, context) => done(showLogs(shellOf(context), context.supportDir)) },
 
   "shell.openWindow": { args: z.object({ window: Window }), run: ({ window }, context) => done(isDocument(window) ? context.documents.open(window, shellOf(context)) : shellOf(context).openWindow(window)) },
   "shell.openLink": {

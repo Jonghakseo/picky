@@ -554,7 +554,7 @@ try {
       await page.until("a file that cannot be opened is named", "document.querySelector('.hud-dialog')?.innerText.includes('/Users/me/shot.svg') && document.querySelector('.hud-dialog h2').innerText === 'File not found'");
     }],
     ["notices stand in the corner, and the alarm only while no dock rings", async (page) => {
-      // parity: P04-133, P04-134, P04-138, P04-139, P04-140, P05-194, P05-195, P08-182
+      // parity: P04-133, P04-134, P04-138, P04-139, P04-140, P05-194, P05-195, P08-182, P19-004, P19-012
       await start(page, "notices", { lang: "en" });
       await answers(page, { "vault.resolveNotice": `() => (${REFUSED})`, "shell.openWindow": NO_SHELL });
       await page.until("two cards", "document.querySelectorAll('.hud-corner').length === 2");
@@ -565,6 +565,16 @@ try {
       await page.until("it says that the use goes ahead", has('[data-corner="vault"] .pn-notice-failure'));
       await page.evaluate("[...document.querySelectorAll('[data-corner=service] button')].at(-1).click()");
       same(await sent(page, "host.retry"), [{}]);
+      const setService = (failure: string): Promise<unknown> => page.evaluate(`(() => { const { source } = __picky; let state; source.subscribe('connection', (next) => { state = next; })(); source.set('connection', { ...state, service: { status: 'failed', failure: { message: '', restartAttempts: 0, ${failure} } } }); })()`);
+      await setService("cause: 'otherHostRunning', holder: { lifetime: 'background', pid: 42 }");
+      await page.until("another Picky is named", "document.querySelector('[data-corner=service]').innerText.includes('Another Picky is running background work')");
+      await page.evaluate("[...document.querySelectorAll('[data-corner=service] button')].at(-1).click()");
+      await page.until("it is asked first, and Return would decline", "document.querySelector('.hud-dialog') && document.activeElement?.innerText === 'Cancel'");
+      same(await sent(page, "host.stopOther"), []);
+      await page.evaluate("document.querySelector('.hud-dialog .is-danger').click()");
+      same(await sent(page, "host.stopOther"), [{}]);
+      await setService("cause: 'portInUse', port: 17631, portOwner: { pid: 7, name: 'Fiddler' }");
+      await page.until("the program is named", "document.querySelector('[data-corner=service]').innerText.includes('Fiddler (PID 7)')");
       await press(page, "[data-corner=service] .pn-notice-dismiss");
       await page.until("closed, it leaves its place to the next", "document.querySelector('[data-corner=service]') === null && document.querySelector('[data-corner=vault]').getBoundingClientRect().y < 60");
       await page.move(await page.centre(".dock-utilities"));

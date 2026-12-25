@@ -81,13 +81,19 @@ export const checks: HubCheck[] = [
     same(await page.evaluate(`document.querySelector("#hub-page-dashboard .hd-setup")`), null);
   }],
   ["dashboard: the local service's trouble has its card, and stopping another Picky is asked first", async (page, hub) => {
-    await openPage(page, hub, "dashboard", { "host.stopOther": null });
+    // parity: P19-012, P19-019, P19-020, P19-021
+    await openPage(page, hub, "dashboard", { "host.stopOther": null, "host.showLogs": null });
     await hub.set("connection", { status: "hostMissing", sessions: "pending", everLoaded: false, host: null, service: { status: "failed", failure: { cause: "otherHostRunning", message: "raw", restartAttempts: 0, holder: { lifetime: "background", pid: 42 } } } });
     await page.until("the card", `document.querySelector("#hub-page-dashboard .hd-health[data-failed]")?.textContent.includes("PID 42")`);
     await page.evaluate(`document.querySelector("#hub-page-dashboard .hd-health-buttons button").click()`);
     await page.until("the question", `document.querySelector("[role=dialog] .hb-confirm")`);
     same(await sent(page, "host.stopOther"), []);
+    await page.until("Return would decline", `document.activeElement?.textContent === "Cancel"`);
     await page.evaluate(`[...document.querySelectorAll("[role=dialog] .hb-confirm button")].at(-1).click()`);
     await page.until("it is stopped", "__hub.source.sent.some(({ name }) => name === 'host.stopOther')");
+    await page.evaluate(`[...document.querySelectorAll("#hub-page-dashboard .hd-health-buttons button")].at(-1).click()`);
+    await page.until("the logs are shown", "__hub.source.sent.some(({ name }) => name === 'host.showLogs')");
+    await hub.set("connection", { status: "connected", sessions: "complete", everLoaded: true, host: null, service: { status: "running", pid: 1, port: 2 } });
+    await page.until("the card left", `!document.querySelector("#hub-page-dashboard .hd-health")`);
   }],
 ];

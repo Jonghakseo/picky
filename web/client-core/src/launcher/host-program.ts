@@ -29,6 +29,8 @@ export interface HostProgram {
   arguments: string[];
   folder: string;
   build: BuildInfo;
+  /** A checkout, not what was installed. */
+  isFromSources: boolean;
 }
 
 export class HostFilesMissing extends Error {}
@@ -43,8 +45,8 @@ export function findHostProgram(agentdRoot: string, environment: NodeJS.ProcessE
   if (!existsSync(join(agentdRoot, "package.json"))) throw new HostFilesMissing(`picky-agentd was not found at ${agentdRoot}.`);
   const built = join(agentdRoot, "dist", "host", "index.js");
   const source = join(agentdRoot, "src", "host", "index.ts");
-  if (existsSync(source)) return { node, arguments: ["--import=tsx", source], folder: agentdRoot, build: readBuildInfo(join(agentdRoot, "src")) };
-  if (existsSync(built)) return { node, arguments: [built], folder: agentdRoot, build: readBuildInfo(join(agentdRoot, "dist")) };
+  if (existsSync(source)) return { node, arguments: ["--import=tsx", source], folder: agentdRoot, build: readBuildInfo(join(agentdRoot, "src")), isFromSources: true };
+  if (existsSync(built)) return { node, arguments: [built], folder: agentdRoot, build: readBuildInfo(join(agentdRoot, "dist")), isFromSources: false };
   throw new HostFilesMissing(`The Host of picky-agentd was not found in ${agentdRoot}.`);
 }
 

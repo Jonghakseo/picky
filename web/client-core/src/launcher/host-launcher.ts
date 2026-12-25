@@ -22,12 +22,13 @@ import { HOST_ALREADY_RUNNING_EXIT_CODE, hostOfFolder, type HostHolder } from "@
 import { HOST_RETIRE_EXIT_CODE } from "@src/host/lifecycle-protocol";
 import { logsDir } from "@src/host/log-files";
 import { writeFileAtomicSync } from "@src/platform/atomic-file";
+import { findPortOwner, type PortOwner } from "@src/platform/port-owner";
 import { forceKill, isPidAlive, requestTermination } from "@src/platform/process-control";
 import type { HostService } from "../commands/context";
 import { findHostEndpoint, isOwnLiveHost, type HostEndpoint, type VerifyHost } from "../host/connection-info";
 import { HostControl } from "../host/host-control";
 import { errorMessage, silentLog, type Log } from "../log";
-import type { HostFailureCause, HostServiceState } from "../page/protocol";
+import type { HostFailure, HostFailureCause, HostServiceState } from "../page/protocol";
 import { findHostProgram, HostFilesMissing, hostEnvironment, nodeHostStarter, type HostExit, type HostProcess, type HostProgram, type HostStarter } from "./host-program";
 import { HostLogs, HostOutput, type HostDiagnosis } from "./host-output";
 
@@ -68,6 +69,8 @@ export interface HostLauncherOptions {
   onState(state: HostServiceState): void;
   /** A tool in a daemon asked the terminal to copy this. */
   onClipboard?(text: string): void;
+  /** Who listens on a port that the Host could not have. */
+  portOwner?(port: number): Promise<PortOwner | undefined>;
   /** Tests replace how a process starts. */
   starter?(program: HostProgram): HostStarter;
   timing?: Partial<LauncherTiming>;
@@ -78,6 +81,7 @@ interface Run {
   process: HostProcess;
   output: HostOutput;
   startedAt: number;
+  isFromSources: boolean;
   exited: Promise<void>;
 }
 
@@ -155,7 +159,7 @@ export class HostLauncher implements HostSupervision {
       program = findHostProgram(this.options.agentdRoot, this.environment);
     } catch (error) {
       if (!(error instanceof HostFilesMissing)) throw error;
-      return this.fail("filesMissing", error.message);
+      return this.fail("filesMissing", error.message, { isDevelopment: this.namesOwnNode });
     }
     const other = await this.otherHost();
     if (!isCurrent()) return;
@@ -174,7 +178,7 @@ export class HostLauncher implements HostSupervision {
       if (isCurrent()) this.setState({ status: "running", pid: started.pid, port });
     });
     let markExited = (): void => {};
-    const run: Run = { process: started, output, startedAt: Date.now(), exited: new Promise((resolve) => { markExited = resolve; }) };
+    const run: Run = { process: started, output, startedAt: Date.now(), isFromSources: program.isFromSources, exited: new Promise((resolve) => { markExited = resolve; }) };
     // Nobody but this process reads the daemons' terminal requests (P21-058). An earlier run's late ones are dropped (P21-057).
     const terminal = new TerminalClipboardFilter((text) => { if (isCurrent()) this.options.onClipboard?.(text); });
     started.onOutput((stream, chunk) => {
@@ -197,7 +201,7 @@ export class HostLauncher implements HostSupervision {
     this.lastDiagnosis = diagnosis;
     this.log("host exited", { code: code ?? undefined, signal: signal ?? undefined });
     if (code === HOST_ALREADY_RUNNING_EXIT_CODE) return await this.besideOtherHost(diagnosis.holder, generation);
-    if (diagnosis.nodeTooOld) return this.fail("nodeUnsupported", `Node ${diagnosis.nodeTooOld.installed} is too old. ${diagnosis.nodeTooOld.required} or newer is needed.`, { code });
+    if (diagnosis.nodeTooOld) return this.fail("nodeUnsupported", `Node ${diagnosis.nodeTooOld.installed} is too old. ${diagnosis.nodeTooOld.required} or newer is needed.`, { code, isDevelopment: this.namesOwnNode || run.isFromSources });
     if (code === 0) return this.fail("hostStopped", "The Host was asked to stop.", { code });
     const wasStable = Date.now() - run.startedAt >= this.timing.stableAfterMs;
     if (wasStable) this.retirements = 0;
@@ -213,7 +217,7 @@ export class HostLauncher implements HostSupervision {
     if (this.attempts >= MAX_ATTEMPTS) {
       const { portTaken, portReserved, launchFailed } = this.lastDiagnosis;
       if (portReserved !== undefined) return this.fail("portReserved", `Windows reserves port ${portReserved}.`, { code, port: portReserved });
-      if (portTaken !== undefined) return this.fail("portInUse", `Port ${portTaken} is in use.`, { code, port: portTaken });
+      if (portTaken !== undefined) return this.fail("portInUse", `Port ${portTaken} is in use.`, { code, port: portTaken, namesOwner: true });
       return this.fail(launchFailed ? "launchFailed" : "repeatedCrash", launchFailed ? "The Host could not be started." : "The Host ended again and again.", { code });
     }
     this.attempts += 1;
@@ -279,12 +283,24 @@ export class HostLauncher implements HostSupervision {
     }
   }
 
-  private fail(cause: HostFailureCause, message: string, more: { code?: number | null | undefined; port?: number; holder?: HostHolder } = {}): void {
-    const { code, port, holder } = more;
-    this.setState({
-      status: "failed",
-      failure: { cause, message, restartAttempts: this.attempts, ...(typeof code === "number" ? { lastExitCode: code } : {}), ...(port === undefined ? {} : { port }), ...(holder ? { holder } : {}) },
-    });
+  private get namesOwnNode(): boolean {
+    return (this.environment.PICKY_NODE_PATH ?? "").trim() !== "";
+  }
+
+  private fail(cause: HostFailureCause, message: string, more: { code?: number | null | undefined; port?: number; holder?: HostHolder; isDevelopment?: boolean; namesOwner?: boolean } = {}): void {
+    const { code, port, holder, isDevelopment, namesOwner } = more;
+    const failure: HostFailure = {
+      cause, message, restartAttempts: this.attempts,
+      ...(typeof code === "number" ? { lastExitCode: code } : {}), ...(port === undefined ? {} : { port }), ...(holder ? { holder } : {}), ...(isDevelopment ? { isDevelopment } : {}),
+    };
+    this.setState({ status: "failed", failure });
+    if (namesOwner && port !== undefined) void this.namePortOwner(failure, port);
+  }
+
+  /** The failure is told at once and named when the system answers, unless the user tried again meanwhile. */
+  private async namePortOwner(failure: HostFailure, port: number): Promise<void> {
+    const portOwner = await (this.options.portOwner ?? findPortOwner)(port);
+    if (portOwner && this.current.status === "failed" && this.current.failure === failure) this.setState({ status: "failed", failure: { ...failure, portOwner } });
   }
 
   private setState(state: HostServiceState): void {

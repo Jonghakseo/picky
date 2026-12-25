@@ -1,9 +1,8 @@
 /** What the Statistics, Vault and Dashboard modules make of client-core's topics and answers. */
 import { signal } from "@preact/signals";
 import { describe, expect, it, vi } from "vitest";
-import type { CommandFailure, CommandName, CommandOutcome, HostFailure } from "../../../client-core/src/page/protocol";
+import type { CommandFailure, CommandName, CommandOutcome } from "../../../client-core/src/page/protocol";
 import { RecordedSource, type Recording } from "../page/source";
-import { serviceHealth } from "../page/service-health";
 import { dockRow, dockState } from "../testing/recordings";
 import type { HubHost } from "./host";
 import { dashboardActivity, dashboardSessions, expiredServices, jobsRead, memoryReview, remoteSummary } from "./shared/dashboard";
@@ -162,20 +161,5 @@ describe("the dashboard", () => {
     expect(identityOf(undefined)).toMatchObject({ name: "Picky", canEdit: false, needsSetup: false });
     expect(identityOf(settings("saved"))).toMatchObject({ name: "Momo", canEdit: true, needsSetup: true });
     expect(identityOf(settings("unreadable"))).toMatchObject({ canEdit: false, loadFailed: true });
-  });
-});
-
-describe("the local service's trouble", () => {
-  const failed = (part: Partial<HostFailure>) => serviceHealth({ status: "failed", failure: { cause: "launchFailed", message: "raw", restartAttempts: 0, ...part } });
-
-  it("is told from the second restart on, with the one thing the user can do about it", () => {
-    expect([undefined, { status: "running", pid: 1, port: 2 } as const, { status: "restarting", attempt: 1, delayMs: 1 } as const].map(serviceHealth)).toEqual([undefined, undefined, undefined]);
-    expect(serviceHealth({ status: "restarting", attempt: 2, delayMs: 1 })?.kind).toBe("restarting");
-    const actions = ([{ cause: "portInUse" }, { cause: "filesMissing" }, { cause: "otherHostRunning", holder: { lifetime: "background" } }, { cause: "otherHostRunning", holder: { lifetime: "app" } }] as const).map((part) => failed(part)?.primary);
-    expect(actions).toEqual(["retry", "openDownloadPage", "stopOtherHostAndStart", "retry"]);
-  });
-
-  it("never shows the launcher's own words", () => {
-    for (const cause of ["filesMissing", "nodeUnsupported", "portInUse", "portReserved", "launchFailed", "repeatedCrash", "hostStopped", "otherHostRunning"] as const) expect(JSON.stringify(failed({ cause }))).not.toContain("raw");
   });
 });

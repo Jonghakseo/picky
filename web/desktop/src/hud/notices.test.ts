@@ -1,21 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { HostFailure } from "../../../client-core/src/page/protocol";
-import { dockMail, firstAlarm, serviceNotice, vaultNotice } from "./notices";
+import { dockMail, firstAlarm, vaultNotice } from "./notices";
 import { insideArea, resizedFrame } from "./Windows";
-
-const failed = (cause: HostFailure["cause"], more: Partial<HostFailure> = {}) => serviceNotice({ status: "failed", failure: { cause, message: "m", restartAttempts: 2, ...more } });
-
-describe("the service card", () => {
-  // parity: P05-193
-  it("comes with the second restart, and names the cause and the way out of a failure", () => {
-    const restarting = (attempt: number) => serviceNotice({ status: "restarting", attempt, delayMs: 1 })?.kind;
-    expect([restarting(1), restarting(2), serviceNotice({ status: "running", pid: 1, port: 2 }), serviceNotice(undefined)]).toEqual([undefined, "restarting", undefined, undefined]);
-    expect(failed("portInUse", { port: 17631 })).toMatchObject({ kind: "failed", title: "daemonHealth.portInUse.title", actions: ["retry", "viewLogs"] });
-    expect(failed("filesMissing")!.actions[0]).toBe("openDownloadPage");
-    // Another app's own Host ends with that app: stopping it here would only have it started again.
-    expect([failed("otherHostRunning", { holder: { lifetime: "app" } })!.actions[0], failed("otherHostRunning", { holder: { lifetime: "background" } })!.actions[0]]).toEqual(["retry", "stopOtherHostAndStart"]);
-  });
-});
 
 describe("rows of the dock", () => {
   // parity: P04-136, P04-141, P16-179

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { isPidAlive } from "@src/platform/process-control";
 import type { HostServiceState } from "../page/protocol";
 import { until } from "../testing/fake-host";
-import { HostLauncher, type LauncherTiming } from "./host-launcher";
+import { HostLauncher, type HostLauncherOptions, type LauncherTiming } from "./host-launcher";
 import { findHostProgram, nodeHostStarter, type HostExit, type HostProcess, type HostStarter } from "./host-program";
 
 /** Above every pid of these systems: nobody runs behind it. */
@@ -26,7 +26,7 @@ class FakeProcess implements HostProcess {
   ends(code: number | null): void { this.exit({ code, signal: code === null ? "SIGKILL" : null }); }
 }
 
-async function launcher(timing: Partial<LauncherTiming> = {}, files = true, real?: HostStarter) {
+async function launcher(timing: Partial<LauncherTiming> = {}, files = true, real?: HostStarter, more: Pick<HostLauncherOptions, "portOwner"> & { environment?: NodeJS.ProcessEnv } = {}) {
   const root = await mkdtemp(join(tmpdir(), "picky-launcher-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   if (files) {
@@ -41,7 +41,9 @@ async function launcher(timing: Partial<LauncherTiming> = {}, files = true, real
   const made = new HostLauncher({
     supportDir: join(root, "support"),
     agentdRoot: root,
-    environment: { PATH: "/bin", PICKY_AGENTD_SESSION_ID: "leaked" },
+    portOwner: async () => undefined,
+    ...more,
+    environment: { PATH: "/bin", PICKY_AGENTD_SESSION_ID: "leaked", ...more.environment },
     onState: (state) => void states.push(state),
     onClipboard: (text) => void copied.push(text),
     starter: () => real ?? ({
@@ -165,9 +167,9 @@ describe("which Host runs", () => {
     expect(() => findHostProgram(gone, {})).toThrow(`picky-agentd was not found at ${gone}.`);
   });
 
-  // parity: P21-060
+  // parity: P21-060, P20-220
   it("is ended when it does not answer a stop, while this process goes on", async () => {
-    const stuck = nodeHostStarter({ node: process.execPath, arguments: ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('picky-host listening on 127.0.0.1:1')"], folder: tmpdir(), build: {} as never });
+    const stuck = nodeHostStarter({ node: process.execPath, arguments: ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('picky-host listening on 127.0.0.1:1')"], folder: tmpdir(), build: {} as never, isFromSources: false });
     const { made } = await launcher({ stopGraceMs: 100, terminateGraceMs: 300 }, true, stuck);
     made.start();
     await until("it runs", () => made.state.status === "running", 20_000);
@@ -211,6 +213,56 @@ describe("what keeps the Host from running", () => {
     refused.refuse();
     refused.made.start();
     await until("it cannot be started", () => failure(refused.made)?.cause === "launchFailed");
+  });
+
+  // parity: P19-004, P19-005, P19-006
+  it("names the program that has the port when the system answers, unless the user tried again meanwhile", async () => {
+    const asked: Array<{ port: number; answer: (owner?: { pid: number; name: string }) => void }> = [];
+    const { made, nextRun, states } = await launcher({}, true, undefined, { portOwner: (port) => new Promise((answer) => { asked.push({ port, answer }); }) });
+    let runs = 0;
+    const loseThePort = async () => {
+      for (let run = 1; run <= 6; run += 1) {
+        const process = await nextRun(runs += 1);
+        process.says("Error: listen EADDRINUSE: address already in use 127.0.0.1:17631\n", "stderr");
+        process.ends(1);
+      }
+      await until("the port is told", () => failure(made)?.cause === "portInUse");
+    };
+    made.start();
+    await loseThePort();
+    expect([asked.map(({ port }) => port), failure(made)!.portOwner]).toEqual([[17631], undefined]);
+    made.retry();
+    await loseThePort();
+    asked[0]!.answer({ pid: 7, name: "Late" });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(failure(made)!.portOwner).toBeUndefined();
+    asked[1]!.answer({ pid: 8, name: "Proxy" });
+    await until("it has a name", () => failure(made)?.portOwner?.name === "Proxy");
+    expect(failure(made)).toMatchObject({ cause: "portInUse", port: 17631, restartAttempts: 5 });
+    expect(JSON.stringify(states)).not.toContain("Late");
+  });
+
+  // parity: P19-009, P19-010
+  it("knows a developer's own Node from an install that broke", async () => {
+    const outcome = async (environment: NodeJS.ProcessEnv, sources = false) => {
+      const { made, root, nextRun } = await launcher({}, true, undefined, { environment });
+      if (sources) {
+        await mkdir(join(root, "src", "host"), { recursive: true });
+        await writeFile(join(root, "src", "host", "index.ts"), "");
+      }
+      made.start();
+      if (made.state.status !== "failed") {
+        const host = await nextRun(1);
+        host.says("PICKY_UNSUPPORTED_NODE:20.1.0:required=22.19.0\n", "stderr");
+        host.ends(2);
+        await until("it failed", () => failure(made) !== undefined);
+      }
+      return [failure(made)!.cause, failure(made)!.isDevelopment];
+    };
+    expect(await outcome({ PICKY_NODE_PATH: "/nowhere/node" })).toEqual(["filesMissing", true]);
+    expect(await outcome({ PICKY_NODE_PATH: process.execPath })).toEqual(["nodeUnsupported", true]);
+    expect(await outcome({}, true)).toEqual(["nodeUnsupported", true]);
+    expect(await outcome({})).toEqual(["nodeUnsupported", undefined]);
   });
 
   // parity: P21-069, P21-070, P21-071

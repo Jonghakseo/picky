@@ -9,6 +9,7 @@ import type { HubPageEntry } from "@ui/hub/shell/registry";
 import type { ConnectionState, DockState, SettingsState, Topic, TopicState } from "../../../client-core/src/page/protocol";
 import type { HubOpening, HubShell } from "../page/shell";
 import { topicSignal, type PageSource } from "../page/source";
+import { openFeedback } from "./shared/feedback";
 import { mainDraft } from "./shared/main-draft";
 
 export interface HubHost {
@@ -71,6 +72,7 @@ export function createHubHost({ source, shell, navigator, modals, say }: Pick<Hu
 /** Follows a request of the shell or of client-core. */
 export function openHub(host: HubHost, opening: HubOpening): void {
   if ("url" in opening) return host.openLink(opening.url);
+  if (opening.dialog === "feedback") openFeedback(host);
   const link = linkOf(opening);
   if (link) host.navigator.send({ type: "open", link });
 }

@@ -1,7 +1,8 @@
 /**
  * What goes wrong with a voice service and what the user is told: `OpenAIAudioProviderError` and its siblings,
- * `OpenAICompatibleRateLimit`, and `PickyDiagnosticTextRedactor`, which keeps keys that a service repeats out of the message.
+ * `OpenAICompatibleRateLimit`. Keys that a service repeats stay out of the message.
  */
+import { redacted } from "@src/domain/diagnostic-redaction";
 import type { LogFields } from "../log";
 import type { VoiceLanguage } from "./voice-text";
 import { voiceText } from "./voice-text";
@@ -28,23 +29,6 @@ export function problemFields(error: unknown): LogFields {
     ...(error.status === undefined ? {} : { status: error.status }),
     ...(limit ? { limit: limit.kind, ...(limit.retryAfter === undefined ? {} : { retryAfter: Math.ceil(limit.retryAfter) }), ...(limit.headers === undefined ? {} : { rateLimit: limit.headers }) } : {}),
   };
-}
-
-const SECRETS: readonly (readonly [RegExp, string])[] = [
-  [/(?:\\?")(api[_-]?key|apikey|token|target_token|notifytoken|secret|password|authorization)(?:\\?")\s*:\s*(?:\\?")(?:\\.|[^"\\])*(?:\\?")/gi, "<redacted>"],
-  [/\b(api[_-]?key|apikey|token|target_token|notifytoken|secret|password|authorization)\s*[:=]\s*"?[^\s,"'}]+"?/gi, "<redacted>"],
-  [/Authorization:\s*Bearer\s+[^\s,"'}]+/gi, "<redacted>"],
-  [/xoxb-[A-Za-z0-9-]+/g, "<redacted>"],
-  [/https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]+/g, "<redacted>"],
-  [/sk-[A-Za-z0-9_-]{20,}/g, "<redacted>"],
-  [/\b(?:bot)?\d{6,20}:[A-Za-z0-9_-]{30,}/g, "<redacted>"],
-  [/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, "<redacted>"],
-  [/\/Users\/[^/\s"',}]+/g, "/Users/<redacted-user>"],
-  [/\/private\/var\/folders\/[^/\s"',}]+\/[^/\s"',}]+\/[^/\s"',}]+/g, "/private/var/folders/<redacted>/<redacted>/<redacted>"],
-];
-
-export function redacted(text: string): string {
-  return SECRETS.reduce((rest, [pattern, replacement]) => rest.replace(pattern, replacement), text);
 }
 
 const SHOWN_BODY_CHARACTERS = 200;

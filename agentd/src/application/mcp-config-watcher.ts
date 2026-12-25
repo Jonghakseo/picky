@@ -13,11 +13,17 @@ import { logAgentd } from "../local-log.js";
  * watcher event that follows finds the same content and stays silent. The directory is watched
  * rather than the file so atomic saves (write a temp file, rename it over) and a file created
  * later are both seen.
+ *
+ * The file is also reread on an interval, because on macOS the watcher loses changes. Node watches a directory through
+ * FSEvents: `fs.watch` returns before its stream runs, and Node restarts that one stream whenever any directory watcher in
+ * the process opens or closes. A change around either moment can go unreported, not just late.
  */
 export interface McpConfigWatcherOptions {
   configPath: () => string;
   onChange: () => void;
   debounceMs?: number;
+  /** How often the file is reread for a change the directory watcher lost. */
+  recheckMs?: number;
   /** Test seam; defaults to `fs.watch` on the directory. Returns a closer. */
   watchDirectory?: (directory: string, listener: (filename: string | null) => void) => () => void;
   /** Test seam; returns undefined when the file does not exist or cannot be read. */
@@ -28,6 +34,7 @@ export class McpConfigWatcher {
   private lastContent: string | undefined;
   private closeWatcher?: () => void;
   private debounceTimer?: NodeJS.Timeout;
+  private recheckTimer?: NodeJS.Timeout;
   private started = false;
 
   constructor(private readonly options: McpConfigWatcherOptions) {}
@@ -45,15 +52,19 @@ export class McpConfigWatcher {
         this.scheduleCheck();
       });
     } catch (error) {
-      // Hub and `picky mcp-add` writes still announce themselves through `check()`.
+      // Hub and `picky mcp-add` writes still announce themselves through `check()`; the recheck finds the rest.
       logAgentd("mcp config watch unavailable", { error: error instanceof Error ? error.message : String(error) });
     }
+    this.recheckTimer = setInterval(() => this.recheck(), this.options.recheckMs ?? 5_000);
+    this.recheckTimer.unref?.();
   }
 
   stop(): void {
     this.started = false;
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     this.debounceTimer = undefined;
+    if (this.recheckTimer) clearInterval(this.recheckTimer);
+    this.recheckTimer = undefined;
     this.closeWatcher?.();
     this.closeWatcher = undefined;
   }
@@ -67,6 +78,12 @@ export class McpConfigWatcher {
     logAgentd("mcp config changed", { present: content === undefined ? 0 : 1 });
     this.options.onChange();
     return true;
+  }
+
+  /** Goes through the debounce like a watcher event, so a file caught halfway through a write is not announced. */
+  private recheck(): void {
+    if (this.debounceTimer || this.read(this.options.configPath()) === this.lastContent) return;
+    this.scheduleCheck();
   }
 
   private scheduleCheck(): void {

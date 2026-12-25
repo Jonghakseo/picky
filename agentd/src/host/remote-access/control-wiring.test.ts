@@ -47,8 +47,9 @@ it("sends nothing for an empty message, and names each failure as the gateway kn
   for (const request of [{ type: "mac.presence" }, { type: "dictation.transcribe", filePath: "/tmp/a", mime: "audio/mp4" }] as const) expect((await run(request)).steps).toEqual([]);
 });
 
-// parity: P24-024
+// Not as on the Mac (contracts/windows-parity/differences.jsonl): P24-024
 it("calls the computer by the name the user gave it", () => {
-  expect(["DESKTOP-7Q2", "Minji-MacBook.local", "", "n".repeat(300)].map((name) => computerName(name))).toEqual(["DESKTOP-7Q2", "Minji-MacBook", "Picky", "n".repeat(200)]);
+  expect(["DESKTOP-7Q2", "Minji-MacBook.local", "", "n".repeat(300)].map((name) => computerName(name, "darwin"))).toEqual(["DESKTOP-7Q2", "Minji-MacBook", "Mac", "n".repeat(200)]);
+  expect(computerName("", "win32")).toBe("PC");
   expect(computerName()).not.toBe("");
 });

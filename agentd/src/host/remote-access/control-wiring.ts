@@ -10,6 +10,7 @@ import { APP_SECRET_SERVICE } from "../../features/app-settings/secret-status.js
 import { DaemonNoAnswerError } from "../../gateway/daemon-link.js";
 import { mainRequestWithoutApp } from "../../gateway/main-requests.js";
 import { createSecretStore, type SecretStore } from "../../platform/keychain.js";
+import { computerKind } from "../../platform/computer-kind.js";
 import { macAppOwnsSecrets } from "../../platform/mac-app-settings.js";
 import { readClipboardText, telegramAppInstalled } from "../../platform/telegram-app.js";
 import { remoteDataDir } from "../../remote/host-remote-access.js";
@@ -33,8 +34,8 @@ export interface HostRemoteControlWiring {
   sendToPrimary: (body: Record<string, unknown>, timeoutMs: number) => Promise<void>;
 }
 
-/** What a phone calls this computer: the name the user gave it, which on a Mac's network has a suffix. */
-export const computerName = (host = hostname()): string => host.replace(/\.local$/i, "").slice(0, 200) || "Picky";
+/** What a phone calls this computer: the name the user gave it, which on a Mac's network has a suffix, else what it is. */
+export const computerName = (host = hostname(), platform?: NodeJS.Platform): string => host.replace(/\.local$/i, "").slice(0, 200) || computerKind(platform);
 
 const TICK_MS = 10_000;
 /** A tick this late means that the computer slept. */

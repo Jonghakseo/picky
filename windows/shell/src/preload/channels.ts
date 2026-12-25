@@ -12,6 +12,8 @@ export interface FromPage {
   /** The page listens for `hub:open` from now on. */
   "hub:listening": null;
   "page:external": string;
+  /** What the page had not stored yet is stored: the answer to `page:leave`. */
+  "page:left": null;
   /** The page's local storage, whole. */
   "page:storage": Record<string, string>;
 }
@@ -21,6 +23,8 @@ export interface ToPage {
   "hud:pointer": Point | null;
   "hub:state": HubWindowState;
   "hub:open": HubOpening;
+  /** Picky ends, and the window goes once the page answered. */
+  "page:leave": null;
 }
 
 /** Asked synchronously while the page's document starts. */
@@ -46,6 +50,7 @@ export const VALID: { [Channel in keyof FromPage]: (value: unknown) => boolean }
   "hub:quit": (value) => typeof value === "string" && QUIT_CHOICES.includes(value),
   "hub:listening": isNothing,
   "page:external": (value) => isText(value, 8_192),
+  "page:left": isNothing,
   "page:storage": (value) => isRecord(value) && Object.values(value).every((text) => typeof text === "string") && JSON.stringify(value).length <= MAX_STORAGE_CHARS,
 };
 

@@ -115,6 +115,13 @@ export function refusePermissionsOf(window: PageWindow): void {
   target.setPermissionCheckHandler((_contents, permission) => permission === "clipboard-sanitized-write");
 }
 
+/** A window whose page may ask for nothing. */
+export function createPage(options: PageWindowOptions, log: Log): PageWindow {
+  const window = new PageWindow(options, log);
+  refusePermissionsOf(window);
+  return window;
+}
+
 /** Messages of all windows, each to the one it came from. What is not valid, or not from a page of ours, is dropped. */
 export class PageMessages {
   private readonly windows = new Map<PageWindow, { name: string; listener(channel: keyof FromPage, value: unknown): void }>();

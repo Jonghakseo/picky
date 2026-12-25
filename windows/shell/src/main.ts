@@ -20,7 +20,7 @@ import { helperPointerHook } from "./native/pointer-helper";
 import { foreground, startPointerHook } from "./native/pointer-standin";
 import { setTitleBarColor } from "./native/win32";
 import { NoticeCenter } from "./notice-center";
-import { PageMessages, refusePermissions } from "./page-windows";
+import { createPage, PageMessages, refusePermissions } from "./page-windows";
 import { coreEnvironment, runtimeAt, userFolders } from "./paths";
 import { answerCall } from "./shell-port";
 import { StateFile } from "./state-file";
@@ -87,6 +87,7 @@ function run(): void {
     screen,
     state,
     messages,
+    createPage: (options) => createPage(options, log),
     background: (kind) => windowBackground(kind, page.state("settings")),
     colorTitleBar: setTitleBarColor,
     issue: () => core.issueLink(),
@@ -174,11 +175,11 @@ function run(): void {
     log("a process of Electron ended", { type, reason, exitCode });
     if (type === "GPU") hud.redraw();
   });
-  endWith(core, () => {
+  endWith(core, async () => {
     hud.close();
-    windows.close();
     tray.destroy();
     page.disconnect();
+    await windows.close();
   });
 
   mkdirSync(folders.support, { recursive: true });
@@ -207,7 +208,7 @@ function shellPort({ dialogs, windows, notices }: { dialogs: Dialogs; windows: A
 }
 
 /** Picky ends when the user says so, not with its last window, and takes its processes along. */
-function endWith(core: CoreSession, close: () => void): void {
+function endWith(core: CoreSession, close: () => Promise<void>): void {
   app.on("window-all-closed", () => {});
   let isQuitting = false;
   app.on("before-quit", (event) => {
@@ -216,8 +217,8 @@ function endWith(core: CoreSession, close: () => void): void {
     isQuitting = true;
     log("quit");
     core.send({ type: "presenter", attached: false });
-    close();
-    void core.stop().finally(() => {
+    // client-core goes last: the windows store with it what was typed last.
+    void close().catch((error: unknown) => log("the windows did not close", { error: String(error) })).then(() => core.stop()).finally(() => {
       log("stopped");
       app.exit(0);
     });

@@ -1,12 +1,12 @@
 /** The dashboard's own cards (`PickyHubDashboardSections`, `PickyHubDaemonHealthCard`, `PickyHubUpdateNoticeView`). */
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { HubButton, HubTextLink, Spinner } from "../components/buttons";
 import { px, useHub } from "../components/environment";
 import { HubBadgePill, HubInlineStatus } from "../components/states";
-import { useWrapMark } from "../calendar/view/use-fits";
+import { HubMiddleCut, useWrapMark } from "../components/fit";
 import { attentionView, runTime, type Attention, type UpcomingRun } from "./summary";
 import { updateCard, type UpdateNotice, type UpdatePhase } from "./update";
 
@@ -109,41 +109,13 @@ export interface ServiceHealth {
   secondary: readonly HealthAction[];
 }
 
-/** Two lines at most, cut in the middle: a path and an exit code both say most at their ends. CSS cuts only at the end. */
-function MiddleCut({ text }: { text: string }): JSX.Element {
-  const box = useRef<HTMLParagraphElement>(null);
-  useLayoutEffect(() => {
-    const node = box.current!;
-    const letters = [...text];
-    const show = (kept: number): boolean => {
-      node.textContent = kept >= letters.length ? text : `${letters.slice(0, Math.ceil(kept / 2)).join("")}\u2026${letters.slice(letters.length - Math.floor(kept / 2)).join("")}`;
-      return node.scrollHeight <= node.clientHeight + 1;
-    };
-    const cut = (): void => {
-      if (show(letters.length)) return;
-      let [fits, tooMany] = [0, letters.length];
-      while (tooMany - fits > 1) {
-        const middle = Math.floor((fits + tooMany) / 2);
-        if (show(middle)) fits = middle;
-        else tooMany = middle;
-      }
-      show(fits);
-    };
-    cut();
-    const observer = new ResizeObserver(cut);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [text]);
-  return <p ref={box} class="hd-technical" title={text} />;
-}
-
 export function HealthCard({ health, onAction }: { health: ServiceHealth; onAction: (action: HealthAction) => void }): JSX.Element {
   const buttons = useWrapMark<HTMLDivElement>();
   const { kind, title, detail, technicalDetail, primary, secondary } = health;
   return (
     <section class="hb-card hd-health" data-failed={kind === "failed" || undefined} role="status">
       {kind === "failed" ? <Icon name="exclamationmark.triangle.fill" size={14} /> : <Spinner size={13} />}
-      <div class="hb-selectable"><strong>{title}</strong><p>{detail}</p>{technicalDetail !== undefined && <MiddleCut text={technicalDetail} />}</div>
+      <div class="hb-selectable"><strong>{title}</strong><p>{detail}</p>{technicalDetail !== undefined && <HubMiddleCut lines={2} text={technicalDetail} />}</div>
       <div ref={buttons} class="hd-health-buttons">
         {primary && <HubButton title={t(HEALTH_ACTION[primary])} onPress={() => onAction(primary)} />}
         {secondary.map((action) => <HubButton key={action} title={t(HEALTH_ACTION[action])} role="secondary" onPress={() => onAction(action)} />)}

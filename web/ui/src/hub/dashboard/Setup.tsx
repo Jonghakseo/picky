@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { HubButton } from "../components/buttons";
-import { useWrapMark } from "../calendar/view/use-fits";
+import { useWrapMark } from "../components/fit";
 import { LoginItemChecklistRow } from "../settings/view/GeneralSection";
 
 export type SetupPermission = "microphone" | "accessibility" | "screenRecording" | "screenContent";

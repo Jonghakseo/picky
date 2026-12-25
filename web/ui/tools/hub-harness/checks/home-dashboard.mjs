@@ -204,10 +204,10 @@ export default (check) => {
     await set(page, "{ health: { kind: 'restarting', title: 'Restarting', detail: 'It quit.', secondary: [] } }");
     assert.deepEqual(await page.evaluate("[Boolean($('.hd-health .hb-spinner')), $('.hd-health button')]"), [true, null]);
     await set(page, "{ health: { kind: 'failed', title: 'It keeps quitting', detail: 'Report it.', technicalDetail: `Port 17631 ${'x'.repeat(900)} exit code 1`, primary: 'retry', secondary: ['reportProblem', 'viewLogs'] } }");
-    assert.deepEqual(await page.evaluate("[css('.hd-health', 'box-shadow') === css('.hd-stale', 'box-shadow'), $('.hd-technical').offsetHeight, css('.hd-health p', 'user-select')]"), [true, 30, "text"]);
-    assert.match(await text(page, ".hd-technical"), /^Port 17631 x+…x+ exit code 1$/);
+    assert.deepEqual(await page.evaluate("[css('.hd-health', 'box-shadow') === css('.hd-stale', 'box-shadow'), $('.hb-middle-lines').offsetHeight, css('.hd-health p', 'user-select')]"), [true, 30, "text"]);
+    assert.match(await text(page, ".hb-middle-lines"), /^Port 17631 x+…x+ exit code 1$/);
     await set(page, "{ health: { ...dashboard.value.health, technicalDetail: 'Last exit code: 1' } }");
-    assert.equal(await text(page, ".hd-technical"), "Last exit code: 1");
+    assert.equal(await text(page, ".hb-middle-lines"), "Last exit code: 1");
     for (const text of ["Try again", "Report a problem", "Show logs"]) await page.press(button(text));
     assert.deepEqual(await page.evaluate("asked('dashboard.health')"), [["retry"], ["reportProblem"], ["viewLogs"]]);
     assert.equal(await page.evaluate("$('.hd-health-buttons').hasAttribute('data-wrapped')"), false);

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { PickyReplyReferenceSchema } from "@src/protocol-reply-reference";
 import type { CommandArgs, CommandName, CommandValue } from "../page/protocol";
 import type { VoiceRuntime } from "../voice/turn-runtime";
-import { CommandRefusal, Id, MAX_TEXT_CHARS, Nothing, sendMessage, sessionOrRefuse, type CommandContext, type Row, type Rows } from "./context";
+import { CommandRefusal, Id, MAX_TEXT_CHARS, Nothing, sendMessage, sessionOrRefuse, unlessCancelled, type CommandContext, type Row, type Rows } from "./context";
 
 export const DisplayId = z.string().min(1).max(500);
 
@@ -28,6 +28,10 @@ export function voiceRows(sendMain: (message: { text: string; replyTo?: CommandA
         context.hubRecords.activity.record("quickInput");
         return sent;
       },
+    },
+    "voice.checkKey": {
+      args: z.object({ provider: z.enum(["groq", "openai"]), model: z.string().max(500), baseUrl: z.string().max(2_000) }),
+      run: ({ provider, model, baseUrl }, context, signal) => unlessCancelled(context.voice.checkKey(provider, model, baseUrl, signal), signal),
     },
     "voice.stopTurn": onRuntime((voice) => voice.stopTurn()),
     "voice.dismissReply": onRuntime((voice) => voice.dismissReply()),

@@ -9,15 +9,15 @@ export interface HubPageDriver {
   open(size?: { width: number; height: number }): Promise<void>;
   /** Gives a topic its state, one client-core does not have yet as well. */
   set(topic: Topic | (string & {}), state: unknown): Promise<void>;
-  /** The settings of a fresh install, with `app` changed. */
-  settings(app?: Record<string, unknown>, core?: Record<string, unknown>): Promise<void>;
+  /** The settings of a fresh install, with `app` changed and the API keys that are set. */
+  settings(app?: Record<string, unknown>, core?: Record<string, unknown>, secrets?: Record<string, string>): Promise<void>;
 }
 export type HubCheck = readonly [name: string, run: (page: Page, hub: HubPageDriver) => Promise<void>];
 
 const APP = {
   appearance: "dark", appLanguage: "en", uiTheme: null, fontScales: { app: 1, markdownReport: 1, terminal: 1 }, hudDockVisible: true, hudDockVisibilityByDisplayID: {},
   mainAgentCwd: "/work", piBinaryPath: "", piCodingAgentDir: "", sttProvider: "local", ttsProvider: "local", ttsEnabled: false, ttsSkipWhileMuted: false, edgeTTSVoice: "ko-KR-SunHiNeural",
-  sttVocabulary: "Picky, Pickle", sttIncludesContextTerms: true, chromeAutoAllow: "after5s", deviceControlActionSpeed: "balanced", deviceControlAwayDelay: 5, deviceControlIgnoresKeepAwakeTools: false,
+  groqSTTModel: "", groqSTTLanguage: "", sttVocabulary: "Picky, Pickle", sttIncludesContextTerms: true, chromeAutoAllow: "after5s", deviceControlActionSpeed: "balanced", deviceControlAwayDelay: 5, deviceControlIgnoresKeepAwakeTools: false,
   notifications: { notifyOnFailed: true, notifyOnWaitingForInput: true }, cursor: { showPiCursor: true, enableFollowSpringAnimation: true, enableIdleAnimations: true },
   overlayBubbles: { showUserSpeechRecognitionBubble: true, showPickyResponseBubble: true, responseTextSize: "standard" }, showOverlayInScreenRecordings: false, screenContextScope: "focusedScreen",
   armedPickleDispatchMode: "followUp", screenshotQuality: "onePointFive", attachScreenshotsOnlyWhenInked: false, useConversationCard: true,
@@ -41,9 +41,9 @@ export function hubDriver(page: Page, origin: string): HubPageDriver {
       await page.send("Page.navigate", { url: "about:blank" });
       await page.open(`${origin}/hub.html?recording`);
     },
-    settings: (app = {}, core = {}) => {
+    settings: (app = {}, core = {}, secrets = {}) => {
       const [apps, cores] = [{ ...APP, ...app }, { ...CORE, ...core }];
-      return set("settings", { core: { revision: 1, values: cores, unsetKeys: [] }, app: { revision: 1, file: "saved", values: apps, secrets: {} }, values: { ...apps, ...cores } });
+      return set("settings", { core: { revision: 1, values: cores, unsetKeys: [] }, app: { revision: 1, file: "saved", values: apps, secrets }, values: { ...apps, ...cores } });
     },
   };
 }

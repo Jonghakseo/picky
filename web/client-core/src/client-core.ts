@@ -42,6 +42,7 @@ import { PageConnection, type PageTransport } from "./topics/page-connection";
 import { TopicHub } from "./topics/topic-hub";
 import { UiSelection } from "./ui-state";
 import { readEdgeEndpoint } from "./voice/edge-voice";
+import { HostSecrets } from "./voice/host-secrets";
 import type { SessionPresence } from "./voice/turn-runtime";
 import { VoiceHostLink } from "./voice/voice-host";
 import { VoiceSide, type VoiceSideOptions } from "./voice/voice-side";
@@ -67,7 +68,7 @@ export interface ClientCoreOptions {
   /** The desktop shell this process belongs to. It reports through `shellEvents`. */
   shell?: ShellPort;
   /** Tests replace what reaches out of this process: the services, the clock, the keys. */
-  voice?: Pick<VoiceSideOptions, "clock" | "secrets" | "environment" | "makeVoice" | "makeTranscriber">;
+  voice?: Partial<Pick<VoiceSideOptions, "clock" | "secrets" | "environment" | "makeVoice" | "makeTranscriber">>;
   /** The system's languages, best first. */
   systemLanguages?(): readonly string[];
   /**
@@ -370,6 +371,7 @@ export class ClientCore {
   private makeVoice(): VoiceSide {
     const { ui, options } = this;
     return new VoiceSide({
+      secrets: new HostSecrets(this.host, this.log),
       ...options.voice,
       host: new VoiceHostLink(this.host, this.log),
       settings: () => this.settings.values,
@@ -490,6 +492,11 @@ export class ClientCore {
     const extension = this.extensions.read(topic);
     if (extension) return extension;
     const id = topic.slice(topic.indexOf("/") + 1);
+    return this.readOne(topic);
+  }
+
+  /** The topics about one display, draft, or Pickle. */
+  private readOne(topic: Topic): unknown {
     if (topic.startsWith("overlay/")) return this.voice.overlay(id);
     if (topic.startsWith("display/")) return { values: this.stores.displays.get(id) };
     return topic.startsWith("draft/") ? this.drafts.get(id) : this.sessionState(id);

@@ -6,14 +6,17 @@
 import type { HostFrame } from "../host/host-client";
 import { errorMessage, type Log } from "../log";
 import type { NativePort } from "../native/port";
-import type { VoiceState } from "../page/protocol";
+import type { KeyCheck, VoiceState } from "../page/protocol";
 import type { DisplayOverrides } from "./context-capture";
 import type { OverlayState } from "./overlay-state";
 import type { Clock, KeyEvent } from "./ports";
 import { systemClock } from "./ports";
 import type { SessionPresence, SubmitOutcome, VoiceRuntimeOptions } from "./turn-runtime";
 import { VoiceRuntime } from "./turn-runtime";
-import type { SecretPort } from "./voice-settings";
+import { checkTranscription } from "./transcription";
+import { uploadService } from "./transcription-services";
+import type { SecretPort, VoiceSettings } from "./voice-settings";
+import { transcriptionChoice } from "./voice-settings";
 
 /**
  * API keys stay in the system's secret store, which only the Host reads. The Host has no command yet that hands one out, so every key
@@ -24,7 +27,7 @@ export const NO_SECRETS: SecretPort = { read: async () => undefined };
 
 export interface VoiceSideOptions extends Pick<VoiceRuntimeOptions, "host" | "settings" | "language" | "agentName" | "pickles" | "edgeEndpoint" | "makeVoice" | "makeTranscriber"> {
   readonly clock?: Clock;
-  readonly secrets?: SecretPort;
+  readonly secrets: SecretPort;
   readonly environment?: VoiceRuntimeOptions["environment"];
   readonly log: Log;
   /** Every Pickle as it is now, for a runtime that starts later than they did. */
@@ -115,13 +118,12 @@ export class VoiceSide {
   }
 
   private start(ports: NativePort): VoiceRuntime {
-    const { clock = systemClock, secrets = NO_SECRETS, environment = process.env, changed, sessions, gesture, dictated, ...options } = this.options;
+    const { clock = systemClock, environment = process.env, changed, sessions, gesture, dictated, ...options } = this.options;
     const isCurrent = (): boolean => this.runtime === runtime;
     const runtime: VoiceRuntime = new VoiceRuntime({
       ...options,
       ports,
       clock,
-      secrets,
       environment,
       overlayChanged: () => { if (isCurrent()) changed(); },
       voiceStarted: () => {
@@ -165,6 +167,16 @@ export class VoiceSide {
     this.isConnected = isConnected;
     this.runtime?.connectionChanged(isConnected);
   }
+  /** Whether the service takes the stored key with this model. It needs no helper: nothing is recorded. */
+  checkKey(provider: "groq" | "openai", model: string, baseURL: string, signal: AbortSignal): Promise<KeyCheck> {
+    const { settings, language, secrets, log, clock = systemClock, environment = process.env } = this.options;
+    const tried: VoiceSettings = { ...settings(), sttProvider: provider, ...(provider === "groq" ? { groqSTTModel: model } : { openAISTTModel: model, openAISTTBaseURL: baseURL }) };
+    const choice = transcriptionChoice(tried, environment);
+    if (choice.service === "onDevice") throw new Error("A key is checked with a network service.");
+    const options = { secrets, environment, clock, log, language };
+    return checkTranscription(uploadService(choice, tried, options), options, signal);
+  }
+
 
   receive(frame: HostFrame): void {
     this.runtime?.receive(frame);

@@ -44,4 +44,26 @@ export const checks: HubCheck[] = [
     same(await page.evaluate(`${toggle}.getAttribute('aria-checked')`), "true");
     ok((await sent(page, "settings.change")).length === 1, "it is not sent again");
   }],
+  ["settings: an API key is stored and checked, and the page then only says that there is one", async (page, hub) => {
+    // parity: P10-067, P20-016
+    await openSettings(page, hub);
+    const settings = (key: string): Promise<void> => hub.settings({ sttProvider: "groq" }, {}, { GROQ_STT_API_KEY: key });
+    await settings("notSet");
+    const field = "document.querySelector('.hs-key input')";
+    const button = "document.querySelector('.hs-key .hb-button')";
+    await page.until("the key field", `${field} !== null`);
+    ok(await page.evaluate(`${button}.disabled`), "nothing to check without a key");
+    await page.evaluate(`__hub.source.answer = (name) => name === "settings.storeKey" ? { ok: false, error: { code: "appSecretUnavailable", message: "The key could not be saved.", uncertain: false } } : undefined`);
+    await page.evaluate(`(() => { const input = ${field}; input.focus(); input.value = " gsk_typed "; input.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await page.click(".hs-key .hb-button");
+    await page.until("the refusal is said", "document.querySelector('#hub-notice')?.textContent.includes('The key could not be saved.')");
+    same(await sent(page, "voice.checkKey"), []);
+    await page.evaluate(`__hub.source.answer = (name) => name === "settings.storeKey" ? { ok: true, value: null } : name === "voice.checkKey" ? { ok: true, value: { result: "connected", milliseconds: 800 } } : undefined`);
+    await page.click(".hs-key .hb-button");
+    await settings("set");
+    await page.until("the answer", "document.querySelector('.hs-check')?.textContent.includes('0.8')");
+    same((await sent(page, "settings.storeKey")).at(-1), { account: "GROQ_STT_API_KEY", key: "gsk_typed" });
+    same(await sent(page, "voice.checkKey"), [{ provider: "groq", model: "whisper-large-v3", baseUrl: "" }]);
+    same(await page.evaluate(`${field}.value.includes("gsk")`), false);
+  }],
 ];

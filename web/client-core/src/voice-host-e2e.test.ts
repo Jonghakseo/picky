@@ -1,6 +1,6 @@
 /**
  * The voice on the Host's own code over real sockets (`@src/gateway/__tests__/remote-turn-stack`): a turn that a paired phone or Telegram
- * started leaves this desktop as it was, The helper is a fake one.
+ * started leaves this desktop as it was, and the speech services' keys come from the Host's store. The helper is a fake one.
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,6 +23,7 @@ import { until } from "./testing/fake-host";
 import { FakeNative } from "./testing/fake-native";
 import { FakeClock, settle } from "./voice/testing/fake-clock";
 import { MAIN_DISPLAY, tone } from "./voice/testing/fake-ports";
+import { FakeSpeechServer } from "./voice/testing/fake-speech-server";
 import { FakeVoice } from "./voice/testing/fake-voice";
 
 const WAIT = 20_000;
@@ -163,4 +164,47 @@ describe("a turn that a phone or a messenger started", () => {
     expect(events().filter((type) => type === "quickReply")).toHaveLength(1);
     expect(events()).not.toContain("pointerOverlayRequested");
   }, 120_000);
+});
+
+describe("a speech service's API key", () => {
+  const KEY = "sk-the-users-own-key";
+  let service: FakeSpeechServer;
+  beforeEach(async () => {
+    storeProblem = undefined;
+    for (const account of Object.keys(stored)) delete stored[account];
+    service = await FakeSpeechServer.start();
+    service.script = [{ chunks: ['{"text":""}'] }];
+    await start({});
+  });
+  afterEach(() => service.stop());
+  const check = () => run(page, "voice.checkKey", { provider: "openai", model: "gpt-4o-transcribe", baseUrl: service.url });
+  const secrets = () => state(page, "settings").app!.secrets;
+
+  // parity: P13-158, P20-016
+  it("is stored by a page that never sees it again, and is what the service is asked with", async () => {
+    expect(secrets().OPENAI_STT_API_KEY).toBe("notSet");
+    expect(await check()).toEqual({ result: "invalidKey" });
+    expect(service.requests).toHaveLength(0);
+    await run(page, "settings.storeKey", { account: "OPENAI_STT_API_KEY", key: ` ${KEY}\n` });
+    expect(secrets()).toMatchObject({ OPENAI_STT_API_KEY: "set", GROQ_STT_API_KEY: "notSet" });
+    expect(stored).toEqual({ OPENAI_STT_API_KEY: KEY });
+    expect(await check()).toMatchObject({ result: "connected" });
+    expect(service.requests[0]).toMatchObject({ path: "/v1/audio/transcriptions", headers: { authorization: `Bearer ${KEY}` } });
+    service.script = [{ status: 401, chunks: ["{}"] }];
+    expect(await check()).toEqual({ result: "invalidKey" });
+    await run(page, "settings.storeKey", { account: "OPENAI_STT_API_KEY", key: "" });
+    expect(secrets().OPENAI_STT_API_KEY).toBe("notSet");
+    expect(stored).toEqual({});
+    expect(page.received.join("")).not.toContain(KEY);
+    expect(logged.join("")).not.toContain(KEY);
+  });
+
+  it("that the store refuses is told to the page, and leaves nothing half done", async () => {
+    storeProblem = new Error(`security: could not add ${KEY}`);
+    expect(await page.client.command("settings.storeKey", { account: "GROQ_STT_API_KEY", key: KEY })).toEqual({ ok: false, error: { code: "appSecretUnavailable", message: "The key could not be saved.", uncertain: false } });
+    expect(secrets().GROQ_STT_API_KEY).toBe("unavailable");
+    // As on the Mac, a key that cannot be read counts as none.
+    expect(await check()).toEqual({ result: "invalidKey" });
+    expect(page.received.join("") + logged.join("")).not.toContain(KEY);
+  });
 });

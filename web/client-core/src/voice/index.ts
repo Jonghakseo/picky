@@ -19,7 +19,6 @@ export * from "./ports";
 export { INITIAL_TALK_STATE, reduceTalk } from "./talk-machine";
 export type { TalkEffect, TalkInput, TalkState } from "./talk-machine";
 export { checkTranscription } from "./transcription";
-export type { ConnectionCheck } from "./transcription";
 export { uploadService } from "./transcription-services";
 export { VoiceRuntime } from "./turn-runtime";
 export type { ArmedPickle, MeetingSide, RuntimeSettings, SubmitOutcome, VoiceRuntimeOptions } from "./turn-runtime";

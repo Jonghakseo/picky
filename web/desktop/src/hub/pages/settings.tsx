@@ -8,7 +8,7 @@ import { SettingsPage } from "@ui/hub/settings/SettingsPage";
 import type { CommandArgs, CommandName } from "../../../../client-core/src/page/protocol";
 import type { HubHost, HubPageModule } from "../host";
 import { PendingPage } from "../Pending";
-import { coreChanges, readArchive, saveFailure, saveSettings, settingsData, SHORTCUT_DEFAULTS, type Archive } from "../settings-data";
+import { connectionResult, coreChanges, readArchive, saveFailure, saveSettings, settingsData, SHORTCUT_DEFAULTS, type Archive } from "../settings-data";
 import { statistics } from "../shared/statistics";
 import { useTopic } from "../topics";
 
@@ -22,7 +22,12 @@ function settingsActions(host: HubHost): SettingsActions {
   return {
     changeApp: (changes) => saveSettings(source, changes),
     changeCore: (patch) => saveSettings(source, coreChanges(patch)),
-    async saveSecret() { pending(); return false; },
+    async saveSecret(account, key) {
+      if (account === "TELEGRAM_BOT_TOKEN") throw new Error("Remote access keeps this one.");
+      const outcome = await source.command("settings.storeKey", { account, key });
+      if (!outcome.ok) say(saveFailure(outcome.error).detail!);
+      return outcome.ok;
+    },
     async choosePath(kind, from) {
       // The shell only has a dialog for folders.
       if (kind === "piProgram") return void pending();
@@ -47,7 +52,10 @@ function settingsActions(host: HubHost): SettingsActions {
     runUpdate: pending, requestPermission: pending, changeMeetings: pending,
     // Cards ask for these by themselves when they appear, so nothing is said.
     loadEdgeVoices: () => {}, reloadModels: () => {},
-    async checkKey() { pending(); return { kind: "failed" }; },
+    async checkKey(provider, request) {
+      const outcome = await source.command("voice.checkKey", { provider, ...request });
+      return outcome.ok ? connectionResult(outcome.value) : { kind: "failed" };
+    },
     startShortcutCapture: pending, cancelShortcutCapture: () => {},
     unpinFolder: (cwd) => void run("folders.unpin", { cwd }),
     removeRecentFolder: (cwd) => void run("folders.removeRecent", { cwd }),

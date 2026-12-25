@@ -4,7 +4,7 @@
  * then the default. The Mac's combined Keychain entry for developers (`AZURE_OPENAI_VOICE_CONFIG`) is not read here.
  */
 import type { AppSettings } from "@src/features/app-settings/catalog.generated";
-import type { PickySecretAccount } from "@src/features/app-settings/swift-enums.generated";
+import type { SpeechSecretAccount } from "@src/features/app-settings/secret-accounts";
 import { presentText } from "../interaction/text";
 
 export type VoiceSettings = Pick<
@@ -17,7 +17,7 @@ export type VoiceSettings = Pick<
 >;
 
 export type VoiceEnvironment = Readonly<Record<string, string | undefined>>;
-export type VoiceSecretAccount = (typeof PickySecretAccount)[number];
+export type VoiceSecretAccount = SpeechSecretAccount;
 
 /** `PickySecretStoring`. The key is read for each use, handed to one request, and kept nowhere. */
 export interface SecretPort {

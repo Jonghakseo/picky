@@ -4,8 +4,9 @@ import type { LoaderState } from "@ui/hub/statistics/loader";
 import { LOGIN_PROVIDERS, type ProviderState } from "@ui/hub/settings/model/accounts";
 import { DEFAULT_NAME } from "@ui/hub/settings/model/name-editor";
 import type { AppSettings, ArchivedPickle, CoreSettingsPatch, CoreSettingsValues, SaveResult, SettingsData, SettingsFailure } from "@ui/hub/settings/model/types";
+import type { ConnectionResult } from "@ui/hub/settings/model/voice";
 import type { Shortcut, ShortcutRole } from "@ui/hub/settings/model/shortcuts";
-import type { ArchivedRow, CommandFailure, CommandOutcome, PickleFolders, SettingChange, SettingsState } from "../../../client-core/src/page/protocol";
+import type { ArchivedRow, CommandFailure, CommandOutcome, KeyCheck, PickleFolders, SettingChange, SettingsState } from "../../../client-core/src/page/protocol";
 import type { PageSource } from "../page/source";
 
 /** `DEFAULT_SHORTCUTS` in agentd/src/features/app-settings/shapes.ts: what the Host gives a fresh install. */
@@ -56,6 +57,14 @@ export function saveFailure({ code, message, uncertain }: CommandFailure): Setti
 export async function saveSettings(source: PageSource, changes: SettingChange[]): Promise<SaveResult> {
   const outcome = await source.command("settings.change", { changes });
   return outcome.ok ? { ok: true } : { ok: false, failure: saveFailure(outcome.error) };
+}
+
+export function connectionResult(check: KeyCheck): ConnectionResult {
+  switch (check.result) {
+    case "connected": return { kind: "connected", ms: check.milliseconds };
+    case "failed": return { kind: "failed", ...(check.status === undefined ? {} : { status: check.status }) };
+    default: return { kind: check.result };
+  }
 }
 
 export const coreChanges = (patch: CoreSettingsPatch): SettingChange[] => Object.entries(patch).map(([key, value]) => ({ path: [key], value }));

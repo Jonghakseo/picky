@@ -129,7 +129,7 @@ const CLIENT_CORE_MODULES = new Set([
   "domain/vault",
   "features/alarms/schema",
   "features/app-settings/catalog.generated",
-  "features/app-settings/swift-enums.generated",
+  "features/app-settings/secret-accounts",
   "features/core-settings/schema",
   "features/main-tasks/schema",
   "gateway/dock-order",

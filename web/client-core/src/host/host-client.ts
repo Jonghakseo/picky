@@ -22,6 +22,8 @@ import type { Registration } from "./registration";
 const MEMBERSHIP_CHANGED_CLOSE_CODE = 4000;
 /** Events that answer a streamed command. A late one is dropped here and reaches nothing else. */
 const STREAM_EVENT_TYPES: ReadonlySet<string> = new Set(["repositoryResult", "repositoryRemoteResult"]);
+/** An answer with a secret goes to whoever asked and nowhere else, however late it comes. */
+const PRIVATE_EVENT_TYPE = "appSecretValue";
 
 export interface HostFrame {
   type: string;
@@ -386,7 +388,7 @@ export class HostClient {
       }
       break;
     }
-    this.handlers.onFrame(frame);
+    if (frame.type !== PRIVATE_EVENT_TYPE) this.handlers.onFrame(frame);
   }
 
   private settle(frame: HostFrame, commandId: string | undefined): void {

@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { Log } from "../log";
 import { errorMessage } from "../log";
+import type { KeyCheck } from "../page/protocol";
 import type { VoiceResponse } from "./http";
 import { isSuccess, readAll, sendRequest } from "./http";
 import type { Clock, RecognizerPort } from "./ports";
@@ -167,10 +168,8 @@ class UploadSession implements TranscriptionSession {
   }
 }
 
-export type ConnectionCheck = { readonly result: "connected"; readonly milliseconds: number } | { readonly result: "invalidKey" | "rateLimited" } | { readonly result: "failed"; readonly status?: number };
-
 /** Settings' "Check connection": a second of silence. Any answer proves the key, the address and the model; its text does not matter. */
-export async function checkTranscription(service: UploadService, options: UploadOptions, signal: AbortSignal): Promise<ConnectionCheck> {
+export async function checkTranscription(service: UploadService, options: UploadOptions, signal: AbortSignal): Promise<KeyCheck> {
   const startedAt = options.clock.now();
   try {
     // Neither a language nor hints: only the model is under test.

@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isNameSlashCommand } from "@src/domain/slash-commands";
+import { SPEECH_SECRET_ACCOUNTS } from "@src/features/app-settings/secret-accounts";
 import { CORE_SETTING_KEYS, CoreSettingsPatchSchema } from "@src/features/core-settings/schema";
 import { neutralPickleContext, trimmedPickleFolder } from "@src/gateway/pickle-creation";
 import { submissionTextWithAttachments } from "@src/gateway/submission-text";
@@ -453,6 +454,10 @@ const ROWS: Rows<CommandName> = {
     args: z.object({ values: z.record(z.string(), z.unknown()) }),
     run: ({ values }, context) => {
       const patch = CoreSettingsPatchSchema.safeParse(values);
+  "settings.storeKey": {
+    args: z.object({ account: z.enum(SPEECH_SECRET_ACCOUNTS), key: z.string().max(2_000) }),
+    run: ({ account, key }, context) => sendToHost(context, { type: "writeAppSecret", account, value: key }),
+  },
       if (!patch.success) throw new CommandRefusal("invalid", patch.error.issues[0]?.message ?? "invalid settings");
       return sendToHost(context, { type: "updateCoreSettings", value: patch.data });
     },

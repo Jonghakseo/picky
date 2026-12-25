@@ -36,7 +36,7 @@ import type {
   PickyTodoState,
   PickyToolActivity,
 } from "@src/protocol";
-import type { AppSettingsSnapshotEvent } from "@src/host/app-settings-protocol";
+import type { AppSettingsCommand, AppSettingsSnapshotEvent } from "@src/host/app-settings-protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type { RemoteFileKind } from "@src/remote/protocol";
 import type { OverlayState } from "../voice/overlay-state";
@@ -408,6 +408,9 @@ export interface SettingsState {
   values: Record<string, unknown>;
 }
 
+/** What a speech service said to a stored key. */
+export type KeyCheck = { result: "connected"; milliseconds: number } | { result: "invalidKey" | "rateLimited" } | { result: "failed"; status?: number };
+
 export interface VoiceState {
   /** Off, no key and no microphone is heard and nothing is said. */
   status: "on" | "off";
@@ -756,11 +759,21 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands,
    */
   "settings.change": { args: { changes: SettingChange[] }; result: Done };
   /**
+  /**
+   * Stores the API key of a speech service in the system's secret store; an empty one deletes it. No page ever gets a key back: `settings`
+   * says whether one is set. Refused with `appSecretUnavailable` where the store did not take it.
+   */
+  "settings.storeKey": { args: { account: Extract<AppSettingsCommand, { type: "writeAppSecret" }>["account"]; key: string }; result: Done };
    * A typed request with the screens the user looks at, for the armed Pickle, or for the main agent when none is armed or `sessionId` is
    * null. Refused with `notDelivered`: the text is still the user's. `withScreens` is false when there was no helper to ask.
    */
   "quickInput.submit": { args: { text: string; sessionId?: string | null; replyTo?: PickyReplyReference }; result: { withScreens: boolean } };
   /** The panel opened: an armed Pickle gets ready. */
+  /**
+   * Sends a second of silence to the speech service with the stored key. `failed` without a status: no answer came. Refused only when
+   * the key itself could not be asked for.
+   */
+  "voice.checkKey": { args: { provider: "groq" | "openai"; model: string; baseUrl: string }; result: KeyCheck };
   "quickInput.opened": { args: Record<string, never>; result: Done };
   /** The stop pill or Escape. This and the ones below are refused with `voiceOff` while the voice is off. */
   "voice.stopTurn": { args: Record<string, never>; result: Done };

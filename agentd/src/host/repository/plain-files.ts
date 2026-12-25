@@ -199,7 +199,7 @@ export async function readWorkingTreeFile(root: string, relativePath: string): P
  */
 export async function listPlainFolder(root: string, deps: RepositoryServiceDeps): Promise<{ paths: string[]; isTruncated: boolean }> {
   const walked = await listWithPlatformWalker(root, deps);
-  return walked ?? listWithNodeWalk(root);
+  return walked ?? walkPlainFolder(root);
 }
 
 /**
@@ -233,18 +233,21 @@ async function listWithPlatformWalker(root: string, deps: RepositoryServiceDeps)
   return { paths: sortBytewise(walked.slice(0, MAX_LISTED_FILES)), isTruncated };
 }
 
+export type ReadFolder = (folder: string) => Promise<Array<Pick<Dirent, "name" | "isDirectory">>>;
+const readFolderEntries: ReadFolder = (folder) => readdir(folder, { withFileTypes: true });
+
 /**
  * Entries are visited in byte order so a listing cut at `MAX_LISTED_FILES` keeps the same files
  * every time.
  */
-async function listWithNodeWalk(root: string): Promise<{ paths: string[]; isTruncated: boolean }> {
+export async function walkPlainFolder(root: string, readFolder: ReadFolder = readFolderEntries): Promise<{ paths: string[]; isTruncated: boolean }> {
   const paths: string[] = [];
   let isTruncated = false;
 
   const walk = async (folder: string, prefix: string): Promise<void> => {
-    let entries: Dirent[];
+    let entries: Awaited<ReturnType<ReadFolder>>;
     try {
-      entries = await readdir(folder, { withFileTypes: true });
+      entries = await readFolder(folder);
     } catch {
       return;
     }

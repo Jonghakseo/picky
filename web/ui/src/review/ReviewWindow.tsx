@@ -101,7 +101,9 @@ export function ReviewWindow(props: ReviewWindowProps): JSX.Element {
   const repository = props.repository.state === "loaded" ? props.repository.value : undefined;
   const isGit = repository?.isGitRepository === true;
   const cache = useRef<RowCache>(new Map());
-  const snapshot = useMemo(() => review.snapshotOf(state, cache.current), [state.mode, state.layout, state.wrapsLines, state.scope, state.diff, state.openFile, state.collapsedPaths, state.viewed, state.previewPaths, state.revealed, state.newSides, state.comments, state.draft]);
+  // The open file is no part of what Changes draws: its text may still arrive there, and is no other set of rows.
+  const drawnFile = state.mode === "files" ? state.openFile : undefined;
+  const snapshot = useMemo(() => review.snapshotOf(state, cache.current), [state.mode, state.layout, state.wrapsLines, state.scope, state.diff, drawnFile, state.collapsedPaths, state.viewed, state.previewPaths, state.revealed, state.newSides, state.comments, state.draft]);
   const update = (change: (state: review.ReviewState) => review.ReviewState): void => {
     const next = change(latest.current);
     if (next === latest.current) return;

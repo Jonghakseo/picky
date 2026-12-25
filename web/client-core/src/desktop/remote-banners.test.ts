@@ -19,33 +19,34 @@ async function desktop(language = "en") {
 }
 const REQUEST = { kind: "pairingRequested", deviceName: "Galaxy Z Fold", confirmCode: "47" };
 
-// parity: P24-076, P24-077
+// parity: P24-077
+// Not as on the Mac (contracts/windows-parity/differences.jsonl): P24-076
 it("names the device and its number, moves no window, opens the page on a click, and goes once the request is over", async () => {
   const { shell, page, tell } = await desktop();
   await tell(REQUEST);
   expect(shell.notices).toEqual([{ id: "remote-pairing-approval", title: "A device wants to connect", body: "Galaxy Z Fold \u00b7 number 47. Connect or decline it in Picky Hub > Remote access.", about: { kind: "remote" } }]);
   // With a sound, and nothing else happens by itself.
-  expect([shell.notices[0]!.silent, shell.calls]).toEqual([undefined, []]);
+  expect([shell.notices[0]!.silent, shell.calls, shell.attention]).toEqual([undefined, [], [true]]);
   page.core.shellEvents.noticeClicked("remote-pairing-approval");
   expect(shell.calls).toEqual([["openWindow", { kind: "hub", page: "remote" }]]);
   await tell({ kind: "pairingSettled" });
   await tell({ kind: "pairingSettled" });
-  expect(shell.withdrawn).toEqual(["remote-pairing-approval"]);
+  expect([shell.withdrawn, shell.attention]).toEqual([["remote-pairing-approval"], [true, false]]);
 });
 
-// parity: P24-076, P24-084
+// Not as on the Mac (contracts/windows-parity/differences.jsonl): P24-076, P24-084
 it("says nothing while the Hub is the window the user works in", async () => {
   const { shell, page, tell } = await desktop();
   await run(page, "hub.noteFront", { isFront: true });
   await tell(REQUEST);
   await tell({ kind: "locked" });
-  expect(shell.notices).toEqual([]);
+  expect([shell.notices, shell.attention]).toEqual([[], []]);
   await run(page, "hub.noteFront", { isFront: false });
   await tell({ kind: "locked" });
-  expect(shell.notices).toHaveLength(1);
+  expect([shell.notices.length, shell.attention]).toEqual([1, [true]]);
 });
 
-// parity: P24-084
+// Not as on the Mac (contracts/windows-parity/differences.jsonl): P24-084
 it("says who locked remote access, and stops saying it when it is on again", async () => {
   const { shell, tell } = await desktop();
   for (const by of [{ kind: "device", name: "iPad", ip: "1.2.3.4" }, { kind: "messenger" }, undefined]) await tell({ kind: "locked", ...(by ? { by } : {}) });
@@ -53,6 +54,7 @@ it("says who locked remote access, and stops saying it when it is on again", asy
   expect(shell.notices.map(({ body }) => body)).toEqual([
     "Locked from iPad. You can turn it back on in Picky Hub > Remote access.", "Locked by the Telegram owner. You can turn it back on in Picky Hub > Remote access.", "You can turn it back on in Picky Hub > Remote access.",
   ]);
+  expect(shell.attention).toEqual([true, true, true]);
   await tell({ kind: "unlocked" });
   expect(shell.withdrawn).toEqual(["remote-access-locked"]);
 });

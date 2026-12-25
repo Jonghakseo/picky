@@ -64,6 +64,12 @@ export class AppWindows {
     await this.show("hub", "hub", opening);
   }
 
+  /** Its taskbar button flashes and stays lit until the user comes to it. A closed Hub has none, as a Mac's Dock icon goes with it. */
+  requestAttention(isWanted: boolean): void {
+    const window = this.open.get("hub")?.page.window;
+    if (window && !window.isDestroyed() && window.isVisible() && !(isWanted && window.isFocused())) window.flashFrame(isWanted);
+  }
+
   /** The one the user works in now. */
   focused(): Electron.BrowserWindow | undefined {
     return [...this.open.values()].map(({ page }) => page.window).find((window) => window.isFocused());

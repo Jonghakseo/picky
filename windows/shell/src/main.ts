@@ -84,7 +84,7 @@ function run(): void {
   const windows = new AppWindows({
     preload: join(here, "preload-hub.cjs"),
     pages: runtime.pages,
-    version: versionText(app.getVersion()) ?? "Picky",
+    version: versionText(app.getVersion()) ?? "",
     screen,
     state,
     messages,
@@ -204,6 +204,7 @@ function shellPort({ dialogs, windows, notices }: { dialogs: Dialogs; windows: A
       await windows.showDocument(request);
     },
     showNotice: (notice) => notices.show(notice),
+    requestAttention: (isWanted) => windows.requestAttention(isWanted),
     withdrawNotice: (id) => notices.withdraw(id),
   };
 }

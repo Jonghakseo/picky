@@ -133,17 +133,20 @@ export class Desktop {
     this.isHubFront = isFront;
   }
 
-  /** A device waits, or remote access was locked: a notice says where to look, unless the page is what the user looks at. */
+  /** A device waits, or remote access was locked: a notice says where to look and the Hub's taskbar button flashes, unless the page is what the user looks at. */
   remoteAttention(attention: RemoteAttention): void {
     if (!this.options.isPresenting()) return;
     const banner = remoteBanner(attention, this.options.context().settings.language);
     if ("withdraw" in banner) {
-      if (this.remoteNotices.delete(banner.withdraw)) this.options.shell.withdrawNotice(banner.withdraw);
+      if (!this.remoteNotices.delete(banner.withdraw)) return;
+      this.options.shell.withdrawNotice(banner.withdraw);
+      this.options.shell.requestAttention?.(false);
       return;
     }
     if (this.isHubFront) return;
     this.remoteNotices.add(banner.show.id);
     this.banners.show(banner.show);
+    this.options.shell.requestAttention?.(true);
   }
 
   /** Takes a request of the CLI. The agent's own link opens as the reply that carries it lands, without a click. */

@@ -41,6 +41,11 @@ export interface ShellPort {
   showNotice(notice: ShellNotice): void;
   /** The notice is settled: it leaves the screen and the notification list. */
   withdrawNotice(noticeId: string): void;
+  /**
+   * Has the taskbar button of the open Hub ask for a look, or stop it. Nothing without such a button, or while the user works in that
+   * window. A shell without it leaves it at the notice.
+   */
+  requestAttention?(isWanted: boolean): void;
   /** Always http or https. */
   openUrl(url: string): Promise<void>;
   /** With the program the user chose for it. The shell refuses what would run instead of open (programs, scripts, shortcuts). */

@@ -24,6 +24,13 @@ export class FakeShell implements ShellPort, ShellVault {
     this.withdrawn.push(noticeId);
   }
 
+  /** Each time the taskbar button was asked to flash (true) or to stop. */
+  readonly attention: boolean[] = [];
+
+  requestAttention(isWanted: boolean): void {
+    this.attention.push(isWanted);
+  }
+
   async chooseFolder(options: { startIn?: string; use?: FolderUse }): Promise<string | null> {
     await this.note("chooseFolder", options);
     return "/chosen";

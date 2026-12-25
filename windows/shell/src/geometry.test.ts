@@ -48,14 +48,18 @@ it("tells displays that came, went, or changed", () => {
 });
 
 // parity: P10-182
-it("a window comes back where it was, if its title bar can be reached there", () => {
+it("a window comes back where it was, and onto a display when that place is gone", () => {
   const areas = [{ x: 0, y: 0, width: 1920, height: 1040 }];
   const minimum = { width: 760, height: 560 };
   const saved = { x: 200, y: 100, width: 1000, height: 700 };
   expect(restoredFrame(saved, minimum, areas)).toEqual(saved);
-  expect(restoredFrame({ ...saved, x: 2500 }, minimum, areas)).toBeUndefined();
-  expect(restoredFrame({ ...saved, y: -200 }, minimum, areas)).toBeUndefined();
+  // From a display that is gone, or above the only one: it keeps its size and comes back onto what is there.
+  expect(restoredFrame({ ...saved, x: 2500 }, minimum, areas)).toEqual({ x: 920, y: 100, width: 1000, height: 700 });
+  expect(restoredFrame({ ...saved, y: -200 }, minimum, areas)).toEqual({ x: 200, y: 0, width: 1000, height: 700 });
+  expect(restoredFrame({ x: -3000, y: 5000, width: 2500, height: 1500 }, minimum, areas)).toEqual({ x: 0, y: 0, width: 1920, height: 1040 });
+  // The nearest display takes it, not the first.
+  expect(restoredFrame({ ...saved, x: 4200 }, minimum, [...areas, { x: 1920, y: 0, width: 1280, height: 700 }])).toEqual({ x: 2200, y: 0, width: 1000, height: 700 });
   expect(restoredFrame({ ...saved, width: 4000, height: 100 }, minimum, areas)).toEqual({ x: 200, y: 100, width: 1920, height: 560 });
-  expect(restoredFrame(undefined, minimum, areas)).toBeUndefined();
+  expect([restoredFrame(undefined, minimum, areas), restoredFrame(saved, minimum, [])]).toEqual([undefined, undefined]);
   expect(centered({ width: 1020, height: 760 }, { x: 100, y: 0, width: 800, height: 600 })).toEqual({ x: 100, y: 0, width: 800, height: 600 });
 });

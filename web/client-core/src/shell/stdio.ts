@@ -90,6 +90,10 @@ export class StdioShell implements ShellPort, ShellVault {
     this.send({ type: "call", method: "withdrawNotice", args: { id: noticeId } });
   }
 
+  requestAttention(isWanted: boolean): void {
+    this.send({ type: "call", method: "requestAttention", args: { isWanted } });
+  }
+
   beep(): void {
     this.send({ type: "beep" });
   }

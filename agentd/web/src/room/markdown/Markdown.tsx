@@ -21,6 +21,8 @@ export interface MarkdownProps {
   onOpenFile?: (path: string) => void;
   /** Extra class on the wrapper, for example `md md--report`. */
   class?: string;
+  /** Inline markdown only: what would start a list, a rule or a code block stays as written, with its line breaks and indents. */
+  inline?: boolean;
 }
 
 type Renderer = typeof import("./markdown-render");

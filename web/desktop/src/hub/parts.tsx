@@ -1,16 +1,19 @@
 /** What a page draws that belongs to another page. The registry hands it over. */
+import "@ui/hub/limits/limits.css";
 import "@ui/hub/plugins/plugins.css";
 import "@ui/hub/statistics/statistics.css";
 import type { ComponentChildren, JSX } from "preact";
-import { useMemo } from "preact/hooks";
+import { useEffect, useMemo } from "preact/hooks";
 import type { DashboardParts } from "@ui/hub/dashboard/DashboardPage";
 import type { MedalHighlight } from "@ui/hub/dashboard/cards";
+import { PlanLimits, type PlanLimitsActions } from "@ui/hub/limits/PlanLimits";
 import { PluginDialog } from "@ui/hub/plugins/view/PluginDialog";
 import type { Tier } from "@ui/hub/statistics/badges";
 import { Disc } from "@ui/hub/statistics/BadgesTab";
 import { weekRules } from "@ui/hub/statistics/calendar";
 import { HabitBlock } from "@ui/hub/statistics/HabitBlock";
 import type { HubHost } from "./host";
+import { limits } from "./shared/limits";
 import { plugins } from "./shared/plugins";
 import { statistics } from "./shared/statistics";
 
@@ -35,8 +38,24 @@ export const dashboardParts = (host: HubHost): DashboardParts => ({
 });
 
 export interface StatisticsParts {
-  /** "Plan limits" of the usage tab (`PickyHubUsageLimitsSection`). Undefined: the section is not on the page. */
-  planLimits?: () => ComponentChildren;
+  /** "Plan limits" of the usage tab (`PickyHubUsageLimitsSection`). `isActive`: the page is in view. */
+  planLimits(isActive: boolean): ComponentChildren;
+  refreshLimits(): void;
 }
-/** web/ui has not drawn that section, and client-core has no limits. As on the Mac without a plan, there is no section. */
-export const statisticsParts = (_host: HubHost): StatisticsParts => ({});
+
+/** Checks the limits only while it is in view. No `pins`: nothing outside the Hub shows them here yet. */
+function Limits({ host, isActive }: { host: HubHost; isActive: boolean }): JSX.Element {
+  const { state, follow, refresh, setMode, switchAccount, signInAgain } = host.shared(limits);
+  const isFollowed = isActive && host.isConnected.value;
+  useEffect(() => (isFollowed ? follow() : undefined), [isFollowed]);
+  const actions = useMemo((): PlanLimitsActions => ({
+    refresh: () => void refresh(), setMode, openUrl: host.openLink,
+    switchAccount: (provider, id) => void switchAccount(provider, id), signInAgain: (provider, id) => void signInAgain(provider, id),
+  }), []);
+  return <PlanLimits data={state.value} actions={actions} isActive={isActive} />;
+}
+
+export const statisticsParts = (host: HubHost): StatisticsParts => ({
+  planLimits: (isActive) => <Limits host={host} isActive={isActive} />,
+  refreshLimits: () => void host.shared(limits).refresh(),
+});

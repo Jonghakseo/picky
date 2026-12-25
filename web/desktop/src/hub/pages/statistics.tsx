@@ -21,9 +21,8 @@ function Statistics({ host, parts, ...props }: HubPageProps & { host: HubHost; p
     <StatisticsPage
       {...props}
       data={{ load, filter, ...(lastRefreshedAt === undefined ? {} : { lastRefreshedAt }), activity: activity?.days ?? {}, earned: activity?.earned ?? {}, openable }}
-      // The section of the plan limits asks for them itself, once it is drawn.
-      actions={{ refresh: () => void loader.refresh(), refreshLimits: () => {}, setFilter: loader.setFilter, openPickle: (id) => void host.openPickle(id) }}
-      {...(parts.planLimits ? { planLimits: parts.planLimits } : {})}
+      actions={{ refresh: () => void loader.refresh(), refreshLimits: parts.refreshLimits, setFilter: loader.setFilter, openPickle: (id) => void host.openPickle(id) }}
+      planLimits={() => parts.planLimits(props.isActive)}
     />
   );
 }

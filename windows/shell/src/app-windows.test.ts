@@ -26,15 +26,14 @@ afterEach(() => {
 function start(workArea: Rect = { x: 0, y: 0, width: 1920, height: 1040 }) {
   const log = (): void => {};
   const state = new StateFile(join(folder, "shell.json"), log);
-  const display = { id: 1, label: "One", bounds: workArea, workArea, scaleFactor: 1 };
-  const screen = screenOf({ getAllDisplays: () => [display], getDisplayNearestPoint: () => display, getDisplayMatching: () => display, getCursorScreenPoint: () => ({ x: 5, y: 5 }) });
+  const screen = screenOf(workArea);
   let background = "#1A1D21";
   const windows = new AppWindows({ preload: "", pages: folder, version: "1", screen, state, messages: new PageMessages(state, log), background: () => background, issue: async () => ({ origin: "http://127.0.0.1:1", link: "http://127.0.0.1:1/x" }), quit: () => {}, log });
   const open = async (kind: "report" | "toolHistory" | "review", sessionId: string): Promise<BrowserWindow> => {
     await windows.showDocument({ kind, sessionId });
     return made.at(-1)!;
   };
-  return { open, paint: (color: string) => { background = color; windows.repaint(); } };
+  return { windows, open, paint: (color: string) => { background = color; windows.repaint(); } };
 }
 const frame = ({ options: { x, y, width, height } }: BrowserWindow): Rect => ({ x: x!, y: y!, width: width!, height: height! });
 
@@ -122,4 +121,16 @@ it("a report's first row is its title bar, with the system's buttons in it, in t
   expect(report.overlays.at(-1)).toEqual({ color: "#00000000", symbolColor: "#000000", height: 38 });
   const review = await open("review", "a");
   expect([review.options.titleBarStyle, review.overlays]).toEqual([undefined, []]);
+});
+
+it("a closed Hub is only hidden and comes back as it was, until Picky quits", async () => {
+  const { windows } = start();
+  await windows.showHub();
+  const [hub] = made;
+  hub!.close();
+  expect([hub!.isDestroyed(), hub!.isVisible()]).toEqual([false, false]);
+  await windows.showHub();
+  expect([made.length, hub!.isVisible(), hub!.loaded.length]).toEqual([1, true, 1]);
+  windows.close();
+  expect(hub!.isDestroyed()).toBe(true);
 });

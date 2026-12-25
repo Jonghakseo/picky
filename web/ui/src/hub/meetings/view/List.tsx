@@ -4,13 +4,14 @@ import { Icon, type SymbolName } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { Spinner } from "../../components/buttons";
 import { classes } from "../../components/environment";
+import { HubFramedField } from "../../components/fields";
+import { HubMenu, useContextMenu } from "../../components/menu";
 import { HubSwitch } from "../../components/toggles";
 import { useMeetings } from "../context";
 import { clock } from "../model/format";
 import { briefingLabel, hitGroups, rowMeta, rowTime, sections, showsAutoRecordMark, type Section } from "../model/list";
 import type { MeetingSummary } from "../types";
-import { FramedField, Label, Marked } from "./parts";
-import { Menu, useContextMenu } from "./Popover";
+import { Label, Marked } from "./parts";
 
 /** A conversation's bubbles are full and red while it runs; a meeting that was only recorded has no symbol. */
 function symbolOf({ status, source }: MeetingSummary): { icon: SymbolName; isLive?: boolean } | undefined {
@@ -45,7 +46,7 @@ function Row({ meeting, now }: { meeting: MeetingSummary; now: number }): JSX.El
         <span class="hm-row-time">{rowTime(meeting, now)}</span>
       </button>
       {hasMark && <span class="hm-row-mark" role="img" title={t("hub.meetings.autoRecord")} aria-label={t("hub.meetings.autoRecord")} onClick={() => select(meeting.id)}><Icon name="mic.fill" size={11} /></span>}
-      {menu.at && <Menu at={menu.at} label={meeting.title} items={[{ title: t("hub.meetings.rename"), onSelect: () => rename(meeting.id) }]} onClose={menu.close} />}
+      {menu.at && <HubMenu anchor={menu.at} label={meeting.title} items={[{ title: t("hub.meetings.rename"), onSelect: () => rename(meeting.id) }]} onClose={menu.close} />}
     </div>
   );
 }
@@ -88,9 +89,9 @@ export function List({ meetings, now }: { meetings: readonly MeetingSummary[]; n
   const isSearching = search.text.trim() !== "";
   return (
     <div class="hm-list">
-      <FramedField label={t("hub.meetings.search.placeholder")} icon="magnifyingglass" value={search.text} onInput={search.setText}>
+      <HubFramedField label={t("hub.meetings.search.placeholder")} placeholder={t("hub.meetings.search.placeholder")} icon="magnifyingglass" iconSize={11} value={search.text} onInput={search.setText}>
         {isSearching && <button type="button" class="hm-clear" aria-label={t("hub.meetings.search.clear")} onClick={() => search.setText("")}><Icon name="xmark.circle.fill" size={11} /></button>}
-      </FramedField>
+      </HubFramedField>
       <div class="hm-list-scroll">
         {isSearching ? <Results /> : sections(meetings, now).map((section) => (
           <section key={section.id}><Heading section={section} />{section.meetings.map((meeting) => <Row key={meeting.id} meeting={meeting} now={now} />)}</section>

@@ -62,78 +62,9 @@ export function SmallLink({ title, isQuiet = false, onPress }: { title: string; 
   return <button type="button" class={classes("hm-small-link hb-focus", isQuiet && "hm-small-link-quiet")} onClick={onPress}>{title}</button>;
 }
 
-export interface FramedFieldProps {
-  label: string;
-  value: string;
-  placeholder?: string;
-  icon?: SymbolName;
-  class?: string;
-  inputRef?: Ref<HTMLInputElement>;
-  onInput: (value: string) => void;
-  onSubmit?: () => void;
-  /** After the text, inside the frame. */
-  children?: ComponentChildren;
-}
-/** A one-line field whose frame also holds a symbol, a count or a button. */
-export function FramedField({ label, value, placeholder = label, icon, class: className, inputRef, onInput, onSubmit, children }: FramedFieldProps): JSX.Element {
-  return (
-    <div class={classes("hm-framed", className)}>
-      {icon && <Icon name={icon} size={11} />}
-      <input
-        ref={inputRef} type="text" autocomplete="off" spellcheck={false} aria-label={label} placeholder={placeholder} value={value} onInput={(event) => onInput(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || !onSubmit || isComposingKey(event)) return;
-          event.preventDefault();
-          event.stopPropagation();
-          onSubmit();
-        }}
-      />
-      {children}
-    </div>
-  );
-}
-
-/** `HubTextArea` that takes the cursor when it appears, and again when `focusKey` changes. */
-export function FocusedArea({ focusKey = 0, selectsAll = false, class: className, ...area }: Parameters<typeof HubTextArea>[0] & { focusKey?: number | undefined; selectsAll?: boolean; class?: string }): JSX.Element {
-  const box = useRef<HTMLDivElement>(null);
-  // After the dialog has put the focus on its close button.
-  useEffect(() => {
-    const node = box.current!.querySelector("textarea")!;
-    node.focus({ preventScroll: true });
-    node.setSelectionRange(selectsAll ? 0 : node.value.length, node.value.length);
-  }, [focusKey]);
-  return <div ref={box} class={className}><HubTextArea {...area} /></div>;
-}
-
 /** A title, its control, and a hint under it (`PickyHubVaultField`). */
 export function Field({ title, hint, children }: { title: string; hint?: string; children: ComponentChildren }): JSX.Element {
   return <div class="hm-field"><h3>{title}</h3>{children}{hint && <Note text={hint} />}</div>;
-}
-
-export const RadioGroup = ({ label, class: className, children }: { label: string; class?: string; children: ComponentChildren }): JSX.Element => <div class={classes("hm-radios", className)} role="radiogroup" aria-label={label} onKeyDown={onRadioGroupKeyDown}>{children}</div>;
-
-/** One of a short list. `isPlain` draws it without a frame, inside a confirmation. */
-export function Radio({ title, detail, isOn, isPlain = false, onChoose }: { title: string; detail: string; isOn: boolean; isPlain?: boolean; onChoose: () => void }): JSX.Element {
-  return (
-    <button type="button" role="radio" class={classes("hm-radio hb-focus", isPlain && "hm-radio-plain")} aria-checked={isOn} tabIndex={isOn ? 0 : -1} onClick={onChoose}>
-      <Icon name={isOn ? "largecircle.fill.circle" : "circle"} size={13} />
-      <span><span class="hm-radio-title">{title}</span><span class="hm-radio-detail">{detail}</span></span>
-    </button>
-  );
-}
-
-export interface Segment<Value extends string> {
-  value: Value;
-  title: string;
-  isEnabled?: boolean;
-}
-/** Segments as wide as their words, one of which may be off (`PickyHubVaultSegmentedControl`). */
-export function Segments<Value extends string>({ label, options, value, onChange }: { label: string; options: readonly Segment<Value>[]; value: Value; onChange: (value: Value) => void }): JSX.Element {
-  return (
-    <div class="hm-segments" role="radiogroup" aria-label={label} onKeyDown={onRadioGroupKeyDown}>
-      {options.map((option) => <button key={option.value} type="button" role="radio" class="hb-focus" aria-checked={option.value === value} tabIndex={option.value === value ? 0 : -1} disabled={option.isEnabled === false} onClick={() => onChange(option.value)}>{option.title}</button>)}
-    </div>
-  );
 }
 
 export const DialogButtons = ({ children }: { children: ComponentChildren }): JSX.Element => <footer class="hm-dialog-buttons">{children}</footer>;

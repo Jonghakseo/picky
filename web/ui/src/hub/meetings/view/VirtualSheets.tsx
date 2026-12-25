@@ -6,10 +6,10 @@ import { HubButton, HubTextLink } from "../../components/buttons";
 import { HubTextArea, HubTextField } from "../../components/fields";
 import { HubDialogBody, HubModalHeader } from "../../components/modal";
 import { HubInlineStatus } from "../../components/states";
-import { HubCheckbox } from "../../components/toggles";
+import { HubCheckbox, HubSegments } from "../../components/toggles";
 import { choiceLine, isPersonaListFull, modeHint, modeName, NO_PERSONA_NAME, personaInput, personaLimitLine, personaLine, startArguments, tooLong, type LimitedField, type PersonaChoice, type StartDraft } from "../model/virtual";
 import type { MeetingPersona, PersonaInput, StartArguments } from "../types";
-import { Field, FocusedArea, Note, QuietIconButton, Segments } from "./parts";
+import { Field, Note, QuietIconButton } from "./parts";
 
 /** Why a button is off: the box above holds too much. */
 function Limit({ text, field }: { text: string; field: LimitedField }): JSX.Element | null {
@@ -43,7 +43,7 @@ function WrittenPersona({ draft, personas, focusKey, onChange }: { draft: StartD
   return (
     <>
       <Field title={description} hint={t("hub.meetings.virtual.persona.description.hint")}>
-        {focusKey > 0 ? <FocusedArea {...area} focusKey={focusKey} /> : <HubTextArea {...area} />}
+        <HubTextArea {...area} focusKey={focusKey > 0 ? focusKey : undefined} />
         <Limit text={draft.customDescription} field="personaDescription" />
       </Field>
       <div class="hm-keep">
@@ -75,7 +75,7 @@ export function StartSheet({ draft, personas, hasHandsFree, isStarting, failure,
     <HubDialogBody>
       <HubModalHeader title={t("hub.meetings.virtual.title")} onClose={onCancel} />
       <Field title={t("hub.meetings.virtual.sheet.agenda")}>
-        <FocusedArea label={t("hub.meetings.virtual.sheet.agenda")} placeholder={t("hub.meetings.virtual.sheet.agenda.placeholder")} lines={[1, 3]} value={agenda} onInput={(next) => onChange({ agenda: next })} />
+        <HubTextArea focusKey={0} label={t("hub.meetings.virtual.sheet.agenda")} placeholder={t("hub.meetings.virtual.sheet.agenda.placeholder")} lines={[1, 3]} value={agenda} onInput={(next) => onChange({ agenda: next })} />
         <Limit text={agenda} field="agenda" />
       </Field>
       <Personas draft={draft} personas={personas} isStarting={isStarting} onManage={onManage} onChoose={(next) => { onChange({ choice: next }); if (next.kind === "custom") setWritten(written + 1); }} />
@@ -85,7 +85,7 @@ export function StartSheet({ draft, personas, hasHandsFree, isStarting, failure,
         <Limit text={context} field="context" />
       </Field>
       <Field title={t("hub.meetings.virtual.sheet.mode")} hint={modeHint(mode, hasHandsFree)}>
-        <Segments label={t("hub.meetings.virtual.sheet.mode")} value={mode} options={[{ value: "pushToTalk", title: modeName("pushToTalk") }, { value: "handsFree", title: modeName("handsFree"), isEnabled: hasHandsFree }]} onChange={(next) => onChange({ mode: next })} />
+        <HubSegments size="large" label={t("hub.meetings.virtual.sheet.mode")} value={mode} options={[{ value: "pushToTalk", title: modeName("pushToTalk") }, { value: "handsFree", title: modeName("handsFree"), isEnabled: hasHandsFree }]} onChange={(next) => onChange({ mode: next })} />
       </Field>
       {failure && <HubInlineStatus tone="error" message={failure} />}
       <footer class="hm-start-footer">
@@ -141,9 +141,9 @@ export function PersonaEditor({ persona, onCancel, onSave, onDelete }: { persona
   return (
     <HubDialogBody>
       <HubModalHeader title={t(persona ? "hub.meetings.virtual.persona.edit.title" : "hub.meetings.virtual.persona.new.title")} onClose={onCancel} />
-      <Field title={nameLabel}>{persona ? <HubTextArea {...name} /> : <FocusedArea {...name} />}<Limit text={draft.name} field="personaName" /></Field>
-      <Field title={descriptionLabel} hint={t("hub.meetings.virtual.persona.description.hint")}>{persona ? <FocusedArea {...description} /> : <HubTextArea {...description} />}<Limit text={draft.description} field="personaDescription" /></Field>
-      <Field title={t("hub.meetings.virtual.persona.opens")} hint={t("hub.meetings.virtual.persona.opens.hint")}><Segments label={t("hub.meetings.virtual.persona.opens")} value={draft.opens} options={[{ value: "persona", title: t("hub.meetings.virtual.persona.opens.persona") }, { value: "me", title: t("hub.meetings.virtual.persona.opens.me") }]} onChange={(opens) => change({ opens })} /></Field>
+      <Field title={nameLabel}><HubTextArea {...name} focusKey={persona ? undefined : 0} /><Limit text={draft.name} field="personaName" /></Field>
+      <Field title={descriptionLabel} hint={t("hub.meetings.virtual.persona.description.hint")}><HubTextArea {...description} focusKey={persona ? 0 : undefined} /><Limit text={draft.description} field="personaDescription" /></Field>
+      <Field title={t("hub.meetings.virtual.persona.opens")} hint={t("hub.meetings.virtual.persona.opens.hint")}><HubSegments size="large" label={t("hub.meetings.virtual.persona.opens")} value={draft.opens} options={[{ value: "persona", title: t("hub.meetings.virtual.persona.opens.persona") }, { value: "me", title: t("hub.meetings.virtual.persona.opens.me") }]} onChange={(opens) => change({ opens })} /></Field>
       <Field title={t("hub.meetings.virtual.persona.feedback")} hint={t("hub.meetings.virtual.persona.feedback.hint")}><HubTextArea label={t("hub.meetings.virtual.persona.feedback")} lines={[2, 6]} value={draft.feedback} onInput={(feedback) => change({ feedback })} /><Limit text={draft.feedback} field="personaFeedback" /></Field>
       {state === "failed" && <HubInlineStatus tone="error" message={t("hub.meetings.virtual.persona.saveFailed")} />}
       <footer class="hm-split-footer">

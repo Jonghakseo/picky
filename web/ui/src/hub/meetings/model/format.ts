@@ -31,10 +31,6 @@ export const timeOfDay = (at: When): string => format(at, { hour: "numeric", min
 export const monthDay = (at: When): string => format(at, { month: "short", day: "numeric" });
 /** "October", with its year when that is not this year. */
 export const monthTitle = (at: When, now: When): string => format(at, { month: "long", ...(isSameYear(at, now) ? {} : { year: "numeric" }) });
-/** "October 2026", above a month's days. */
-export const monthYear = (at: When): string => format(at, { month: "long", year: "numeric" });
-export const weekdayInitial = (at: When): string => format(at, { weekday: "narrow" });
-export const fullDay = (at: When): string => format(at, { dateStyle: "full" });
 /** "Wed, Nov 4", with the year when it is not this year. */
 export const dayText = (at: When, now: When): string => format(at, { month: "short", day: "numeric", weekday: "short", ...(isSameYear(at, now) ? {} : { year: "numeric" }) });
 

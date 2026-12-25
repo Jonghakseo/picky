@@ -7,6 +7,7 @@ import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, Spinner } from "../../components/buttons";
 import { px } from "../../components/environment";
+import { HubFramedField } from "../../components/fields";
 import { HubMenuPicker } from "../../components/menus";
 import { HubInlineStatus } from "../../components/states";
 import { HubSwitch } from "../../components/toggles";
@@ -20,7 +21,6 @@ import { isVirtual } from "../model/virtual";
 import type { MeetingSegment, MeetingTranscriptRun } from "../types";
 import { Line, scrollToLine } from "./Line";
 import { RewritingLine } from "./NotesTab";
-import { FramedField } from "./parts";
 import { PlayerBar } from "./Player";
 
 type Loaded = { state: "loading" | "failed" } | { state: "loaded"; runId: string | undefined; segments: readonly MeetingSegment[] };
@@ -133,9 +133,9 @@ export function TranscriptTab(): JSX.Element {
   return (
     <div class="hm-transcript">
       <div class="hm-find">
-        <FramedField label={t("hub.meetings.transcript.find")} icon="magnifyingglass" value={query} onInput={setQuery}>
+        <HubFramedField label={t("hub.meetings.transcript.find")} placeholder={t("hub.meetings.transcript.find")} icon="magnifyingglass" iconSize={11} value={query} onInput={setQuery}>
           {loaded.state === "loaded" && query.trim() !== "" && <span class="hm-matches" role="status">{t("hub.meetings.transcript.matches", matchCount(segments, query))}</span>}
-        </FramedField>
+        </HubFramedField>
         {unclear > 0 && (
           <span class="hm-unclear" title={t("hub.meetings.transcript.unclear.help")}>
             <Icon name="questionmark.circle" size={11} /><strong>{t("hub.meetings.transcript.unclear.toggle")}</strong><span>{t("hub.meetings.transcript.unclear.count", unclear)}</span>

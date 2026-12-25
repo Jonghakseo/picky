@@ -225,12 +225,12 @@ export default (check) => {
     await drop(page, "a.m4a", "skip.pdf", "b.m4a", "c.txt");
     await page.evaluate("dropped()");
     await page.until("the first file", "document.querySelector('.hm-file-name')?.textContent === 'a.m4a'");
-    assert.deepEqual(await page.evaluate("[document.querySelector('.hb-dialog').offsetWidth, $('.hb-dialog [aria-checked=true] .hm-radio-title').textContent.endsWith('Weekly sync'), document.querySelectorAll('.hb-dialog [role=radio]').length]"), [440, true, 2]);
+    assert.deepEqual(await page.evaluate("[document.querySelector('.hb-dialog').offsetWidth, $('.hb-dialog [aria-checked=true] .hb-radio-title').textContent.endsWith('Weekly sync'), document.querySelectorAll('.hb-dialog [role=radio]').length]"), [440, true, 2]);
     await escape(page);
     await page.until("the second file", "document.querySelector('.hm-file-name')?.textContent === 'b.m4a'");
-    await page.press(find(".hb-dialog .hm-radio-title", "Don't link to an event"));
+    await page.press(find(".hb-dialog .hb-radio-title", "Don't link to an event"));
     await page.press(inDialog("Change"));
-    await page.press(find(".hb-dialog .hm-radio-title", "Apple"));
+    await page.press(find(".hb-dialog .hb-radio-title", "Apple"));
     await page.evaluate("document.activeElement.blur()");
     await enter(page);
     await page.until("the third file", "document.querySelector('.hm-file-name')?.textContent === 'c.txt'");
@@ -563,7 +563,7 @@ export default (check) => {
     await page.until("the lines are there", "document.querySelector('.hm-line')");
     await page.press("$('.hm-find input')");
     await page.type("PRICE");
-    assert.deepEqual(await page.evaluate("[$('.hm-matches').textContent, document.querySelectorAll('.hm-line mark').length, document.querySelectorAll('.hm-scrubber b').length, box('.hm-find .hm-framed').width <= 260, document.querySelectorAll('.hm-line').length]"), ["Matches: 3", 3, 3, true, 8]);
+    assert.deepEqual(await page.evaluate("[$('.hm-matches').textContent, document.querySelectorAll('.hm-line mark').length, document.querySelectorAll('.hm-scrubber b').length, box('.hm-find .hb-framed').width <= 260, document.querySelectorAll('.hm-line').length]"), ["Matches: 3", 3, 3, true, 8]);
     await page.press("$('.hm-unclear [role=switch]')");
     await page.settle();
     assert.deepEqual(await page.evaluate("[document.querySelectorAll('.hm-line').length, $('.hm-line[data-suspect] svg[aria-label]').getAttribute('aria-label'), css('.hm-line[data-suspect] .hm-line-text', 'color') === css('.hm-matches', 'color')]"), [9, "This line may not be accurate", true]);
@@ -595,7 +595,7 @@ export default (check) => {
   check("meetings: the unclear switch goes under the find field where both do not fit", MEETINGS, async (page) => {
     await open(page, PRICE, "Transcript");
     await page.until("the switch is there", "document.querySelector('.hm-unclear')");
-    assert.ok(await page.evaluate("box('.hm-unclear').y >= box('.hm-find .hm-framed').bottom && box('.hm-find .hm-framed').width >= 200"));
+    assert.ok(await page.evaluate("box('.hm-unclear').y >= box('.hm-find .hb-framed').bottom && box('.hm-find .hb-framed').width >= 200"));
   }, NARROW);
 
   // parity: P11-126, P11-127, P11-128
@@ -686,8 +686,8 @@ export default (check) => {
     assert.deepEqual(await asked(page, "delete"), []);
     await open(page, "Weekly sync", "Info");
     await page.press(button("Delete meeting"));
-    assert.equal(await page.evaluate("$('.hb-dialog [aria-checked=true] .hm-radio-title').textContent"), "This meeting only");
-    await page.press(find(".hb-dialog .hm-radio-title", "This recurring event from now on"));
+    assert.equal(await page.evaluate("$('.hb-dialog [aria-checked=true] .hb-radio-title').textContent"), "This meeting only");
+    await page.press(find(".hb-dialog .hb-radio-title", "This recurring event from now on"));
     await page.press(inDialog("Delete meeting"));
     await gone(page);
     assert.deepEqual([await asked(page, "excludeSeries"), await asked(page, "delete")], [[["google:weekly", "Weekly sync"]], []]);
@@ -722,14 +722,14 @@ export default (check) => {
     await open(page, PRICE, "Info");
     await page.press(button("Use the event's time"));
     assert.match(await dialogText(page), /Ends 10:13 AM \u00b7 1 hr, 8 min.*Filled in with the start of the linked event/);
-    await page.press("$('.hb-dialog .hm-picker', 1)");
+    await page.press("$('.hb-dialog .hb-day-button', 1)");
     const list = await page.evaluate("({ width: box('.hm-times-popover').width, height: box('.hm-times').height, at: (() => { const [all, one] = [box('.hm-times'), box('.hm-times [aria-selected=true]')]; return Math.abs(one.y + one.height / 2 - all.y - all.height / 2); })(), chosen: $('.hm-times [aria-selected=true]').textContent })");
     assert.ok(list.width === 180 && list.height === 240 && list.at < 16 && list.chosen === "9:05 AM", JSON.stringify(list));
     await page.press(find(".hm-times button", "9:30 AM"));
-    await page.press("$('.hb-dialog .hm-picker', 0)");
+    await page.press("$('.hb-dialog .hb-day-button', 0)");
     await page.key("ArrowLeft", { keyCode: 37 });
     await enter(page);
-    await page.until("the month has closed", "!document.querySelector('.hm-calendar')");
+    await page.until("the month has closed", "!document.querySelector('.hb-month')");
     await page.press(inDialog("Save"));
     await gone(page);
     // The day before the meeting's, which was yesterday.
@@ -816,7 +816,7 @@ export default (check) => {
     assert.equal(await page.evaluate(`${start}.disabled`), true);
     await page.press("$('.hm-keep input')");
     await page.type("CFO");
-    await page.press(find(".hm-segments button", "Hands-free"));
+    await page.press(find(".hb-segments button", "Hands-free"));
     await page.press(start);
     await gone(page);
     assert.deepEqual(await asked(page, "startVirtual"), [[{ title: "Next year's budget", savePersona: true, mode: "handsFree", persona: { name: "CFO", description: "Only numbers" } }]]);
@@ -827,7 +827,7 @@ export default (check) => {
   check("meetings: without hands-free it is off with the reason, and a refusal is said in the sheet", MEETINGS, async (page) => {
     await page.evaluate("changeMeetings({ hasHandsFree: false })");
     await page.press(button("Meeting with Picky"));
-    assert.deepEqual([await page.evaluate(`${find(".hm-segments button", "Hands-free")}.disabled`), await has(page, "Hands-free needs macOS 26 or later.")], [true, true]);
+    assert.deepEqual([await page.evaluate(`${find(".hb-segments button", "Hands-free")}.disabled`), await has(page, "Hands-free needs macOS 26 or later.")], [true, true]);
     await page.press("$('.hb-dialog textarea')");
     await page.type("Budget");
     await refuse(page, "meetingRecordingBusy");
@@ -855,7 +855,7 @@ export default (check) => {
     await page.type("CFO");
     await page.press("$('.hb-dialog textarea', 1)");
     await page.type("Only numbers");
-    await page.press(find(".hm-segments button", "Me"));
+    await page.press(find(".hb-segments button", "Me"));
     await page.press(inDialog("Save"));
     await page.until("the list is back", "document.querySelectorAll('.hm-persona-list li').length === 4");
     assert.deepEqual((await asked(page, "savePersona")).at(-1)[0], { name: "CFO", description: "Only numbers", opens: "me", feedback: "" });

@@ -4,6 +4,7 @@ import { useState } from "preact/hooks";
 import { Icon, type SymbolName } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, HubTextLink, Spinner } from "../../components/buttons";
+import { HubFramedField } from "../../components/fields";
 import { HubInlineStatus } from "../../components/states";
 import { HubSwitch } from "../../components/toggles";
 import { TICK_MS } from "../constants";
@@ -13,7 +14,7 @@ import { briefingLine, canOpenBriefing, canPrepareBriefing } from "../model/list
 import { isVirtual, virtualBanner } from "../model/virtual";
 import { ActionItems } from "./ActionItems";
 import { Documents } from "./Documents";
-import { FramedField, Label, Reading, useNow } from "./parts";
+import { Label, Reading, useNow } from "./parts";
 
 /** The notes are written again because a speaker got a name. */
 export const RewritingLine = (): JSX.Element => <p class="hm-working" role="status"><Spinner size={14} />{t("hub.meetings.speaker.rewriting")}</p>;
@@ -80,9 +81,9 @@ function AskField(): JSX.Element {
   };
   return (
     <div class="hm-ask">
-      <FramedField label={t("hub.meetings.ask.placeholder")} value={text} onInput={setText} onSubmit={send}>
+      <HubFramedField label={t("hub.meetings.ask.placeholder")} placeholder={t("hub.meetings.ask.placeholder")} value={text} onInput={setText} onSubmit={send}>
         <button type="button" class="hm-send" aria-label={t("hub.meetings.ask.send")} disabled={!canSend} onClick={send}><Icon name="arrow.up" size={11} /></button>
-      </FramedField>
+      </HubFramedField>
       {state === "failed" && <HubInlineStatus tone="error" message={t("hub.meetings.ask.failed")} />}
     </div>
   );

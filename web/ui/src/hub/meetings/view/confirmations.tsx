@@ -3,11 +3,11 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import { t } from "../../../i18n";
 import { confirm, HubConfirmDialog } from "../../components/modal";
+import { HubRadio, HubRadioGroup } from "../../components/toggles";
 import type { ModalHost } from "../../model/modal-host";
 import { MEETING_DIALOG_WIDTH } from "../constants";
 import { speakerCountQuestion, type Interrupted } from "../model/detail";
 import { TranscriberChooser } from "./ImportSheet";
-import { Radio, RadioGroup } from "./parts";
 
 export type DeleteScope = "once" | "series";
 
@@ -17,10 +17,10 @@ export function PlannedDeleteDialog({ title, onCancel, onConfirm }: { title: str
   const question = t("hub.meetings.delete.confirm.title");
   return (
     <HubConfirmDialog title={question} message={t("hub.meetings.delete.confirm.message.planned", title)} confirmTitle={t("hub.meetings.delete.confirm.action")} onCancel={onCancel} onConfirm={() => onConfirm(scope)}>
-      <RadioGroup label={question} class="hm-scopes">
-        <Radio isPlain title={t("hub.meetings.delete.scope.once")} detail={t("hub.meetings.delete.scope.once.detail")} isOn={scope === "once"} onChoose={() => setScope("once")} />
-        <Radio isPlain title={t("hub.meetings.delete.scope.series")} detail={t("hub.meetings.delete.scope.series.detail")} isOn={scope === "series"} onChoose={() => setScope("series")} />
-      </RadioGroup>
+      <HubRadioGroup label={question} class="hm-scopes">
+        <HubRadio look="plain" title={t("hub.meetings.delete.scope.once")} detail={t("hub.meetings.delete.scope.once.detail")} isOn={scope === "once"} onChoose={() => setScope("once")} />
+        <HubRadio look="plain" title={t("hub.meetings.delete.scope.series")} detail={t("hub.meetings.delete.scope.series.detail")} isOn={scope === "series"} onChoose={() => setScope("series")} />
+      </HubRadioGroup>
     </HubConfirmDialog>
   );
 }

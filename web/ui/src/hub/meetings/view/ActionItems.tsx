@@ -5,11 +5,12 @@ import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton } from "../../components/buttons";
 import { classes } from "../../components/environment";
+import { HubMenu, useContextMenu } from "../../components/menu";
+import { HubPopover } from "../../components/popover";
 import { useMeetings, useSelected } from "../context";
 import { actionReason, actionState, canHandOff, canRemoveAction, confirmTitle, evidenceTime, folderNames, folderSections, initialFolder, initiallyChecked, ownerTag, reordered, shortFolder, trailingOf } from "../model/actions";
 import type { HandOffFolders, MeetingAction, MeetingsActions } from "../types";
 import { DialogButtons, Label, Note } from "./parts";
-import { Menu, Popover, useContextMenu } from "./Popover";
 
 function Leading({ action, onSetDone }: { action: MeetingAction; onSetDone: (isDone: boolean) => void }): JSX.Element {
   const state = actionState(action);
@@ -49,7 +50,7 @@ function Row({ action }: { action: MeetingAction }): JSX.Element {
       {!isCompact && <Trailing action={action} />}
       {/* Its place is kept, so nothing moves under the pointer. */}
       <button type="button" class="hm-action-remove hb-focus" aria-label={t("meeting.action.remove")} title={t("meeting.action.remove")} disabled={!canRemove} onClick={remove}><Icon name="xmark" size={9} /></button>
-      {menu.at && <Menu at={menu.at} label={action.title} items={[{ title: t("meeting.action.remove"), icon: "trash", isDestructive: true, onSelect: remove }]} onClose={menu.close} />}
+      {menu.at && <HubMenu anchor={menu.at} label={action.title} items={[{ title: t("meeting.action.remove"), icon: "trash", isDestructive: true, onSelect: remove }]} onClose={menu.close} />}
     </li>
   );
 }
@@ -135,7 +136,7 @@ export function HandOffSheet({ items, only, folders, actions, onCancel, onConfir
       <div class="hm-hand-off-folder">
         <span>{t("meeting.handoff.folder")}</span>
         <button ref={field} type="button" class="hb-focus" aria-label={`${t("meeting.handoff.folder")}: ${folderText}`} aria-haspopup="dialog" aria-expanded={isChoosing} title={folder} onClick={() => { if (folders) setChoosing(!isChoosing); }}><Icon name="folder" size={11} /><span>{folderText}</span><Icon name="chevron.up.chevron.down" size={9} /></button>
-        {isChoosing && folders && <Popover at={field} label={t("meeting.handoff.folder")} width={286} class="hm-folder-popover" onClose={() => setChoosing(false)}><FolderList folders={folders} actions={actions} onChoose={(chosen) => { setFolder(chosen); setChoosing(false); }} /></Popover>}
+        {isChoosing && folders && <HubPopover edge="below" anchor={field} label={t("meeting.handoff.folder")} width={286} class="hm-folder-popover" onClose={() => setChoosing(false)}><FolderList folders={folders} actions={actions} onChoose={(chosen) => { setFolder(chosen); setChoosing(false); }} /></HubPopover>}
       </div>
       <div><Note text={t("meeting.handoff.context")} /><Note text={t("meeting.handoff.draftNote")} /></div>
       <DialogButtons>

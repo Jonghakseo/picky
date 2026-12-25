@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton } from "../../components/buttons";
+import { HubTextArea } from "../../components/fields";
+import { HubMenu, type HubMenuItem } from "../../components/menu";
 import { useMeetings, useSelected, type DetailTab } from "../context";
 import { canSummarizeAgain, canTranscribeAgain, headerMeta, TRANSCRIBERS } from "../model/detail";
 import { meetingLink } from "../model/format";
@@ -11,8 +13,7 @@ import { canContinue, isVirtual, virtualHeaderMeta } from "../model/virtual";
 import { transcriberName } from "../../settings/model/meetings";
 import { InfoTab } from "./InfoTab";
 import { NotesTab } from "./NotesTab";
-import { FocusedArea, QuietIconButton, useCopied } from "./parts";
-import { Menu, type MenuItem } from "./Popover";
+import { QuietIconButton, useCopied } from "./parts";
 import { TranscriptTab } from "./TranscriptTab";
 
 const TAB_KEY: Record<DetailTab, string> = { notes: "hub.meetings.tab.notes", transcript: "hub.meetings.tab.transcript", info: "hub.meetings.tab.info" };
@@ -28,7 +29,7 @@ function TitleField({ title, onDone }: { title: string; onDone: (title: string |
     onDone(next);
   };
   const label = t("hub.meetings.event.editor.title.placeholder");
-  return <FocusedArea class="hm-title-field" selectsAll label={label} placeholder={label} lines={[1, 5]} value={text} onInput={setText} onSubmit={() => finish(text)} onCancel={() => finish(undefined)} onFocusChange={(isFocused) => { if (!isFocused) finish(text); }} />;
+  return <div class="hm-title-field"><HubTextArea focusKey={0} selectsAll label={label} placeholder={label} lines={[1, 5]} value={text} onInput={setText} onSubmit={() => finish(text)} onCancel={() => finish(undefined)} onFocusChange={(isFocused) => { if (!isFocused) finish(text); }} /></div>;
 }
 
 function Title(): JSX.Element {
@@ -55,7 +56,7 @@ function MoreMenu(): JSX.Element | null {
   const { meeting, detail, summarizeAgain } = useSelected();
   const [isOpen, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const items: MenuItem[] = [];
+  const items: HubMenuItem[] = [];
   // The narrowest window has no room for a third control beside the tabs.
   if (isCompact && canContinue(meeting)) items.push({ title: t("hub.meetings.virtual.continue"), icon: "bubble.left.and.bubble.right", onSelect: () => void attempt("continueVirtual", () => actions.continueVirtual(meeting.id)) });
   if (canSummarizeAgain(meeting)) items.push({ title: t("hub.meetings.context.resummarize"), icon: "text.badge.checkmark", onSelect: summarizeAgain });
@@ -65,7 +66,7 @@ function MoreMenu(): JSX.Element | null {
   return (
     <>
       <QuietIconButton icon="ellipsis" label={label} buttonRef={button} aria-haspopup="menu" aria-expanded={isOpen} isEnabled={!busy.has("retry") && !busy.has("retranscribe") && !busy.has("continueVirtual")} onPress={() => setOpen(!isOpen)} />
-      {isOpen && <Menu at={button} align="end" label={label} items={items} onClose={() => setOpen(false)} />}
+      {isOpen && <HubMenu anchor={button} align="end" label={label} items={items} onClose={() => setOpen(false)} />}
     </>
   );
 }

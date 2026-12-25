@@ -4,11 +4,12 @@ import { useState } from "preact/hooks";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, Spinner } from "../../components/buttons";
+import { HubTextArea } from "../../components/fields";
 import { HubMarkdown } from "../../markdown/HubMarkdown";
 import { useMeetings, useSelected } from "../context";
 import { canReadAgain, canRemove, hasUserText, isTooLong, materialFailure, materialMeta, symbolOf } from "../model/materials";
 import type { MeetingMaterial } from "../types";
-import { FocusedArea, Label, Note, SmallLink } from "./parts";
+import { Label, Note, SmallLink } from "./parts";
 
 /** A box for a link or a text. It stays, with its words, until the Host took them. */
 function TextForm({ initial, placeholder, note, confirm, onSave, onClose }: { initial: string; placeholder: string; note?: string; confirm: string; onSave: (text: string) => Promise<boolean>; onClose: () => void }): JSX.Element {
@@ -25,7 +26,7 @@ function TextForm({ initial, placeholder, note, confirm, onSave, onClose }: { in
   };
   return (
     <div class="hm-material-form">
-      <FocusedArea label={placeholder} placeholder={placeholder} lines={[2, 10]} value={text} onInput={setText} onCancel={onClose} />
+      <HubTextArea focusKey={0} label={placeholder} placeholder={placeholder} lines={[2, 10]} value={text} onInput={setText} onCancel={onClose} />
       {isOver ? <Note text={t("hub.meetings.materials.tooLong")} tone="warning" /> : note && <Note text={note} />}
       <div class="hm-editor-buttons">
         <HubButton title={confirm} isBusy={isSaving} isEnabled={text.trim() !== "" && !isOver} onPress={save} />

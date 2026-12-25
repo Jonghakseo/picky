@@ -5,6 +5,7 @@ import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, HubTextLink } from "../../components/buttons";
 import { classes } from "../../components/environment";
+import { HubMenu } from "../../components/menu";
 import { transcriberName } from "../../settings/model/meetings";
 import { useMeetings, useSelected } from "../context";
 import { attendeeNames, canEditEvent, canEditTime, eventOrigin, eventStartToOffer, isCapturing, showsSpeakerCount, SPEAKER_COUNTS, speakerCountText, transcriberModel } from "../model/detail";
@@ -12,7 +13,6 @@ import { durationText, sizeText, spanText, timeOfDay, whenText } from "../model/
 import { isVirtual, modeName, NO_PERSONA_NAME, personaLine, recordingValue, transcriberValue } from "../model/virtual";
 import type { MeetingSummary } from "../types";
 import { Label, Note, SmallLink } from "./parts";
-import { Menu } from "./Popover";
 
 interface FactProps {
   label: string;
@@ -46,7 +46,7 @@ function SpeakerCount(): JSX.Element {
     <Fact label={t("hub.meetings.info.speakers")} value={speakerCountText(meeting.speakerCount)} accessory={(
       <>
         <button ref={button} type="button" class="hm-edit hb-focus" aria-label={title} title={title} aria-haspopup="menu" aria-expanded={isOpen} disabled={busy.has("speakers")} onClick={() => setOpen(!isOpen)}><Icon name="pencil" size={10} />{!isCompact && title}</button>
-        {isOpen && <Menu at={button} align="end" class="hm-count-menu" label={t("hub.meetings.info.speakers")} items={[0, ...SPEAKER_COUNTS].map((one) => ({ title: speakerCountText(one), isChecked: one === count, onSelect: () => setSpeakerCount(one) }))} onClose={() => setOpen(false)} />}
+        {isOpen && <HubMenu anchor={button} align="end" class="hm-count-menu" label={t("hub.meetings.info.speakers")} items={[0, ...SPEAKER_COUNTS].map((one) => ({ title: speakerCountText(one), isChecked: one === count, onSelect: () => setSpeakerCount(one) }))} onClose={() => setOpen(false)} />}
       </>
     )}>{meeting.speakerCountFromAttendees && <Note text={t("hub.meetings.info.speakers.fromAttendees")} />}</Fact>
   );

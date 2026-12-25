@@ -6,14 +6,14 @@ import { t } from "../../../i18n";
 import { HubButton, Spinner } from "../../components/buttons";
 import { HubTextField, isComposingKey } from "../../components/fields";
 import { initialFocus } from "../../components/modal";
+import { HubDayPicker } from "../../components/month";
+import { HubPopover } from "../../components/popover";
 import { LOCATION_LIMIT } from "../constants";
 import { attendeeLabel } from "../model/detail";
 import { eventChoices, initialEvent, movedToDay, recordingLength, startChoices, withTyped, type EventChoice } from "../model/editing";
 import { addDays, endText, lengthText, referenceTime, startOfDay, timeOfDay, timeRange } from "../model/format";
 import type { CalendarEvent, MeetingAttendee, MeetingsActions, MeetingSummary } from "../types";
-import { DayPicker, PickerButton } from "./DayPicker";
 import { DialogButtons, DialogTitle } from "./parts";
-import { Popover } from "./Popover";
 
 interface EditorProps<Value> {
   onCancel: () => void;
@@ -51,11 +51,11 @@ export function TimeEditor({ meeting, initial, eventTitle, onCancel, onSave }: E
     <div class="hm-dialog">
       <DialogTitle title={t("hub.meetings.time.editor.title")} note={t("hub.meetings.time.editor.note")} />
       <div class="hm-time-grid">
-        <span>{t("hub.meetings.time.editor.date")}</span><div><DayPicker day={start} onPick={(day) => setStart(movedToDay(start, day))} /></div>
+        <span>{t("hub.meetings.time.editor.date")}</span><div><HubDayPicker label={t("hub.meetings.time.editor.date")} day={start} onPick={(day) => setStart(movedToDay(start, day))} /></div>
         <span>{label}</span>
         <div>
-          <PickerButton buttonRef={button} text={timeOfDay(start)} mark="chevron.up.chevron.down" label={label} isOpen={isOpen} onPress={() => setOpen(!isOpen)} />
-          {isOpen && <Popover at={button} label={label} width={180} class="hm-times-popover" onClose={() => setOpen(false)}><StartTimes start={start} onPick={(time) => { setStart(time); setOpen(false); }} /></Popover>}
+          <button ref={button} type="button" class="hb-day-button hb-focus" aria-label={`${label}: ${timeOfDay(start)}`} aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><span>{timeOfDay(start)}</span><Icon name="chevron.up.chevron.down" size={9} /></button>
+          {isOpen && <HubPopover edge="below" anchor={button} label={label} width={180} class="hm-times-popover" onClose={() => setOpen(false)}><StartTimes start={start} onPick={(time) => { setStart(time); setOpen(false); }} /></HubPopover>}
           {length !== undefined && <span class="hm-end">{t("hub.meetings.time.editor.end", endText(start, start + length, Date.now()), lengthText(length))}</span>}
         </div>
       </div>
@@ -154,7 +154,7 @@ export function EventPicker({ meeting, meetings, load, onConnect, onCancel, onLi
     <div class="hm-dialog">
       <DialogTitle title={t("hub.meetings.event.picker.title")} note={t("hub.meetings.event.picker.note")} />
       <div class="hm-day-bar">
-        <DayPicker day={day} onPick={(picked) => setDay(startOfDay(picked))} />
+        <HubDayPicker label={t("hub.meetings.time.editor.date")} day={day} onPick={(picked) => setDay(startOfDay(picked))} />
         <button type="button" class="hm-step hb-focus" aria-label={t("hub.meetings.event.picker.previousDay")} onClick={() => setDay(addDays(day, -1))}><Icon name="chevron.left" size={11} /></button>
         <button type="button" class="hm-step hb-focus" aria-label={t("hub.meetings.event.picker.nextDay")} onClick={() => setDay(addDays(day, 1))}><Icon name="chevron.right" size={11} /></button>
       </div>

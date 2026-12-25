@@ -4,13 +4,14 @@ import { useState } from "preact/hooks";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, HubTextLink } from "../../components/buttons";
+import { HubRadio, HubRadioGroup } from "../../components/toggles";
 import { cutMiddle } from "../../settings/model/paths";
 import { transcriberName } from "../../settings/model/meetings";
 import { TRANSCRIBERS } from "../model/detail";
 import { importArguments, importMeta, isTextTranscript } from "../model/editing";
 import { spanText } from "../model/format";
 import type { ImportArguments, ImportFile, MeetingSummary } from "../types";
-import { DialogButtons, DialogTitle, Note, Radio, RadioGroup } from "./parts";
+import { DialogButtons, DialogTitle, Note } from "./parts";
 
 const DETAIL_KEY: Record<(typeof TRANSCRIBERS)[number], string> = {
   apple: "hub.meetings.import.sheet.transcriber.apple",
@@ -23,7 +24,7 @@ export function TranscriberChooser({ value, onChange }: { value: string; onChang
   const [isChoosing, setChoosing] = useState(false);
   const title = t("hub.meetings.import.sheet.transcriber");
   if (!isChoosing) return <div class="hm-transcriber"><h3>{title}</h3><span>{transcriberName(value)}</span><HubTextLink title={t("hub.meetings.import.sheet.transcriber.change")} onPress={() => setChoosing(true)} /></div>;
-  return <div class="hm-choice-list"><h3>{title}</h3><RadioGroup label={title}>{TRANSCRIBERS.map((transcriber) => <Radio key={transcriber} title={transcriberName(transcriber)} detail={t(DETAIL_KEY[transcriber])} isOn={transcriber === value} onChoose={() => onChange(transcriber)} />)}</RadioGroup></div>;
+  return <div class="hm-choice-list"><h3>{title}</h3><HubRadioGroup label={title}>{TRANSCRIBERS.map((transcriber) => <HubRadio key={transcriber} title={transcriberName(transcriber)} detail={t(DETAIL_KEY[transcriber])} isOn={transcriber === value} onChoose={() => onChange(transcriber)} />)}</HubRadioGroup></div>;
 }
 
 /** A long name is cut in its middle, so its ending stays. */
@@ -50,10 +51,10 @@ export function ImportSheet({ file, suggestions, transcriber: initial, onCancel,
       {suggestions.length > 0 && (
         <div class="hm-choice-list">
           <h3>{question}</h3>
-          <RadioGroup label={question}>
-            {suggestions.map((meeting) => <Radio key={meeting.id} title={[meeting.event && spanText(meeting.event.start, meeting.event.end), meeting.title].filter(Boolean).join(" ")} detail={overlapText(meeting)} isOn={meeting.id === planned} onChoose={() => setPlanned(meeting.id)} />)}
-            <Radio title={t("hub.meetings.import.sheet.noEvent")} detail={t("hub.meetings.import.sheet.noEvent.detail")} isOn={planned === undefined} onChoose={() => setPlanned(undefined)} />
-          </RadioGroup>
+          <HubRadioGroup label={question}>
+            {suggestions.map((meeting) => <HubRadio key={meeting.id} title={[meeting.event && spanText(meeting.event.start, meeting.event.end), meeting.title].filter(Boolean).join(" ")} detail={overlapText(meeting)} isOn={meeting.id === planned} onChoose={() => setPlanned(meeting.id)} />)}
+            <HubRadio title={t("hub.meetings.import.sheet.noEvent")} detail={t("hub.meetings.import.sheet.noEvent.detail")} isOn={planned === undefined} onChoose={() => setPlanned(undefined)} />
+          </HubRadioGroup>
         </div>
       )}
       {!isText && <TranscriberChooser value={transcriber} onChange={setTranscriber} />}

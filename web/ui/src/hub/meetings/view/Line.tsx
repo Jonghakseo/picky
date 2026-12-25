@@ -5,12 +5,12 @@ import { memo } from "../../../memo";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubTextField } from "../../components/fields";
+import { HubPopover } from "../../components/popover";
 import { SCROLL_TO_LINE_MS } from "../constants";
 import { clock, meetingLink } from "../model/format";
 import { isVoiceNamed, speakerLabel } from "../model/transcript";
 import type { MeetingAction, MeetingsActions, MeetingSegment, MeetingVoiceName, PlaybackPort } from "../types";
 import { Label, Marked, Note, useCopied } from "./parts";
-import { Popover } from "./Popover";
 
 /** Brings a line to the middle. Lines outside the view have an estimated height, so its place is read at every step. */
 export function scrollToLine(lines: HTMLElement, index: number): () => void {
@@ -66,7 +66,7 @@ function Speaker({ label, isUser, segment, name, ...menu }: { label: string; isU
   return (
     <>
       <button ref={button} type="button" {...look} class="hm-speaker hb-focus" aria-label={help} title={help} aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}><span>{label}</span>{!isVoiceNamed(name) && <Icon name="chevron.down" size={9} />}</button>
-      {isOpen && <Popover at={button} label={t("hub.meetings.speaker.name.title")} width={240} class="hm-voices" onClose={() => setOpen(false)}><VoiceMenu {...shown} current={name} onPick={(given, isMe) => { setOpen(false); onPick(given, isMe); }} /></Popover>}
+      {isOpen && <HubPopover edge="below" anchor={button} label={t("hub.meetings.speaker.name.title")} width={240} class="hm-voices" onClose={() => setOpen(false)}><VoiceMenu {...shown} current={name} onPick={(given, isMe) => { setOpen(false); onPick(given, isMe); }} /></HubPopover>}
     </>
   );
 }

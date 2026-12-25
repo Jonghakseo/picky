@@ -24,7 +24,7 @@ export function remote(host: HubHost): RemoteModel {
   const { value: access } = topicSignal(source, "remote");
   const { value: activity } = topicSignal(source, "remoteActivity");
   const { value: dock } = topicSignal(source, "dock");
-  const archived = archivedTitles(source, dock, computed(() => (activity.value?.activity?.entries ?? []).flatMap(({ fields }) => fields.sessionId ?? [])));
+  const archived = archivedTitles(source, dock, computed(() => (activity.value?.activity?.entries ?? []).flatMap(({ fields: { sessionId } }) => (typeof sessionId === "string" ? [sessionId] : []))));
   const roomTitles = computed(() => ({ ...archived.value, ...Object.fromEntries(Object.values(dock.value?.rows ?? {}).map(({ id, title }) => [id, title])) }));
   const run = <N extends RemoteCommand>(name: N, args: CommandArgs<N>): void => void tell(host, name, args);
   const plain = (name: RemoteCommand) => (): void => run(name, {} as never);

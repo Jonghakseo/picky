@@ -1144,8 +1144,8 @@ final class PickyReviewStore: ObservableObject {
                     body(lines)
                 } else {
                     self.newSideTexts[path] = .unavailable
-                    // The file changed since the diff was read; a refresh shows the new diff.
-                    if case .text = content, loaded.scope.revision == .workingTree { self.hasNewChanges = true }
+                    // The file changed since the diff was read; a refresh shows the new diff. One read only in part says nothing about that.
+                    if case .text(_, false) = content, loaded.scope.revision == .workingTree { self.hasNewChanges = true }
                     self.shownDiffCache = nil
                     self.rebuildDiffRows()
                 }

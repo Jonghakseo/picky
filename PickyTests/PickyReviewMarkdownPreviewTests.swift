@@ -102,6 +102,19 @@ struct PickyReviewMarkdownPreviewTests {
         try await waitUntil { store.diffSnapshot.markdownPreviews[0] == .text(Self.readme.joined(separator: "\n")) }
     }
 
+    @Test func aFileReadOnlyInPartIsNotAChangeSinceTheDiff() async throws {
+        let loader = EditableFileLoader(lines: Self.readme)
+        let store = await openStore(loader)
+        loader.answer = .text(lines: Self.readme, isTruncated: true)
+        store.setMarkdownPreview(true, path: loader.path)
+        try await waitUntil { store.diffSnapshot.markdownPreviews[0] == .unavailable }
+        #expect(!store.hasNewChanges)
+
+        await store.refresh().value
+        try await waitUntil { store.diffSnapshot.markdownPreviews[0] == .unavailable }
+        #expect(!store.hasNewChanges)
+    }
+
     @Test func onlyMarkdownFilesOfferAPreview() {
         #expect(PickyReviewStore.canPreviewMarkdown(Self.file))
         #expect(!PickyReviewStore.canPreviewMarkdown(PickyReviewFileDiff(path: "docs/README.md", status: .deleted, hunks: Self.file.hunks)))

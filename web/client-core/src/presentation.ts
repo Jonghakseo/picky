@@ -1,6 +1,7 @@
 import type { HostFrame } from "./host/host-client";
 import type { Log } from "./log";
 import type { PresentationEvent, PresentationState } from "./page/protocol";
+import { isOfRemoteTurn } from "./voice/host-inputs";
 
 /** What the main agent says and draws on the screen. All but the last two reach only a desktop client. */
 const PRESENTED_TYPES: ReadonlySet<string> = new Set<PresentationEvent["event"]["type"]>([
@@ -38,9 +39,9 @@ export class Presentation {
     this.onChanged();
   }
 
-  /** Also takes frames other parts of client-core read (`quickReply`). */
+  /** Also takes frames other parts of client-core read (`quickReply`). What a phone or a messenger asked for is not for this screen. */
   receive(frame: HostFrame): void {
-    if (!this.attached || !PRESENTED_TYPES.has(frame.type)) return;
+    if (!this.attached || !PRESENTED_TYPES.has(frame.type) || isOfRemoteTurn(frame)) return;
     const { id: _id, protocolVersion: _version, timestamp: _timestamp, ...event } = frame;
     this.events.push({ seq: (this.seq += 1), event: event as PresentationEvent["event"], expires: Date.now() + this.acknowledgeMs });
     this.drop(this.events.length - MAX_WAITING, "too many wait");

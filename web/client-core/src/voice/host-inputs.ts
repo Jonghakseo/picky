@@ -18,6 +18,11 @@ export interface HostInputOptions {
   readonly styles?: (request: PickyAnnotationOverlayRequest) => StyleOf;
 }
 
+/** Whether a phone or a messenger started the turn that the event is about (`MainTurnEventSchema`). */
+export function isOfRemoteTurn({ remoteChannel }: HostFrame): boolean {
+  return typeof remoteChannel === "string";
+}
+
 type Readers = { readonly [Type in EventEnvelope["type"]]?: (event: Event<Type>, options: HostInputOptions) => TurnInput | undefined };
 
 function visualOf({ identity, visual }: Event<"mainVisualNarrationSegmentPrepared">, { styles }: HostInputOptions): ResolvedVisualNarrationVisual | undefined {

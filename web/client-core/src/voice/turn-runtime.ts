@@ -25,7 +25,7 @@ import { DeviceMascot } from "./device-mascot";
 import { DrawingLooks } from "./drawing-looks";
 import { GuideMode } from "./guide-mode";
 import type { HostInputOptions } from "./host-inputs";
-import { turnInputOf } from "./host-inputs";
+import { isOfRemoteTurn, turnInputOf } from "./host-inputs";
 import type { OverlayState } from "./overlay-state";
 import { overlayState } from "./overlay-state";
 import { OverlayVisibility } from "./overlay-visibility";
@@ -145,7 +145,7 @@ export class VoiceRuntime {
   readonly mascot: DeviceMascot;
   /** The words of the newest request the user made; a guide that starts serves it. */
   private goal?: string;
-  /** Turns of a phone or a messenger, by context id (`remoteChannel`). */
+  /** Turns of a phone or a messenger, by context id. */
   private readonly remote = new Set<string>();
   private readonly inputs: TurnInput[] = [];
   private isApplying = false;
@@ -384,7 +384,9 @@ export class VoiceRuntime {
       return this.options.host.tell({ type: "completePushToTalkControlRequest", requestId: frame.requestId });
     }
     if (frame.type === "externalEntryRequested") return void this.captureExternal(frame);
-    this.noteRemote(frame);
+    // A turn that a phone or a messenger started leaves this desktop alone: no bubble, no speech, no drawing, and none of the
+    // drawings here is taken away. An event about a drawing names its turn inside, or not at all; the mark is on every one.
+    if (isOfRemoteTurn(frame)) return this.noteRemote(frame);
     const input = turnInputOf(frame, { ...this.options, styles: (request) => this.looks.styles(request) });
     if (input) this.apply(input);
     this.drawingsArrived(input);
@@ -460,13 +462,9 @@ export class VoiceRuntime {
     this.apply({ type: "overlayRequested", event: { type: "agentAnnotationsRequested", mode: "clear", annotations: [] } });
   }
 
-  /**
-   * A turn that a phone or a messenger started leaves this desktop alone: no bubble, no speech. The daemon knows it from the context's
-   * marker and has to say so with the answer, in `remoteChannel` (`phone`, `telegram`); a Host that does not send it yet makes such a
-   * turn look like one typed here.
-   */
-  private noteRemote({ contextId, remoteChannel }: HostFrame): void {
-    if (typeof contextId !== "string" || typeof remoteChannel !== "string" || this.remote.has(contextId)) return;
+  /** The turn is named once as somebody else's, for what still comes of it without the mark. */
+  private noteRemote({ contextId }: HostFrame): void {
+    if (typeof contextId !== "string" || this.remote.has(contextId)) return;
     this.remote.add(contextId);
     this.apply({ type: "remoteSubmitted", context: { id: contextId, hasScreenshots: false } });
   }

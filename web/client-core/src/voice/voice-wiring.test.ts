@@ -132,6 +132,8 @@ describe("a turn from elsewhere", () => {
     expect(host.commandsOf("completeExternalEntryRequest")[1]).toMatchObject({ requestId: "r2", errorMessage: "no screen" });
     host.broadcast({ type: "pushToTalkControlRequested", requestId: "r3", action: "press" });
     await until("it listens", () => native.capture.isOpen);
+    // The answer is still on its way to the Host when the microphone opens here.
+    await until("the press was answered", () => host.commandsOf("completePushToTalkControlRequest").length === 1);
     expect(host.commandsOf("completePushToTalkControlRequest")).toMatchObject([{ requestId: "r3" }]);
   });
 });

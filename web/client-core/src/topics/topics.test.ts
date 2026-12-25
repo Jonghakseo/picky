@@ -253,7 +253,8 @@ describe("the message budget", () => {
     expect(await client.command("session.abort", { sessionId: "a" })).toEqual({ ok: true, value });
     expect(new Set(messages.map(({ type }) => type))).toEqual(new Set(["part"]));
     expect(Math.max(...sizes)).toBeLessThanOrEqual(MAX_PAGE_MESSAGE_BYTES);
-  });
+    // Twice several megabytes: 0.5 s on a Mac, over 5 s once on a busy Windows VM.
+  }, 30_000);
 
   const large = (letter: string) => ({ ok: true, value: letter.repeat(3 * MAX_PAGE_MESSAGE_BYTES) as never }) as const;
 

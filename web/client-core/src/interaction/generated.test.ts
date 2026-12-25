@@ -5,19 +5,30 @@ import { generatedAnswers } from "./scenario/files";
 import { GENERATED_SETS, SEQUENCES_PER_DIGEST, batchDigests } from "./scenario/generated-sets";
 
 const answers = generatedAnswers();
+/** The whole interaction set took 85 s on the Windows VM beside another test file, and the next longest 19 s. */
+const LIMIT_MS = 120_000;
+const INTERACTION_PARTS = 4;
 
-function expectSwiftAnswers(set: string): void {
+/** `part` of `parts` equal ones: a long set as several tests, so that none of them blocks its worker for a minute. */
+function expectSwiftAnswers(set: string, part = 0, parts = 1): void {
   const { count, make } = GENERATED_SETS[set];
   const recorded = answers.sets[set];
   expect({ sequencesPerDigest: answers.sequencesPerDigest, sequences: recorded.sequences }).toEqual({ sequencesPerDigest: SEQUENCES_PER_DIGEST, sequences: count });
-  const mine = batchDigests(Array.from({ length: count }, (_, index) => digestOf(make(index + 1).answers)));
-  const wrong = mine.flatMap((digest, batch) => (digest === recorded.digests[batch] ? [] : [`seeds ${batch * SEQUENCES_PER_DIGEST + 1} to ${(batch + 1) * SEQUENCES_PER_DIGEST}`]));
+  const batches = recorded.digests.length / parts;
+  const [firstBatch, first] = [part * batches, part * batches * SEQUENCES_PER_DIGEST];
+  expect(Number.isInteger(batches)).toBe(true);
+  const mine = batchDigests(Array.from({ length: Math.min(batches * SEQUENCES_PER_DIGEST, count - first) }, (_, index) => digestOf(make(first + index + 1).answers)));
+  expect(mine).toHaveLength(batches);
+  const wrong = mine.flatMap((digest, index) => {
+    const batch = firstBatch + index;
+    return digest === recorded.digests[batch] ? [] : [`seeds ${batch * SEQUENCES_PER_DIGEST + 1} to ${(batch + 1) * SEQUENCES_PER_DIGEST}`];
+  });
   expect(wrong).toEqual([]);
 }
 
-describe("generated sequences", () => {
+describe("generated sequences", { timeout: LIMIT_MS }, () => {
   // parity: P14-069, P14-072, P14-073, P14-079, P14-080, P14-086
-  it("move the interaction machine through the same states as in Swift", () => expectSwiftAnswers("interaction"), 60_000);
+  it.each(Array.from({ length: INTERACTION_PARTS }, (_, part) => part + 1))(`move the interaction machine through the same states as in Swift, part %i of ${INTERACTION_PARTS}`, (part) => expectSwiftAnswers("interaction", part - 1, INTERACTION_PARTS));
 
   // parity: P14-079, P14-084
   it("forget the oldest closed replies, ended turns and steps as in Swift", () => expectSwiftAnswers("crowded"));
@@ -47,7 +58,7 @@ describe("generated sequences", () => {
   it("color the strokes for the same screenshots as in Swift", () => expectSwiftAnswers("palette"));
 
   // parity: P16-096, P16-097, P16-098, P16-099
-  it("read the look of covered text off the same pixels as in Swift", () => expectSwiftAnswers("replaceText"), 30_000);
+  it("read the look of covered text off the same pixels as in Swift", () => expectSwiftAnswers("replaceText"));
 
   // parity: P13-108
   it("drop the same repeated replies as in Swift", () => expectSwiftAnswers("repeat"));

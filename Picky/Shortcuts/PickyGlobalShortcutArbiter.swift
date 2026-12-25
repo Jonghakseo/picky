@@ -39,6 +39,10 @@ final class PickyGlobalShortcutArbiter {
         didSet { resetFocusDetectors() }
     }
 
+    /// Asked for every Quick Input and Focus Pickle shortcut the user completes; true drops it. Push to Talk is
+    /// dropped in the monitor, where its press and release are paired (PickyShortcutPause.swift).
+    var blocksShortcut: () -> Bool = { false }
+
     private enum FocusGestureClaim {
         case physicalChord
         case standardShortcut
@@ -56,6 +60,7 @@ final class PickyGlobalShortcutArbiter {
 
     init() {
         quickInputDetector.currentShortcutSpec = quickInputSpec
+        quickInputDetector.blocksTrigger = { [weak self] in self?.blocksShortcut() ?? false }
         quickInputClaimCancellable = quickInputDetector.eventPublisher.sink { [weak self] _ in
             guard let self else { return }
             quickInputGestureClaimed = quickInputDetector.isGestureActiveForArbitration
@@ -67,9 +72,7 @@ final class PickyGlobalShortcutArbiter {
             focusGestureClaim = focusStandardDetector.isGestureActiveForArbitration
                 ? .standardShortcut
                 : nil
-            focusPicklePublisher.send(PickyFocusPickleShortcutEvent(
-                mouseLocation: latestFocusMouseLocation
-            ))
+            publishFocusPickle()
         }
         resetFocusDetectors()
     }
@@ -216,6 +219,7 @@ final class PickyGlobalShortcutArbiter {
     }
 
     private func publishFocusPickle() {
+        guard !blocksShortcut() else { return }
         focusPicklePublisher.send(PickyFocusPickleShortcutEvent(
             mouseLocation: latestFocusMouseLocation
         ))

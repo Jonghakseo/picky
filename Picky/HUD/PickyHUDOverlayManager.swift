@@ -66,6 +66,7 @@ final class PickyHUDOverlayManager {
     private var onShowDaemonHealthDetails: (() -> Void)?
     /// The mailbox's arrival notice every display's dock shows; the presenter set by `attachInbox` writes it.
     let dockMailState = PickyHUDDockMailState()
+    let shortcutPauseNotices = PickyShortcutPauseHUDPresenter()
     var inboxArrivalNotices: PickyInboxArrivalNoticePresenter?
     lazy var noticePanels = PickyHUDNoticePanelsController(environment: .init(
         makeHostingView: { [weak self] content in
@@ -251,7 +252,7 @@ final class PickyHUDOverlayManager {
             metrics: metrics,
             fontScale: fontScaleStore.cgValue,
             hasAlarm: noticePanels.dockAlarmState.isActive,
-            hasMail: dockMailState.isActive, hasMeeting: noticePanels.dockMeetingState.isActive
+            hasMail: dockMailState.isActive, hasMeeting: noticePanels.dockMeetingState.isActive, hasShortcutPause: shortcutPauseNotices.dockState.isActive
         )
         return PickyHUDDockOverflowPolicy.layout(
             contentLength: contentLength,
@@ -265,7 +266,7 @@ final class PickyHUDOverlayManager {
                 metrics: metrics,
                 hasDockAddUtility: !projection.items.isEmpty,
                 hasAlarm: noticePanels.dockAlarmState.isActive,
-                hasMail: dockMailState.isActive, hasMeeting: noticePanels.dockMeetingState.isActive
+                hasMail: dockMailState.isActive, hasMeeting: noticePanels.dockMeetingState.isActive, hasShortcutPause: shortcutPauseNotices.dockState.isActive
             )
         ).railLength
     }
@@ -282,6 +283,7 @@ final class PickyHUDOverlayManager {
         startScreenParametersObserver()
         startSettingsObserver()
         startHUDPanelFrameObservers()
+        shortcutPauseNotices.attach(noticePanels: noticePanels)
         actionFailureCancellable = viewModel.actionFailures
             .receive(on: DispatchQueue.main)
             .sink { [weak self] failure in
@@ -630,9 +632,9 @@ final class PickyHUDOverlayManager {
             .modifier(PickyPreferredColorSchemeModifier(store: appearanceStore))
         let dockAlarmState = noticePanels.dockAlarmState
         let dockMailState = dockMailState
-        let dockMeetingState = noticePanels.dockMeetingState
+        let dockMeetingState = noticePanels.dockMeetingState, dockShortcutPauseState = shortcutPauseNotices.dockState
         let scaledHudRoot = PickyAppFontScaleRoot(store: fontScaleStore) {
-            PickyHUDDockNoticeEnvironment(alarm: dockAlarmState, mail: dockMailState, meeting: dockMeetingState, displayID: displayID) { hudRoot }
+            PickyHUDDockShortcutPauseEnvironment(state: dockShortcutPauseState) { PickyHUDDockNoticeEnvironment(alarm: dockAlarmState, mail: dockMailState, meeting: dockMeetingState, displayID: displayID) { hudRoot } }
         }
         let hostingView = NSHostingView(rootView: LocalizedHostingRoot { scaledHudRoot })
         hostingView.frame = NSRect(x: 0, y: 0, width: initialPanelWidth, height: collapsedHeight)

@@ -184,7 +184,11 @@ struct CompanionPanelSettingsView: View {
         case .pickle: pickleFolderRow
         case .overlayAndNotifications: overlayCards
         case .voice: voiceCards
-        case .shortcuts: shortcutsCard
+        case .shortcuts:
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                shortcutsCard
+                PickyShortcutPauseSettingsCard(pause: .shared)
+            }
         case .builtinTools: builtinToolRows
         }
     }

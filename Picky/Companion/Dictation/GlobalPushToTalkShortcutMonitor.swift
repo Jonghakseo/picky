@@ -26,6 +26,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
     var currentShortcutSpec: PickyShortcutSpec = .defaultPushToTalk {
         didSet {
             isShortcutCurrentlyPressed = false
+            shortcutPauseGate.reset()
             physicalModifierStateTracker.reset()
             eventTapDidReset?()
         }
@@ -40,11 +41,20 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
         didSet {
             if isCapturePaused {
                 isShortcutCurrentlyPressed = false
+                shortcutPauseGate.reset()
                 physicalModifierStateTracker.reset()
                 eventTapDidReset?()
             }
         }
     }
+
+    /// True while the user or the app in front paused Picky's shortcuts (PickyShortcutPause.swift). Unlike
+    /// `isCapturePaused` the events still reach the recognizers, so a press of a paused shortcut is known and can
+    /// be announced; only its effect is dropped. A recording already in progress keeps its release.
+    var isShortcutPaused = false
+    /// A Push to Talk press was dropped because shortcuts are paused.
+    var onBlockedPress: (() -> Void)?
+    private var shortcutPauseGate = PickyShortcutPauseGate()
 
     private var globalEventTap: CFMachPort?
     private var globalEventTapRunLoopSource: CFRunLoopSource?
@@ -118,6 +128,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
 
     func stop() {
         isShortcutCurrentlyPressed = false
+        shortcutPauseGate.reset()
         physicalModifierStateTracker.reset()
 
         if let globalEventTapRunLoopSource {
@@ -176,6 +187,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
                 CGEvent.tapEnable(tap: globalEventTap, enable: true)
             }
             physicalModifierStateTracker.reset()
+            shortcutPauseGate.reset()
             eventTapDidReset?()
             let reasonLabel = eventType == .tapDisabledByTimeout ? "timeout" : "user-input"
             let shouldSynthesizeRelease = Self.reconcileStuckPressedState(
@@ -216,16 +228,28 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
             mouseLocation: NSEvent.mouseLocation,
             observedAt: Date()
         )
+        // A press dropped by the pause still counts as held, so the recognizers see one press and one release.
+        let wasShortcutPressed = isShortcutCurrentlyPressed || shortcutPauseGate.isBlockedPressHeld
         let shortcutTransition = eventArbiter?(
             rawEvent,
-            isShortcutCurrentlyPressed
+            wasShortcutPressed
         ) ?? BuddyPushToTalkShortcut.shortcutTransition(
             for: eventType,
             keyCode: eventKeyCode,
             modifierFlagsRawValue: modifierFlagsRawValue,
-            wasShortcutPreviouslyPressed: isShortcutCurrentlyPressed,
+            wasShortcutPreviouslyPressed: wasShortcutPressed,
             spec: currentShortcutSpec
         )
+
+        switch shortcutPauseGate.resolve(shortcutTransition, isPaused: isShortcutPaused) {
+        case .deliver:
+            break
+        case .blockedPress:
+            onBlockedPress?()
+            return Unmanaged.passUnretained(event)
+        case .dropped:
+            return Unmanaged.passUnretained(event)
+        }
 
         switch shortcutTransition {
         case .none:

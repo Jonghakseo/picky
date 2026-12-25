@@ -45,6 +45,8 @@ enum PickyHUDDockPreviewTarget: Equatable {
     case mail
     /// The meeting row (recording, summarizing, or ready), after the mailbox.
     case meeting
+    /// The reminder that the user paused Picky's shortcuts, before the alarm. It shows in the name row only while hovered.
+    case shortcutPause
 }
 
 /// Which target the horizontal rail's name row shows.

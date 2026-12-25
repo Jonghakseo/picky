@@ -208,13 +208,14 @@ struct PickyHUDDockAlarmOthersBadge: View {
 
 /// Puts the notices before the rail's list as fixed chrome, each set apart by
 /// a separator: a row on top of a vertical rail, a cell at the start of a
-/// horizontal one. The alarm comes first, the mailbox's arrival notice under
-/// it, and the meeting row last, all read from the environment. Without a
+/// horizontal one. The reminder of paused shortcuts comes first, then the alarm,
+/// the mailbox's arrival notice, and the meeting row, all read from the environment. Without a
 /// notice the list is unchanged. The notices share one flat stack.
 struct PickyHUDDockNoticeLead<List: View>: View {
     @Environment(\.pickyDockAlarm) private var alarm
     @Environment(\.pickyDockMail) private var mail
     @Environment(\.pickyDockMeeting) private var meeting
+    @Environment(\.pickyDockShortcutPause) private var shortcutPause
     let orientation: PickyHUDDockOrientation
     let metrics: PickyHUDDockMetrics
     let cellSide: CGFloat
@@ -224,10 +225,15 @@ struct PickyHUDDockNoticeLead<List: View>: View {
     @ViewBuilder let list: () -> List
 
     var body: some View {
-        if alarm == nil && mail == nil && meeting == nil {
+        if alarm == nil && mail == nil && meeting == nil && shortcutPause == nil {
             list()
         } else if orientation == .horizontal {
             HStack(spacing: 0) {
+                if let shortcutPause {
+                    PickyHUDDockShortcutPauseCell(presentation: shortcutPause, side: cellSide)
+                        .onHover { onCellHover(.shortcutPause, $0) }
+                    horizontalSeparator
+                }
                 if let alarm {
                     PickyHUDDockAlarmCell(presentation: alarm, side: cellSide)
                         .onHover { onCellHover(.alarm, $0) }
@@ -247,6 +253,12 @@ struct PickyHUDDockNoticeLead<List: View>: View {
             }
         } else {
             VStack(spacing: metrics.chromeSpacing) {
+                if let shortcutPause {
+                    PickyHUDDockShortcutPauseRow(presentation: shortcutPause, metrics: metrics)
+                        .frame(width: crossSize)
+                    PickyHUDDockAlarmSeparator(thickness: metrics.chromeSeparatorThickness)
+                        .frame(width: crossSize)
+                }
                 if let alarm {
                     PickyHUDDockAlarmRow(presentation: alarm, metrics: metrics)
                         .frame(width: crossSize)
@@ -282,6 +294,7 @@ struct PickyHUDDockNoticeNameRow: View {
     @Environment(\.pickyDockAlarm) private var alarm
     @Environment(\.pickyDockMail) private var mail
     @Environment(\.pickyDockMeeting) private var meeting
+    @Environment(\.pickyDockShortcutPause) private var shortcutPause
     let target: PickyHUDDockPreviewTarget
     let metrics: PickyHUDDockMetrics
 
@@ -290,6 +303,7 @@ struct PickyHUDDockNoticeNameRow: View {
         case .alarm: PickyHUDDockAlarmNameRow(presentation: alarm, metrics: metrics)
         case .mail: PickyHUDDockMailNameRow(presentation: mail, metrics: metrics)
         case .meeting: PickyHUDDockMeetingNameRow(presentation: meeting, metrics: metrics)
+        case .shortcutPause: PickyHUDDockShortcutPauseNameRow(presentation: shortcutPause, metrics: metrics)
         default: EmptyView()
         }
     }

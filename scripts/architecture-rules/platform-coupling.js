@@ -409,6 +409,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "Display cache of the last connector list the daemon sent, so Hub > Integrations draws the service cards at once while it asks again. The daemon keeps the real state; nothing reads this cache but that page.",
   }],
+  ["userDefaults:Picky/Shortcuts/PickyShortcutPauseController.swift", {
+    owner: "mac-app",
+    reason: "When this Mac's global shortcuts pause by themselves (during full-screen games, and in the apps the user listed by bundle ID), and whether the first such pause was explained. The shortcuts are the Mac app's CGEvent tap and the rules name apps installed on this Mac; no other client has either.",
+  }],
 ]);
 const SWIFT_STATE_OWNERS = new Set(["mac-app", "core-pending"]);
 

@@ -76,7 +76,7 @@ extension PickyHUDDockRailView {
                 Text(L10n.t("dock.newMenu"))
                     .font(PickyHUDTypography.supporting)
                 Spacer(minLength: 0)
-            case .alarm, .mail, .meeting: PickyHUDDockNoticeNameRow(target: resolvedHorizontalPreviewTarget, metrics: metrics)
+            case .alarm, .mail, .meeting, .shortcutPause: PickyHUDDockNoticeNameRow(target: resolvedHorizontalPreviewTarget, metrics: metrics)
             case .archive:
                 Text(L10n.t("hud.archivedList.title"))
                     .font(PickyHUDTypography.supporting)

@@ -59,6 +59,9 @@ final class QuickInputDoubleTapDetector {
         didSet { reset() }
     }
 
+    /// Asked when the shortcut completes; true drops it. Set while Picky's shortcuts can be paused (PickyShortcutPause.swift).
+    var blocksTrigger: () -> Bool = { false }
+
     private var firstPressAt: Date?
     /// Set when a candidate modifier press is observed but not yet committed.
     /// Any non-matching modifier or key event before the guard expires drops it.
@@ -256,6 +259,7 @@ final class QuickInputDoubleTapDetector {
     }
 
     private func emitDoubleTap() {
+        guard !blocksTrigger() else { return }
         let mouseLocation = NSEvent.mouseLocation
         eventPublisher.send(QuickInputDoubleTapEvent(mouseLocation: mouseLocation))
     }

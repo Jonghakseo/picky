@@ -47,8 +47,8 @@ python3 "$HERE/extract.py" \
   "Picky/Overlay/PickyResponseReadingPosition.swift::struct PickyResponseReadingPosition" \
   "$POLICIES::enum CompanionVoiceState" "$POLICIES::enum CompanionVoicePromptBubbleState" "$POLICIES::struct CompanionVoicePresentationState" \
   "$POLICIES::enum PickyCursorVoiceStatePolicy" "$POLICIES::struct PickyQuickReplyTTSDeduplicator" \
-  "$STYLE::struct PickyScreenshotSampleColor" "$STYLE::struct PickyScreenshotColorSampleGrid" "$STYLE::enum PickyAnnotationKeylineTone" "$STYLE::struct PickyAnnotationVisualStyle" \
-  "$REPLACE::struct PickyReplaceTextStyle" "$REPLACE::enum PickyReplaceTextAppearance" \
+  "$STYLE::struct PickyScreenshotSampleColor" "$STYLE::struct PickyScreenshotColorSampleGrid" "$STYLE::enum PickyAnnotationPaletteRole" "$STYLE::enum PickyAnnotationPaletteResolver" "$STYLE::enum PickyAnnotationKeylineTone" "$STYLE::struct PickyAnnotationVisualStyle" \
+  "$REPLACE::struct PickyReplaceTextStyle" "$REPLACE::enum PickyReplaceTextAppearance" "$REPLACE::struct PickyReplaceTextPixels" "$REPLACE::private extension PickyScreenshotSampleColor" "$REPLACE::enum PickyReplaceTextStyleAnalyzer" \
   "Picky/Protocol/PickyInboxProtocol.swift::nonisolated struct PickyInboxItemReference" \
   "Picky/Protocol/PickyMeetingProtocol.swift::nonisolated struct PickyMeetingReference" \
   "$INK::enum PickyInkCaptureSource" "$INK::enum PickyInkMarkKind" "$INK::struct PickyInkMarkContext" \

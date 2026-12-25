@@ -1,8 +1,9 @@
 /** What the Host's events mean for the turn: `CompanionManager.applyAgentEvent`. Only the events a turn hears are here; the session fold has the others. */
-import type { EventEnvelope } from "@src/protocol";
+import type { EventEnvelope, PickyAnnotationOverlayRequest } from "@src/protocol";
 import type { HostFrame } from "../host/host-client";
 import type { ResolvedVisualNarrationVisual } from "../interaction/interaction-state";
 import type { TurnInput } from "../interaction/turn-state";
+import type { StyleOf } from "./drawing-looks";
 import { resolveAnnotations, resolvePointer } from "./overlay-requests";
 import type { VoiceLanguage } from "./voice-text";
 import { voiceText } from "./voice-text";
@@ -13,18 +14,20 @@ export interface HostInputOptions {
   readonly language: () => VoiceLanguage;
   /** Picky's own sentence for a reply that the daemon names by a code instead of a text. Without one the reply's text stays. */
   readonly presentation?: (reply: Event<"quickReply">) => string | undefined;
+  /** The colors of the strokes on the screenshot a request draws on. */
+  readonly styles?: (request: PickyAnnotationOverlayRequest) => StyleOf;
 }
 
 type Readers = { readonly [Type in EventEnvelope["type"]]?: (event: Event<Type>, options: HostInputOptions) => TurnInput | undefined };
 
-function visualOf({ identity, visual }: Event<"mainVisualNarrationSegmentPrepared">): ResolvedVisualNarrationVisual | undefined {
+function visualOf({ identity, visual }: Event<"mainVisualNarrationSegmentPrepared">, { styles }: HostInputOptions): ResolvedVisualNarrationVisual | undefined {
   const { contextId, contextGeneration } = visual.request;
   if (contextId !== identity.contextId || contextGeneration !== identity.contextGeneration) return undefined;
   if (visual.kind === "point") {
     const target = resolvePointer(visual.request);
     return target && { type: "point", target };
   }
-  const annotations = resolveAnnotations(visual.request);
+  const annotations = resolveAnnotations(visual.request, styles);
   return annotations && { type: "annotations", annotations };
 }
 
@@ -40,8 +43,8 @@ const READERS: Readers = {
     didStreamNarration: event.didStreamNarration,
   }),
   mainNarrationChunk: ({ contextId, text, leadingBreak, originSource, replyKind, sessionId }) => ({ type: "narrationChunk", contextID: contextId, text, leadingBreak: leadingBreak ?? "space", originSource, replyKind, sessionID: sessionId }),
-  mainVisualNarrationSegmentPrepared: (event) => {
-    const visual = visualOf(event);
+  mainVisualNarrationSegmentPrepared: (event, options) => {
+    const visual = visualOf(event, options);
     return visual && { type: "segmentPrepared", identity: event.identity, visual };
   },
   mainVisualNarrationSegmentSentence: ({ identity, index, text, originSource, replyKind, sessionId }) => ({ type: "segmentSentence", identity, index, text, originSource, replyKind, sessionID: sessionId }),
@@ -58,10 +61,10 @@ const READERS: Readers = {
     const text = target ? (label === undefined ? voiceText(language(), "agent.summary.pointingScreenAnon") : voiceText(language(), "agent.summary.pointingScreen", label)) : voiceText(language(), "agent.summary.overlayFailed");
     return { type: "overlayRequested", contextID: request.contextId, generation: request.contextGeneration, text, ...(target ? { event: { type: "pointerRequested", target } } : {}) };
   },
-  annotationOverlayRequested: ({ request }, { language }) => {
+  annotationOverlayRequested: ({ request }, { language, styles }) => {
     const { mode, contextId: contextID, contextGeneration: generation } = request;
     if (mode === "clear") return { type: "overlayRequested", event: { type: "agentAnnotationsRequested", mode, annotations: [] } };
-    const annotations = resolveAnnotations(request);
+    const annotations = resolveAnnotations(request, styles);
     if (!annotations) return { type: "overlayRequested", contextID, generation, text: voiceText(language(), "agent.summary.overlayFailed") };
     const text = `Showing ${annotations.length} screen annotation${annotations.length === 1 ? "" : "s"}.`;
     return { type: "overlayRequested", contextID, generation, text, event: { type: "agentAnnotationsRequested", mode, annotations } };

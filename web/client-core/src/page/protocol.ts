@@ -738,7 +738,10 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands 
   /** Closes the reply; its work goes on. */
   "voice.dismissReply": { args: Record<string, never>; result: Done };
   "voice.dismissDrawings": { args: Record<string, never>; result: Done };
-  /** The overlay page tells how far the flight of `pointer` got. */
+  /** The two buttons of the pill in `overlay/<display>.guide`. Nothing happens when no guide runs. */
+  "voice.guideDone": { args: Record<string, never>; result: Done };
+  "voice.guideStop": { args: Record<string, never>; result: Done };
+  /** The overlay page tells how far the flight of `pointer` got. While `isHeldByDevice`, parked means that the mascot landed. */
   "voice.pointerParked": { args: { pointerId: string }; result: Done };
   "voice.pointerReturned": { args: { pointerId: string }; result: Done };
   "voice.pauseKeys": { args: { paused: boolean }; result: Done };

@@ -1,15 +1,13 @@
-// What the harness cannot take from the app: the string catalog, the settings, the Keychain and the log, and one enum whose app version
-// also names SwiftUI colors.
+// What the harness cannot take from the app: the string catalog, the settings, the Keychain and the log, and
+// the SwiftUI color that an extracted enum also names.
 import Foundation
 
 enum L10n {
     nonisolated static func t(_ key: String, _ args: CVarArg...) -> String { ([key] + args.map { "\($0)" }).joined(separator: "|") }
 }
 
-enum PickyAnnotationPaletteRole: String, Codable, Equatable, CaseIterable, Sendable {
-    case signalYellow
-    case actionBlue
-}
+struct Color { init(red: Double, green: Double, blue: Double) {} }
+enum DS { enum Colors { static let accent = Color(red: 0, green: 0, blue: 0) } }
 
 enum LocaleManager { nonisolated static var nonisolatedEffectiveLocale: Locale { Locale(identifier: "ko") } }
 enum PickyMainAgentNamePolicy { static let defaultName = "Picky" }

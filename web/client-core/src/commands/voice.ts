@@ -32,6 +32,8 @@ export function voiceRows(sendMain: (message: { text: string; replyTo?: CommandA
     "voice.stopTurn": onRuntime((voice) => voice.stopTurn()),
     "voice.dismissReply": onRuntime((voice) => voice.dismissReply()),
     "voice.dismissDrawings": onRuntime((voice) => voice.dismissDrawings()),
+    "voice.guideDone": onRuntime((voice) => voice.confirmGuideStep()),
+    "voice.guideStop": onRuntime((voice) => voice.stopGuide()),
     "voice.pointerParked": onPointer((voice, id) => voice.pointerParked(id)),
     "voice.pointerReturned": onPointer((voice, id) => voice.pointerReturned(id)),
     "voice.pauseKeys": {
@@ -69,7 +71,7 @@ function runtimeOf({ voice }: CommandContext): VoiceRuntime {
   return voice.running;
 }
 
-function onRuntime<N extends "voice.stopTurn" | "voice.dismissReply" | "voice.dismissDrawings">(run: (voice: VoiceRuntime) => void): Row<N> {
+function onRuntime<N extends "voice.stopTurn" | "voice.dismissReply" | "voice.dismissDrawings" | "voice.guideDone" | "voice.guideStop">(run: (voice: VoiceRuntime) => void): Row<N> {
   return {
     args: Nothing,
     run: async (_args, context) => {

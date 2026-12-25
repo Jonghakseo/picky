@@ -1,4 +1,6 @@
 /** Random inputs for the pure rules around the machines, and their answers written for a comparison with Swift. */
+import type { PickyAnnotationOverlayRequest } from "@src/protocol";
+import { basePalette, PLAIN_STYLE, visualStyle } from "../annotation-palette";
 import { evaluateScene, ignoringPickyChrome, NO_SCENE_SAMPLES, observeSceneStability, sceneFingerprint, scenePollingDelay } from "../annotation-scene-policy";
 import type { SceneDifference, SceneObservation } from "../annotation-scene-policy";
 import { checkRepeatedReply, promptBubbleDisplayText, resolveCursorVoiceState } from "../cursor-voice-policy";
@@ -10,6 +12,7 @@ import { INITIAL_GUIDE_SETTLE_STATE, observeGuideSettle } from "../guide-screen-
 import { normalizedReplyKind } from "../interaction-event";
 import type { AnnotationScenePhase } from "../interaction-state";
 import { characterWeight, narrationWeight } from "../narration-pace";
+import { replaceTextStyle } from "../replace-text-style";
 import { sanitizedTextForSpeech } from "../speech-text";
 import { written } from "./canonical";
 import { clock } from "./player";
@@ -168,4 +171,65 @@ export function repeatCase(seed: number): PureCase {
     return written(check.isRepeat);
   });
   return { input: { machine: "repeat", replies }, answers };
+}
+
+type Requested = PickyAnnotationOverlayRequest["annotations"][number];
+
+/** Drawings on a made-up screenshot, some of them half off it, with and without a color the turn already has. */
+export function paletteCase(seed: number): PureCase {
+  const random = new Random(seed);
+  const [width, height] = [random.pick([1, 5, 64]), random.pick([1, 4, 36])];
+  const shades = random.times(3, () => [random.below(256), random.below(256), random.below(256)]);
+  const rgb = random.times(width * height, (index) => shades[Math.floor((index % width) / 9 + index / width / 7) % 3].map((part) => Math.min(255, part + random.below(6)))).flat();
+  const size = { width: random.pick([800, 1280]), height: random.pick([450, 720]) };
+  const at = (limit: number): number => Math.round((random.next() * 1.2 - 0.1) * limit * 4) / 4;
+  const point = () => ({ x: at(size.width), y: at(size.height) });
+  const annotations = random.times(1 + random.below(3), (index): Requested => {
+    const id = `d${index}`;
+    const shape = random.pick(["rect", "target", "hover", "line", "path", "step"] as const);
+    if (shape === "line") return { id, shape, x1: at(size.width), y1: at(size.height), x2: at(size.width), y2: at(size.height) } as Requested;
+    if (shape === "path") {
+      const commands = random.times(1 + random.below(4), (step) => {
+        const type = step === 0 ? "move" : random.pick(["line", "cubic"] as const);
+        return { type, ...point(), ...(type === "cubic" ? { c1x: at(size.width), c1y: at(size.height), c2x: at(size.width), c2y: at(size.height) } : {}) };
+      });
+      return { id, shape, commands } as Requested;
+    }
+    return { id, shape, ...(shape === "step" ? {} : { ...point(), w: random.below(400), h: random.below(200) }) } as Requested;
+  });
+  const preferred = random.pick([undefined, "actionBlue", "signalYellow"] as const);
+  const grid = { width, height, rgb: Uint8Array.from(rgb) };
+  const base = basePalette(annotations, size, grid);
+  const palette = preferred ?? base;
+  const styles = Object.fromEntries(annotations.map((annotation) => [annotation.id, palette ? visualStyle(annotation, size, grid, palette) : PLAIN_STYLE]));
+  return { input: { machine: "palette", width, height, rgb, size: [size.width, size.height], annotations, preferred }, answers: [written({ base, styles })] };
+}
+
+/** Lines of made-up letters on a button or a page, looked at through a box that may cut into them. */
+export function replaceTextCase(seed: number): PureCase {
+  const random = new Random(seed);
+  const scale = random.pick([1, 1.5, 2]);
+  const [width, height] = [60 + random.below(120), 24 + random.below(70)];
+  const color = (): number[] => [random.below(256), random.below(256), random.below(256)];
+  const [page, ground] = [color(), color()];
+  const ink = random.chance(0.15) ? ground.map((part) => Math.min(255, part + random.below(12))) : color();
+  const button = random.chance(0.5) ? { left: random.below(12), right: width - random.below(12) } : { left: 0, right: width };
+  const pixels = Array.from({ length: width * height }, (_, index) => (index % width >= button.left && index % width < button.right ? ground : page));
+  const [first, pitch, letter] = [4 + random.below(8), 10 + random.below(24), 3 + random.below(16)];
+  const [textLeft, textRight, stroke] = [button.left + 6 + random.below(12), button.right - 6 - random.below(12), 1 + random.below(4)];
+  const isLatin = random.chance(0.5);
+  for (let top = first; top + letter < height - 3; top += pitch) {
+    for (let x = textLeft; x < textRight; x += stroke + 1 + random.below(4)) {
+      const from = isLatin && random.chance(0.8) ? top + Math.floor(letter / 3) : top;
+      for (let y = from; y < top + letter; y += 1) {
+        for (let wide = 0; wide < stroke && x + wide < textRight; wide += 1) pixels[y * width + x + wide] = wide === 0 && random.chance(0.5) ? ground.map((part, index) => (part + ink[index]) >> 1) : ink;
+      }
+    }
+    if (random.chance(0.4)) break;
+  }
+  const origin = { x: random.below(300), y: random.below(300) / 2 };
+  const box = { x: origin.x + (button.left + 1 + random.below(5)) / scale, y: origin.y + random.below(3) / scale, width: random.chance(0.03) ? 0.5 : (button.right - button.left - 2 - random.below(9)) / scale, height: (height - random.below(5)) / scale };
+  const rgba = pixels.flatMap((pixel) => [...pixel, 255]);
+  const style = replaceTextStyle({ width, height, scale, origin, rgba: Uint8Array.from(rgba) }, box);
+  return { input: { machine: "replaceText", width, height, scale, origin: [origin.x, origin.y], rgba, box: flat(box) }, answers: [written({ style })] };
 }

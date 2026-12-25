@@ -7,6 +7,7 @@ export const VOICE_TEXTS = {
   "agent.summary.pointingScreen": { en: "Pointing at: %@", ko: "가리키는 중: %@" },
   "agent.summary.pointingScreenAnon": { en: "Pointing at the screen…", ko: "화면 위치를 가리키는 중…" },
   "agent.summary.overlayFailed": { en: "Couldn't show this on screen.", ko: "화면에 표시하지 못했어요." },
+  "guide.followUp.displayTranscript": { en: "Guide step %lld done", ko: "안내 %lld단계 완료" },
   "hud.conversation.status.running": { en: "Running", ko: "실행 중" },
   "hud.conversation.status.completed": { en: "Done", ko: "완료" },
   "hud.conversation.status.waiting": { en: "Waiting", ko: "입력 대기" },

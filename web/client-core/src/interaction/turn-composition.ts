@@ -59,7 +59,7 @@ export interface TurnView {
 }
 
 /** Reply text is in the bubble while its sentences still arrive. */
-function isProgressive({ state, latestDisplayText }: InteractionProjection): boolean {
+export function isProgressive({ state, latestDisplayText }: InteractionProjection): boolean {
   return latestDisplayText !== undefined && (state.activeVisualNarrationIdentity !== undefined || state.streamedResponseText !== undefined);
 }
 

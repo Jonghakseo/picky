@@ -1,21 +1,19 @@
 /**
  * An agent's point or drawings, given in the pixels of a screenshot, on the desktop: `PickyPointerOverlayResolver` and
  * `PickyAnnotationOverlayResolver`. The screenshot's rows grow downward, the desktop's points upward.
- *
- * Every drawing gets the look the Mac falls back to without color samples of the screenshot. Choosing a color that stands out
- * (`PickyAnnotationPaletteResolver`) needs those samples, which come with the scene watcher's port.
  */
 import type { PickyAnnotationOverlayRequest } from "@src/protocol";
 import { PickyAnnotationOverlayRequestSchema, PickyPointerOverlayRequestSchema } from "@src/protocol";
+import { PLAIN_STYLE } from "../interaction/annotation-palette";
 import type { Point, Rect } from "../interaction/geometry";
 import type { AgentAnnotation, AnnotationPathCommand, PointerTarget } from "../interaction/interaction-state";
 import { presentText } from "../interaction/text";
+import type { StyleOf } from "./drawing-looks";
 
 type RequestedAnnotation = PickyAnnotationOverlayRequest["annotations"][number];
 interface Size { readonly width: number; readonly height: number }
 
 const POINTER_SECONDS = 1;
-const VISUAL_STYLE = { palette: "actionBlue", keyline: "light" } as const;
 
 function clamp(value: number, limit: number): number {
   return Math.min(Math.max(value, 0), limit);
@@ -78,18 +76,19 @@ function pathCommand(command: NonNullable<RequestedAnnotation["commands"]>[numbe
   return command.type === "cubic" ? { type: "cubic", to, control1: place(command.c1x, command.c1y), control2: place(command.c2x, command.c2y) } : { type: command.type, to };
 }
 
-/** Undefined when any of them cannot be placed: half a drawing misleads. */
-export function resolveAnnotations(request: unknown): AgentAnnotation[] | undefined {
+/** Undefined when any of them cannot be placed: half a drawing misleads. `styles` gives the colors for a request (`DrawingLooks`). */
+export function resolveAnnotations(request: unknown, styles: (request: PickyAnnotationOverlayRequest) => StyleOf = () => () => PLAIN_STYLE): AgentAnnotation[] | undefined {
   const parsed = PickyAnnotationOverlayRequestSchema.safeParse(request);
   if (!parsed.success) return undefined;
   const { annotations, screenBounds: frame, screenshotSize: size } = parsed.data;
   if (!frame || !size || frame.width <= 0 || frame.height <= 0) return undefined;
+  const styleOf = styles(parsed.data);
   const resolved: AgentAnnotation[] = [];
   for (const annotation of annotations) {
     const { id, shape, label, step, text, replaceText, spotlight = false } = annotation;
     const geometry = geometryOf(annotation, frame, size);
     if (!geometry) return undefined;
-    resolved.push({ id, shape, displayFrame: frame, ...geometry, spotlight, label: presentText(label), step, text, replaceText, visualStyle: VISUAL_STYLE });
+    resolved.push({ id, shape, displayFrame: frame, ...geometry, spotlight, label: presentText(label), step, text, replaceText, visualStyle: styleOf(annotation) });
   }
   return resolved;
 }

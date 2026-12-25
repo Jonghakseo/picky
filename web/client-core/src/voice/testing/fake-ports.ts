@@ -1,8 +1,10 @@
 /** The computer of a voice test: every port, answered by hand. */
 import type {
-  AudioFormat, CaptureListener, CapturePort, CapturedScreen, ContextPort, DisplayInfo, FrontContext, KeyEvent, KeyInputPort, Microphone, PlaybackEvent, PlaybackPort,
+  AudioFormat, CaptureListener, CapturePort, CapturedScreen, ContextPort, DisplayInfo, FrontContext, KeyEvent, KeyInputPort, Microphone, PlaybackEvent, PlaybackPort, PointerPort,
   RecognizerListener, RecognizerPort, RecognizerStream, ScreensRequest, SystemVoicePort,
 } from "../ports";
+import type { ColorGrid } from "../../interaction/annotation-palette";
+import type { Point } from "../../interaction/geometry";
 import type { SecretPort, VoiceSecretAccount } from "../voice-settings";
 
 /** A tone (or near silence) as the microphone hands it over. */
@@ -158,6 +160,11 @@ export class FakeContext implements ContextPort {
   /** The next captures fail with it. */
   problem?: Error;
   frontApp: FrontContext = { activeApp: { bundleId: "notes.exe", name: "Notes" }, warnings: [] };
+  /** The colors that come with every screenshot. */
+  colors?: ColorGrid;
+  /** Without it the helper cannot read the screen. */
+  pixels?: ContextPort["pixels"];
+  scene?: ContextPort["scene"];
   warmed = 0;
   readonly requests: ScreensRequest[] = [];
   readonly signals: AbortSignal[] = [];
@@ -182,12 +189,35 @@ export class FakeContext implements ContextPort {
     this.signals.push(signal);
     await this.gate;
     if (this.problem) throw this.problem;
-    return this.all.map(({ id: displayID, frame }) => ({ displayID, frame, image: { label: displayID, path: `/shots/${request.contextID}/${displayID}.jpg`, screenshotWidthInPixels: 800, screenshotHeightInPixels: 600 } }));
+    return this.all.map(({ id: displayID, frame }) => ({ displayID, frame, ...(this.colors ? { colors: this.colors } : {}), image: { label: displayID, path: `/shots/${request.contextID}/${displayID}.jpg`, screenshotWidthInPixels: 800, screenshotHeightInPixels: 600 } }));
   }
 
   async front(): Promise<FrontContext> {
     await this.gate;
     return this.frontApp;
+  }
+}
+
+export class FakePointer implements PointerPort {
+  readonly presses = new Set<(point: Point) => void>();
+  readonly moves = new Set<(point: Point) => void>();
+
+  onPress(listener: (point: Point) => void): () => void {
+    this.presses.add(listener);
+    return () => void this.presses.delete(listener);
+  }
+
+  onMove(listener: (point: Point) => void): () => void {
+    this.moves.add(listener);
+    return () => void this.moves.delete(listener);
+  }
+
+  press(x: number, y: number): void {
+    for (const listener of [...this.presses]) listener({ x, y });
+  }
+
+  move(x: number, y: number): void {
+    for (const listener of [...this.moves]) listener({ x, y });
   }
 }
 

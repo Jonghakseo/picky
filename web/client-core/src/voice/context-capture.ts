@@ -62,13 +62,20 @@ export interface ContextCaptureOptions {
   readonly log: Log;
   readonly settings: () => ContextSettings;
   readonly makeContextID?: (inputID: string) => string;
+  /** A context is about to be sent. `screens[i]` is where `packet.screenshots[i]` comes from. */
+  readonly taken?: (packet: PickyContextPacket, screens: readonly CapturedScreen[]) => void;
+}
+
+interface Captured {
+  readonly packet: PickyContextPacket;
+  readonly screens: readonly CapturedScreen[];
 }
 
 type Source = PickyContextPacket["source"];
 
 interface Prepared {
   readonly control: AbortController;
-  readonly packet?: Promise<PickyContextPacket>;
+  readonly captured?: Promise<Captured>;
   readonly displayIDs: readonly string[];
   readonly choice: ScreenChoice;
 }
@@ -94,10 +101,10 @@ export class ContextCapture {
     this.startedAt = undefined;
     const control = new AbortController();
     const displayIDs = this.choose(choice);
-    const packet = isRecording ? this.capture(inputID, source, displayIDs, choice, control.signal) : undefined;
+    const captured = isRecording ? this.capture(inputID, source, displayIDs, choice, control.signal) : undefined;
     // Its failure is told to whoever takes it.
-    packet?.catch(() => {});
-    this.prepared.set(inputID, { control, packet, displayIDs, choice });
+    captured?.catch(() => {});
+    this.prepared.set(inputID, { control, captured, displayIDs, choice });
   }
 
   /** The context of a voice input with its words. Undefined when the input was called off meanwhile. */
@@ -107,9 +114,12 @@ export class ContextCapture {
     const { control, displayIDs, choice } = prepared;
     const waitedSince = this.options.clock.now();
     try {
-      const packet = await (prepared.packet ?? this.capture(inputID, source, displayIDs, choice, control.signal));
+      const captured = await (prepared.captured ?? this.capture(inputID, source, displayIDs, choice, control.signal));
       this.options.log("contextJoined", { waitMs: Math.round((this.options.clock.now() - waitedSince) * 1000) });
-      return control.signal.aborted ? undefined : { ...packet, transcript };
+      if (control.signal.aborted) return undefined;
+      const packet = { ...captured.packet, transcript };
+      this.options.taken?.(packet, captured.screens);
+      return packet;
     } catch (error) {
       if (control.signal.aborted) return undefined;
       throw error;
@@ -141,7 +151,7 @@ export class ContextCapture {
     return selectedDisplays({ scope, onlyWhenInked: attachScreenshotsOnlyWhenInked && !ignoresInkLimit, displays, pointer, inkPoints: ink?.points ?? [], overrides });
   }
 
-  private async capture(inputID: string, source: Source, displayIDs: readonly string[], { ink }: ScreenChoice, signal: AbortSignal): Promise<PickyContextPacket> {
+  private async capture(inputID: string, source: Source, displayIDs: readonly string[], { ink }: ScreenChoice, signal: AbortSignal): Promise<Captured> {
     const { port, clock, settings, makeContextID } = this.options;
     const { screenshotQuality, mainAgentCwd } = settings();
     const id = makeContextID?.(inputID) ?? `context-${randomUUID()}`;
@@ -153,7 +163,7 @@ export class ContextCapture {
     const sent = screens.filter(({ displayID }) => displayIDs.includes(displayID)).map((screen, index) => ({ screen, screenId: `screen${index + 1}`, id: `shot-${index + 1}` }));
     const { warnings, selectedText, ...rest } = front;
     const selection = rest.browser?.selectedText ?? selectedText;
-    return {
+    const packet: PickyContextPacket = {
       id,
       source,
       capturedAt,
@@ -164,5 +174,6 @@ export class ContextCapture {
       inkMarks: sent.flatMap(({ screen, screenId }) => ink?.marksOn(screen, screenId) ?? []),
       warnings: [...warnings],
     };
+    return { packet, screens: sent.map(({ screen }) => screen) };
   }
 }

@@ -4,7 +4,9 @@
  * (`../interaction/geometry.ts`): global, with y growing upward. Whoever implements a port converts once, at its edge.
  */
 import type { PickyContextPacket } from "@src/protocol";
+import type { ColorGrid } from "../interaction/annotation-palette";
 import type { Point, Rect } from "../interaction/geometry";
+import type { ScreenPixels } from "../interaction/replace-text-style";
 
 export type StopListening = () => void;
 
@@ -132,6 +134,14 @@ export interface CapturedScreen {
   readonly frame: Rect;
   /** The stored image. Its id, screen id and bounds are given by the packet. */
   readonly image: Omit<PacketScreenshot, "id" | "screenId" | "bounds">;
+  /** The same picture made `COLOR_GRID_SIDE` pixels long, for the color of what the agent draws on it. Without it strokes are blue. */
+  readonly colors?: ColorGrid;
+}
+
+/** A part of one display, `rect` in the machines' points. */
+export interface PixelsRequest {
+  readonly displayID: string;
+  readonly rect: Rect;
 }
 
 export interface ScreensRequest {
@@ -161,6 +171,20 @@ export interface ContextPort {
   screens(request: ScreensRequest, signal: AbortSignal): Promise<readonly CapturedScreen[]>;
   /** The app the user was in, never Picky. */
   front(signal: AbortSignal): Promise<FrontContext>;
+  /**
+   * The screen as it is, in the display's own pixels, without the pointer and without anything of Picky's. Absent: a translation is shown in a
+   * note beside the text instead of over it.
+   */
+  pixels?(request: PixelsRequest, signal: AbortSignal): Promise<ScreenPixels>;
+  /** A small grayscale copy of a display (`sceneFingerprint`), always of one size. Absent: a guide waits a fixed time for the screen. */
+  scene?(displayID: string, signal: AbortSignal): Promise<{ readonly width: number; readonly height: number; readonly luminance: Uint8Array }>;
+}
+
+/** What the user does with the mouse in any app, while a guide step waits for it (role `input`). Every click still reaches its app. */
+export interface PointerPort {
+  /** A left press, except one on the guide's own pill: Done and Stop are no answer to the ring beneath them. */
+  onPress(listener: (point: Point) => void): StopListening;
+  onMove(listener: (point: Point) => void): StopListening;
 }
 
 /** All of them, as one helper process answers them. */
@@ -171,4 +195,6 @@ export interface VoicePorts {
   readonly playback: PlaybackPort;
   readonly systemVoice: SystemVoicePort;
   readonly context: ContextPort;
+  /** Absent: a guide step ends with its Done button only. */
+  readonly pointer?: PointerPort;
 }

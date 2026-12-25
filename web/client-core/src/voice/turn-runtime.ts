@@ -21,6 +21,9 @@ import type { ContextSettings, ScreenChoice } from "./context-capture";
 import { ContextCapture } from "./context-capture";
 import type { DictationListener } from "./dictation";
 import { Dictation } from "./dictation";
+import { DeviceMascot } from "./device-mascot";
+import { DrawingLooks } from "./drawing-looks";
+import { GuideMode } from "./guide-mode";
 import type { HostInputOptions } from "./host-inputs";
 import { turnInputOf } from "./host-inputs";
 import type { OverlayState } from "./overlay-state";
@@ -28,6 +31,7 @@ import { overlayState } from "./overlay-state";
 import { OverlayVisibility } from "./overlay-visibility";
 import { Player } from "./player";
 import type { Clock, KeyEvent, StopListening, VoicePorts } from "./ports";
+import { SentContexts } from "./sent-contexts";
 import type { PressRoute, RouteTransition, RunningConversation } from "./shortcut-route";
 import { routePress, routeRelease, routeReset } from "./shortcut-route";
 import type { SpeechServiceOptions } from "./speech-services";
@@ -61,7 +65,7 @@ export interface MeetingSide {
   holdListening(isHeld: boolean): void;
 }
 
-export interface VoiceRuntimeOptions extends HostInputOptions, Pick<SpeechServiceOptions, "edgeEndpoint">, Pick<TranscriptionServiceOptions, "onGroqAudio"> {
+export interface VoiceRuntimeOptions extends Omit<HostInputOptions, "styles">, Pick<SpeechServiceOptions, "edgeEndpoint">, Pick<TranscriptionServiceOptions, "onGroqAudio"> {
   readonly ports: VoicePorts;
   readonly clock: Clock;
   readonly host: VoiceHost;
@@ -134,6 +138,13 @@ export class VoiceRuntime {
   private readonly visibility: OverlayVisibility;
   private readonly runner: TurnRunner;
   private readonly context: ContextCapture;
+  private readonly contexts = new SentContexts();
+  private readonly looks: DrawingLooks;
+  private readonly guide: GuideMode;
+  /** For whoever operates apps for Picky. */
+  readonly mascot: DeviceMascot;
+  /** The words of the newest request the user made; a guide that starts serves it. */
+  private goal?: string;
   /** Turns of a phone or a messenger, by context id (`remoteChannel`). */
   private readonly remote = new Set<string>();
   private readonly inputs: TurnInput[] = [];
@@ -164,7 +175,10 @@ export class VoiceRuntime {
       noSpeechMessage: () => this.text("dictation.noSpeech"),
       listener,
     });
-    this.context = new ContextCapture({ port: ports.context, clock, log, settings, makeContextID: options.makeContextID });
+    this.context = new ContextCapture({ port: ports.context, clock, log, settings, makeContextID: options.makeContextID, taken: (packet, screens) => this.contexts.add(packet, screens) });
+    this.looks = new DrawingLooks({ port: ports.context, clock, contexts: this.contexts, log, changed: options.overlayChanged });
+    this.mascot = new DeviceMascot({ clock, accept: (event) => this.apply({ type: "interaction", event }), changed: options.overlayChanged });
+    this.guide = this.makeGuide();
     this.runner = new TurnRunner({
       apply: (input) => this.apply(input),
       dictation: this.dictation,
@@ -192,6 +206,9 @@ export class VoiceRuntime {
 
   stop(): void {
     if (!this.isRunning) return;
+    this.guide.reset();
+    this.mascot.release();
+    this.looks.clear();
     this.isRunning = false;
     this.stopKeys?.();
     this.runner.stop();
@@ -212,7 +229,12 @@ export class VoiceRuntime {
   /** The state of `overlay/<displayID>`; undefined when that display is not connected. */
   overlay(displayID: string): OverlayState | undefined {
     const display = this.options.ports.context.displays().all.find(({ id }) => id === displayID);
-    return display && overlayState(this.view, this.runner.pointer, display, this.visibility.isVisible);
+    return display && overlayState(this.view, this.runner.pointer, display, this.visibility.isVisible, {
+      guide: this.guide.pill(displayID),
+      hold: this.mascot.hold,
+      effect: this.mascot.effect,
+      look: (annotation) => this.looks.with(annotation),
+    });
   }
 
   // The turn.
@@ -228,11 +250,13 @@ export class VoiceRuntime {
     } finally {
       this.isApplying = false;
     }
+    this.guide.observe(this.view.projection.agentAnnotations);
     this.options.overlayChanged();
   }
 
   private step(input: TurnInput): void {
     const { state, effects } = composeTurn(this.state, input, { now: this.options.clock.now(), makeID: this.makeID, notice: (notice) => this.notice(notice) });
+    if (state.overlayContextID !== this.state.overlayContextID) this.noteRequest(state.overlayContextID);
     this.state = state;
     this.visibility.project(state.interaction.overlay);
     for (const effect of effects) this.runner.run(effect satisfies TurnEffect);
@@ -361,8 +385,79 @@ export class VoiceRuntime {
     }
     if (frame.type === "externalEntryRequested") return void this.captureExternal(frame);
     this.noteRemote(frame);
-    const input = turnInputOf(frame, this.options);
+    const input = turnInputOf(frame, { ...this.options, styles: (request) => this.looks.styles(request) });
     if (input) this.apply(input);
+    this.drawingsArrived(input);
+    if (input?.type === "mainTurnSettled" || (input?.type === "quickReply" && frame.isFinal !== false)) this.guide.turnSettled(input.contextID);
+  }
+
+  /** Colors go with the drawings; what lies under a translation is read once they are accepted. */
+  private drawingsArrived(input: TurnInput | undefined): void {
+    if (input?.type === "overlayRequested" && input.event?.type === "agentAnnotationsRequested") {
+      if (input.event.mode === "clear") this.looks.clear();
+      else if (this.isNewest(input.contextID)) this.looks.sample(input.event.annotations);
+    } else if (input?.type === "segmentPrepared" && input.visual.type === "annotations") {
+      this.guide.willShow(input.identity.contextId, input.visual.annotations);
+      if (this.isNewest(input.identity.contextId)) this.looks.sample(input.visual.annotations);
+    }
+  }
+
+  private isNewest(contextID: string | undefined): boolean {
+    return contextID === this.state.overlayContextID && !(contextID !== undefined && this.state.interaction.dismissedReplyContextIDs.includes(contextID));
+  }
+
+  private noteRequest(contextID: string | undefined): void {
+    const packet = this.contexts.get(contextID)?.packet;
+    // A guide's own request for the next step is not what the user asked for.
+    if (packet && packet.displayTranscript === undefined) this.goal = packet.transcript;
+  }
+
+  // The guide.
+
+  private makeGuide(): GuideMode {
+    const { ports, clock, log, host, overlayChanged } = this.options;
+    return new GuideMode({
+      pointer: ports.pointer,
+      screen: ports.context,
+      clock,
+      log,
+      goal: () => this.goal,
+      display: () => this.contexts.screen(this.state.overlayContextID)?.displayID,
+      isDeviceBusy: () => this.mascot.hold !== undefined,
+      clearDrawings: () => this.clearDrawings(),
+      stepDone: () => this.apply({ type: "interaction", event: { type: "guideStepCompleted" } }),
+      capture: async (instruction, { stepNumber }) => {
+        // The user started the guide for its screenshots, so "only when drawn on" does not apply.
+        const packet = await this.context.takeNow(this.makeID(), "text", instruction, { ignoresInkLimit: true });
+        const shown = packet && { ...packet, displayTranscript: this.text("guide.followUp.displayTranscript", stepNumber) };
+        if (shown) this.contexts.changed(shown);
+        return shown;
+      },
+      submit: async (packet) => {
+        this.externalSubmitted("submitMain", packet.transcript ?? "", packet, "guide");
+        const failed = (message: string): void => this.apply({ type: "agentFailed", message });
+        await host.submit({ type: "routeTask", context: packet }, failed).catch((error: unknown) => {
+          failed(errorMessage(error));
+          throw error;
+        });
+      },
+      stopTurn: () => this.stopTurn(),
+      changed: overlayChanged,
+    });
+  }
+
+  /** Done on the guide's pill. */
+  confirmGuideStep(): void {
+    this.guide.confirmDone();
+  }
+
+  stopGuide(): void {
+    this.guide.stop();
+  }
+
+  private clearDrawings(): void {
+    this.looks.clear();
+    this.apply({ type: "overlayRequested", event: { type: "agentAnnotationsRequested", mode: "clear", annotations: [] } });
   }
 
   /**
@@ -496,6 +591,7 @@ export class VoiceRuntime {
 
   /** The pill or Escape. What is said stops now; the turn ends when the daemon agrees. */
   stopTurn(): void {
+    this.guide.turnCancelled();
     this.apply({ type: "stopRequested" });
   }
 
@@ -520,6 +616,8 @@ export class VoiceRuntime {
   }
 
   pointerParked(pointerID: string): void {
+    // One that a device control run holds stays where it landed.
+    if (this.mascot.hold?.pointerID === pointerID) return this.mascot.arrived(pointerID);
     this.apply({ type: "pointerParked", pointerID });
   }
 

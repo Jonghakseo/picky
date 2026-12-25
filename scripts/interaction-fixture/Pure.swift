@@ -112,6 +112,27 @@ private func guideTarget(_ value: Any) -> PickyGuideTarget {
         return ([], (input["replies"] as! [[String: Any]]).map {
             b(guardian.isDuplicate(contextID: $0["contextID"] as! String, replyKind: PickyQuickReplyKind.normalized($0["replyKind"] as? String), sessionID: $0["sessionID"] as? String, text: $0["text"] as! String, now: at(double($0["at"])))).written
         })
+    case "palette":
+        let raw = input["rgb"] as! [NSNumber]
+        let size = (input["size"] as! [NSNumber]).map(\.doubleValue)
+        let grid = PickyScreenshotColorSampleGrid(width: input["width"] as! Int, height: input["height"] as! Int, pixels: stride(from: 0, to: raw.count, by: 3).map {
+            .init(red: raw[$0].doubleValue / 255, green: raw[$0 + 1].doubleValue / 255, blue: raw[$0 + 2].doubleValue / 255)
+        })
+        let drawings = try JSONDecoder().decode([PickyAnnotationOverlayAnnotation].self, from: JSONSerialization.data(withJSONObject: input["annotations"]!))
+        let screen = CGSize(width: size[0], height: size[1])
+        let base = PickyAnnotationPaletteResolver.basePalette(for: drawings, screenshotSize: screen, sampleGrid: grid)
+        let preferred = (input["preferred"] as? String).flatMap(PickyAnnotationPaletteRole.init(rawValue:)) ?? base
+        let styles = PickyAnnotationPaletteResolver.styles(for: drawings, screenshotSize: screen, sampleGrid: grid, preferredBasePalette: preferred)
+        return ([], [C.object(["base": t(base?.rawValue), "styles": .object(styles.mapValues { .object(["palette": t($0.palette.rawValue), "keyline": t($0.keyline.rawValue)]) })]).written])
+    case "replaceText":
+        let origin = (input["origin"] as! [NSNumber]).map(\.doubleValue)
+        let pixels = PickyReplaceTextPixels(width: input["width"] as! Int, height: input["height"] as! Int, scale: double(input["scale"]), origin: CGPoint(x: origin[0], y: origin[1]), rgba: (input["rgba"] as! [NSNumber]).map(\.uint8Value))!
+        func color(_ x: PickyScreenshotSampleColor) -> C { .object(["red": n(x.red), "green": n(x.green), "blue": n(x.blue)]) }
+        let style = PickyReplaceTextStyleAnalyzer.analyze(pixels, rect: cgRect(input["box"]!)).map { x in C.object([
+            "background": color(x.background), "foreground": color(x.foreground), "fontSize": n(x.fontSize), "isSemibold": b(x.isSemibold), "lineCount": n(x.lineCount),
+            "linePitch": x.linePitch.map { n($0) }, "isCentered": b(x.isCentered), "leadingRoom": n(x.leadingRoom), "trailingRoom": n(x.trailingRoom),
+        ]) }
+        return ([], [C.object(["style": style]).written])
     case "talk": return ([], playTalk(input["steps"] as! [[String: Any]]))
     case "services": return ([], playServices(input))
     default: fatalError("unknown machine")

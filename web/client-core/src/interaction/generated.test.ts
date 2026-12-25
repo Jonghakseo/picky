@@ -43,6 +43,12 @@ describe("generated sequences", () => {
   // parity: P14-096, P14-097, P14-098
   it("compare screens as in Swift", () => expectSwiftAnswers("scene"));
 
+  // parity: P15-135, P15-136, P15-137, P16-089
+  it("color the strokes for the same screenshots as in Swift", () => expectSwiftAnswers("palette"));
+
+  // parity: P16-096, P16-097, P16-098, P16-099
+  it("read the look of covered text off the same pixels as in Swift", () => expectSwiftAnswers("replaceText"), 30_000);
+
   // parity: P13-108
   it("drop the same repeated replies as in Swift", () => expectSwiftAnswers("repeat"));
 

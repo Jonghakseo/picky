@@ -2,7 +2,7 @@
 import type { RuntimeSettings, VoiceRuntimeOptions } from "../turn-runtime";
 import { VoiceRuntime } from "../turn-runtime";
 import { FakeClock, settle } from "./fake-clock";
-import { FakeContext, FakeKeys, FakeMicrophone, FakePlayback, FakeRecognizer, FakeSecrets, FakeSystemVoice, tone } from "./fake-ports";
+import { FakeContext, FakeKeys, FakeMicrophone, FakePlayback, FakePointer, FakeRecognizer, FakeSecrets, FakeSystemVoice, tone } from "./fake-ports";
 import { FakeVoice } from "./fake-voice";
 import { FakeVoiceHost } from "./fake-voice-host";
 import { runtimeSettings } from "./settings";
@@ -15,6 +15,7 @@ export class VoiceWorld {
   readonly playback = new FakePlayback();
   readonly systemVoice = new FakeSystemVoice();
   readonly context = new FakeContext();
+  readonly pointer = new FakePointer();
   readonly host = new FakeVoiceHost();
   readonly secrets = new FakeSecrets();
   readonly voice = new FakeVoice();
@@ -29,7 +30,7 @@ export class VoiceWorld {
   constructor(options: Partial<VoiceRuntimeOptions> = {}, settings: Partial<RuntimeSettings> = {}) {
     this.settings = runtimeSettings(settings);
     this.runtime = new VoiceRuntime({
-      ports: { keys: this.keys, capture: this.microphone, recognizer: this.recognizer, playback: this.playback, systemVoice: this.systemVoice, context: this.context },
+      ports: { keys: this.keys, capture: this.microphone, recognizer: this.recognizer, playback: this.playback, systemVoice: this.systemVoice, context: this.context, pointer: this.pointer },
       clock: this.clock,
       host: this.host,
       secrets: this.secrets,

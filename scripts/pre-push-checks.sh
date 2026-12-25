@@ -367,19 +367,11 @@ if [ -s "$PRE_PUSH_REFS" ]; then
   done < <(awk '$2 !~ /^0+$/ { print $2 }' "$PRE_PUSH_REFS" | sort -u)
 fi
 
-# After swiftc is known to exist. The web resolves a user theme on its own; this keeps its fixture what Swift says.
-run_step "user theme fixture matches the Swift theme code" scripts/ui-theme-fixture/run.sh --check
-# The Windows client runs a TypeScript port of the interaction machines; its expected answers are recorded from the Swift ones. About
-# two minutes when an input changed, under a second otherwise. The message names the command that records them again.
-run_step "voice scenarios match the Swift interaction machines" scripts/interaction-fixture/run.sh --check
-run_step "Markdown fixture matches the Swift Markdown code" scripts/markdown-fixture/run.sh --check
-# The same for the rules the Host ported from the Mac app: the activity ledger and medals, and the Vault's CSV import.
-run_step "Host rules match the Swift code" scripts/host-rules-fixture/run.sh --check
-# The Host's port of remote access for clients without the Mac app is compared with these answers. About ten seconds.
-run_step "remote access answers match the Swift code" scripts/remote-access-fixture/run.sh --check
-run_step "plugin catalog answers match the Swift plugin rules" scripts/plugin-catalog-fixture/run.sh --check
-run_step "scheduled job answers match the Swift readers" scripts/cron-jobs-fixture/run.sh --check
-run_step "meeting transcription answers match the Swift rules" scripts/meeting-transcription-fixture/run.sh --check
+# After swiftc is known to exist. The Windows client and the Host run TypeScript ports of rules the Mac app has in Swift (a user theme,
+# the voice machines, Markdown, the Host's ledger and imports, remote access, plugins, scheduled jobs, meeting transcripts). What their
+# tests expect is recorded from the Swift code, and this fails when it no longer is what Swift answers. A few seconds each; the voice
+# machines take about two minutes when one of their inputs changed.
+run_step "ported rules match the Swift code (scripts/*-fixture)" node scripts/check-swift-fixtures.mjs
 run_step "agentd: typecheck" pnpm --dir agentd run typecheck
 run_step "agentd: typecheck (phone web app, client-core, desktop pages, Windows shell)" pnpm --dir agentd run typecheck:web
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint

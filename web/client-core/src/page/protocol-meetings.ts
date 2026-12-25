@@ -73,6 +73,7 @@ export interface InspectedFile {
   bytes: number;
   /** Absent for a text, and for a recording nothing here can open. */
   durationMs?: number;
+  /** Absent for a text. */
   recordedAt?: string;
 }
 
@@ -82,7 +83,7 @@ type OnMeeting<Extra = unknown> = { meetingId: string } & Extra;
 export interface MeetingSideCommands {
   /** A typed turn of a conversation. Refused with `notLive` where nobody would answer: it is paused, not ready, or on another computer. */
   "meeting.say": { args: OnMeeting<{ text: string }>; result: Done };
-  /** The system's dialog, for a recording or a transcript. Empty when the user closed it. Refused with `noShell`. */
+  /** The system's dialog, for recordings and transcripts. Empty when the user closed it. Refused with `noShell`. */
   "meeting.chooseFiles": { args: Record<string, never>; result: { paths: string[] } };
   /** `path` is a file the user chose. */
   "meeting.inspectFile": { args: { path: string }; result: InspectedFile };

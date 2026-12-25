@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 const EMPTY = { scene: "hub", page: "meetings", lang: "en" };
 const MEETINGS = { ...EMPTY, meetings: "" };
+/** With the words Windows has in place of the Mac's. */
+const ON_WINDOWS = { ...MEETINGS, platform: "windows" };
 const NARROW = { size: [760, 560] };
 const find = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((node) => node.textContent.trim() === ${JSON.stringify(text)})`;
 const button = (text) => find("button", text);
@@ -24,6 +26,8 @@ const shows = (page, text) => page.until(`the page says ${text}`, `document.body
 const change = (page, id, part, full = "{}") => page.evaluate(`changeMeeting(${JSON.stringify(id)}, ${part}, ${full})`).then(() => page.settle());
 const refuse = (page, code) => page.evaluate(`meetingHost.refusal = ${code ? JSON.stringify(code) : "undefined"}`);
 const dialogText = (page) => page.evaluate("document.querySelector('.hb-dialog')?.textContent");
+/** A color of the Hub's table, as the page computes it. */
+const hue = (name) => `(() => { const probe = document.createElement("i"); probe.style.color = "var(--picky-hub-color-${name})"; $(".hb").append(probe); const { color } = getComputedStyle(probe); probe.remove(); return color; })()`;
 async function open(page, text = PRICE, tab) {
   await page.press(listed(text));
   if (tab) await page.press(find(".hm-tab", tab));
@@ -215,10 +219,11 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[$('.hm-list input').value, Boolean($('.hm-row'))]"), ["", true]);
   });
 
-  // parity: P11-045, P11-046, P11-047, P11-050, P11-051, P11-053, P11-054
-  check("meetings: dropped files are asked about one after another", MEETINGS, async (page) => {
+  // parity: P11-046, P11-047, P11-050
+  check("meetings: dropped files are asked about one after another", ON_WINDOWS, async (page) => {
     await drop(page, "notes.pdf");
-    assert.deepEqual(await page.evaluate("[$('.hm-drop').textContent, css('.hm-drop', 'border-top-style')]"), ["Drop to import", "dashed"]);
+    // parity: P11-045
+    assert.deepEqual(await page.evaluate(`[$('.hm-drop').textContent, css('.hm-drop', 'border-top-style'), css('.hm-drop', 'border-top-width'), css('.hm-drop', 'border-top-color') === ${hue("action")}]`), ["Drop to import", "dashed", "2px", true]);
     await page.evaluate("dropped()");
     await shows(page, "This file can't be imported.");
     assert.equal(await page.evaluate("$('.hm-drop')"), null);
@@ -229,9 +234,13 @@ export default (check) => {
     await escape(page);
     await page.until("the second file", "document.querySelector('.hm-file-name')?.textContent === 'b.m4a'");
     await page.press(find(".hb-dialog .hb-radio-title", "Don't link to an event"));
+    assert.equal(await page.evaluate("$('.hm-transcriber').textContent"), "TranscriptionGroq \u00b7 FastChange");
     await page.press(inDialog("Change"));
+    assert.deepEqual(await page.evaluate("[$('.hm-transcriber'), ...[...document.querySelectorAll('.hb-dialog [aria-label=Transcription] [role=radio]')].map((node) => [node.querySelector('.hb-radio-title').textContent, node.querySelector('.hb-radio-detail').textContent, node.ariaChecked])]"), [
+      null, ["Apple", "On this PC", "false"], ["Groq \u00b7 Fast", "Faster, a little less accurate", "true"], ["Groq \u00b7 Accurate", "Most accurate, takes longer", "false"],
+    ]);
     await page.press(find(".hb-dialog .hb-radio-title", "Apple"));
-    await page.evaluate("document.activeElement.blur()");
+    // The chosen radio has the focus, and Return is still the sheet's.
     await enter(page);
     await page.until("the third file", "document.querySelector('.hm-file-name')?.textContent === 'c.txt'");
     assert.deepEqual((await asked(page, "importFile")).map(([path, { transcriber, event }]) => [path, transcriber, event]), [["/tmp/b.m4a", "apple", undefined]]);
@@ -240,14 +249,74 @@ export default (check) => {
     assert.equal(await page.evaluate(TITLE), "b.m4a");
   });
 
-  // parity: P11-048, P11-052
+  // parity: P11-053
+  check("meetings: Return imports from the sheet as it opens, and Esc or a click beside it skips the file", MEETINGS, async (page) => {
+    const ask = async (name) => {
+      await drop(page, name);
+      await page.evaluate("dropped()");
+      await page.until(`the sheet of ${name}`, `document.querySelector('.hm-file-name')?.textContent === ${JSON.stringify(name)}`);
+      await page.settle();
+    };
+    const imported = async () => (await asked(page, "importFile")).map(([path]) => path);
+    await ask("with an event.m4a");
+    await enter(page);
+    await gone(page);
+    assert.deepEqual((await asked(page, "importFile")).map(([path, { event }]) => [path, event.title]), [["/tmp/with an event.m4a", "Weekly sync"]]);
+    await ask("words.txt");
+    await enter(page);
+    await gone(page);
+    await page.evaluate("changeMeetings({ meetings: meetings.value.meetings.filter(({ status }) => status !== 'planned') })");
+    await ask("without one.m4a");
+    assert.equal(await page.evaluate("$('.hb-dialog [role=radio]')"), null);
+    await enter(page);
+    await gone(page);
+    assert.deepEqual(await imported(), ["/tmp/with an event.m4a", "/tmp/words.txt", "/tmp/without one.m4a"]);
+    await ask("no.txt");
+    await escape(page);
+    await gone(page);
+    await ask("neither.txt");
+    await page.click({ x: 12, y: 12 });
+    await gone(page);
+    assert.equal((await imported()).length, 3);
+  });
+
+  // parity: P11-054
+  check("meetings: the button is busy while a file is imported, and the new meeting takes the search's place", MEETINGS, async (page) => {
+    await page.press("$('.hm-list input')");
+    await page.type("price");
+    await page.until("the results are there", "document.querySelector('.hm-hit')");
+    await drop(page, "talk.m4a");
+    await page.evaluate("dropped()");
+    await page.until("the sheet is open", "document.querySelector('.hm-file-name')");
+    await page.evaluate("meetingHost.isHolding = true");
+    await page.press(inDialog("Import"));
+    await gone(page);
+    assert.deepEqual(await page.evaluate(`[${button("Import File")}.getAttribute('aria-busy'), Boolean(${button("Import File")}.querySelector('.hb-spinner')), $('.hm-list input').value]`), ["true", true, "price"]);
+    await page.evaluate("meetingHost.release()");
+    await page.until("the meeting is open", `${TITLE} === "talk.m4a"`);
+    assert.deepEqual(await page.evaluate(`[$('.hm-list input').value, ${button("Import File")}.getAttribute('aria-busy'), $('.hm-row-button[aria-current]').textContent.includes('talk.m4a')]`), ["", null, true]);
+  });
+
+  // parity: P11-048
   check("meetings: the import sheet describes the file and says what happens to text", EMPTY, async (page) => {
+    await drop(page, "talk.m4a");
+    await page.evaluate("dropped()");
+    await page.until("the sheet is open", "document.querySelector('.hm-file-name')");
+    const [width, meta] = await page.evaluate("[document.querySelector('.hb-dialog').offsetWidth, $('.hm-file .hm-note').textContent]");
+    assert.equal(width, 440);
+    assert.match(meta, /^44 min \u00b7 42 MB \u00b7 Recorded [A-Z][a-z]{2} \d{1,2} \d{1,2}:\d\d [AP]M$/);
+    await escape(page);
+    await gone(page);
     const name = `${"a very long name ".repeat(6)}2026-11-03.txt`;
     await drop(page, name);
     await page.evaluate("dropped()");
     await page.until("the sheet is open", "document.querySelector('.hm-file-name')");
     assert.ok(await page.evaluate("(() => { const [head, tail] = $('.hm-file-name').children; return head.scrollWidth > head.clientWidth && tail.textContent.endsWith('.txt') && box('.hm-file-name').right <= box('.hb-dialog').right; })()"));
-    assert.deepEqual(await page.evaluate("[$('.hm-transcriber'), document.querySelectorAll('.hb-dialog .hm-dialog > .hm-note').length]"), [null, 2]);
+    assert.equal(await page.evaluate("$('.hm-file .hm-note').textContent"), "42 MB");
+    // parity: P11-052
+    assert.deepEqual(await page.evaluate("[$('.hm-transcriber'), [...document.querySelectorAll('.hb-dialog .hm-dialog > .hm-note')].map((node) => node.textContent)]"), [null, [
+      "It's already text, so nothing is transcribed. Picky keeps a copy and leaves the original file alone.", "You can link an event from the Info tab after importing.",
+    ]]);
   });
 
   // parity: P11-055

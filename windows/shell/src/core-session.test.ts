@@ -106,7 +106,7 @@ it("every question of client-core's end is answered, with a refusal where the sh
     openWindow: async (window) => { asked.push(window); if (window.kind !== "hub") throw new Error("no such window"); },
     showNotice: (notice) => { asked.push(notice); }, withdrawNotice: (id) => { asked.push(id); },
     openUrl: async (url) => { asked.push(url); }, openFile: async (path) => { asked.push(path); }, revealFile: async (path) => { asked.push(path); },
-    chooseFolder: async ({ startIn }) => startIn ?? null, chooseFile: async ({ extensions }) => extensions.join(),
+    chooseFolder: async ({ startIn }) => startIn ?? null, chooseFile: async ({ extensions }) => extensions.join(), chooseFiles: async ({ extensions, use }) => [...extensions, use],
     readClipboardText: async () => "한글\n둘째 줄", writeClipboardText: async (text) => { asked.push(text); }, playSound: (sound) => { asked.push(sound); },
     permissions: async () => [{ id: "microphone", isGranted: false }], requestPermission: async (id) => { asked.push(id); },
   };
@@ -127,6 +127,7 @@ it("every question of client-core's end is answered, with a refusal where the sh
   expect(await core.chooseFolder({})).toBeNull();
   expect(await core.chooseFolder({ startIn: "C:\\x" })).toBe("C:\\x");
   expect(await core.chooseFile({ extensions: ["csv", "json"] })).toBe("csv,json");
+  expect(await core.chooseFiles({ extensions: ["m4a", "txt"], use: "meetingImport" })).toEqual(["m4a", "txt", "meetingImport"]);
   expect(await core.readClipboardText()).toBe("한글\n둘째 줄");
   core.showNotice({ id: "n", title: "t", body: "b", about: { kind: "session", sessionId: "s" } });
   core.withdrawNotice("n");

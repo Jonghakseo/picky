@@ -37,6 +37,14 @@ export class FakeShell implements ShellPort, ShellVault {
     return this.file;
   }
 
+  /** What the user picks together; none closes the dialog. */
+  files: string[] = [];
+
+  async chooseFiles(options: Parameters<ShellPort["chooseFiles"]>[0]): Promise<string[]> {
+    await this.note("chooseFiles", options);
+    return this.files;
+  }
+
   playSound(sound: "alarm"): void {
     this.calls.push(["playSound", sound]);
   }

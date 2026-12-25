@@ -76,6 +76,7 @@ export class StdioShell implements ShellPort, ShellVault {
   readClipboardText = async (): Promise<string> => z.string().parse(await this.call("readClipboardText", {}));
   chooseFolder = async (options: { startIn?: string; use?: FolderUse }): Promise<string | null> => z.string().nullable().parse(await this.call("chooseFolder", options, null) ?? null);
   chooseFile = async (options: { extensions: string[] }): Promise<string | null> => z.string().nullable().parse(await this.call("chooseFile", options, null) ?? null);
+  chooseFiles = async (options: { extensions: string[]; use: "meetingImport" }): Promise<string[]> => z.array(z.string()).parse(await this.call("chooseFiles", options, null) ?? []);
   verifyUser = async (request: { purpose: "show" | "copy"; itemName: string }): Promise<boolean> => await this.call("verifyUser", request, null) === true;
   copySecret = async (text: string): Promise<void> => { await this.call("copySecret", { text }); };
 

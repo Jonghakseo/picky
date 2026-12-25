@@ -519,7 +519,6 @@ describe("a call in another app", () => {
   });
 });
 
-// parity: P11-049
 it("a file to import is described by the recording itself, else by the earlier of the file's dates", async () => {
   const folder = await mkdtemp(join(tmpdir(), "picky-import-"));
   const [talk, note] = [join(folder, "talk.m4a"), join(folder, "note.txt")];
@@ -531,5 +530,9 @@ it("a file to import is described by the recording itself, else by the earlier o
   world.ports.recordedAt = "2019-01-01T00:00:00.000Z";
   expect((await world.side.inspect(talk)).recordedAt).toBe("2019-01-01T00:00:00.000Z");
   expect(await world.side.inspect(note)).toEqual({ path: note, name: "note.txt", bytes: 5 });
+  // Nothing here can open it: its date still finds the event it belongs to.
+  world.ports.lengths = {};
+  world.ports.recordedAt = undefined;
+  expect(await world.side.inspect(talk)).toEqual({ path: talk, name: "talk.m4a", bytes: 5, recordedAt: "2020-05-01T00:00:00.000Z" });
   await rm(folder, { recursive: true });
 });

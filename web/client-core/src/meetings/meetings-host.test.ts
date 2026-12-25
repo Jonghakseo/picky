@@ -1,5 +1,6 @@
 /** Meetings through the whole of client-core on a scripted Host (PickyMeetingStoreTests, PickyMeetingHUDControllerTests). */
 import { describe, expect, it } from "vitest";
+import { IMPORT_EXTENSIONS, TEXT_IMPORT_EXTENSIONS } from "@src/host/meeting-folders";
 import type { InProcessPage } from "../bridge/in-process";
 import { fakeHost, listed, run, settled, startCore, state } from "../testing/core-page";
 import { until, type FakeHost } from "../testing/fake-host";
@@ -53,6 +54,18 @@ describe("the worker", () => {
     await until("the Host heard it", () => host.commandsOf("submitMeetingUtterance").length === 1);
     expect(state(page, "meetingLive").live).toMatchObject({ floor: "thinking", lines: [{ text: "Hello", speaker: "me", isFinal: true }] });
     expect(await page.client.command("meeting.say", { meetingId: "other", text: "x" })).toMatchObject({ ok: false, error: { code: "notLive" } });
+  });
+});
+
+describe("files to import", () => {
+  it("are chosen together, from everything the Host can import and nothing else", async () => {
+    const { page, shell } = await started();
+    shell.files = ["C:\\talk.m4a", "C:\\notes.srt"];
+    expect(await run(page, "meeting.chooseFiles", {})).toEqual({ paths: ["C:\\talk.m4a", "C:\\notes.srt"] });
+    const [name, { extensions, use }] = shell.calls.at(-1) as [string, { extensions: string[]; use: string }];
+    expect([name, use, [...extensions].sort()]).toEqual(["chooseFiles", "meetingImport", [...IMPORT_EXTENSIONS, ...TEXT_IMPORT_EXTENSIONS].sort()]);
+    shell.files = [];
+    expect(await run(page, "meeting.chooseFiles", {})).toEqual({ paths: [] });
   });
 });
 

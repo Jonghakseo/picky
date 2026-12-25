@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { release } from "node:os";
 import { join } from "node:path";
-import { app, crashReporter, Menu, nativeImage, nativeTheme, screen, type Tray } from "electron";
+import { app, crashReporter, dialog, Menu, nativeImage, nativeTheme, screen, type BrowserWindow, type Tray } from "electron";
 import type { ShellPort } from "../../../web/client-core/src/shell/port";
 import type { AppSettings } from "@src/features/app-settings/catalog.generated";
 import { AppWindows } from "./app-windows";
@@ -107,8 +107,9 @@ function run(): void {
     log,
   });
   const language = (): Language => languageOf(settings());
-  const dialogs = new Dialogs({
+  const dialogs = new Dialogs<BrowserWindow>({
     language,
+    show: (owner, options) => dialog.showOpenDialog(owner, options),
     withOwner: (ask) => {
       const window = windows.focused();
       return window ? ask(window) : hud.withWindow(pointerDisplay(), ask);
@@ -191,11 +192,12 @@ function languageOf(settings: AppSettings | undefined): Language {
   return chosen === "ko" || chosen === "en" ? chosen : app.getPreferredSystemLanguages()[0]?.startsWith("ko") ? "ko" : "en";
 }
 
-function shellPort({ dialogs, windows, notices }: { dialogs: Dialogs; windows: AppWindows; notices: NoticeCenter }): ShellPort {
+function shellPort({ dialogs, windows, notices }: { dialogs: Dialogs<BrowserWindow>; windows: AppWindows; notices: NoticeCenter }): ShellPort {
   return {
     ...systemPort,
     chooseFolder: dialogs.chooseFolder,
     chooseFile: dialogs.chooseFile,
+    chooseFiles: dialogs.chooseFiles,
     openWindow: async (request) => {
       if (request.kind === "hub") return await windows.showHub(request);
       if (request.kind === "quickInput") throw new Error("This Picky has no Quick Input yet.");

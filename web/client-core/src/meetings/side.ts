@@ -3,7 +3,7 @@
  * Host's meeting worker; without one the Host refuses to record and says why. The desk and a saved recording's player belong here too.
  */
 import { stat } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, extname } from "node:path";
 import type { MeetingSegment, MeetingSettings, MeetingSummary } from "@src/domain/meeting";
 import { errorMessage, type Log } from "../log";
 import type { HostFrame } from "../host/host-client";
@@ -24,6 +24,8 @@ import type { DetectedCall, MeetingPorts, SpeechLanguage } from "./ports";
 import { SavedPlayback } from "./saved-playback";
 import { MeetingSpeaker } from "./speaker";
 import { isWorkerFrame, MeetingWorker } from "./worker";
+
+const isText = (path: string): boolean => [".txt", ".md", ".srt", ".vtt"].includes(extname(path).toLowerCase());
 
 export type MeetingSideTopic = keyof MeetingSideTopicStates;
 
@@ -151,12 +153,15 @@ export class MeetingsSide {
     return conversation?.activeId === meetingId && conversation.say(text);
   }
 
-  /** What the import sheet says about a file: its own time, else the earlier of the file's dates. */
+  /**
+   * What the import sheet says about a file: its own time, else the earlier of the file's dates (Windows gives a copy a new creation
+   * date). A recording nobody could open keeps that date too, so its event is still offered; a text has none.
+   */
   async inspect(path: string): Promise<InspectedFile> {
     const { size, birthtimeMs, mtimeMs } = await stat(path);
     const media = await this.ports?.saved.inspect(path).catch(() => null) ?? null;
     const written = new Date(Math.min(birthtimeMs || mtimeMs, mtimeMs)).toISOString();
-    return { path, name: basename(path), bytes: size, ...(media ? { durationMs: media.durationMs, recordedAt: media.recordedAt ?? written } : {}) };
+    return { path, name: basename(path), bytes: size, ...(media ? { durationMs: media.durationMs } : {}), ...(isText(path) ? {} : { recordedAt: media?.recordedAt ?? written }) };
   }
 
   /** Everything the Host asked for so far is done. For tests. */

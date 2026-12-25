@@ -5,8 +5,8 @@ import type { CommandName } from "../page/protocol";
 import { readMeeting } from "./meetings";
 import { CommandRefusal, Id, Nothing, Text, type Rows } from "./context";
 
-/** Audio, video, and the texts the Host reads as a transcript. A file dialog on Windows knows files by their endings only. */
-const IMPORTED = ["m4a", "mp3", "wav", "aac", "flac", "ogg", "opus", "wma", "mp4", "mov", "m4v", "mkv", "webm", "avi", "wmv", "txt", "md", "srt", "vtt"];
+/** What the Host can import (`agentd/src/host/meeting-folders.ts`; a test compares them). A file dialog on Windows knows files by their endings only. */
+const IMPORTED = ["m4a", "mp3", "wav", "aac", "caf", "flac", "mp4", "mov", "m4v", "aiff", "aif", "ogg", "opus", "webm", "3gp", "amr", "txt", "md", "srt", "vtt"];
 const OnMeeting = z.object({ meetingId: Id });
 
 export const MEETING_SIDE_ROWS: Rows<Extract<CommandName, "meeting.say" | "meeting.inspectFile" | "meeting.chooseFiles" | `meetingDesk.${string}` | `meetingPlayback.${string}`>> = {
@@ -21,8 +21,7 @@ export const MEETING_SIDE_ROWS: Rows<Extract<CommandName, "meeting.say" | "meeti
     args: Nothing,
     run: async (_args, { shell }) => {
       if (!shell) throw new CommandRefusal("noShell", "This needs the Picky app.");
-      const path = await shell.chooseFile({ extensions: IMPORTED });
-      return { paths: path === null ? [] : [path] };
+      return { paths: await shell.chooseFiles({ extensions: IMPORTED, use: "meetingImport" }) };
     },
   },
   "meeting.inspectFile": {

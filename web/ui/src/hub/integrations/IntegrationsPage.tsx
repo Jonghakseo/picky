@@ -71,6 +71,18 @@ function useConnectorActions({ connectors, onChooseClientFile }: Pick<Integratio
   };
 }
 
+/** The editor another window asked for opens once, as soon as the page shows and the styles are known. A style deleted meanwhile opens nothing. */
+function useRequestedStyle({ isActive, navigator, github }: Pick<IntegrationsPageProps, "isActive" | "navigator" | "github">): void {
+  const { modals } = useHub();
+  const request = navigator.state.value.requests.integrations;
+  const { styles } = github.state.value;
+  useEffect(() => {
+    if (!isActive || !request || styles.length === 0) return;
+    navigator.send({ type: "consume", page: "integrations", id: request.id });
+    if (styles.some(({ id }) => id === request.styleId)) presentStyle(modals, github, request.styleId);
+  }, [isActive, request?.id, styles]);
+}
+
 function Services({ isActive, connectors, github, onUseExample, onChooseClientFile }: Omit<IntegrationsPageProps, "mcp" | "navigator">): JSX.Element {
   const { modals } = useHub();
   const act = useConnectorActions({ connectors, onChooseClientFile });
@@ -98,6 +110,7 @@ export function IntegrationsPage({ isActive, navigator, connectors, github, mcp,
     connectors.open();
     mcp.open();
   }, [isActive]);
+  useRequestedStyle({ isActive, navigator, github });
   const connected = connectedCount(connectors.state.value.connectors, github.state.value.update?.state === "connected" && github.state.value.update.login !== undefined);
   const { servers, hasLoaded } = mcp.state.value;
   const count = hasLoaded ? servers.filter((server) => !isNotionServer(server)).length : 0;

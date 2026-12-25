@@ -11,7 +11,9 @@ export type HubLink =
   | { kind: "page"; page: HubPageId }
   | { kind: "settings"; group: SettingsGroup; leaf?: SettingsLeaf }
   | { kind: "inbox"; itemId?: string }
-  | { kind: "meeting"; target?: MeetingTarget };
+  | { kind: "meeting"; target?: MeetingTarget }
+  /** Integrations with the editor of one response style: a pull request's popover asks for it, no address names it. */
+  | { kind: "githubStyle"; styleId: string };
 
 /** `CompanionPanelSettingsRoute.fromDeepLinkPath` with `PickyHubSettingsGroup.hosting`: the group that has the route's controls now. */
 const SETTINGS_ROUTES: Record<string, { group: SettingsGroup; leaf?: SettingsLeaf }> = {

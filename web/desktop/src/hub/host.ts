@@ -82,6 +82,7 @@ function linkOf({ page, itemId, section, atMs }: Extract<HubOpening, { kind: "hu
   if (page === "settings") return parseHubLink(`picky://settings/${encodeURIComponent(section ?? "")}`);
   if (page === "inbox") return { kind: "inbox", ...(itemId === undefined ? {} : { itemId }) };
   if (page === "meetings") return { kind: "meeting", ...(itemId === undefined ? {} : { target: { meetingId: itemId, ...(atMs === undefined ? {} : { atMs }) } }) };
+  if (page === "integrations" && itemId !== undefined) return { kind: "githubStyle", styleId: itemId };
   return (HUB_PAGES as readonly string[]).includes(page ?? "") ? { kind: "page", page: page as HubPageId } : undefined;
 }
 

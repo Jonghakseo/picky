@@ -50,6 +50,35 @@ export const checks: HubCheck[] = [
     await hub.set("githubConnector", { connector: { revision: 1, state: "signingIn", watching: true, loginSession: { purpose: "login", code: "ABCD-1234", url: "https://github.com/login/device", expiresAt: new Date(Date.now() + 600_000).toISOString() } } });
     await page.until("GitHub's code", `${text("integrations")}.includes("ABCD-1234")`);
   }],
+  ["integrations: a style another window asked to edit opens in its editor once, when the page and the styles are there", async (page, hub) => {
+    // parity: P22-181
+    await hub.open();
+    await hub.set("connection", HOST);
+    const style = (id: string, name: string, more = {}): object => ({ id, name, instruction: `Text of ${name}.`, isDefault: false, edited: false, ...more });
+    const ask = (id: string): Promise<void> => page.evaluate(`__hub.openHub(__hub.host, { kind: "hub", page: "integrations", itemId: ${JSON.stringify(id)} })`);
+    const editor = "[...document.querySelectorAll('.hb-dialog :is(input:not([type]), input[type=text], textarea)')].map((node) => node.value)";
+    await ask("mine");
+    await page.until("the page", "document.querySelector('#hub-page-integrations:not([data-hidden])')");
+    same(await page.evaluate("document.querySelector('.hb-dialog')"), null);
+    await hub.set("githubConnector", { connector: { revision: 1, state: "connected", watching: true, login: "me" } });
+    const known = (styles: object[]): Promise<void> => hub.set("github", { sessions: {}, styles });
+    await known([style("ask", "Ask", { builtIn: "ask", isDefault: true }), style("mine", "Terse")]);
+    await page.until("its editor", "document.querySelector('.hb-dialog')");
+    same(await page.evaluate(editor), ["Terse", "Text of Terse."]);
+    await page.key("Escape");
+    await page.until("closed", "!document.querySelector('.hb-dialog')");
+    await page.click("#hub-nav-memory");
+    await page.click("#hub-nav-integrations");
+    await known([style("ask", "Ask", { builtIn: "ask", isDefault: true }), style("mine", "Terser")]);
+    await page.until("the new name is listed", `${text("integrations")}.includes("Terser")`);
+    same(await page.evaluate("document.querySelector('.hb-dialog')"), null);
+    await ask("deleted");
+    await page.until("the request was taken", "__hub.host.navigator.state.value.requests.integrations === undefined");
+    same(await page.evaluate("document.querySelector('.hb-dialog')"), null);
+    await ask("mine");
+    await page.until("asked again, it opens again", "document.querySelector('.hb-dialog')");
+    same(await page.evaluate(editor), ["Terser", "Text of Terser."]);
+  }],
   ["memory: the list and the cleanup come from the Host, and its own cleanup reads the list again", async (page, hub) => {
     // parity: P09-203
     const cleanup = { available: true, enabled: true, running: null, lastRun: null, proposal: null, undo: null, pendingCompactions: 0, paused: false, lastUndo: null, rules: [] };

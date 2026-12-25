@@ -41,7 +41,7 @@ describe("pull request hand-off line", () => {
     ]);
   });
 
-  // parity: P01-202, P01-203
+  // parity: P01-202, P01-203, P23-050
   it("names the pull request and what came in", () => {
     expect(githubActivitySentence({ ...reference, reviews: 2, ciFailed: {} })).toBe("PR #6296 새 활동을 피클에게 맡겼어요 · remote.room.githubActivity.reviews.other · CI 실패");
   });
@@ -53,6 +53,7 @@ describe("pull request hand-off line", () => {
     );
   });
 
+  // parity: P23-050
   it("says the PR conflicts with its base branch", () => {
     expect(githubActivitySentence({ ...reference, trigger: "autoManage", conflict: true })).toBe("자동관리로 PR #6296 새 활동을 맡겼어요 · 병합 충돌");
   });

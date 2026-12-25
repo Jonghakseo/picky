@@ -24,7 +24,7 @@ import type { PickyCompactionResult, PickyExtensionNotifyType, PickySessionMessa
  * lone two-character escape like `ESC (`.
  */
 export function stripAnsi(value: string): string {
-  return value.replace(/\u001B\[[0-?]*[ -/]*[@-~]|\u001B\][\s\S]*?(?:\u0007|\u001B\\)|\u001B[@-Z\\-_]/g, "");
+  return value.replace(/\u001B\[[^@-~]*[@-~]?|\u001B\][\s\S]*?(?:\u0007|\u001B\\|$)|\u001B[@-Z\\-_]/g, "");
 }
 
 /** `customType`s whose content the task footer already owns on the Mac. */

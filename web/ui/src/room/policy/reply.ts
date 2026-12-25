@@ -10,7 +10,7 @@ const REPLY_EXCERPT_MAX_CHARS = 2_000;
 
 /** The reply for a whole message, or `null` when it has no words to quote. */
 export function replyReference(role: PickyReplyReference["role"], text: string): PickyReplyReference | null {
-  const folded = text.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const folded = text.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   if (folded.length === 0) return null;
   if (folded.length <= REPLY_EXCERPT_MAX_CHARS) return { role, excerpt: folded };
   let cut = folded.slice(0, REPLY_EXCERPT_MAX_CHARS - 1);

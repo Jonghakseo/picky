@@ -545,7 +545,7 @@ check("the tree follows the diff up and down, never sideways", { scene: "mixed" 
   assert.equal(left, 0);
 });
 
-// parity: P06-132, P06-133, P06-134, P07-050, P07-051, P07-054, P06-130
+// parity: P06-132, P06-133, P06-134, P07-050, P07-051, P07-054, P06-130, P19-155
 check("the timeline picks rows, stretches with its handles, and follows the arrow keys", { scene: "mixed" }, async (page) => {
   const scopes = "harness.calls.filter(([name]) => name === 'selectScope').map(([, scope, settles]) => [scope, settles])";
   await page.click(".rv-timeline-row", { index: 2 });

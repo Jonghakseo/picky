@@ -216,6 +216,7 @@ describe("protocol contract fixtures", () => {
     expect(tolerated.mutations[0].message.screenContext).toBeUndefined();
   });
 
+  // parity: P23-044
   it("keeps the pull request note's code and values, and drops a code whose values are missing or malformed", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "session-projection-message-github-presentation.event.json"), "utf8"));
     const messageOf = (value: unknown) => {
@@ -250,6 +251,7 @@ describe("protocol contract fixtures", () => {
     expect(tolerated.mutations[0].message.inboxItem).toBeUndefined();
   });
 
+  // parity: P23-049
   it("keeps the message a user message replied to and drops a malformed one", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "session-projection-message-reply-to.event.json"), "utf8"));
     const decoded = EventEnvelopeSchema.parse(fixture);

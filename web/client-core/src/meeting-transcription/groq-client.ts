@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { isSuccess, readAll, sendRequest } from "../voice/http";
 import type { Clock } from "../voice/ports";
-import { redacted } from "../voice/provider-errors";
+import { redacted } from "@src/domain/diagnostic-redaction";
 import { TranscriptionProblem, type TranscribedLine } from "./types";
 
 const REQUEST_INTERVAL_SECONDS = 12;

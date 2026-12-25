@@ -65,6 +65,7 @@ const register = (id: string, capabilities: string[], profile: "desktop" | "core
 const settled = (client: FakeClient, commandId: string) => expect.poll(() => client.frames.some((frame) => (frame.type === "ack" || frame.type === "error") && frame.commandId === commandId)).toBe(true);
 
 describe("meetings through the session endpoint", () => {
+  // parity: P17-112
   it("serves the snapshot and the capture work to the app, and answers the CLI that started a recording with the result and then the ack", async () => {
     const app = connect();
     app.send(register("r1", ["meetings", "meetingWorker"]));

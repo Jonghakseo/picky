@@ -90,7 +90,7 @@ it("goes on with the next sentence when the device dropped one", () => {
   expect(last).toMatchObject([{ type: "spoken", interrupted: true }, { type: "speak", sentence: { text: "둘." } }]);
 });
 
-// parity: P17-072
+// parity: P17-072, P08-159
 it("takes a typed line like a spoken one, and no blank one", () => {
   const typed = (text: string): TalkInput => ({ type: "userEnded", heard: { text, startMs: 5, endMs: 5, typed: true } });
   expect(types(play(say("안녕", 0), chunk(0, "하나."), started, typed("그만")).last)).toEqual(["stopSpeaking", "spoken", "cancelReply", "utterance", "clearFailure"]);

@@ -132,7 +132,7 @@ describe("the card", () => {
     expect(groqShortcut({ kind: "groqWait", savedMinutes: 88, doneMinutes: 80, remainingMinutes: 8, resumeAt: at(14) })?.from).toBe(0);
   });
 
-  // parity: P08-151
+  // parity: P08-151, P08-159
   it("takes a memo while recording and a question afterwards", () => {
     expect([composerText(live()), composerText({ kind: "done", summary: "", actions: [] }), composerText({ kind: "detectedCall" })]).toEqual([
       { placeholder: "meeting.card.composer.memo", sent: "meeting.card.composer.memo.done" }, { placeholder: "meeting.card.composer.ask", sent: "meeting.card.composer.ask.done" }, undefined]);

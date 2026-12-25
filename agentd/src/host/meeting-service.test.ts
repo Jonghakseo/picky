@@ -220,6 +220,7 @@ describe("RecordingIsCaptured", () => {
     expect((await stat(path.join(meeting.folder, "audio"))).isDirectory()).toBe(true);
   });
 
+  // parity: P17-010, P17-117
   it("is one capture at a time: another start is refused, and switching hands the first to transcription before the second records", async () => {
     service.attachWorker(worker);
     const first = await meetingOf(call("startMeetingRecording", { title: "앞 회의" }));
@@ -235,6 +236,7 @@ describe("RecordingIsCaptured", () => {
     expect(all.find((meeting) => meeting.id === first.id)?.status).toBe("transcribing");
   });
 
+  // parity: P17-137
   it("pauses and resumes, and a late 'paused' report cannot undo a newer resume", async () => {
     service.attachWorker(worker);
     const meeting = await meetingOf(call("startMeetingRecording"));
@@ -244,6 +246,7 @@ describe("RecordingIsCaptured", () => {
     expect((await detail(meeting.id)).status).toBe("recording");
   });
 
+  // parity: P17-137, P18-029
   it("sends the finished tracks to the transcriber the settings name, with the attendees' names (not the title) for the prompt", async () => {
     await call("setMeetingSettings", { transcriber: "groq:whisper-large-v3-turbo" });
     service.attachWorker(worker);
@@ -457,6 +460,7 @@ describe("NothingAfterDelete", () => {
     expect((await detail(meeting.id)).visibleRunId).toBe(firstRun);
   });
 
+  // parity: P17-173
   it("keeps the earlier transcript as a run and shows the new one once it arrives", async () => {
     const meeting = await readyMeeting();
     const before = await detail(meeting.id);
@@ -577,6 +581,7 @@ describe("the summary", () => {
     expect(hits[0]!.segment).toMatchObject({ speaker: "me", voice: 2 });
   });
 
+  // parity: P17-173
   it("knows the user from the event, and writes the notes again with the names the user gives the voices", async () => {
     service.attachWorker(worker);
     const meeting = await importFile({
@@ -737,11 +742,12 @@ describe("OnePicklePerAction", () => {
     expect(pickles.created[2]!.instructions).toContain("가격표와 계약서 일정을 맞췄어요.");
   });
 
+  // parity: P17-149
   it("makes one Pickle for a group of actions", async () => {
     const meeting = await readyMeeting();
-    const result = await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1, 2, 3], mode: "group" });
+    const result = await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1, 2, 3], mode: "group", cwd: "/Users/me/deals" });
     expect(result.pickles).toEqual([{ numbers: [1, 2, 3], sessionId: "session-1" }]);
-    expect(pickles.created).toHaveLength(1);
+    expect(pickles.created.map(({ cwd }) => cwd)).toEqual(["/Users/me/deals"]);
     expect(pickles.created[0]!.instructions).toMatch(/1\. 가격표 보내기[\s\S]*2\. 계약서 정리[\s\S]*3\. 회의록 공유/);
   });
 
@@ -949,6 +955,7 @@ describe("NoLostPickle", () => {
 });
 
 describe("removing an action", () => {
+  // parity: P17-146
   it("takes it out of the list and the counts for good: summarizing again does not bring it back", async () => {
     const meeting = await readyMeeting();
     await call("setMeetingActionDone", { meetingId: meeting.id, number: 3, done: true });
@@ -995,6 +1002,7 @@ describe("importing a file", () => {
     expect(meeting.folder).toBe(path.join(root, "Host", "meetings", meeting.id));
   });
 
+  // parity: P17-171
   it("opens the existing meeting for a file with the same content, and makes no second one", async () => {
     const source = await recordingFile();
     const first = (await call("importMeeting", { path: source })).meeting!;
@@ -1042,6 +1050,7 @@ describe("importing a file", () => {
     expect((await call("listMeetings")).meetings).toEqual([]);
   });
 
+  // parity: P17-172
   it("deletes the audio but keeps the notes, actions, and transcript, and lets the same file be imported again", async () => {
     const source = await recordingFile();
     const meeting = await readyMeeting(NOTES, { path: source });
@@ -1079,6 +1088,7 @@ describe("search", () => {
     expect((await call("searchMeetings", { query: "없는말입니다" })).hits).toEqual([]);
   });
 
+  // parity: P17-173
   it("searches the transcript a meeting shows, not an earlier one", async () => {
     const meeting = await readyMeeting();
     await call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "groq:whisper-large-v3" });
@@ -1119,6 +1129,7 @@ describe("listing and reading", () => {
 });
 
 describe("events and planned meetings", () => {
+  // parity: P17-172
   it("plans, records, links an event to a recording, and edits attendees and title without a calendar", async () => {
     service.attachWorker(worker);
     const planned = (await call("planMeeting", { event: { title: "파트너 통화", start: "2026-11-05T15:00:00.000Z", attendees: [{ name: "김지원" }], origin: "google", ref: "google:t9" } })).meeting!;
@@ -1263,6 +1274,7 @@ describe("importing a text transcript", () => {
     return file;
   }
 
+  // parity: P17-171
   it("needs no app and no transcriber: the transcript is kept as a finished run and the notes are written at once", async () => {
     const meeting = await meetingOf(call("importMeeting", { path: await transcriptFile(VTT), title: "주간 회의" }));
 
@@ -1332,6 +1344,7 @@ describe("importing a text transcript", () => {
 describe("the memo", () => {
   const PLANNED = { event: { title: "내일 회의", start: "2026-11-06T09:00:00.000Z", origin: "google", ref: "google:t11" } };
 
+  // parity: P17-141
   it("gets one line per added memo: timed while recording, plain once the meeting is over", async () => {
     service.attachWorker(worker);
     const started = await meetingOf(call("startMeetingRecording", { title: "주간 회의" }));
@@ -1385,6 +1398,7 @@ describe("the memo", () => {
       expect(saved.memo).toBe("첫 줄 고침");
     });
 
+    // parity: P17-174
     it("keeps the lines the card added while the editor was open, after the saved text", async () => {
       const meeting = await importFile();
       await call("setMeetingMemo", { meetingId: meeting.id, text: "- 첫 줄\n- 둘째 줄" });

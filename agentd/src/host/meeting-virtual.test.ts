@@ -276,6 +276,7 @@ describe("starting a virtual meeting", () => {
     expect((await detail(meeting.id)).virtual?.personaName).toBe("면접관");
   });
 
+  // parity: P17-170
   it("talks as Picky with no persona and waits for the user, and saves a one-time persona only when asked", async () => {
     const plain = await start({ mode: "pushToTalk" });
     expect(plain).toMatchObject({ virtual: { personaName: "Picky", mode: "pushToTalk" }, persona: { description: "", opens: "me", feedback: "" } });
@@ -296,6 +297,7 @@ describe("starting a virtual meeting", () => {
     expect(kept.persona?.id).toBe(personas[0]!.id);
   });
 
+  // parity: P17-049
   it("is refused from the phone, without the app, and while another meeting records", async () => {
     expect(await code(call("startVirtualMeeting", { title: "x", mode: "handsFree" }, { remote: true }))).toBe("meetingRemoteRefused");
     await start();
@@ -548,6 +550,7 @@ describe("after the talk", () => {
     expect(summarizer.requests).toHaveLength(0);
   });
 
+  // parity: P17-154
   it("continues only a finished virtual meeting, as a new generation the old reports cannot reach", async () => {
     const meeting = await start();
     expect(await code(call("continueVirtualMeeting", { meetingId: meeting.id }))).toBe("meetingWrongState");
@@ -586,6 +589,7 @@ describe("after the talk", () => {
     expect((await detail("latest")).id).toBe("m_recorded");
   });
 
+  // parity: P17-049
   it("recording again an ordinary meeting is refused until the virtual one ends", async () => {
     await start();
     expect(await code(call("startMeetingRecording", {}))).toBe("meetingRecordingBusy");
@@ -593,6 +597,7 @@ describe("after the talk", () => {
 });
 
 describe("personas", () => {
+  // parity: P17-169, P17-170
   it("takes the app's starting personas once, then keeps the user's list, and the snapshot carries it", async () => {
     const snapshots: MeetingsSnapshot[] = [];
     service.attach({ sendMeetingsSnapshot: (snapshot) => snapshots.push(snapshot) });

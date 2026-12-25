@@ -10,6 +10,7 @@ describe("virtualMeetingModel", () => {
   // that counts reasoning in its output budget can end with no words at all.
   const fast = { provider: "openai-codex", model: "gpt-fast", thinking: "high" as const };
 
+  // parity: P20-026
   it("talks with the Task fast model with thinking off, whatever the fast tier's level is", () => {
     expect(virtualMeetingModel(settings(""), tasks(fast))).toEqual({ pattern: "openai-codex/gpt-fast", thinking: "off" });
     expect(virtualMeetingModel(undefined, tasks(fast))).toEqual({ pattern: "openai-codex/gpt-fast", thinking: "off" });

@@ -242,6 +242,7 @@ describe("materials the user adds", () => {
     expect(reader.urls()).toEqual([JIRA]);
   });
 
+  // parity: P17-174
   it("can be removed, read again, and given a text of the user's own in place of a link that could not be read", async () => {
     const meeting = await planned();
     await call("addMeetingMaterial", { meetingId: meeting.id, content: JIRA });

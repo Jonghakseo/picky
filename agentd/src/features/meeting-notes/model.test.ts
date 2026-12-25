@@ -8,6 +8,7 @@ const tasks = (fast: { provider: string; model: string; thinking?: "low" | "high
 describe("meetingNotesModel", () => {
   const fast = { provider: "openai", model: "gpt-fast", thinking: "high" as const };
 
+  // parity: P20-026
   it("follows the Task fast model and thinking level until a model is chosen", () => {
     expect(meetingNotesModel(settings(""), tasks(fast))).toEqual({ pattern: "openai/gpt-fast", thinking: "high" });
     expect(meetingNotesModel(settings("   "), tasks(fast))).toEqual({ pattern: "openai/gpt-fast", thinking: "high" });

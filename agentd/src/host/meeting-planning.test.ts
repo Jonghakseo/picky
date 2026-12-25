@@ -377,6 +377,7 @@ describe("a recurring event excluded from meetings", () => {
     expect(briefer.requests).toHaveLength(1);
   });
 
+  // parity: P17-175
   it("is marked in the calendar listing at once, can still be planned one occurrence at a time, and is planned again once taken back", async () => {
     calendar.events = [weekly("weekly_1"), event("other")];
     const range = { from: at(-HOUR), to: at(24 * HOUR) };
@@ -615,6 +616,7 @@ describe("briefings", () => {
     expect(later.status).toBe("planned");
   });
 
+  // parity: P17-123
   it("answers once it starts, shows it being written until it posts, and keeps a failure nobody waited for on the meeting", async () => {
     const planned = (await call("planMeeting", { event: { title: "Kickoff", start: at(3 * HOUR), attendees: [{ name: "김지원" }], origin: "google", ref: "google:t1" } })).meeting!;
     let release!: () => void;
@@ -944,6 +946,7 @@ describe("recording on its own", () => {
     expect((await detail(manual.id)).status).toBe("recording");
   });
 
+  // parity: P17-124
   it("can be turned off, and turning it on is refused for the phone", async () => {
     const planned = await plan("Standup", HOUR, false);
     expect(await code(call("setMeetingAutoRecord", { meetingId: planned.id, on: true }, { remote: true }))).toBe("meetingRemoteRefused");

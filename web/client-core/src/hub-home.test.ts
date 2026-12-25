@@ -303,7 +303,7 @@ describe("scheduled jobs", () => {
 });
 
 describe("the conversation page", () => {
-  // parity: P11-077, P11-201, P12-203, P23-047
+  // parity: P11-077, P11-201, P12-203, P23-047, P17-150
   it("sends words about a meeting or an inbox item with its id and title only", async () => {
     const { host, page } = await started();
     await run(page, "main.send", { text: "What was decided?", meeting: { id: "a", title: "x".repeat(300) } });

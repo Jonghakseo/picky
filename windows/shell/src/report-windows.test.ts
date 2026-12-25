@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppWindows } from "./app-windows";
 import type { Rect } from "./geometry";
-import { newAppPage, PageMessages } from "./page-windows";
+import { PageMessages } from "./page-messages";
+import { newAppPage } from "./page-windows";
 import { StateFile } from "./state-file";
 import { ipcMain, made, screenOf, type BrowserWindow } from "./testing/electron";
 
@@ -28,7 +29,7 @@ function start(workArea: Rect = { x: 0, y: 0, width: 1920, height: 1040 }) {
   const state = new StateFile(join(folder, "shell.json"), log);
   const screen = screenOf(workArea);
   let background = "#1A1D21";
-  const windows = new AppWindows({ preload: "", pages: folder, version: "1", screen, state, messages: new PageMessages(state, log), newPage: (options) => newAppPage(options, log), background: () => background, issue: async () => ({ origin: "http://127.0.0.1:1", link: "http://127.0.0.1:1/x" }), quit: () => {}, log });
+  const windows = new AppWindows({ preload: "", pages: folder, version: "1", screen, state, messages: new PageMessages(state, log, { ipc: ipcMain, openExternal: async () => {} }), newPage: (options) => newAppPage(options, log), background: () => background, issue: async () => ({ origin: "http://127.0.0.1:1", link: "http://127.0.0.1:1/x" }), quit: () => {}, log });
   const open = async (kind: "report" | "toolHistory" | "review", sessionId: string): Promise<BrowserWindow> => {
     await windows.showDocument({ kind, sessionId });
     return made.at(-1)!;

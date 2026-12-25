@@ -3,16 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { HudWindows } from "./hud-windows";
-import { PageMessages } from "./page-windows";
+import { PageMessages } from "./page-messages";
 import type { Foreground } from "./pointer";
 import { StateFile } from "./state-file";
-import { made, screenOf } from "./testing/electron";
+import { ipcMain, made, screenOf } from "./testing/electron";
 
 // parity: P07-171
 it("a hidden dock keeps its page, so a card and the panel beside it are there again when it shows", async () => {
   const log = (): void => {};
   const screen = screenOf({ x: 0, y: 0, width: 1920, height: 1040 });
-  const messages = new PageMessages(new StateFile(join(tmpdir(), "picky-hud-windows-none.json"), log), log);
+  const messages = new PageMessages(new StateFile(join(tmpdir(), "picky-hud-windows-none.json"), log), log, { ipc: ipcMain, openExternal: async () => {} });
   const windows = new HudWindows({ preload: "", screen, messages, foreground: {} as Foreground, startPointer: () => ({ setWindows: () => {}, stop: () => {} }), onShown: () => {}, onSessionEnd: () => {}, log });
   await windows.open(async () => ({ origin: "http://127.0.0.1:1", link: "http://127.0.0.1:1/x" }));
   const [hud] = made;

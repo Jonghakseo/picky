@@ -1,17 +1,17 @@
 /** The loading rules of PickyTests/PickyReviewStoreTests.swift, on a repository service this file scripts. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReviewCommit } from "@ui/review/model/documents";
-import { toggleCollapsed, toggleViewed, viewedPaths } from "@ui/review/model/state";
+import { newSideLoading, toggleCollapsed, toggleViewed, viewedPaths } from "@ui/review/model/state";
 import type { ReviewScope } from "@ui/review/model/types";
 import type { CommandName, CommandOutcome } from "../../../client-core/src/page/protocol";
 import { RecordedSource } from "../page/source";
 import { filesRevision, ReviewController, timelineOf } from "./controller";
 
-type Query = { kind: string; scope?: ReviewScope; branch?: string; path?: string; revision?: { hash: string } };
+type Query = { kind: string; scope?: ReviewScope; branch?: string; path?: string; revision?: { hash: string }; repository?: object };
 type Answer = object | "failed" | "silent" | undefined;
 
 const commit = (hash: string, isInBase = false): ReviewCommit => ({ hash, shortHash: hash.slice(0, 2), subject: hash, author: "me", date: 1, isInBase, filesChanged: 1, additions: 1, deletions: 0 } as unknown as ReviewCommit);
-const fileDiff = (path: string, text: string) => ({ path, status: "modified", isBinary: false, isTruncated: false, isUnreadable: false, additions: 1, deletions: 0, hunks: [{ header: "@@ -1 +1,2 @@", lines: [" one", `+${text}`] }] });
+const fileDiff = (path: string, text: string) => ({ path, status: "modified", isBinary: false, isTruncated: false, isUnreadable: false, additions: 1, deletions: 0, hunks: [{ header: "@@ -1 +1,2 @@", oldStart: 1, newStart: 1, lines: [" one", `+${text}`] }] });
 const PROBE = { kind: "probe", root: "/work/shop", isGitRepository: true, branchName: "feat/x", baseRef: "origin/main", baseCommit: "b0" };
 
 /** `answers` by kind; a function sees the query. A value of `held` waits until the test lets it go. */
@@ -122,6 +122,46 @@ describe("where a window opens", () => {
     expect([now().review.mode, diffPaths()]).toEqual(["changes", []]);
   });
 
+  // parity: P06-003, P06-004, P07-018
+  it("never shows a branch without a base, and opens today's files where nothing changed", async () => {
+    repository.probe = { ...PROBE, baseRef: undefined, baseCommit: undefined };
+    await review.open("/work/shop", "branch");
+    expect([now().review.mode, now().review.scope, diffPaths()]).toEqual(["changes", { kind: "uncommitted" }, ["a.ts"]]);
+    repository.changed.uncommitted = [];
+    // A commit was left open; nothing on disk differs, and the branch's own changes cannot be told.
+    review.actions.selectScope({ kind: "commit", hash: "c1" }, false);
+    await settle();
+    await review.open("/work/shop", undefined);
+    expect([now().review.mode, now().review.scope, filesRevision(now()), now().listing]).toEqual(["files", { kind: "uncommitted" }, "workingTree", { state: "loaded", value: { paths: ["a.ts", "b.ts", "disk.txt"], isTruncated: false } }]);
+    expect(repository.asked.some(({ scope }) => scope?.kind === "branch")).toBe(false);
+  });
+
+  // parity: P07-022, P06-003
+  it("goes straight to the files of a folder outside Git, and asks nothing about Git", async () => {
+    repository.probe = { kind: "probe", root: "/work/plain", isGitRepository: false };
+    await review.open("/work/plain", undefined);
+    expect([now().review.mode, now().listing.state, now().repository]).toEqual(["files", "loaded", { state: "loaded", value: { root: "/work/plain", isGitRepository: false } }]);
+    expect(repository.asked.map(({ kind }) => kind)).toEqual(["probe", "files"]);
+  });
+
+  // parity: P06-017, P06-019
+  it("asks the Host for everything, and after the probe with what the probe found", async () => {
+    const facts = { isGitRepository: true, baseRef: "origin/main", baseCommit: "b0" };
+    // The Pickle's folder is one inside the repository.
+    await review.open("/work/shop/src", "uncommitted");
+    review.actions.openFile("a.ts");
+    review.setActive(true);
+    await settle();
+    const questions = [...repository.sent("repository.query"), ...repository.sent("repository.fingerprint")] as Array<{ cwd: string; query: Query }>;
+    const probes = questions.filter(({ query }) => query.kind === "probe");
+    expect(probes.map(({ cwd, query }) => [cwd, query])).toEqual(Array(2).fill(["/work/shop/src", { kind: "probe" }]));
+    const others = questions.filter(({ query }) => query.kind !== "probe");
+    expect([...new Set(others.map(({ query }) => query.kind))].sort()).toEqual(["branches", "commitHashes", "commits", "diff", "file", "files", "workingTreeSummary"]);
+    for (const { cwd, query } of others) expect([cwd, query.repository], query.kind).toEqual(["/work/shop", facts]);
+    // Nothing else is asked of anybody: a page runs no git.
+    expect([...new Set(repository.source.sent.map(({ name }) => name))].filter((name) => !name.startsWith("review."))).toEqual(["repository.query", "repository.fingerprint"]);
+  });
+
   // parity: P06-021, P06-022, P07-021
   it("shows an empty Files view without an error for a Pickle without a folder that is there", async () => {
     for (const cwd of [undefined, "  ", "relative/folder", "~/shop"]) {
@@ -137,7 +177,7 @@ describe("where a window opens", () => {
     expect(repository.count("probe")).toBe(4);
   });
 
-  // parity: P06-032, P07-023, P23-244
+  // parity: P06-020, P07-023, P23-244
   it("says that Picky did not answer, keeps the viewer, and leaves nothing of what was read before", async () => {
     review.unreachable();
     expect([now().diff, now().listing, now().commits]).toEqual(Array(3).fill({ state: "failed", failure: "hostUnavailable" }));
@@ -154,7 +194,6 @@ describe("where a window opens", () => {
     expect([now().review.mode, now().diff.state, now().listing.state]).toEqual(["files", "loaded", "loaded"]);
   });
 
-  // parity: P06-025
   it("goes on without branches, summary, list or file that cannot be read", async () => {
     repository.override = ({ kind }) => (["branches", "workingTreeSummary", "files", "file"].includes(kind) ? "failed" : undefined);
     await review.open("/work/shop", "uncommitted");
@@ -215,6 +254,38 @@ describe("what is read while the reader goes on", () => {
     expect([now().diff.state, now().repository.state, diffPaths()]).toEqual(["loaded", "loaded", ["a.ts"]]);
   });
 
+  // parity: P07-020
+  it("keeps nothing of an automatic entry that the reader overtook", async () => {
+    repository.holds = ({ kind }) => kind === "diff";
+    const opening = review.open("/work/shop", undefined);
+    await settle();
+    expect(repository.held.map(({ query }) => query.scope)).toEqual([{ kind: "uncommitted" }]);
+    repository.holds = () => false;
+    review.actions.selectScope({ kind: "commit", hash: "c1" }, false);
+    await settle();
+    await release("diff");
+    await opening;
+    expect([now().review.mode, now().review.scope, diffPaths()]).toEqual(["changes", { kind: "commit", hash: "c1" }, ["b.ts"]]);
+    // The late answer is not what the next visit shows: the files changed since.
+    repository.changed.uncommitted = ["later.ts"];
+    review.actions.selectScope({ kind: "uncommitted" }, false);
+    await settle();
+    expect(diffPaths()).toEqual(["later.ts"]);
+    // The same for a pick that was left while it loaded.
+    repository.holds = ({ kind }) => kind === "diff";
+    review.actions.selectScope({ kind: "commit", hash: "c2" }, false);
+    await settle();
+    repository.holds = () => false;
+    review.actions.selectScope({ kind: "uncommitted" }, false);
+    await settle();
+    await release("diff");
+    expect(diffPaths()).toEqual(["later.ts"]);
+    repository.changed.c2 = ["rewritten.ts"];
+    review.actions.selectScope({ kind: "commit", hash: "c2" }, false);
+    await settle();
+    expect(diffPaths()).toEqual(["rewritten.ts"]);
+  });
+
   // parity: P07-026
   it("shows a pick again from the window's own memory, and reads all of it again after a refresh", async () => {
     await review.open("/work/shop", "uncommitted");
@@ -236,7 +307,7 @@ describe("what is read while the reader goes on", () => {
     expect(repository.count("diff")).toBe(before + 1);
   });
 
-  // parity: P07-056, P07-060
+  // parity: P07-056, P07-060, P06-008
   it("takes everything of the pick before away at once, and Files back to the newest end", async () => {
     await review.open("/work/shop", "uncommitted");
     review.actions.openFile("a.ts");
@@ -252,6 +323,24 @@ describe("what is read while the reader goes on", () => {
     expect(diffPaths()).toEqual(["a.ts"]);
   });
 
+  // parity: P07-059
+  it("shows the files of a row, keeps the pick, and follows the pick again from its newest end", async () => {
+    await review.open("/work/shop", "uncommitted");
+    review.actions.selectScope({ kind: "range", from: "c1", to: "c2" }, false);
+    review.actions.openFile("a.ts");
+    await settle();
+    review.actions.selectFilesRevision({ commit: "c1" });
+    await settle();
+    expect([now().review.scope, filesRevision(now()), now().listing, now().review.openFile?.content]).toMatchObject([{ kind: "range", from: "c1", to: "c2" }, { commit: "c1" }, { value: { paths: ["a.ts", "b.ts", "c1.txt"] } }, { lines: ["one", "a.ts at c1"] }]);
+    review.actions.selectFilesRevision({ commit: "c2" });
+    await settle();
+    expect([filesRevision(now()), now().filesPoint, now().review.openFile?.content]).toMatchObject([{ commit: "c2" }, undefined, { lines: ["one", "a.ts at c2"] }]);
+    review.actions.selectScope({ kind: "uncommitted" }, false);
+    await settle();
+    expect([filesRevision(now()), now().review.openFile?.content]).toMatchObject(["workingTree", { lines: ["one", "a.ts at disk"] }]);
+  });
+
+  // parity: P07-054
   it("waits until a pick rests before it reads it", async () => {
     await review.open("/work/shop", "uncommitted");
     const before = repository.count("diff");
@@ -296,6 +385,20 @@ describe("branches and history", () => {
     expect(now().review.scope).toEqual({ kind: "commit", hash: "o1" });
     await review.open("/work/shop", "uncommitted");
     expect([now().viewedBranch, now().review.scope, timelineOf(now()).nodes.length]).toEqual([undefined, { kind: "uncommitted" }, 3]);
+  });
+
+  // parity: P07-057
+  it("shows another branch's new commits, or its newest commit, and only reads", async () => {
+    await review.open("/work/shop", "uncommitted");
+    const lists: Record<string, ReviewCommit[]> = { other: [commit("o2"), commit("o1"), commit("b0", true)], main: [commit("m2", true), commit("m1", true)] };
+    repository.override = ({ kind, branch }) => (kind === "commits" && branch ? { commits: lists[branch]! } : undefined);
+    for (const [branch, nodes, scope] of [["other", ["o2", "o1"], { kind: "range", from: "o1", to: "o2" }], ["main", ["m2", "m1"], { kind: "commit", hash: "m2" }]] as const) {
+      review.actions.selectBranch(branch);
+      await settle();
+      expect([now().viewedBranch, timelineOf(now()).nodes.map(({ id }) => id), now().review.scope]).toEqual([branch, nodes, scope]);
+      expect(repository.asked.filter(({ kind }) => kind === "commits").at(-1)!.branch).toBe(branch);
+    }
+    expect(repository.sent("repository.remote" as CommandName)).toEqual([]);
   });
 
   // parity: P07-027
@@ -347,7 +450,8 @@ describe("branches and history", () => {
     expect(now().review.scope).toEqual({ kind: "branch" });
   });
 
-  it("stores the pins of the repository as they are changed", async () => {
+  // parity: P07-065
+  it("stores the pins of the repository as they are changed: a new one last, an unpinned one gone", async () => {
     await review.open("/work/shop", "uncommitted");
     review.actions.togglePin("main");
     review.actions.togglePin("pinned");
@@ -356,7 +460,7 @@ describe("branches and history", () => {
 });
 
 describe("changes since the last load", () => {
-  // parity: P06-026, P07-030
+  // parity: P06-026, P07-030, P07-031
   it("looks at once and every 10 seconds while the window is in front, and only marks the refresh button", async () => {
     await review.open("/work/shop", "uncommitted");
     review.setActive(true);
@@ -377,6 +481,82 @@ describe("changes since the last load", () => {
     review.setActive(false);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(repository.count("commitHashes")).toBe(3);
+  });
+
+  // parity: P07-030
+  it("stops looking when the window closes in front", async () => {
+    await review.open("/work/shop", "uncommitted");
+    review.setActive(true);
+    await settle();
+    expect(repository.count("probe")).toBe(2);
+    review.release();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(repository.count("probe")).toBe(2);
+  });
+
+  // parity: P06-027
+  it("compares fingerprints only for the last answer of each kind, and the whole answer for anything else", async () => {
+    await review.open("/work/shop", "uncommitted");
+    review.setActive(true);
+    await settle();
+    const counts = () => [repository.count("diff"), repository.sent("repository.fingerprint").length];
+    expect(counts()).toEqual([1, 1]);
+    // Another pick's diff took the place of the first one, which the window shows again from its own memory.
+    review.actions.selectScope({ kind: "commit", hash: "c1" }, false);
+    await settle();
+    review.actions.selectScope({ kind: "uncommitted" }, false);
+    await settle();
+    expect(counts()).toEqual([2, 1]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([...counts(), now().hasNewChanges]).toEqual([3, 1, false]);
+    // That full answer is the last one now, and the same as the one on screen.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([...counts(), now().hasNewChanges]).toEqual([3, 2, false]);
+    // Without a fingerprint to trust, a changed answer is found by its content.
+    review.actions.selectScope({ kind: "commit", hash: "c1" }, false);
+    review.actions.selectScope({ kind: "uncommitted" }, false);
+    await settle();
+    await review.refresh();
+    review.actions.selectScope({ kind: "commit", hash: "c1" }, false);
+    await settle();
+    review.actions.selectScope({ kind: "uncommitted" }, false);
+    await settle();
+    repository.changed.uncommitted = ["a.ts", "new.ts"];
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(now().hasNewChanges).toBe(true);
+  });
+
+  // parity: P06-028
+  it("counts a list or an open file that has to be read whole and cannot be as changed, and no other silence", async () => {
+    await review.open("/work/shop", "uncommitted");
+    review.actions.openFile("a.ts");
+    await settle();
+    const fingerprint = repository.source.answer!;
+    // Remembered answers are asked for by fingerprint, and none comes.
+    repository.source.answer = (name, args) => (name === "repository.fingerprint" ? { ok: false, error: { code: "noAnswer", message: "", uncertain: true } } : fingerprint(name, args));
+    review.setActive(true);
+    await settle();
+    expect([repository.sent("repository.fingerprint").length, now().hasNewChanges]).toEqual([3, false]);
+    review.setActive(false);
+    // Another version took the place of the remembered list.
+    review.actions.selectFilesRevision({ commit: "c1" });
+    await settle();
+    review.actions.selectFilesRevision("workingTree");
+    await settle();
+    repository.override = ({ kind }) => (kind === "files" ? "silent" : undefined);
+    review.setActive(true);
+    await settle();
+    expect(now().hasNewChanges).toBe(true);
+  });
+
+  // parity: P06-029
+  it("reads in full again after the window closed", async () => {
+    await review.open("/work/shop", "uncommitted");
+    review.release();
+    const before = repository.count("diff");
+    review.setActive(true);
+    await settle();
+    expect([repository.count("diff"), repository.sent("repository.fingerprint")]).toEqual([before + 1, []]);
   });
 
   it("marks nothing when the check itself fails, and forgets an answer about what is no longer shown", async () => {
@@ -444,7 +624,7 @@ describe("unsent work", () => {
     expect(repository.sent("review.save")).toHaveLength(2);
   });
 
-  // parity: P07-011, P07-012, P07-072
+  // parity: P07-011
   it("and the marks of a review are there in the next window, while what was read is read anew", async () => {
     await review.open("/work/shop", "branch");
     review.actions.setState(toggleCollapsed(toggleViewed(now().review, "a.ts"), "b.ts"));
@@ -480,6 +660,35 @@ describe("unsent work", () => {
 });
 
 describe("what the window asks of the computer", () => {
+  // parity: P07-078, P07-080
+  it("reads a changed file once for a click, from the side the diff ends on, and marks a stale one", async () => {
+    await review.open("/work/shop", "uncommitted");
+    const ask = async (path: string) => {
+      review.actions.setState(newSideLoading(now().review, path));
+      review.actions.readNewSide(path);
+      await settle();
+    };
+    // Its first line is not the one the diff was made from.
+    repository.override = ({ kind }) => (kind === "file" ? { state: "text", lines: ["edited"], isTruncated: false } : undefined);
+    await ask("a.ts");
+    expect([now().review.newSides.get("a.ts"), now().hasNewChanges, repository.asked.at(-1)]).toMatchObject([{ state: "unavailable" }, true, { kind: "file", path: "a.ts" }]);
+    expect(repository.asked.at(-1)!.revision).toBeUndefined();
+    repository.override = () => undefined;
+    // A commit's file is read as of that commit, and there is nothing newer to refresh to.
+    await review.refresh();
+    review.actions.selectScope({ kind: "commit", hash: "c1" }, false);
+    await settle();
+    await ask("b.ts");
+    expect([now().review.newSides.get("b.ts"), now().hasNewChanges, repository.asked.at(-1)!.revision]).toMatchObject([{ state: "unavailable" }, false, { kind: "commit", hash: "c1" }]);
+    repository.changed.uncommitted = ["c.ts"];
+    repository.override = ({ kind }) => (kind === "file" ? { state: "text", lines: ["one", "uncommitted", "more"], isTruncated: false } : undefined);
+    await review.refresh();
+    review.actions.selectScope({ kind: "uncommitted" }, false);
+    await settle();
+    await ask("c.ts");
+    expect([now().review.newSides.get("c.ts"), now().hasNewChanges]).toEqual([{ state: "text", lines: ["one", "uncommitted", "more"] }, false]);
+  });
+
   it("beeps for a file that is gone and says when nothing could open it", async () => {
     const answer = repository.source.answer!;
     const files: Record<string, CommandOutcome> = {

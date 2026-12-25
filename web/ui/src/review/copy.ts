@@ -112,6 +112,7 @@ export function failureText(failure: LoadFailure): string {
     case "resultTooLarge": return t("hud.review.error.tooLarge");
     case "folderMissing": return t("hud.changes.error", "the folder no longer exists");
     case "gitFailed": return t("hud.changes.error", "git could not answer");
+    case "unreadableAnswer": return t("hud.changes.error", "the answer from Picky's background service could not be read");
     case "hostUnavailable": return t("hud.review.error.hostUnavailable");
   }
 }

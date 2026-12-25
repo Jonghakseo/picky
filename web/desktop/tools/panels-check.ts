@@ -2,6 +2,8 @@
 /** What stands around the card and the dock, in a real browser, on recorded states. `pnpm --dir web/desktop run check:panels [name part ...]`. */
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { nearestGrid, type GlyphGrids } from "@ui/icon/Glyph";
+import { SYMBOLS } from "@ui/icon/symbols.generated";
 import type { CommandName } from "../../client-core/src/page/protocol";
 import type { Rect } from "../src/dock/layout";
 import { DETAIL, github, LIVE, meeting, meetingDetail, meetingsState, minute, pullRequest } from "../src/testing/panels";
@@ -39,6 +41,14 @@ async function unfold(page: Page): Promise<void> {
   await page.evaluate("(() => { const list = document.querySelector('.sm-line.is-open'); list?.click(); document.querySelector('.room-scroll').scrollTop = 0; document.querySelector('.activity-head').click(); })()");
   await page.until("its calls", "document.querySelectorAll('.ac-row').length === 12");
 }
+/** Changes a topic as the Host would; `change` is a function's source. */
+const alter = (page: Page, topic: string, change: string): Promise<void> => page.evaluate(`(() => { const { source } = __picky; let state; source.subscribe(${JSON.stringify(topic)}, (next) => { state = next; })(); source.set(${JSON.stringify(topic)}, (${change})(state)); })()`);
+/** A second Pickle in the dock, which says the same as the first. */
+async function addPickle(page: Page): Promise<void> {
+  await page.evaluate("(() => { const { source } = __picky; for (const topic of ['session', 'draft']) { let state; source.subscribe(topic + '/one', (next) => { state = next; })(); if (state) source.set(topic + '/two', state.session ? { ...state, session: { ...state.session, meta: { ...state.session.meta, id: 'two', status: 'completed' } } } : state); } })()");
+  await alter(page, "dock", "(dock) => ({ ...dock, rows: { ...dock.rows, two: { ...dock.rows.one, id: 'two', title: 'Another one', status: 'completed' } }, entries: [...dock.entries, { kind: 'session', id: 'two' }] })");
+  await page.until("its row", "document.querySelector('[data-row=two]')");
+}
 const press = (page: Page, selector: string): Promise<void> => page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
 /** A click where the control is once it stands still: a popover that grows moves up from the edge of the screen. */
 async function tap(page: Page, selector: string): Promise<void> {
@@ -55,7 +65,7 @@ const box = async (page: Page, selector: string): Promise<Rect> => {
 try {
   await runChecks("panels", [
     ["a finished turn lists its calls, twelve at first, and one of them opens beside the card", async (page) => {
-      // parity: P01-132, P01-133, P01-134, P01-135, P01-137, P08-001, P07-171
+      // parity: P01-132, P01-133, P01-134, P01-135, P01-137, P08-001
       await open(page);
       await unfold(page);
       same(await texts(page, ".activity-title"), ["Completed in 10m \u00b7 14 tool calls"]);
@@ -90,24 +100,150 @@ try {
       await page.evaluate("[...document.querySelectorAll('.pn-header .pn-tool')].at(-2).click()");
       await page.until("the same calls in a window", "document.querySelector('[data-window=toolHistory]')?.innerText.includes('Build') && document.querySelector('.hud-side-panel') === null");
     }],
-    ["a reply opens as a report beside the card; its button stays in sight, and Esc closes the report before the card", async (page) => {
-      // parity: P05-065, P05-196, P05-197, P07-162, P07-163
+    ["a reply opens as a report beside the card, and Esc closes the report before the card", async (page) => {
+      // parity: P05-065, P05-196, P05-197, P07-163
       await open(page);
-      same(await page.evaluate("document.querySelector('.by-button.is-report').dataset.side"), "left");
       await press(page, ".by-button.is-report");
       await page.until("the report", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('합계 보고서')");
-      ok((await texts(page, ".pn-header-title"))[0]!.endsWith("response"), "named by its time");
-      await page.until("its button stays in sight", "document.querySelector('.by-button.is-report').classList.contains('is-shown-beside')");
       await page.evaluate("document.querySelector('.composer-editor').focus()");
       await page.key("Escape", { keyCode: 27 });
       await page.until("the report is gone", "document.querySelector('.hud-side-panel') === null");
       same([await sent(page, "session.abort"), await page.evaluate("document.querySelector('[data-card]') !== null")], [[], true]);
       await press(page, ".by-button.is-report");
       await page.until("open again", has(".hud-side-panel"));
+      // Another Pickle's card has no part in it: there Esc is for the card.
+      await addPickle(page);
+      await page.click('[data-row="two"]');
+      await page.until("the other card", "document.querySelector('[data-card=two] .composer-editor') && document.querySelector('.hud-side-panel') === null");
+      await page.evaluate("document.activeElement.blur()");
+      await page.key("Escape", { keyCode: 27 });
+      await page.until("the other card closed", "document.querySelector('[data-card]') === null");
+    }],
+    ["the button of the message that is open beside the card stays in sight and lit, and no other does", async (page) => {
+      // parity: P07-162
+      await open(page);
+      await alter(page, "session/one", "(state) => { const { messages } = state.session; const reply = messages.items.findLast(({ kind }) => kind === 'agent_text'); return { ...state, session: { ...state.session, messages: { ...messages, items: [...messages.items, { ...reply, id: 'later', text: 'A later answer. '.repeat(20) }] } } }; }");
+      await page.until("the later answer", "document.querySelector('[data-card]').innerText.includes('A later answer')");
+      const buttons = "[...document.querySelectorAll('.by .by-button.is-report')]";
+      ok(await page.evaluate(`${buttons}.length`) as number >= 2, "two replies to tell apart");
+      const looks = (): Promise<string[][]> => page.evaluate(`${buttons}.map((node) => { const style = getComputedStyle(node); return [style.opacity, style.backgroundColor, style.color, node.getAttribute('aria-pressed'), node.title]; })`);
+      const expected = await page.evaluate("(() => { const node = document.createElement('i'); node.style.cssText = 'background: var(--ds-color-accent-subtle); color: var(--ds-color-accent-text)'; document.querySelector('.hud-card').append(node); const { backgroundColor, color } = getComputedStyle(node); node.remove(); return [backgroundColor, color]; })()") as string[];
+      const before = await looks();
+      ok(before.every(([opacity, , , pressed]) => opacity === "0" && pressed === "false"), "none in sight without the pointer");
+      await page.evaluate(`${buttons}.at(-1).click()`);
+      await page.until("the report", has(".hud-side-panel .pn-report"));
+      await page.move({ x: 5, y: 5 });
+      await page.until("only its own is in sight", `${buttons}.every((node, index, all) => getComputedStyle(node).opacity === (index === all.length - 1 ? '1' : '0'))`);
+      const after = await looks();
+      same(after.at(-1), ["1", ...expected, "true", "Close Panel"]);
+      same(after.slice(0, -1), before.slice(0, -1));
+      await page.evaluate(`${buttons}.at(-1).click()`);
+      await page.until("it goes with its report", `document.querySelector('.hud-side-panel') === null && getComputedStyle(${buttons}.at(-1)).opacity === '0'`);
+    }],
+    ["the button shows where a report will open: a panel on the left or the right, or a window", async (page) => {
+      // parity: P07-160
+      await open(page);
+      const look = (): Promise<unknown> => page.evaluate("(() => { const node = document.querySelector('.by-button.is-report'); return [node.dataset.side, node.title, node.getAttribute('aria-label'), [...node.querySelectorAll('path')].map((path) => path.getAttribute('d'))]; })()");
+      const icons = (["sidebar.left", "sidebar.right", "macwindow"] as const).map((name) => { const grids: GlyphGrids = SYMBOLS[name].regular; return grids[nearestGrid(grids, 11) as keyof GlyphGrids]; });
+      same(new Set(icons.map(String)).size, 3);
+      same(await look(), ["left", "Open in side panel", "Open in side panel", icons[0]]);
+      await page.evaluate("__picky.store.update({ position: { side: 'left', anchorPercent: 50 } })");
+      await page.until("the dock is on the left", "document.querySelector('.by-button.is-report').dataset.side === 'right'");
+      same(await look(), ["right", "Open in side panel", "Open in side panel", icons[1]]);
+      await page.size(900, 760);
+      await page.until("no room", "document.querySelector('.by-button.is-report').dataset.side === 'none'");
+      same(await look(), ["none", "Open this message as a report", "Open this message as a report", icons[2]]);
+    }],
+    ["the panel follows its card, comes back with the dock, and goes with its card, another Pickle or the room beside it", async (page) => {
+      // parity: P07-171
+      await open(page);
+      const boxes = async (): Promise<[Rect, Rect]> => [await box(page, "[data-card]"), await box(page, ".hud-side-panel")];
+      const beside = async (): Promise<void> => {
+        const [card, panel] = await boxes();
+        same(panel.x + panel.width + 10, card.x);
+        near(panel.y, card.y, 1, "tops aligned");
+        near(panel.height, card.height, 1.5, "as tall as the card");
+      };
+      const report = async (): Promise<void> => {
+        await press(page, "[data-card] .by-button.is-report");
+        await page.until("the report", has(".hud-side-panel .pn-report"));
+      };
+      const gone = "document.querySelector('.hud-side-panel') === null";
+      await addPickle(page);
+      await report();
+      await beside();
+      const [before] = await boxes();
+      await page.evaluate("__picky.store.update({ cardSize: { width: 500, height: 560 } })");
+      await page.until("the card has another size", `document.querySelector('[data-card]').getBoundingClientRect().width === 500 && document.querySelector('.hud-side-panel').getBoundingClientRect().right + 10 === document.querySelector('[data-card]').getBoundingClientRect().x`);
+      await beside();
+      await page.evaluate("__picky.store.update({ position: { side: 'right', anchorPercent: 20 } })");
+      await page.until("the card moved", `document.querySelector('[data-card]').getBoundingClientRect().y !== ${before.y}`);
+      await beside();
+      // Its card closes.
       await press(page, ".hud-card-close");
-      await page.until("it goes with its card", "document.querySelector('.hud-side-panel') === null");
+      await page.until("it goes with its card", gone);
+      await page.click('[data-row="one"]');
+      await page.until("the card again", "document.querySelector('[data-card=one]:not(.is-opening) .by-button.is-report')");
+      same(await page.evaluate(gone), true);
+      // Another Pickle's card takes the place.
+      await report();
+      await page.click('[data-row="two"]');
+      await page.until("the other card", `document.querySelector('[data-card=two]') && ${gone}`);
+      await page.click('[data-row="one"]');
+      await page.until("the first one", "document.querySelector('[data-card=one]:not(.is-opening) .by-button.is-report')");
+      same(await page.evaluate(gone), true);
+      // The minimized dock closes its card, and the panel with it.
+      await report();
+      await press(page, ".dock-notch");
+      await page.until("minimized", `document.querySelector('.dock-minimized') && ${gone}`);
+      await press(page, ".dock-minimized");
+      await page.until("the dock is back, without a card", "document.querySelector('.dock') && document.querySelector('[data-card]') === null");
+      same(await page.evaluate(gone), true);
+      // No room is left.
+      await page.click('[data-row="one"]');
+      await page.until("the card once more", "document.querySelector('[data-card=one]:not(.is-opening) .by-button.is-report')");
+      await report();
+      await page.size(900, 860);
+      await page.until("no room", gone);
+      same(await page.evaluate("document.querySelector('[data-card]') !== null"), true);
+      await page.size(AREA.width, AREA.height);
+      await page.until("room again", "document.querySelector('.by-button.is-report').dataset.side === 'left'");
+      same(await page.evaluate(gone), true);
+    }],
+    ["a report that opens is written as Markdown, and shows without waiting for the disk", async (page) => {
+      // parity: P07-167
+      await open(page, { "report.keep": "() => new Promise(() => {})" });
+      await press(page, ".by-button.is-report");
+      await page.until("the report, although the file is never done", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('합계 보고서')");
+      const [kept, ...more] = await sent(page, "report.keep") as Array<{ fileName: string; markdown: string }>;
+      same(more, []);
+      ok(/^response-[A-Za-z0-9._-]+\.md$/.test(kept!.fileName) && kept!.markdown.includes("합계 보고서"), JSON.stringify(kept));
+      await press(page, ".by-button.is-report");
+      await page.until("closed", "document.querySelector('.hud-side-panel') === null");
+      same((await sent(page, "report.keep")).length, 1);
+    }],
+    ["the same report opens again where the reader was, also after its card was closed", async (page) => {
+      // parity: P07-182
+      const long = Array.from({ length: 60 }, (_, index) => `Paragraph ${index} of a long answer that has to be read in more than one sitting.`).join("\n\n");
+      await open(page);
+      await alter(page, "session/one", `(state) => { const { messages } = state.session; const last = messages.items.findLastIndex(({ kind }) => kind === 'agent_text'); return { ...state, session: { ...state.session, messages: { ...messages, items: messages.items.map((item, index) => (index === last ? { ...item, text: ${JSON.stringify(long)} } : item)) } } }; }`);
+      await page.until("the long answer", "document.querySelector('[data-card]').innerText.includes('Paragraph 59')");
+      const last = "[...document.querySelectorAll('.by .by-button.is-report')].at(-1)";
+      const show = async (): Promise<void> => { await page.evaluate(`${last}.click()`); await page.until("the report", "document.querySelector('.hud-side-panel .pn-report-text')?.innerText.includes('Paragraph 59')"); };
+      const scrolled = "document.querySelector('.hud-side-panel .pn-report-scroll').scrollTop";
+      await show();
+      same(await page.evaluate(scrolled), 0);
+      await page.evaluate(`${scrolled} = 500`);
+      await pause(300);
+      await press(page, ".hud-card-close");
+      await page.until("closed", "document.querySelector('[data-card]') === null");
+      await page.click('[data-row="one"]');
+      await page.until("the card again", `document.querySelector('[data-card=one]:not(.is-opening)') && ${last}`);
+      await show();
+      await page.until("where it was", `${scrolled} === 500`);
     }],
     ["every way into a report opens the message it belongs to", async (page) => {
+      // parity: P07-165
       await start(page, "transcript");
       await answers(page, {});
       await page.click('[data-row="one"]');
@@ -121,6 +257,7 @@ try {
         await page.until(`the report of ${part}`, has(".hud-side-panel .pn-report"));
         await pause(80);
         const [body] = await texts(page, ".hud-side-panel .pn-report");
+        ok(/^\d\d:\d\d message$/.test((await texts(page, ".hud-side-panel .pn-header-title"))[0]!), "named by its time and as a message");
         await page.evaluate("[...document.querySelectorAll('.hud-side-panel .pn-tool')].at(-1).click()");
         await page.until("closed", "document.querySelector('.hud-side-panel') === null");
         return body!;
@@ -132,7 +269,7 @@ try {
       await page.until("the kept summary", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('검증이 남았어요')");
     }],
     ["without room beside the card a report opens in a window that says why, with a tab for each", async (page) => {
-      // parity: P07-158, P05-198, P07-185, P20-079
+      // parity: P07-158, P05-198, P20-079
       await open(page, { "shell.openWindow": NO_SHELL }, { area: { width: 900, height: 760 } });
       await press(page, ".by-button.is-report");
       await page.until("the window", has('[data-window="report"] .pn-report'));
@@ -153,6 +290,7 @@ try {
       same(await box(page, ".hud-window"), moved);
     }],
     ["with a shell reports and tool histories open in windows of their own, and what is beside the card moves there", async (page) => {
+      // parity: P07-159, P07-180
       await open(page);
       await press(page, ".by-button.is-report");
       await page.until("the report", has(".hud-side-panel .pn-report"));
@@ -166,12 +304,19 @@ try {
       await page.until("its window was asked for", "__picky.source.sent.filter(({ name }) => name === 'shell.openWindow').length === 2");
       const history = ((await sent(page, "shell.openWindow")) as Array<{ window: { kind: string; start?: string } }>)[1]!.window;
       same([history.kind, typeof history.start], ["toolHistory", "string"]);
-      same(await page.evaluate("document.querySelector('.hud-window')"), null);
+      same(await page.evaluate("[document.querySelector('.hud-window'), document.querySelector('.hud-side-panel')]"), [null, null]);
+      // One tool call goes to the tool history as well.
+      await unfold(page);
+      await press(page, ".ac-row");
+      await page.until("the call", has(".hud-side-panel .pn-call"));
+      await page.evaluate("[...document.querySelectorAll('.pn-header .pn-tool')].at(-2).click()");
+      await page.until("a window for it, and no panel", "__picky.source.sent.filter(({ name }) => name === 'shell.openWindow').length === 3 && document.querySelector('.hud-side-panel') === null");
+      same(((await sent(page, "shell.openWindow")) as Array<{ window: { kind: string } }>)[2]!.window.kind, "toolHistory");
       await page.size(900, 760);
       await page.until("no room beside it", "document.querySelector('.by-button.is-report').dataset.side === 'none'");
       await press(page, ".by-button.is-report");
-      await page.until("a third", "__picky.source.sent.filter(({ name }) => name === 'shell.openWindow').length === 3");
-      same(((await sent(page, "shell.openWindow")) as Array<{ window: object }>)[2]!.window, { ...report!.window, noRoom: true });
+      await page.until("a fourth", "__picky.source.sent.filter(({ name }) => name === 'shell.openWindow').length === 4");
+      same(((await sent(page, "shell.openWindow")) as Array<{ window: object }>)[3]!.window, { ...report!.window, noRoom: true });
     }],
     ["the panel beside the card is a rounded card of its own, and a page that was left asks for nothing more", async (page) => {
       // parity: P07-175, P07-178
@@ -184,9 +329,17 @@ try {
       await page.until("it reads the call, and again while nothing is there", `${asked} >= 3`);
       await page.key("[", { code: "BracketLeft", keyCode: 219, modifiers: CTRL });
       await page.until("back", "document.querySelector('.hud-side-panel [data-page=toolCalls]') === null");
-      const left = await page.evaluate(asked);
+      const left = await page.evaluate(asked) as number;
       await pause(1_500);
       same(await page.evaluate(asked), left);
+      // The same for one that goes with the whole panel.
+      await press(page, ".pn-work-row");
+      await page.until("it reads again", `${asked} >= ${left + 2}`);
+      await page.key("Escape", { keyCode: 27 });
+      await page.until("the panel closed", "document.querySelector('.hud-side-panel') === null");
+      const closed = await page.evaluate(asked);
+      await pause(1_500);
+      same(await page.evaluate(asked), closed);
     }],
     ["the tool history window reads the older calls too, and stays when the card closes", async (page) => {
       // parity: P08-079, P08-081

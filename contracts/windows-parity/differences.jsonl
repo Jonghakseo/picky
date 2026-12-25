@@ -137,3 +137,11 @@
 {"id": "P26-100", "status": "proposed", "windows": "The same button in the Hub sidebar and in Settings, with the same labels.", "reason": "A Windows app has no menu bar at the top of the screen, and Picky's windows have no menu of their own.", "package": "UP1"}
 {"id": "P26-173", "status": "proposed", "windows": "File dialogs and other windows of the system use the display language of Windows.", "reason": "Those windows belong to Windows and follow its language, as in other apps; Picky's own menus change at once."}
 {"id": "P26-177", "status": "proposed", "windows": "nothing: the page has its copy in one table from the start.", "reason": "The cache spares the Mac a slow lookup of each text.", "package": "AC1"}
+{"id": "P07-230", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
+{"id": "P07-231", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
+{"id": "P07-232", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
+{"id": "P07-234", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
+{"id": "P07-235", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
+{"id": "P07-236", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
+{"id": "P07-237", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
+{"id": "P07-197", "status": "proposed", "windows": "A drag selects across headings, lists, code and tables, and goes on past a diagram, whose drawing it leaves out.", "reason": "On the Mac each stretch of text between two diagrams is a view of its own, which a selection cannot leave. A page has one selection for all of its text, as every document on Windows, and ending it at a diagram would only take words away.", "package": "R8c"}

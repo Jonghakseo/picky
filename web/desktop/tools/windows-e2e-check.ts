@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /** The report and tool history windows as they ship, on a real Host in mock runtime. `node web/desktop/tools/check-all.mjs windows`. */
-import { readFile } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { SessionView } from "../../client-core/src/page/protocol";
 import { ok, runChecks, same, type Page } from "./checks";
@@ -35,7 +35,7 @@ try {
 
   await runChecks("Report and tool history windows", [
     ["one window has a tab for each message, by the Pickle's name and color of the moment it was asked", async (page) => {
-      // parity: P07-189, P07-194
+      // parity: P07-183, P07-189, P07-194
       await run("dock.createGroup", { groupId: "g1", name: "Store", memberIds: [sessionId], colorRaw: 2 });
       await settled("the group is there", () => JSON.stringify(client.state("dock")?.entries).includes("Store"));
       await report(asked);
@@ -44,6 +44,9 @@ try {
       await page.until("both tabs", "document.querySelectorAll('.pn-tab').length === 2");
       same([await page.evaluate("document.title"), (await texts(page, ".pn-window-title h1"))[0], (await texts(page, ".pn-pickle-group"))[0]], ["Picky Report: Shop", "Shop", "Store"]);
       ok((await texts(page, ".pn-tab"))[0]!.includes("Totals") && await page.evaluate(`document.querySelector('${tab(1)}').hasAttribute('data-selected')`), "the newest is in front");
+      // parity: P07-165
+      const names = await texts(page, ".pn-tab");
+      ok(/^\d\d:\d\d request \u00b7 Totals$/.test(names[0]!) && /^\d\d:\d\d response \u00b7 \S/.test(names[1]!), names.join(" | "));
       const color = "getComputedStyle(document.querySelector('.pn-pickle-dot')).backgroundColor";
       const before = await page.evaluate(color);
       await run("dock.renameGroup", { groupId: "g1", name: "Shop floor" });
@@ -55,6 +58,13 @@ try {
       await report(asked);
       await page.until("the next report brings the new name, group and color", `document.querySelector('.pn-pickle-group')?.innerText === 'Shop floor' && document.title === 'Picky Report: Shop 2' && ${color} !== ${JSON.stringify(before)}`);
       same(await page.evaluate("document.querySelectorAll('.pn-tab').length"), 2);
+      // In no group its color is the gray of the dock's groups.
+      await run("dock.removeFromGroups", { sessionIds: [sessionId] });
+      await settled("it left its group", () => !JSON.stringify(client.state("dock")?.entries).includes(`"memberIds":["${sessionId}"`));
+      await report(asked);
+      await page.until("no group", "document.querySelector('.pn-pickle-group') === null");
+      const gray = await page.evaluate("(() => { const node = document.createElement('i'); node.style.backgroundColor = 'var(--ds-group-gray)'; document.body.append(node); const found = getComputedStyle(node).backgroundColor; node.remove(); return found; })()");
+      same(await page.evaluate("[getComputedStyle(document.querySelector('.pn-pickle-dot')).backgroundColor, getComputedStyle(document.querySelector('.pn-window-header'), '::before').backgroundColor, getComputedStyle(document.querySelector('.pn-tab[data-selected]'), '::after').backgroundColor]"), [gray, gray, gray]);
       await run("settings.change", { changes: [{ path: ["appLanguage"], value: "ko" }] });
       await page.until("Korean words", "/[\uac00-\ud7a3]/.test(document.querySelector('.pn-tab-close').title)");
       same(await page.evaluate("document.title"), "Picky Report: Shop 2");
@@ -64,6 +74,7 @@ try {
       same(await page.evaluate("globalThis.__closed"), 1);
     }],
     ["a closed tab stays closed when the window is loaded again, and the last one closes the window", async (page) => {
+      // parity: P07-191
       // The window of the check before is still there, and would take the requests.
       await closed(page);
       await report(asked);
@@ -82,8 +93,7 @@ try {
       await page.until("the one that was asked for since", "document.querySelectorAll('.pn-tab').length === 1 && document.querySelector('.pn-report-text').innerText.includes('Mock response')");
       await closed(page);
     }],
-    ["a drag selects across a heading, a list, code and a table", async (page) => {
-      // parity: P07-197
+    ["a drag selects across a heading, a list, code and a table, and leaves a diagram's drawing out", async (page) => {
       await documents.open(page, `report.html?sessionId=${sessionId}&messageId=${asked}`);
       await page.until("the report", "document.querySelector('.pn-report-text h1') && document.querySelector('.pn-report-text table')");
       const edge = (selector: string, isEnd: boolean): Promise<{ x: number; y: number }> => page.evaluate(`(() => { const node = [...document.querySelectorAll(${JSON.stringify(selector)})].at(-1); const range = document.createRange(); range.selectNodeContents(node); const boxes = [...range.getClientRects()]; const box = boxes.at(${isEnd ? -1 : 0}); return { x: ${isEnd ? "box.right - 1" : "box.left + 1"}, y: box.top + box.height / 2 }; })()`);
@@ -93,8 +103,22 @@ try {
       const selected = await page.evaluate("getSelection().toString()") as string;
       for (const part of ["otals", "First paragraph.", "one item", "two items", "const total = 7;", "cart"]) ok(selected.includes(part), `${part} is in ${JSON.stringify(selected)}`);
       ok(!selected.includes("Last words"), "and no more than that");
+      // P07-197 is a proposed difference: on the Mac the selection ends at a diagram.
+      const { sessionId: drawn } = await run("pickle.create", { cwd: work, text: "Before it.\n\n```mermaid\nflowchart LR\n  A[Cart] --> B[Paid]\n```\n\nAfter it." });
+      let withDiagram: string | undefined;
+      const stop = client.subscribe(`session/${drawn}`, (state) => { if (state.availability === "ready") withDiagram = state.session.messages?.items.find(({ kind }) => kind === "user_text")?.id; });
+      await settled("its message is there", () => withDiagram !== undefined);
+      await documents.open(page, `report.html?sessionId=${drawn}&messageId=${withDiagram}`);
+      await page.until("the diagram", "document.querySelector('.rd-diagram svg')");
+      const [first, last] = [await edge(".rd > p:first-child", false), await edge(".rd > p:last-child", true)];
+      await page.drag(first, last, 12);
+      await page.mouse("mouseReleased", last);
+      const around = (await page.evaluate("getSelection().toString()") as string).split(/\s*\n\s*/);
+      same([around.length, around[0]!.endsWith("efore it."), around[1]!.startsWith("After i")], [2, true, true]);
+      stop();
     }],
-    ["the reader's zoom and outline are there in the next report, and its file shows in the file manager", async (page) => {
+    ["the reader's zoom and outline are there in the next report, also after a restart", async (page) => {
+      // parity: P07-198, P07-202
       const open = () => documents.open(page, `report.html?sessionId=${sessionId}&messageId=${asked}`, { width: 1000, height: 680 });
       await open();
       await page.until("the report", "document.querySelector('.pn-report-text h1')");
@@ -105,24 +129,39 @@ try {
       await settled("they are settings", async () => { let values: Record<string, unknown> = {}; client.subscribe("settings", (state) => { values = state.values; })(); return values.reportViewerOutlinePresented === true && (values.fontScales as { markdownReport: number }).markdownReport === 1.1; });
       await open();
       await page.until("again", `${zoom} === '1.1' && document.querySelector('.pn-outline')`);
+      // What a restart reads.
+      const stored = async (): Promise<{ reportViewerOutlinePresented?: boolean; fontScales?: { markdownReport?: number } }> => JSON.parse(await readFile(join(documents.host.supportDir, "Settings", "settings.json"), "utf8")) as object;
+      await settled("they are in the file", async () => { const { reportViewerOutlinePresented, fontScales } = await stored().catch(() => ({}) as Awaited<ReturnType<typeof stored>>); return reportViewerOutlinePresented === true && fontScales?.markdownReport === 1.1; });
+    }],
+    ["a report that opened has its file, which the menu shows in the file manager; Open Pickle opens its card", async (page) => {
+      // parity: P07-167, P07-192, P07-206
+      const folder = join(documents.host.supportDir, "GeneratedReports");
+      await rm(folder, { recursive: true, force: true });
+      await documents.open(page, `report.html?sessionId=${sessionId}&messageId=${asked}`, { width: 1000, height: 680 });
+      await page.until("the report", "document.querySelector('.pn-report-text h1')");
+      await settled("its Markdown is written", async () => (await readdir(folder).catch(() => [])).some((name) => /^request-.*\.md$/.test(name)));
+      const [name] = await readdir(folder);
+      await settled("whole", async () => await readFile(join(folder, name!), "utf8").catch(() => "") === MARKDOWN);
       shell.calls.length = 0;
       await page.evaluate("[...document.querySelectorAll('.pn-report-tools .pn-tool')].at(-1).click()");
       await page.until("the menu", "document.querySelector('.pn-menu button')");
       await page.evaluate("document.querySelector('.pn-menu button').click()");
       await settled("the shell shows it", () => shell.calls.length === 1);
-      const [[name, file]] = shell.calls as [[string, string]];
-      ok(name === "revealFile" && file.startsWith(join(documents.host.supportDir, "GeneratedReports")) && file.endsWith(".md"), file);
-      same(await readFile(file, "utf8"), MARKDOWN);
+      same(shell.calls, [["revealFile", join(folder, name!)]]);
       await page.evaluate("document.querySelector('.pn-window-title .pn-tool').click()");
       await settled("the Pickle's card opens", () => client.state("ui")?.cardRequest?.sessionId === sessionId);
       // The title row moves the window where a shell lets it; its buttons and the text do not.
       same(await page.evaluate("['.pn-window-title', '.pn-window-title .pn-tool', '.pn-report-text'].map((selector) => getComputedStyle(document.querySelector(selector)).getPropertyValue('app-region') || getComputedStyle(document.querySelector(selector)).getPropertyValue('-webkit-app-region'))"), ["drag", "no-drag", "none"]);
     }],
     ["a report without room beside the card says so for a moment, and a message that is gone is said to be", async (page) => {
+      // parity: P07-159, P07-193
       await closed(page);
       await report(asked, { noRoom: true });
       await documents.open(page, `report.html?sessionId=${sessionId}&messageId=${asked}`);
       await page.until("the note", "document.querySelector('.dw-toast')");
+      same(await page.evaluate("document.querySelector('.dw-toast').innerText.split('\\n').filter(Boolean)"), ["No room beside the card, so it opened in a window", "Make the card narrower to open reports beside it."]);
+      // At the top right, 8 below the tabs and 12 in.
+      same(await page.evaluate("(() => { const [note, tabs] = ['.dw-toast .pn-toast', '.pn-tabs'].map((name) => document.querySelector(name).getBoundingClientRect()); return [note.width, innerWidth - note.right, note.y - tabs.bottom]; })()"), [308, 12, 8]);
       await page.until("it goes", "document.querySelector('.dw-toast') === null", 20_000);
       await closed(page);
       await documents.open(page, `report.html?sessionId=${sessionId}&messageId=nothing`);

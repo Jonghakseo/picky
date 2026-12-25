@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeConnectionInfo } from "../../connection-info-store.js";
 import type { DeviceControlRequest, DeviceControlRunResult } from "../../features/device-control/schema.js";
 import { PROTOCOL_VERSION } from "../../protocol.js";
@@ -21,6 +21,9 @@ import { SessionSupervisor } from "../../session-supervisor.js";
  * and a stand-in engine script that records what it was run with, so no real Chrome is touched.
  */
 const execFileAsync = promisify(execFile);
+// Every test starts one or more tsx processes; see cli.test.ts.
+vi.setConfig({ testTimeout: 30_000 });
+
 const here = fileURLToPath(new URL(".", import.meta.url));
 const cliEntry = resolve(here, "..", "..", "cli.ts");
 const tsxBin = resolve(here, "..", "..", "..", "node_modules", ".bin", "tsx");

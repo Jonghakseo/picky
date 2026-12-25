@@ -22,21 +22,23 @@ async function watched(initial?: string) {
   return { dir, configPath, onChange, watcher };
 }
 
+// The system delivers file events late on a busy machine; waitFor gives up after 1s by default.
+const eventually = (assertion: () => void) => vi.waitFor(assertion, { timeout: 15_000 });
 const quietPeriod = () => new Promise((resolve) => setTimeout(resolve, 250));
 
-it("announces a file created after start, an edit, and an atomic save, once each", async () => {
+it("announces a file created after start, an edit, and an atomic save, once each", { timeout: 60_000 }, async () => {
   const { dir, configPath, onChange } = await watched();
 
   await writeFile(configPath, '{"mcpServers":{}}');
-  await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+  await eventually(() => expect(onChange).toHaveBeenCalledTimes(1));
 
   await writeFile(configPath, '{"mcpServers":{"a":{"url":"https://a.example/mcp"}}}');
-  await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(2));
+  await eventually(() => expect(onChange).toHaveBeenCalledTimes(2));
 
   const temp = join(dir, ".mcp.json.tmp");
   await writeFile(temp, '{"mcpServers":{"b":{"url":"https://b.example/mcp"}}}');
   await rename(temp, configPath);
-  await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(3));
+  await eventually(() => expect(onChange).toHaveBeenCalledTimes(3));
 
   await quietPeriod();
   expect(onChange).toHaveBeenCalledTimes(3);

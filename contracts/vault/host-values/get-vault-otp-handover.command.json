@@ -1,0 +1,7 @@
+{
+  "id": "command-get-vault-otp-handover",
+  "protocolVersion": "2026-08-25",
+  "type": "getVaultOtpHandover",
+  "itemId": "7f0c2a4e-1111-4c1d-9a55-2f1f0f6f0001",
+  "language": "ko"
+}

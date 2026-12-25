@@ -22,6 +22,8 @@ const times = (count, make) => Array.from({ length: count }, (_, index) => make(
 
 // MARK: Vault
 
+const BASE_TIME = Date.parse("2026-11-05T03:00:00Z");
+
 const SPACES = [0x09, 0x0b, 0x0c, 0x20, 0x85, 0xa0, 0x1680, 0x180e, 0x2000, 0x2003, 0x200a, 0x200b, 0x200c, 0x200d, 0x2028, 0x2029, 0x202f, 0x205f, 0x2060, 0x3000, 0xfeff].map((code) => String.fromCodePoint(code));
 const HEADERS = {
   chrome: "name,url,username,password,note",
@@ -119,6 +121,33 @@ const plans = [
   }),
 ];
 
+// The keys are made up, or the RFC's own test keys.
+const RFC = { SHA1: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", SHA256: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA", SHA512: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA" };
+const RFC_TIMES = [59, 1111111109, 1111111111, 1234567890, 2000000000, 20000000000].map((seconds) => seconds * 1000);
+const KEY = "JBSWY3DPEHPK3PXP";
+const keyTexts = [
+  KEY, KEY.toLowerCase(), "jbsw y3dp-ehpk 3pxp", " JBSWY3DPEHPK3PXP==== \n", "JBSW\nY3DP\u00a0EHPK", "", "   ", "=", "-", "A", "AB", "0189", "JBSWY3DP!", "J\u0301BSWY", "\u00df\u00df", "https://example.com", "한글",
+  ...SPACES.map((space) => `${space}JBSW${space}Y3DP${space}`),
+  "otpauth://", "otpauth://totp", "otpauth://totp/", "otpauth://totp/x", "otpauth://totp?secret=JBSWY3DP", "otpauth-migration://offline?data=CjEKCkhlbGxv", "OTPAUTH-MIGRATION://x", "otpauth://hotp/a?secret=JBSWY3DP&counter=1", "otpauth://HOTP/a", "otpauth://steam/a?secret=JBSWY3DP",
+  ...[
+    "secret=JBSWY3DP", "SECRET=jbswy3dp", "secret=", "secret", "secret=JBSW%20Y3DP", "secret=JBSW+Y3DP", "secret=1", "secret=JBSWY3DP&secret=GEZDGNBV", "secret&secret=JBSWY3DP", "secret=JBSWY3DP&issuer=Other&issuer=Third", "secret=JBSWY3DP&issuer=", "secret=JBSWY3DP&issuer=%20", "secret=JBSWY3DP&issuer=A%26B%3DC",
+    ...["sha1", "SHA256", "Sha512", "MD5", ""].map((name) => `secret=JBSWY3DP&algorithm=${name}`), ...["6", "7", "8", "5", "9", "+6", "06", " 6", "6.0", "x", ""].map((digits) => `secret=JBSWY3DP&digits=${digits}`),
+    ...["1", "30", "60", "300", "301", "0", "-30", "x"].map((period) => `secret=JBSWY3DP&period=${period}`), "secret=JBSWY3DP&image=https://a.example/x.png#top", "&&secret=JBSWY3DP&=x",
+  ].map((query) => `otpauth://totp/GitHub:me@example.com?${query}`),
+  ...["GitHub", "GitHub:", ":me", "GitHub:me", "GitHub%3Ame", "GitHub%3A%20me%20", "A:b:c", "A%253Ab", "/x", "a/b", "%ED%95%9C%EA%B8%80:%F0%9F%A5%92", "한글:me", "a b", "a+b", "%20", "A%20B:c%3Fd%23e", "a;b,c$d'e(f)*g!~"].map((label) => `otpauth://totp/${label}?secret=JBSWY3DP`),
+  "OTPAuth://TOTP/GitHub:me?secret=JBSWY3DP", " otpauth://totp/a?secret=JBSWY3DP\n", "otpauth:/totp/a?secret=JBSWY3DP", "otpauth://totp/a?secret=JBSWY3DP&issuer=B%20C",
+];
+const totps = [
+  ...Object.entries(RFC).flatMap(([algorithm, secret]) => [6, 7, 8].map((digits) => ({ text: `otpauth://totp/a?secret=${secret}&algorithm=${algorithm}&digits=${digits}`, at: RFC_TIMES }))),
+  ...keyTexts.map((value) => ({ text: value, at: [BASE_TIME, BASE_TIME + 29_500] })),
+  ...times(60, (index) => {
+    const { int, pick } = random(7000 + index);
+    const secret = times(1 + int(60), () => pick([..."ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"])).join("");
+    return { text: `otpauth://totp/a?secret=${secret}&algorithm=${pick(["SHA1", "SHA256", "SHA512"])}&digits=${6 + int(3)}&period=${1 + int(300)}`, at: times(3, () => int(4_000_000_000) * 1000 + int(1000)) };
+  }),
+];
+const handovers = ["en", "ko"].flatMap((language) => [["GitHub", ["github.com"]], ['회사 "메일"', ["a.example", "b.example"]], ["No site", []]].map(([itemName, hosts]) => ({ itemName, hosts, language })));
+
 // MARK: Statistics
 
 const HOUR = 3_600_000;
@@ -212,4 +241,5 @@ function record(file, rules) {
   console.log(`${file}: ${Object.entries(rules).map(([rule, inputs]) => `${rule} ${inputs.length}`).join(", ")}`);
 }
 record("vault-import.json", { csv, host: addresses, plan: plans });
+record("vault-otp.json", { totp: totps, handover: handovers });
 record("activity-ledger.json", { ledger: ledgers, medals });

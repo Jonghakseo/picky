@@ -8,6 +8,7 @@ import { VAULT_IMPORT_COMMAND_TYPES } from "./vault-import-protocol.js";
 import { REMOTE_ACCESS_COMMAND_TYPES } from "./remote-access-protocol.js";
 import { PLUGIN_CATALOG_COMMAND_TYPES } from "./plugin-catalog-protocol.js";
 import { CRON_JOBS_COMMAND_TYPES } from "./cron-jobs/cron-jobs-protocol.js";
+import { VAULT_HOST_VALUES_COMMAND_TYPES, VAULT_REVEAL_COMMAND_TYPES } from "./vault-host-values-protocol.js";
 import { SESSION_COMMAND_ROUTES, type SessionCommandType } from "./command-routing.js";
 
 /**
@@ -128,7 +129,7 @@ export const HOST_ONLY_COMMAND_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** The commands the Host answers itself: the dock layout, Pickle folder, settings, repository query, activity ledger, Vault import, remote access, and plugin catalog protocols (each list is in its `*-protocol.ts`). */
-export const HOST_HANDLED_COMMAND_TYPES: ReadonlySet<string> = new Set([...DOCK_LAYOUT_COMMAND_TYPES, ...PICKLE_FOLDERS_COMMAND_TYPES, ...APP_SETTINGS_COMMAND_TYPES, ...REPOSITORY_COMMAND_TYPES, ...HUB_ACTIVITY_COMMAND_TYPES, ...VAULT_IMPORT_COMMAND_TYPES, ...REMOTE_ACCESS_COMMAND_TYPES, ...PLUGIN_CATALOG_COMMAND_TYPES, ...CRON_JOBS_COMMAND_TYPES]);
+export const HOST_HANDLED_COMMAND_TYPES: ReadonlySet<string> = new Set([...DOCK_LAYOUT_COMMAND_TYPES, ...PICKLE_FOLDERS_COMMAND_TYPES, ...APP_SETTINGS_COMMAND_TYPES, ...REPOSITORY_COMMAND_TYPES, ...HUB_ACTIVITY_COMMAND_TYPES, ...VAULT_IMPORT_COMMAND_TYPES, ...REMOTE_ACCESS_COMMAND_TYPES, ...PLUGIN_CATALOG_COMMAND_TYPES, ...CRON_JOBS_COMMAND_TYPES, ...VAULT_HOST_VALUES_COMMAND_TYPES, ...VAULT_REVEAL_COMMAND_TYPES]);
 
 /**
  * The class of one command. `setSessionArchived` with `archived: false` is a restore and needs a runtime;

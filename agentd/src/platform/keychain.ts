@@ -19,7 +19,10 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { defaultPickyAppSupportDir } from "./app-support-dir.js";
+import { WindowsSecretFolder, type SecretFolder } from "./windows-secret-folder.js";
 import { WindowsSecretStore } from "./windows-secret-store.js";
+
+export type { SecretFolder } from "./windows-secret-folder.js";
 
 export interface SecretStore {
   read(): Promise<string | undefined>;
@@ -60,6 +63,11 @@ export function createSecretStore(location: SecretLocation, platform: NodeJS.Pla
     return new WindowsSecretStore(location, { directory: path.join(supportDir, "Secrets") });
   }
   throw new SecretStoreUnavailableError(`No secret store for ${platform} yet`);
+}
+
+/** Where the Host itself keeps many secrets of one service. Undefined where it does not: on macOS the app holds them in its own Keychain item. */
+export function openSecretFolder(service: string, supportDir: string, platform: NodeJS.Platform = process.platform): SecretFolder | undefined {
+  return platform === "win32" ? new WindowsSecretFolder(service, { directory: path.join(supportDir, "Secrets") }) : undefined;
 }
 
 /** `security` exits with 44 when the item does not exist. */

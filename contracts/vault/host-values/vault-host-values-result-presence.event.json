@@ -1,0 +1,11 @@
+{
+  "id": "event-vault-host-values-result-presence",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-25T03:00:00.000Z",
+  "type": "vaultHostValuesResult",
+  "commandId": "command-get-vault-value-presence",
+  "withoutValue": [
+    "7f0c2a4e-1111-4c1d-9a55-2f1f0f6f0001"
+  ],
+  "withoutOtp": []
+}

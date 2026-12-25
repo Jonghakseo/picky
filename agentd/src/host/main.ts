@@ -19,6 +19,7 @@ import { InboxService, inboxAttachmentsDir } from "./inbox-service.js";
 import { answerAgentInboxRequest } from "./inbox-agent-requests.js";
 import { VaultStore } from "./vault-store.js";
 import { VaultService } from "./vault-service.js";
+import { keepVaultValuesInHost } from "./vault-host-values.js";
 import { createEngineVaultBrowser, prepareVaultTmp, vaultTmpDir } from "./vault-browser.js";
 import { answerAgentVaultRequest } from "./vault-agent-requests.js";
 import { MeetingStore } from "./meeting-store.js";
@@ -366,6 +367,8 @@ try {
   }
   vault = new VaultService({ store: new VaultStore(pickyDatabase, logHost), browser: createEngineVaultBrowser(), ...(vaultTmp !== undefined ? { tmpDir: vaultTmp } : {}), log: logHost });
   vault.start();
+  // Where no Mac app keeps the values (Windows), the Host does.
+  keepVaultValuesInHost(vault, { supportDir: appSupportDir, log: logHost });
 } catch (error) {
   logHost("picky.db unavailable, starting without the mailbox, alarms, meetings, and Vault", { error: error instanceof Error ? error.message : String(error) });
   inbox?.stop();

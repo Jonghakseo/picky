@@ -54,6 +54,23 @@ func plan(_ input: Object) -> Any {
     ] as Object
 }
 
+func totp(_ input: Object) -> Any {
+    switch PickyTOTP.parse(text(input, "text")!) {
+    case .failure(let problem): return ["problem": "\(problem)"]
+    case .success(let totp):
+        guard case .success(let again) = PickyTOTP.parse(totp.normalizedLink) else { fatalError("a normalized link is no key") }
+        return [
+            "secret": PickyBase32.encode(totp.secret), "algorithm": totp.algorithm.rawValue, "digits": totp.digits, "period": totp.period,
+            "issuer": optional(totp.issuer), "account": optional(totp.account), "link": totp.normalizedLink, "isSameAgain": again == totp,
+            "codes": (input["at"] as! [Double]).map { [totp.code(at: date($0)), totp.secondsRemaining(at: date($0))] as [Any] },
+        ] as Object
+    }
+}
+
+func handover(_ input: Object) -> Any {
+    PickyVaultOtpHandoff.instruction(itemName: text(input, "itemName")!, hosts: input["hosts"] as! [String], locale: Locale(identifier: text(input, "language")!))
+}
+
 // MARK: - Statistics
 
 func ledger(_ input: Object) -> Any {
@@ -111,7 +128,7 @@ func medals(_ input: Object) -> Any {
     return earned
 }
 
-let rules: [String: (Object) -> Any] = ["csv": csv, "host": host, "plan": plan, "ledger": ledger, "medals": medals]
+let rules: [String: (Object) -> Any] = ["csv": csv, "host": host, "plan": plan, "totp": totp, "handover": handover, "ledger": ledger, "medals": medals]
 while let line = readLine() {
     let question = try! JSONSerialization.jsonObject(with: Data(line.utf8)) as! Object
     let answer = rules[text(question, "rule")!]!(question["input"] as! Object)

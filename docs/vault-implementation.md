@@ -40,6 +40,7 @@ Hub "인증 정보" 페이지 <-> Host 세션 endpoint(vault capability)   agent
 
 - 항목의 이름, 대상, 사용 설정, 사용 기록은 Host의 `picky.db`에 둔다. 값은 두지 않는다.
 - 값은 앱이 Keychain에 쓴다. 모든 값이 항목 하나(service `com.jonghakseo.picky.vault`, account `vault-values`)에 `<itemId>.token` 같은 이름별 JSON으로 들어 있고, 그 이름 목록(값 없음)은 항목의 generic 속성에 있어 값을 열지 않고 읽는다. 전에는 값 하나가 항목 하나(account `<itemId>.token`)였다. 옮기는 방법은 3절의 키체인 확인 창 항목에 있다. 쓸 때마다 값은 앱에서 Host로 간다. Host가 값을 클라이언트에게 보내는 경우는 하나뿐이다. `picky vault-add`가 준 새 값을 값 제공자(앱)에게 한 번 넘겨 Keychain에 넣게 하는 것이다(13.3). 저장된 값을 Host가 내주는 길은 없다.
+- Mac 앱이 없는 곳(Windows)에서는 Host가 값을 직접 지닌다(17절). 이 문서의 나머지가 "앱"과 "Keychain"이라고 하는 것은 Mac 이야기다.
 - 값이 지나가는 프레임(`completeVaultValueRequest`, `createVaultItemWithValue`, `vaultValueStoreRequested`, 그리고 명령 경로의 `completeVaultRequest`, 14절)은 어떤 로그에도 본문을 남기지 않는다.
 
 ## 3. 알려진 한계와 미룬 것
@@ -838,3 +839,26 @@ user·project 크론 잡은 primary의 `ScheduledTaskRunner`가 Task 워커로 �
 - 화면: `PickyVaultRenderGalleryTests`의 `dialog-add`, `dialog-add-token`, `dialog-detail-no-destination`(용도 있음), `dialog-detail-login`(용도 없음)을 렌더로 봤다.
 - 확인하지 못한 것: 실행 중인 실제 앱과 실제 모델로 한 턴(색인을 본 에이전트가 이름을 대지 않아도 그 항목을 고르는지, 사용자의 말을 듣고 `--note`로 적는지).
 
+## 17. Mac 앱이 없는 Host의 값 (Windows)
+
+Windows에는 `vaultValues`를 등록할 앱이 없다. 그래서 Host가 값 제공자 자리를 스스로 채운다(`vault-host-values.ts`). macOS에서는 이 경로가 만들어지지 않는다(`openSecretFolder`가 `win32`에서만 저장소를 준다).
+
+- **누가 지니나.** `vaultValues`를 등록한 클라이언트가 있으면 그 클라이언트에게만 묻는다. 없거나 떠나면 Host가 지닌다.
+- **어디에.** 값마다 `<지원 폴더>\Secrets`의 DPAPI 파일 하나다(`windows-secret-folder.ts`). 파일 이름은 `<itemId>.<token|password|otp>`의 해시다. Mac처럼 한 항목에 묶지 않은 것은, 묶으면 풀 수 없게 된 묶음(관리자가 Windows 암호를 재설정한 경우)이 새 값을 넣는 길까지 막기 때문이다. PowerShell 한 번에 값 50개까지 처리한다.
+- **DPAPI는 같은 사용자의 다른 프로그램에게 묻지 않고 값을 풀어 준다.** Mac의 Keychain과 다른 점이고 받아들인 한계다.
+- **정리.** 목록에 없는 항목의 값은 Host가 시작할 때와 목록이 줄 때 지운다. 등록 중인 OTP 키는 답한 뒤 10초까지 남긴다(10.5와 같다).
+- **OTP.** 코드는 Host가 계산한다(`vault-totp.ts`). QR은 Host가 읽는다(`vault-otp-qr.ts`, `jsqr`). 코드나 키를 내주는 명령은 없다.
+
+계약(`vault-host-values-protocol.ts`, fixture는 `contracts/vault/host-values/`). Mac 앱 옆의 Host는 이 capability를 받지 않고, 폰의 연결은 거절한다.
+
+| capability | 명령 | 하는 일 |
+| --- | --- | --- |
+| `vaultHostValues` | `replaceVaultItemValue { itemId, value }` | 값을 바꾼다 |
+| | `getVaultValuePresence` | 값이 있는지 다시 본다. 답은 `withoutValue`, `withoutOtp` |
+| | `registerVaultOtp { itemId, key }` | 설정 키나 `otpauth` 링크를 넣고 항목에 `otp`를 붙인다 |
+| | `getVaultOtpHandover { itemId, language }` | 등록을 에이전트에게 맡기는 글 |
+| `vaultReveal` | `revealVaultItemValue { itemId, purpose, isUserVerified }` | 값을 물은 연결에만 `vaultItemValue`로 준다 |
+
+- `vaultSnapshot`은 Host가 값을 지닐 때만 `withoutValue`와 `withoutOtp`를 싣는다.
+- `vaultList`(모든 Host): 목록과 관리 명령만 받고, 알림을 보여 줄 화면으로 세지 않는다.
+- **값 보기는 셸이 사용자를 확인한 뒤에만 된다.** `isUserVerified`가 거짓이면 `vaultUserCheckRequired`다. Mac에서는 앱이 자기 Keychain을 읽으므로 보기와 복사 전에 묻지 않는다. Windows에서는 값이 세션 endpoint를 지나고, 그 토큰은 같은 사용자의 프로세스(피클의 bash 포함)가 읽을 수 있어서 더 엄하게 두었다. 이 표시는 셸의 말일 뿐 증명이 아니다. 토큰을 가진 프로세스는 거짓으로 보낼 수 있다.

@@ -262,7 +262,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | json-bigint | 1.0.0 | MIT | agentd runtime |
 | json-schema-to-ts | 3.1.1 | MIT | agentd runtime |
 | jsonrepair | 3.15.0 | ISC | agentd runtime |
-| jsqr | 1.4.0 | Apache-2.0 | phone web app bundle |
+| jsqr | 1.4.0 | Apache-2.0 | agentd runtime, phone web app bundle |
 | jwa | 2.0.1 | MIT | agentd runtime |
 | jws | 4.0.1 | MIT | agentd runtime |
 | long | 5.3.2 | Apache-2.0 | agentd runtime |

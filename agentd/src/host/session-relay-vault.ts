@@ -1,4 +1,4 @@
-import { VAULT_CAPABILITY, VAULT_COMMAND_TYPES, VAULT_OPEN_COMMAND_TYPES, VAULT_PROVIDER_ANSWER_TYPES, VAULT_VALUES_CAPABILITY, VaultCommandSchema, type VaultCommand } from "./vault-protocol.js";
+import { VAULT_CAPABILITY, VAULT_COMMAND_TYPES, VAULT_LIST_CAPABILITY, VAULT_OPEN_COMMAND_TYPES, VAULT_PROVIDER_ANSWER_TYPES, VAULT_VALUES_CAPABILITY, VaultCommandSchema, type VaultCommand } from "./vault-protocol.js";
 import { VaultError, type VaultClient, type VaultService, type VaultValueProvider } from "./vault-service.js";
 import { isRemoteRegistration } from "./session-relay-meetings.js";
 import type { HostProtocol } from "./session-relay.js";
@@ -9,8 +9,6 @@ export interface RelayVaultPort {
   /** Sends a Host event to this relay's client. */
   send(body: Frame): void;
   sendError(commandId: string | undefined, code: string, message: string): void;
-  /** Whether this client's latest registration lists `vault`. */
-  registered(): boolean;
   /** The relay closed: nothing more goes to its client. */
   stopped(): boolean;
 }
@@ -31,6 +29,8 @@ export class RelayVault {
   readonly hostProtocols: readonly HostProtocol[];
   private readonly client: VaultClient;
   private readonly provider: VaultValueProvider;
+  /** Which of `vault` and `vaultList` the client registered. */
+  private readonly lists = new Set<string>();
 
   constructor(private readonly vault: VaultService, private readonly port: RelayVaultPort) {
     this.client = { sendVaultSnapshot: (snapshot) => port.send({ type: "vaultSnapshot", ...snapshot }) };
@@ -46,8 +46,25 @@ export class RelayVault {
         notRegisteredCode: "vaultNotRegistered",
         schema: VaultCommandSchema,
         served: true,
-        attach: (registration) => vault.attach(this.client, { desktop: !isRemoteRegistration(registration) }),
-        detach: () => vault.detach(this.client),
+        attach: (registration) => {
+          this.lists.add(VAULT_CAPABILITY);
+          vault.attach(this.client, { desktop: !isRemoteRegistration(registration) });
+        },
+        detach: () => this.leave(VAULT_CAPABILITY),
+        handle: () => undefined,
+      },
+      {
+        // After `vault`, which decides when both are named.
+        capability: VAULT_LIST_CAPABILITY,
+        types: new Set<string>(),
+        notRegisteredCode: "vaultNotRegistered",
+        schema: VaultCommandSchema,
+        served: true,
+        attach: () => {
+          this.lists.add(VAULT_LIST_CAPABILITY);
+          if (!this.lists.has(VAULT_CAPABILITY)) vault.attach(this.client, { desktop: false });
+        },
+        detach: () => this.leave(VAULT_LIST_CAPABILITY),
         handle: () => undefined,
       },
       {
@@ -61,6 +78,11 @@ export class RelayVault {
         handle: () => undefined,
       },
     ];
+  }
+
+  private leave(capability: string): void {
+    this.lists.delete(capability);
+    if (this.lists.size === 0) this.vault.detach(this.client);
   }
 
   /** Takes a Vault command and answers it; returns false for any other frame. */
@@ -82,7 +104,7 @@ export class RelayVault {
     const command = parsed.data;
     // The value holder's answers are checked against the connection that was asked; the open commands are the CLI's, which never registers.
     const needsRegistration = !VAULT_PROVIDER_ANSWER_TYPES.has(command.type) && !VAULT_OPEN_COMMAND_TYPES.has(command.type);
-    if (needsRegistration && !this.port.registered()) {
+    if (needsRegistration && this.lists.size === 0) {
       this.port.sendError(command.id, "vaultNotRegistered", `${command.type} needs a registration with the ${VAULT_CAPABILITY} capability.`);
       return;
     }
@@ -147,9 +169,9 @@ export class RelayVault {
   }
 }
 
-/** The two capabilities are still the Host's own when it has no Vault (a `picky.db` that would not open): a client that lists them is not turned away by a daemon. */
+/** The capabilities are still the Host's own when it has no Vault (a `picky.db` that would not open): a client that lists them is not turned away by a daemon. */
 export function unservedVaultProtocols(): readonly HostProtocol[] {
-  return [VAULT_CAPABILITY, VAULT_VALUES_CAPABILITY].map((capability) => ({
+  return [VAULT_CAPABILITY, VAULT_LIST_CAPABILITY, VAULT_VALUES_CAPABILITY].map((capability) => ({
     capability,
     types: new Set<string>(),
     notRegisteredCode: "vaultNotRegistered",

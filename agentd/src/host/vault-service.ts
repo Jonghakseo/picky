@@ -76,7 +76,11 @@ export interface VaultSnapshot {
   items: VaultItem[];
   grants: VaultGrant[];
   notices: VaultNotice[];
+  /** Only where the Host keeps the values (`VaultHostHolder`), and once it knows: the items without their value, and the logins without their code's key. */
+  withoutValue?: string[];
+  withoutOtp?: string[];
 }
+export type VaultValuePresence = Required<Pick<VaultSnapshot, "withoutValue" | "withoutOtp">>;
 
 /** One session connection that registered `vault`. `desktop` is false for a phone's gateway connection, which cannot show a notice to the user at the Mac. */
 export interface VaultClient {
@@ -93,6 +97,20 @@ export interface VaultValueProvider {
   storeVaultValue?(requestId: string, itemId: string, field: "token" | "password", value: string): void;
   /** Read the QR code in the picture at `imagePath`, keep its seed in the Keychain, and answer with `completeVaultOtpEnroll`. A provider without it cannot enroll. */
   requestVaultOtpEnroll?(requestId: string, itemId: string, imagePath: string): void;
+  /** Where it keeps them, as an error names it. Absent: the Mac's Keychain. */
+  readonly storeName?: string;
+}
+
+/** The Host as the holder of the values, where no Mac app is (`vault-host-values.ts`): what the Mac's pages ask of their own app is asked of it. */
+export interface VaultHostHolder extends VaultValueProvider, VaultClient {
+  /** Undefined until it has looked. Reads no value. */
+  presence(items: readonly VaultItem[]): VaultValuePresence | undefined;
+  /** Looks again at which values are there. */
+  lookAgain(): Promise<void>;
+  /** The item's token or password for the user's own eyes; `{}` when there is none, undefined when it cannot be read. */
+  readForUser(item: VaultItem): Promise<{ value?: string } | undefined>;
+  /** Keeps a login's one-time code key, then runs `attach`, which makes the list show it. False when it was not kept; without the list showing it the key goes again. */
+  keepOtpKey(itemId: string, link: string, attach: () => void): Promise<boolean>;
 }
 
 export interface VaultServiceOptions {
@@ -259,6 +277,11 @@ const basisOf = (item: VaultItem): VaultApprovalBasis => (item.approval === "dir
 export class VaultService {
   private readonly clients = new Map<VaultClient, { desktop: boolean }>();
   private providers: VaultValueProvider[] = [];
+  private ownHolder: VaultHostHolder | undefined;
+  /** Items made a moment ago whose value is on its way: not told as missing. */
+  private readonly expectingValue = new Set<string>();
+  /** The presence the last snapshot told. */
+  private toldPresence = "";
   private readonly tickets = new Map<string, Ticket>();
   private readonly notices = new Map<string, PendingNotice>();
   private readonly grants = new Map<string, VaultGrant>();
@@ -338,6 +361,33 @@ export class VaultService {
     if (!this.providers.includes(provider)) this.providers = [...this.providers, provider];
   }
 
+  /** Makes the Host the holder for as long as no client registers as one. */
+  attachHostHolder(holder: VaultHostHolder): void {
+    this.ownHolder = holder;
+    this.attachValueProvider(holder);
+    this.attach(holder, { desktop: false });
+  }
+
+  /** The Host's own holder, while it is the one that is asked. */
+  get hostHolder(): VaultHostHolder | undefined {
+    return this.ownHolder && this.providers.at(-1) === this.ownHolder ? this.ownHolder : undefined;
+  }
+
+  /** Whether this Host keeps values itself at all. */
+  get hasHostHolder(): boolean {
+    return this.ownHolder !== undefined;
+  }
+
+  /** The Host's holder kept or lost values: everybody with the list is told, when that changes what the list says. */
+  valuePresenceChanged(): void {
+    if (this.stopped) return;
+    if (JSON.stringify(this.presenceOf(this.options.store.list())) !== this.toldPresence) this.publish();
+  }
+
+  private presenceOf(items: readonly VaultItem[]): VaultValuePresence | undefined {
+    return this.hostHolder?.presence(items.filter(({ id }) => !this.expectingValue.has(id)));
+  }
+
   detachValueProvider(provider: VaultValueProvider): void {
     this.providers = this.providers.filter((existing) => existing !== provider);
     const gone = (): VaultRequestError => new VaultRequestError("vaultAppUnavailable", vaultErrorMessage("vaultAppUnavailable"));
@@ -370,7 +420,7 @@ export class VaultService {
     if (!pending || pending.provider !== provider) return false;
     this.valueRequests.delete(answer.requestId);
     pending.cancelTimer();
-    if (answer.errorCode === "vaultKeychainFailed") pending.reject(new VaultRequestError("vaultValueMissing", "The credential could not be read from the Mac's Keychain."));
+    if (answer.errorCode === "vaultKeychainFailed") pending.reject(new VaultRequestError("vaultValueMissing", `The credential could not be read from ${provider.storeName ?? "the Mac's Keychain"}.`));
     else if (answer.errorCode !== undefined || answer.value === undefined || answer.value === "") pending.reject(new VaultRequestError("vaultValueMissing", vaultErrorMessage("vaultValueMissing")));
     else pending.resolve({ value: answer.value, expiresInSeconds: answer.expiresInSeconds });
     return true;
@@ -382,7 +432,7 @@ export class VaultService {
     if (!pending || pending.provider !== provider) return false;
     this.storeRequests.delete(answer.requestId);
     pending.cancelTimer();
-    if (answer.errorCode !== undefined) pending.reject(new VaultError("vaultKeychainFailed", "Picky could not keep the value in the Mac's Keychain."));
+    if (answer.errorCode !== undefined) pending.reject(new VaultError("vaultKeychainFailed", `Picky could not keep the value in ${provider.storeName ?? "the Mac's Keychain"}.`));
     else pending.resolve();
     return true;
   }
@@ -397,17 +447,19 @@ export class VaultService {
     this.enrollRequests.delete(answer.requestId);
     pending.cancelTimer();
     if (answer.errorCode === "vaultOtpNoQr" || answer.errorCode === "vaultOtpUnsupported") pending.reject(new VaultRequestError(answer.errorCode, vaultErrorMessage(answer.errorCode)));
-    else if (answer.errorCode !== undefined) pending.reject(new VaultRequestError("vaultRequestFailed", "Picky could not keep the one-time code's key in the Mac's Keychain."));
+    else if (answer.errorCode !== undefined) pending.reject(new VaultRequestError("vaultRequestFailed", `Picky could not keep the one-time code's key in ${provider.storeName ?? "the Mac's Keychain"}.`));
     else pending.resolve({ issuer: answer.issuer, account: answer.account });
     return true;
   }
 
   snapshot(): VaultSnapshot {
+    const items = this.options.store.list();
     return {
       revision: this.revision,
-      items: this.options.store.list(),
+      items,
       grants: [...this.grants.values()],
       notices: [...this.notices.values()].map((pending) => pending.notice),
+      ...this.presenceOf(items),
     };
   }
 
@@ -436,14 +488,18 @@ export class VaultService {
   async createItemWithValue(draft: VaultItemDraft, value: string): Promise<VaultItem> {
     const provider = this.providers.at(-1);
     if (!provider?.storeVaultValue) throw new VaultError("vaultAppUnavailable", "Picky.app is not running, so the value cannot be kept in the Keychain. Open Picky and try again.");
-    const created = this.createItem({ ...draft, enabled: false });
+    this.expectingValue.add(draft.id);
+    let created: VaultItem | undefined;
     try {
+      created = this.createItem({ ...draft, enabled: false });
       await this.requestStore(provider, created.id, created.kind === "login" ? "password" : "token", value);
     } catch (error) {
       // The item may be gone already (the user removed it meanwhile); the reason the value was not kept is what the caller hears.
       // A Vault that stopped has no store to remove from: the item stays, turned off, and the Hub page flags it as without a value.
-      if (!this.stopped && this.options.store.get(created.id)) this.removeItem(created.id);
+      if (created && !this.stopped && this.options.store.get(created.id)) this.removeItem(created.id);
       throw error;
+    } finally {
+      this.expectingValue.delete(draft.id);
     }
     return draft.enabled === false ? created : this.updateItem(created.id, { enabled: true });
   }
@@ -480,6 +536,18 @@ export class VaultService {
     const provider = this.providers.at(-1);
     if (!provider?.storeVaultValue) throw new VaultError("vaultAppUnavailable", "Picky.app is not running, so the value cannot be kept.");
     await this.requestStore(provider, itemId, "password", password);
+  }
+
+  /** The user gives an item another value (`PickyVaultStore.replaceValue`); its settings and the remembered permissions stay. */
+  async replaceItemValue(itemId: string, value: string): Promise<void> {
+    const item = this.options.store.get(itemId);
+    if (!item) throw new VaultError("vaultNotFound", "There is no such item.");
+    // A token is pasted, with whatever space came along; a space may be part of a password.
+    const kept = item.kind === "token" ? value.trim() : value;
+    if (kept === "") throw new VaultError("vaultInvalid", "There is no value to keep.");
+    const provider = this.providers.at(-1);
+    if (!provider?.storeVaultValue) throw new VaultError("vaultAppUnavailable", "Nothing is there to keep the value.");
+    await this.requestStore(provider, itemId, item.kind === "login" ? "password" : "token", kept);
   }
 
   private requestStore(provider: VaultValueProvider, itemId: string, field: "token" | "password", value: string): Promise<void> {
@@ -1409,6 +1477,8 @@ export class VaultService {
     if (this.stopped) return;
     this.revision += 1;
     const snapshot = this.snapshot();
+    const { withoutValue, withoutOtp } = snapshot;
+    this.toldPresence = JSON.stringify(withoutValue && { withoutValue, withoutOtp });
     for (const client of this.clients.keys()) client.sendVaultSnapshot(snapshot);
   }
 

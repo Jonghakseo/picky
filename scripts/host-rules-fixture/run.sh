@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Keeps contracts/host-rules/ equal to what the Mac app's Swift code answers, so that the Host's TypeScript ports (activity ledger and
-# medals, the Vault's CSV import) are compared with Swift and not with themselves. Compiles the app's own files with swiftc; no Xcode
+# medals, the Vault's CSV import, its one-time codes) are compared with Swift and not with themselves. Compiles the app's own files with swiftc; no Xcode
 # project, no app, nothing on screen. `inputs.mjs` makes the questions, `main.swift` has the app's code answer them.
 #
 # Usage: scripts/host-rules-fixture/run.sh            record the answers
@@ -16,6 +16,7 @@ cd "$ROOT"
 SOURCES=(
   Picky/Hub/Statistics/{PickyHubActivityLedger,PickyHubBadges,PickyHubStatisticsModels}.swift
   Picky/Vault/Import/{PickyVaultCSVReader,PickyVaultImportCandidate,PickyVaultImportPlan}.swift
+  Picky/Vault/PickyTOTP.swift
 )
 # Single declarations out of files whose other contents need SwiftUI views or settings.
 VAULT=Picky/Protocol/PickyVaultProtocol.swift
@@ -28,6 +29,11 @@ python3 scripts/interaction-fixture/extract.py \
   "$VAULT::nonisolated struct PickyVaultItem" \
   "Picky/Vault/PickyVaultFormPolicy.swift::enum PickyVaultFormIssue" \
   "Picky/Vault/PickyVaultFormPolicy.swift::nonisolated enum PickyVaultFormPolicy" > "$WORK/Extracted.swift"
+{
+  echo "enum PickyVaultOtpHandoff {"
+  python3 scripts/interaction-fixture/extract.py "Picky/Vault/PickyVaultOtpSupport.swift::    static func instruction" | sed '/^import /d'
+  echo "}"
+} >> "$WORK/Extracted.swift"
 
 CHECKED="${PICKY_HOST_RULES_FIXTURE_CACHE:-$HOME/Library/Caches/Picky/host-rules-fixture}/checked"
 hash="$({ xcrun swiftc --version 2>/dev/null; for file in "${SOURCES[@]}" "$WORK/Extracted.swift" "$HERE"/*.{sh,swift,mjs} contracts/host-rules/*; do [ -f "$file" ] && basename "$file" && cat "$file"; done; } | shasum -a 256 | cut -c1-24)"
@@ -45,7 +51,7 @@ if [ "${1:-}" = --check ]; then
   if ! diff -r contracts/host-rules "$WORK/out" > "$WORK/diff"; then
     head -c 2000 "$WORK/diff" >&2
     echo "❌ contracts/host-rules differs from the Swift code. Run scripts/host-rules-fixture/run.sh, then the ports' tests:" >&2
-    echo "   pnpm --dir agentd exec vitest run src/host/activity-ledger-port.test.ts src/host/vault-import-port.test.ts" >&2
+    echo "   pnpm --dir agentd exec vitest run src/host/activity-ledger-port.test.ts src/host/vault-import-port.test.ts src/host/vault-otp-port.test.ts" >&2
     exit 1
   fi
   mkdir -p "$CHECKED"

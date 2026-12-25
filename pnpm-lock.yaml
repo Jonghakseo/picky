@@ -46,6 +46,9 @@ importers:
       jsonrepair:
         specifier: 3.15.0
         version: 3.15.0
+      jsqr:
+        specifier: 1.4.0
+        version: 1.4.0
       msedge-tts:
         specifier: 2.1.1
         version: 2.1.1

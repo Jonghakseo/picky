@@ -401,6 +401,10 @@
         {
           "path": "web/phone/package.json",
           "contains": "\"jsqr\": \"1.4.0\""
+        },
+        {
+          "path": "agentd/package.json",
+          "contains": "\"jsqr\": \"1.4.0\""
         }
       ],
       "packages": [
@@ -409,10 +413,11 @@
         "npm:marked",
         "npm:jsqr"
       ],
-      "usedFor": "The paired phone PWA: UI framework, transcript markdown rendering, pairing QR scan.",
+      "usedFor": "The paired phone PWA: UI framework, transcript markdown rendering, pairing QR scan. jsqr also in the Host where no Mac app reads the QR code of a one-time code (Windows).",
       "usedIn": [
         "web/ui/src/room/markdown/markdown-render.tsx",
         "web/phone/src/app/qr-scanner.ts",
+        "agentd/src/host/vault-otp-qr.ts",
         "web/phone/src/",
         "web/ui/src/"
       ],

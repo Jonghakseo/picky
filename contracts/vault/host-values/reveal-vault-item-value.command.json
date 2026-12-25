@@ -1,0 +1,8 @@
+{
+  "id": "command-reveal-vault-item-value",
+  "protocolVersion": "2026-08-25",
+  "type": "revealVaultItemValue",
+  "itemId": "7f0c2a4e-1111-4c1d-9a55-2f1f0f6f0001",
+  "purpose": "copy",
+  "isUserVerified": true
+}

@@ -21,7 +21,6 @@ import { RelayVault, unservedVaultProtocols } from "./session-relay-vault.js";
 import type { MeetingService } from "./meeting-service.js";
 import { isRemoteRegistration, RelayMeetings, unservedMeetingProtocols } from "./session-relay-meetings.js";
 import { INBOX_ARRIVALS_CAPABILITY, INBOX_CAPABILITY, InboxCommandSchema } from "./inbox-protocol.js";
-import { VAULT_CAPABILITY } from "./vault-protocol.js";
 import type { AlarmService } from "../features/alarms/alarm-service.js";
 import { RelayAlarms } from "./session-relay-alarms.js";
 import { RelayGithub, unservedGithubProtocol, type GithubConnectorService } from "./session-relay-github.js";
@@ -44,6 +43,7 @@ import { UpstreamLink, type UpstreamConnector } from "./upstream-link.js";
 import type { ActivityLedgerService } from "./activity-ledger-service.js";
 import { RelayActivityLedger } from "./session-relay-activity-ledger.js";
 import { vaultImportProtocol } from "./session-relay-vault-import.js";
+import { vaultHostValuesProtocols } from "./session-relay-vault-host-values.js";
 import type { CronJobsService } from "./cron-jobs/cron-jobs-service.js";
 import { cronJobsProtocol } from "./session-relay-cron-jobs.js";
 
@@ -339,7 +339,7 @@ export class SessionRelay {
     this.worktrees = new CreationWorktrees(options.creationWorktrees, { stopped: () => this.stopped, sendError: (id, code, message) => this.sendError(id, code, message), proceed: (frame, text) => this.placeCreation(frame, text) }, options.log);
     if (options.inbox) this.inbox = new RelayInbox(options.inbox, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), requestOwner: (id, body, ms) => this.requestOwner(id, body, ms), stopped: () => this.stopped });
     if (options.meetings) this.meetings = new RelayMeetings(options.meetings, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), requestOwner: (id, body, ms) => this.requestOwner(id, body, ms), isRemote: () => isRemoteRegistration(this.registration?.frame), stopped: () => this.stopped });
-    if (options.vault) this.vault = new RelayVault(options.vault, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), registered: () => this.optedIn.has(VAULT_CAPABILITY), stopped: () => this.stopped });
+    if (options.vault) this.vault = new RelayVault(options.vault, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped });
     if (options.github) this.github = new RelayGithub(options.github, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped }, options.githubFollow);
     this.appSettings = new RelayAppSettings(options.appSettings, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped });
     this.activityLedger = new RelayActivityLedger(options.activityLedger, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), isRemote: () => isRemoteRegistration(this.registration?.frame) });
@@ -382,6 +382,7 @@ export class SessionRelay {
       this.remoteAccess.hostProtocol,
       pluginCatalogProtocol(options.pluginCatalog, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message) }),
       cronJobsProtocol(options.cronJobs, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message) }),
+      ...vaultHostValuesProtocols(options.vault, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped, log: options.log }),
     ];
   }
 

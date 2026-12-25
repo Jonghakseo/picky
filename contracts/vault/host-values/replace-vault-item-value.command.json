@@ -1,0 +1,7 @@
+{
+  "id": "command-replace-vault-item-value",
+  "protocolVersion": "2026-08-25",
+  "type": "replaceVaultItemValue",
+  "itemId": "7f0c2a4e-1111-4c1d-9a55-2f1f0f6f0001",
+  "value": "example-value-not-real"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "event-vault-host-values-result",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-25T03:00:00.000Z",
+  "type": "vaultHostValuesResult",
+  "commandId": "command-replace-vault-item-value"
+}

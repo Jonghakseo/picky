@@ -30,6 +30,11 @@ import {
 
 export const VAULT_CAPABILITY = "vault";
 export const VAULT_VALUES_CAPABILITY = "vaultValues";
+/**
+ * The list and its management without the promise `vault` makes, to show the uses that wait: such a client does not count as a screen for
+ * "notify, then use". For a page that draws the list and no notices. With `vault` as well it adds nothing.
+ */
+export const VAULT_LIST_CAPABILITY = "vaultList";
 
 const ItemIdSchema = z.string().min(1).max(64);
 
@@ -131,6 +136,9 @@ export const VaultSnapshotEventSchema = EventBaseSchema.extend({
   items: z.array(VaultItemSchema),
   grants: z.array(VaultGrantSchema),
   notices: z.array(VaultNoticeSchema),
+  /** Only from a Host that keeps the values itself (`vault-host-values-protocol.ts`), once it knows: the items it holds no value for, and the logins whose one-time code has no key. */
+  withoutValue: z.array(z.string()).optional(),
+  withoutOtp: z.array(z.string()).optional(),
 });
 
 /** To the one client that holds `vaultValues` (the most recent desktop): read this item's value from the Keychain and answer. */

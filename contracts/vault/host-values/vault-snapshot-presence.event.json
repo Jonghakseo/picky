@@ -1,0 +1,14 @@
+{
+  "id": "event-vault-snapshot-presence",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-25T03:00:00.000Z",
+  "type": "vaultSnapshot",
+  "revision": 3,
+  "items": [],
+  "grants": [],
+  "notices": [],
+  "withoutValue": [
+    "7f0c2a4e-1111-4c1d-9a55-2f1f0f6f0001"
+  ],
+  "withoutOtp": []
+}

@@ -1,0 +1,5 @@
+{
+  "id": "command-get-vault-value-presence",
+  "protocolVersion": "2026-08-25",
+  "type": "getVaultValuePresence"
+}

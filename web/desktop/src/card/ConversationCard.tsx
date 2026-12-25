@@ -48,7 +48,7 @@ import { QuestionNote } from "./rows/QuestionNote";
 import { screenContextOf, toolImageOf } from "./rows/Pictures";
 import { referencesOf } from "./rows/References";
 import { startSelection } from "./rows/selection";
-import { animateUnfolding } from "./rows/unfold";
+import { animateClosing, animateUnfolding } from "./rows/unfold";
 import { cronRunsOf, panelMaxHeight, scheduledGroups, type ScheduledGroup, type ScheduledRow } from "./scheduled";
 import { ScheduledMessages } from "./ScheduledMessages";
 import { messageReport, SidePanelHost } from "./SidePanelHost";
@@ -365,6 +365,11 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   }, [ready, hasOlder]);
 
   const question = vm.session?.pendingExtensionUiRequest;
+  const askedLast = useRef(question?.id);
+  if (askedLast.current !== question?.id) {
+    if (askedLast.current !== undefined && node.current) animateClosing(node.current, askedLast.current);
+    askedLast.current = question?.id;
+  }
   const slots: RoomSlots = {
     contextLine: (
       <ContextLine

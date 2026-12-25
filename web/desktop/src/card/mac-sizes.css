@@ -58,7 +58,6 @@
 .hud-card .q-bubble.is-closed .q-collapse { min-height: 0; }
 .hud-card .q-opts { counter-reset: option; }
 .hud-card .q-opt { align-items: flex-start; gap: 8px; min-height: 0; padding: 6px 8px; }
-.hud-card .q-opt.is-selected { border-width: 1px; padding: 5.5px 7.5px; }
 .hud-card .q-ind { width: 14px; height: 14px; margin-top: 1px; }
 .hud-card .q-ind.is-check { border-radius: 4px; }
 .hud-card .is-selected .q-ind.is-radio::after { width: 5px; height: 5px; }
@@ -78,7 +77,7 @@
 .hud-card .q-opts > :is(.q-opt, .q-other) { counter-increment: option; }
 .hud-card .q-bubble:not(.is-closed, .is-answered) .q-opts > .q-opt:nth-child(-n + 9)::after,
 .hud-card .q-bubble:not(.is-closed, .is-answered) .q-opts > .q-other:nth-child(-n + 9) > .q-opt::after {
-  content: counter(option);
+  content: counter(option) / "";
   flex: none;
   margin-left: auto;
   padding: 1px 4px;

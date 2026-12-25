@@ -56,6 +56,7 @@ export function ApprovalCard({ request, onAnswer, onOpenExternal, onOpenFile, no
       )}
       <div class="q-foot">
         {deadline !== undefined && <Deadline at={deadline} />}
+        {note?.(hasFailed ? undefined : allow, true)}
         <button class="q-btn is-ghost" type="button" disabled={isBusy} onClick={() => void send("deny")}>{t("vault.approval.deny")}</button>
         <button class="q-btn is-primary" type="button" disabled={isBusy} onClick={() => void send("allow")}>{sending === "allow" && <span class="q-spinner" aria-hidden="true" />}<span>{allow}</span></button>
       </div>

@@ -224,8 +224,8 @@ export interface RoomRowSlots {
   Aside: ComponentType<BubbleAsideProps>;
   /** The lines under a message that name the inbox item it is about, and pasted `picky://` links. `grouped`: there is nothing else. */
   References: ComponentType<{ message: PickySessionMessage; links: readonly ReferenceLink[]; grouped: boolean }>;
-  /** Beside the buttons of a question that waits. */
-  QuestionNote: ComponentType<{ request: PickyExtensionUiRequest }>;
+  /** First in the line of the buttons of a question that waits. `action`: what Return does now. */
+  QuestionNote: ComponentType<{ request: PickyExtensionUiRequest; action?: string | undefined; hasOwnDeadline?: boolean | undefined }>;
   ToolImage: ComponentType<{ toolImage: PickyToolImage }>;
   ScreenContext: ComponentType<{ message: PickySessionMessage; screenContext: PickyScreenContextAttachment }>;
   /** The bubble of this message of the user cuts a block of code in it, so it offers "Show more" however short the text is. */

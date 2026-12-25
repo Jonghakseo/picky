@@ -426,10 +426,11 @@ export const MessageRow = memo(function MessageRow({
       const { request, active } = resolveQuestionRequest(copy, pendingRequest, message.cancelledAt);
       const onAnswer = (value: unknown) => send({ type: "session.answer", sessionId, requestId: request.id, value });
       const desktop = isVaultUseApproval(request) ? desktopApproval.value : undefined;
-      const note = active && slots ? <slots.QuestionNote request={request} /> : undefined;
+      const note = active && slots ? (action?: string, hasOwnDeadline?: boolean) => <slots.QuestionNote request={request} action={action} hasOwnDeadline={hasOwnDeadline} /> : undefined;
       if (desktop && active) return <desktop.Card key={request.id} request={request} onAnswer={onAnswer} note={note} {...links} />;
       return (
         <QuestionBubble
+          key={request.id}
           // The Gmail confirmations read in the catalog's words; answers keep the daemon's values. An open Vault approval
           // leaves out "Always allow" unless the Mac lets the phone choose it; an answered one still shows what was chosen.
           request={active ? withoutMacOnlyChoices(localizedForDisplay(request), vaultAlwaysOffered.value) : (desktop?.answered ?? localizedForDisplay)(request)}

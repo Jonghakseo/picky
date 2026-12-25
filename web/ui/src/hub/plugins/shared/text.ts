@@ -1,8 +1,9 @@
 /** Words, numbers, dates and paths as the Mac writes them. */
 import { currentLocale, t } from "../../../i18n";
+import { plural } from "../../components/counted";
 
 /** A catalog entry with plural forms. Both keys are written out, because the builds find keys by reading the sources. */
-export const counted = (one: string, other: string, count: number, ...rest: (string | number)[]): string => t(count === 1 ? one : other, count, ...rest);
+export const counted = (one: string, other: string, count: number, ...rest: (string | number)[]): string => plural(count, one, other, ...rest);
 export const countText = (count: number): string => t("hub.plugins.count", count);
 export const DOT = " \u00b7 ";
 

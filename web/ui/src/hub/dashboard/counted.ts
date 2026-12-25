@@ -1,4 +1,4 @@
-import { currentLocale, t } from "../../i18n";
+import { plural } from "../components/counted";
 
 /** A sentence with a number, in the form the language wants (the catalog's plural variations). */
-export const counted = (one: string, other: string, count: number): string => t(count === 1 && currentLocale() === "en" ? one : other, count);
+export const counted = (one: string, other: string, count: number): string => plural(count, one, other);

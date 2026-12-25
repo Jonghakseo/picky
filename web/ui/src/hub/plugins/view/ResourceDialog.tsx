@@ -3,13 +3,13 @@ import type { JSX } from "preact";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton } from "../../components/buttons";
+import { HubFitRow } from "../../components/fit";
 import { HubModalHeader } from "../../components/modal";
 import { HubInlineStatus } from "../../components/states";
 import { HubSwitch } from "../../components/toggles";
 import { canToggle, originOf, resourceRow } from "../model/installed";
 import { removalOf, rowStatus } from "../model/row-status";
 import type { PluginResource } from "../model/types";
-import { FitRow } from "../shared/parts";
 import { DOT, abbreviated, parentOf } from "../shared/text";
 import type { PageActions } from "./context";
 import { rowContext } from "./rows";
@@ -51,7 +51,7 @@ export function ResourceDialog({ opened, actions, onClose }: { opened: PluginRes
       <h3>{t("hub.plugins.installed.detail.scope")}</h3>
       <p class="hp-dialog-small">{resource.scope === "user" ? t("hub.plugins.installed.detail.scope.user") : t("hub.plugins.installed.detail.scope.folder")}</p>
       {status.messages.map(({ tone, text }) => <HubInlineStatus key={tone + text} tone={tone} message={text} />)}
-      <FitRow class="hp-dialog-foot hp-resource-foot">
+      <HubFitRow class="hp-dialog-foot hp-resource-foot">
         {canToggle(row) && <label class="hp-enabled" title={t("hub.plugins.installed.toggle.help")}><span>{t("hub.plugins.installed.detail.enabled")}</span><HubSwitch label={t("hub.plugins.installed.toggle.accessibility", row.title)} isOn={resource.enabled} isEnabled={!status.isBusy} onChange={(isOn) => void model.setEnabled(resource, isOn)} /></label>}
         <span class="hp-buttons">
           <HubButton title={t("hub.plugins.detail.done")} role="secondary" onPress={onClose} />
@@ -60,7 +60,7 @@ export function ResourceDialog({ opened, actions, onClose }: { opened: PluginRes
           {removal === "trash" && <HubButton title={t("hub.plugins.installed.action.trash")} role="danger" isEnabled={!status.isBusy} onPress={() => actions.askTrash(resource)} />}
           {hasFailed && <HubButton title={t("hub.plugins.installed.action.reload")} onPress={() => model.reloader.noteChanged()} />}
         </span>
-      </FitRow>
+      </HubFitRow>
     </div>
   );
 }

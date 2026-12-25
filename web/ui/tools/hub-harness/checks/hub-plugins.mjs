@@ -239,7 +239,7 @@ export default (check) => {
     await page.press("[...document.querySelectorAll('.hp-group header')].find((node) => /extensions/.test(node.textContent)).querySelector('.hb-link')");
     await choose(page, NOTIFY, "Show in Finder");
     assert.deepEqual(await page.evaluate("[asked('plugins.open'), asked('plugins.reveal')]"), [[["/Users/gallery/.pi/agent/extensions"]], [["/Users/gallery/.pi/agent/extensions/notify"]]]);
-    assert.deepEqual(await page.evaluate("[document.querySelector('.hp-path').textContent, css('.hp-path', 'user-select'), css('.hp-row-title small', 'user-select'), css('.hp-row-title strong', 'user-select')]"), ["~/.pi/agent/extensions", "text", "text", "none"]);
+    assert.deepEqual(await page.evaluate("[document.querySelector('.hb-middle').textContent, css('.hb-middle', 'user-select'), css('.hp-row-title small', 'user-select'), css('.hp-row-title strong', 'user-select')]"), ["~/.pi/agent/extensions", "text", "text", "none"]);
   });
 
   // parity: P11-273
@@ -392,7 +392,7 @@ export default (check) => {
     await ready(page);
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     try {
-      assert.deepEqual(await page.evaluate("[css('.hp-row', 'transition-duration'), css('.hp-chip', 'transition-duration')]"), ["0s", "0s"]);
+      assert.deepEqual(await page.evaluate("[css('.hp-row', 'transition-duration'), css('.hb-chip', 'transition-duration')]"), ["0s", "0s"]);
     } finally {
       await page.send("Emulation.setEmulatedMedia", { features: [] });
     }

@@ -4,12 +4,13 @@ import { useEffect, useState } from "preact/hooks";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, Spinner } from "../../components/buttons";
+import { HubFitRow } from "../../components/fit";
 import { HubBadgePill, HubInlineStatus, HubLoadingRow } from "../../components/states";
 import type { DiffLine, SkillComparison } from "../model/comparison";
 import { allowsPlainUpdate } from "../model/item";
 import type { PluginsModel } from "../model/store";
 import { kindSummary, pending, versionText, type UpdateEntry, type Updates } from "../model/updates";
-import { FitRow, IconTile, LineCard } from "../shared/parts";
+import { IconTile, LineCard } from "../shared/parts";
 import { counted } from "../shared/text";
 
 function EntryAction({ entry: { item, state }, model }: { entry: UpdateEntry; model: PluginsModel }): JSX.Element {
@@ -40,10 +41,10 @@ export function Comparison({ name, model }: { name: string; model: PluginsModel 
   const { changes, canOpen } = comparison;
   return (
     <div class="hp-comparison">
-      <FitRow class="hp-comparison-head">
+      <HubFitRow class="hp-comparison-head">
         <span title={t("hub.skills.openHelp")}><HubButton title={t("hub.skills.open")} icon="arrow.up.forward.square" role="secondary" isEnabled={canOpen} onPress={() => void model.port.openSkill(name).then((didOpen) => setRefused(!didOpen))} /></span>
         <span class="hp-legend"><span class="hb-tone-danger">{t("hub.skills.current")}</span><span class="hb-tone-success">{t("hub.skills.new")}</span></span>
-      </FitRow>
+      </HubFitRow>
       {isRefused && <HubInlineStatus tone="error" message={t("hub.skills.openFailed")} />}
       <div class="hp-diff" tabIndex={0}>
         {changes.map(({ path, lines }) => (
@@ -66,10 +67,10 @@ function Entry({ entry, model, isOpen, onToggle }: { entry: UpdateEntry; model: 
   return (
     <div class="hp-update" data-update={item.id}>
       {modifiedSkill ? (
-        <FitRow class="hp-update-row hp-update-edited">
+        <HubFitRow class="hp-update-row hp-update-edited">
           <div class="hp-update-name"><IconTile icon={item.plugin.icon} size={18} tone="action" />{edited}</div>
           {modifiedSkill.fingerprint !== null && <div class="hp-update-actions"><HubButton title={isOpen ? t("hub.skills.close") : t("hub.skills.compare")} label={isOpen ? t("hub.skills.closeItem", title) : t("hub.skills.compareItem", title)} icon={isOpen ? "chevron.up" : "arrow.left.arrow.right"} role="secondary" onPress={onToggle} />{action}</div>}
-        </FitRow>
+        </HubFitRow>
       ) : (
         <div class="hp-update-row">
           <IconTile icon={item.plugin.icon} size={18} tone="action" />

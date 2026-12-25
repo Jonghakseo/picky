@@ -5,6 +5,7 @@ import { t } from "../../i18n";
 import { useHub } from "../components/environment";
 import { confirm } from "../components/modal";
 import { HubColumn, HubEmptyState, HubInlineStatus, HubPageHeader } from "../components/states";
+import { HubChip, HubChips } from "../components/toggles";
 import type { HubPageProps } from "../shell/registry";
 import { CATEGORY_KEY } from "./model/catalog";
 import { displayName, firstProblem, folderGroups, installedGroups, itemOf, problemCount, type InstalledGroup } from "./model/installed";
@@ -15,7 +16,7 @@ import type { Feedback, PluginsState } from "./model/state";
 import type { PluginsModel } from "./model/store";
 import type { PluginResource } from "./model/types";
 import { updatesCard } from "./model/updates";
-import { CardGrid, Chip, CountHeading, LineCard, SearchField } from "./shared/parts";
+import { CardGrid, CountHeading, LineCard, SearchField } from "./shared/parts";
 import { abbreviated, counted, countText, lastComponent } from "./shared/text";
 import { addPluginStrings } from "./strings";
 import type { PageActions } from "./view/context";
@@ -91,10 +92,10 @@ function Recommended({ cards, items, state, actions }: { cards: readonly PluginI
       {cards.length === 0 ? <LineCard><HubInlineStatus tone="success" message={isSkills ? t("hub.plugins.recommended.allInstalled.skills") : t("hub.plugins.recommended.allInstalled.extensions")} /></LineCard> : (
         <>
           {categories.length > 1 && (
-            <div class="hp-chips" role="group" aria-label={t("hub.plugins.category.label")}>
-              <Chip title={t("hub.plugins.category.all")} isSelected={state.category === undefined} onPress={() => model.selectCategory(undefined)} />
-              {categories.map((category) => <Chip key={category} title={t(CATEGORY_KEY[category])} isSelected={state.category === category} onPress={() => model.selectCategory(category)} />)}
-            </div>
+            <HubChips label={t("hub.plugins.category.label")}>
+              <HubChip title={t("hub.plugins.category.all")} isSelected={state.category === undefined} onPress={() => model.selectCategory(undefined)} />
+              {categories.map((category) => <HubChip key={category} title={t(CATEGORY_KEY[category])} isSelected={state.category === category} onPress={() => model.selectCategory(category)} />)}
+            </HubChips>
           )}
           <CardGrid>{cards.map((item) => <PluginCard key={item.id} item={item} actions={actions} />)}</CardGrid>
         </>
@@ -162,7 +163,7 @@ export function PluginsPage({ isActive, navigator, model }: PluginsPageProps): J
       {needsAttention(reload) && <div class="hp-apply"><HubInlineStatus tone="error" message={t("hub.plugins.apply.failed", reload.error!)} action={{ title: t("hub.plugins.reload.retry"), onPress: () => void model.reloader.reload() }} /></div>}
       {advice.length > 0 && <div class="hp-block hp-notices">{advice.map((notice) => <NoticeCard key={notice.recommendation.id} notice={notice} actions={actions} />)}</div>}
       {updates && <div class="hp-block"><UpdatesCard updates={updates} model={model} /></div>}
-      <div class="hp-chips hp-tabs" role="group"><Chip title={t("hub.plugins.section.extensions")} isSelected={kind === "extension"} onPress={() => model.selectKind("extension")} /><Chip title={t("hub.plugins.section.skills")} isSelected={kind === "skill"} onPress={() => model.selectKind("skill")} /></div>
+      <div class="hp-tabs"><HubChips><HubChip title={t("hub.plugins.section.extensions")} isSelected={kind === "extension"} onPress={() => model.selectKind("extension")} /><HubChip title={t("hub.plugins.section.skills")} isSelected={kind === "skill"} onPress={() => model.selectKind("skill")} /></HubChips></div>
       <div class="hp-block"><SearchField label={kind === "skill" ? t("hub.plugins.search.skills") : t("hub.plugins.search.extensions")} value={query} inputRef={search} onInput={model.search} /></div>
       <Problems state={state} groups={groups} model={model} />
       <FeedbackLine model={model} state={state} visible={visible} />

@@ -4,12 +4,12 @@ import { useState } from "preact/hooks";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, Spinner } from "../../components/buttons";
+import { HubFitRow } from "../../components/fit";
 import { HubBadgePill, HubInlineStatus } from "../../components/states";
 import { HubModalHeader } from "../../components/modal";
 import { allowsPlainUpdate, canInstall, canRemove, canRemoveDuplicates, metaLine, statusExplanation, statusLabel, statusTone, type PluginItem } from "../model/item";
 import { canInstallReplacement, isInstallingReplacement, noticeFor, replacementState, type RecommendationNotice } from "../model/recommendation";
 import type { PluginsModel } from "../model/store";
-import { FitRow } from "../shared/parts";
 import { NoticeLabel } from "./NoticeCard";
 
 /** Stays after "Keep using" hid the card, so the reason is never lost. */
@@ -55,18 +55,18 @@ export function PluginDialog({ opened, model, onClose }: { opened: PluginItem; m
       {explanation !== undefined && <HubInlineStatus tone={statusTone(item)} message={explanation} />}
       {item.error !== undefined && <HubInlineStatus tone="error" message={item.error} />}
       {isAsking && isRemovable && (
-        <FitRow class="hp-ask">
+        <HubFitRow class="hp-ask">
           <strong>{t("hub.plugins.detail.remove.prompt")}</strong>
           <span class="hp-buttons"><HubButton title={t("common.cancel")} role="secondary" onPress={() => setAsking(false)} /><HubButton title={t("hub.plugins.detail.remove")} role="danger" isBusy={isBusy} onPress={remove} /></span>
-        </FitRow>
+        </HubFitRow>
       )}
-      <FitRow class="hp-dialog-foot">
+      <HubFitRow class="hp-dialog-foot">
         <HubButton title={t("hub.plugins.detail.done")} role="secondary" onPress={onClose} />
         {canRemoveDuplicates(item) && <HubButton title={t("hub.plugins.duplicate.remove")} label={t("hub.plugins.duplicate.remove.accessibility", title)} role="danger" isBusy={isBusy} onPress={() => void model.removeDuplicates(id)} />}
         {allowsPlainUpdate(item) && <HubButton title={t("hub.plugins.card.update")} role="secondary" isBusy={isBusy} onPress={() => void model.update(item)} />}
         {isRemovable ? <HubButton title={isAsking ? t("hub.plugins.detail.confirmRemove") : t("hub.plugins.detail.remove")} role="danger" isBusy={isBusy} onPress={() => (isAsking ? remove() : setAsking(true))} />
           : canInstall(item) && <HubButton title={t("hub.plugins.detail.install")} isBusy={isBusy} onPress={() => void model.install(id)} />}
-      </FitRow>
+      </HubFitRow>
     </div>
   );
 }

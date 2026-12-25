@@ -4,6 +4,7 @@ import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, HubTextLink, Spinner } from "../../components/buttons";
 import { classes } from "../../components/environment";
+import { HubFitRow, HubMiddleCut } from "../../components/fit";
 import { HubEllipsisMenu } from "../../components/menus";
 import { HubInlineStatus } from "../../components/states";
 import { HubSwitch } from "../../components/toggles";
@@ -12,7 +13,7 @@ import { commandTitle, isDestructive, rowCommands, secondLine, type RowCommand, 
 import type { PluginsState } from "../model/state";
 import type { PluginsModel } from "../model/store";
 import type { SubagentsView } from "../model/subagents";
-import { FitRow, IconTile, MiddleCut, StateLabel } from "../shared/parts";
+import { IconTile, StateLabel } from "../shared/parts";
 import { abbreviated, countText } from "../shared/text";
 import type { PageActions } from "./context";
 
@@ -53,12 +54,12 @@ export function Row({ row, status, actions, isReadOnly = false }: { row: Install
       <div class="hp-row-main">
         <IconTile icon={row.icon} size={18} />
         <div class="hp-row-text">
-          <FitRow class="hp-row-title">
+          <HubFitRow class="hp-row-title">
             <strong>{title}</strong>
             {version && <small class="hb-selectable">v{version}</small>}
             {isRequired(row) && <span class="hp-required"><Icon name="lock.fill" size={10} />{t("hub.plugins.installed.required.badge")}</span>}
             {status.label && <StateLabel {...status.label} />}
-          </FitRow>
+          </HubFitRow>
           {second && <p class={`hp-row-second hp-row-${second.kind} hb-selectable`} title={second.text}>{second.text}</p>}
           {isRequired(row) && <p class="hb-caption hb-tone-tertiary">{t("hub.plugins.installed.required.reason")}</p>}
         </div>
@@ -92,7 +93,7 @@ export function GroupCard({ title, count, folder, note, isCollapsed, onToggle, c
     <section class="hb-card hp-group">
       <header>
         <button type="button" class="hb-focus" aria-expanded={!isCollapsed} onClick={onToggle}><span class="hp-chevron"><Icon name={isCollapsed ? "chevron.right" : "chevron.down"} size={12} /></span><b>{title}</b><span class="hp-group-count">{countText(count)}</span></button>
-        {folder && <><MiddleCut text={abbreviated(folder.path, folder.home)} /><HubTextLink title={t("hub.plugins.installed.group.open")} label={`${t("hub.plugins.installed.group.open")} ${folder.path}`} onPress={folder.onOpen} /></>}
+        {folder && <><HubMiddleCut text={abbreviated(folder.path, folder.home)} /><HubTextLink title={t("hub.plugins.installed.group.open")} label={`${t("hub.plugins.installed.group.open")} ${folder.path}`} onPress={folder.onOpen} /></>}
         {note && <span class="hp-group-note hb-cut">{note}</span>}
       </header>
       {!isCollapsed && children}

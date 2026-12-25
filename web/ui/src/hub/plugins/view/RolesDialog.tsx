@@ -5,11 +5,12 @@ import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton } from "../../components/buttons";
 import { useHub } from "../../components/environment";
-import { HubTextField } from "../../components/fields";
+import { HubTextArea, HubTextField } from "../../components/fields";
 import { HubModalHeader } from "../../components/modal";
 import { HubInlineStatus } from "../../components/states";
+import { HubSegments } from "../../components/toggles";
 import { BLANK_ROLE, canSubmit, deletedSummary, deleteDetail, NEW_ROLE, roleSave, roleSummary, TIERS, tierTitle, type RoleDraft, type SubagentRole, type SubagentsModel, type Tier } from "../model/subagents";
-import { CompactSegments, InlineQuestion, LabeledField, SmallLink, TextBox, ToneLink } from "../shared/parts";
+import { InlineQuestion, LabeledField, SmallLink, ToneLink } from "../shared/parts";
 import { countText } from "../shared/text";
 
 const tierOptions = (): { value: Tier; title: string }[] => TIERS.map((tier) => ({ value: tier, title: tierTitle(tier) }));
@@ -41,8 +42,8 @@ function RoleEditor({ role, model, onFinish }: { role?: SubagentRole; model: Sub
           <LabeledField title={t("hub.subagents.field.description")} hint={t("hub.subagents.field.description.hint")} {...at("description")}><HubTextField label={t("hub.subagents.field.description")} value={draft.description} placeholder={t("hub.subagents.field.description.placeholder")} isInvalid={problem?.field === "description"} onInput={(description) => edit({ description })} /></LabeledField>
         </>
       )}
-      {!role && <LabeledField title={t("hub.subagents.field.tier")}><CompactSegments label={t("hub.subagents.field.tier")} options={tierOptions()} value={draft.tier} onChange={(tier) => edit({ tier })} /></LabeledField>}
-      <LabeledField title={t("hub.subagents.field.prompt")} {...at("prompt")}><TextBox label={t("hub.subagents.field.prompt")} value={draft.prompt} placeholder={t("hub.subagents.field.prompt.placeholder")} isInvalid={problem?.field === "prompt"} least={(role ? PROMPT_HEIGHT.open : PROMPT_HEIGHT.new) * fontScale} most={PROMPT_HEIGHT.most * fontScale} onInput={(prompt) => edit({ prompt })} /></LabeledField>
+      {!role && <LabeledField title={t("hub.subagents.field.tier")}><HubSegments size="large" label={t("hub.subagents.field.tier")} options={tierOptions()} value={draft.tier} onChange={(tier) => edit({ tier })} /></LabeledField>}
+      <LabeledField title={t("hub.subagents.field.prompt")} {...at("prompt")}><HubTextArea label={t("hub.subagents.field.prompt")} value={draft.prompt} placeholder={t("hub.subagents.field.prompt.placeholder")} isInvalid={problem?.field === "prompt"} heights={[(role ? PROMPT_HEIGHT.open : PROMPT_HEIGHT.new) * fontScale, PROMPT_HEIGHT.most * fontScale]} onInput={(prompt) => edit({ prompt })} /></LabeledField>
       {problem?.field === "general" && <HubInlineStatus tone="error" message={problem.message} />}
       {role && isDeleting ? (
         <InlineQuestion title={t("hub.subagents.delete.title", role.name)} detail={deleteDetail(role)}>
@@ -73,7 +74,7 @@ function RoleRow({ role, model, isOpen, onToggle, onFinish }: { role: SubagentRo
           <span class="hp-chevron"><Icon name={isOpen ? "chevron.down" : "chevron.right"} size={12} /></span>
           <span><span class="hp-role-name"><strong>{name}</strong>{!builtin ? <small>{t("hub.subagents.role.badge.custom")}</small> : modified && <small class="hb-tone-action">{t("hub.subagents.role.badge.modified")}</small>}</span><span class="hp-role-summary">{roleSummary(role)}</span></span>
         </button>
-        <CompactSegments label={t("hub.subagents.role.tier.label", name)} options={tierOptions()} value={tier} isEnabled={!busy.includes(name)} onChange={(next) => void model.save({ ...roleSave(role, role), tier: next }, name)} />
+        <HubSegments size="large" label={t("hub.subagents.role.tier.label", name)} options={tierOptions()} value={tier} isEnabled={!busy.includes(name)} onChange={(next) => void model.save({ ...roleSave(role, role), tier: next }, name)} />
       </div>
       {problem && !isOpen && <HubInlineStatus tone="error" message={problem.message} />}
       {isOpen && <RoleEditor role={role} model={model} onFinish={onFinish} />}

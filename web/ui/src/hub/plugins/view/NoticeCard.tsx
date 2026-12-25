@@ -3,10 +3,10 @@ import type { JSX } from "preact";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton } from "../../components/buttons";
+import { HubFitRow } from "../../components/fit";
 import { HubInlineStatus } from "../../components/states";
 import { statusExplanation, statusLabel, statusTone, type PluginItem } from "../model/item";
 import { isInstallingReplacement, isNoticeBusy, noticeAction, noticeActionTitle, noticeAttention, noticeError, noticeHeading, noticeStep, replacementState, type RecommendationNotice } from "../model/recommendation";
-import { FitRow } from "../shared/parts";
 import type { PageActions } from "./context";
 
 const Plugin = ({ item, state }: { item: PluginItem; state: string }): JSX.Element => <div class="hp-pair-plugin"><Icon name={item.plugin.icon} size={20} /><div><strong>{item.title}</strong><span>{state}</span></div></div>;
@@ -36,12 +36,12 @@ export function NoticeCard({ notice, actions }: { notice: RecommendationNotice; 
     <article class="hb-card hp-notice" data-notice={recommendation.id}>
       <NoticeLabel />
       <div class="hp-notice-text"><h3>{noticeHeading(notice)}</h3><p class="hb-selectable">{t(recommendation.reason)}</p>{step && <p class="hb-selectable">{step}</p>}</div>
-      <FitRow class="hp-pair">
+      <HubFitRow class="hp-pair">
         <Plugin item={current} state={statusLabel(current)} />
         {replacement && <><span class="hp-pair-arrow"><Icon name="arrow.right" size={16} /><Icon name="arrow.down" size={16} /></span><Plugin item={replacement} state={replacementState(replacement)} /></>}
-      </FitRow>
+      </HubFitRow>
       <Message notice={notice} />
-      <FitRow>
+      <HubFitRow>
         {action && (
           <HubButton
             title={noticeActionTitle(action, notice)} role={action === "remove" || action === "retryRemove" ? "danger" : action === "review" || action === "busy" ? "secondary" : "primary"} isBusy={action === "busy" || action === "installing"}
@@ -49,7 +49,7 @@ export function NoticeCard({ notice, actions }: { notice: RecommendationNotice; 
           />
         )}
         <HubButton title={t("hub.plugins.recommendation.action.keep")} label={t("hub.plugins.recommendation.action.keep.accessibility", current.title)} role="secondary" isEnabled={!isNoticeBusy(notice)} onPress={() => model.keepUsing(recommendation.id)} />
-      </FitRow>
+      </HubFitRow>
       {isInstallingReplacement(notice) && <p class="hb-caption hb-tone-tertiary">{t("hub.plugins.recommendation.installing.note")}</p>}
     </article>
   );

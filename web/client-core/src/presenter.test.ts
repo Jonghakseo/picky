@@ -149,16 +149,16 @@ describe("notices on a shell", () => {
   });
 
   // parity: P22-196, P22-197, P22-205
-  it("counts new mail and keeps each arrival until it is dismissed", async () => {
+  it("counts new mail and keeps the arrivals until one is opened", async () => {
     const { host, page } = await attached();
     page.client.subscribe("inbox", () => {});
     expect(state(page, "inbox")).toEqual({ loaded: false, newCount: 0, arrivals: [] });
     host.broadcast({ type: "inboxSnapshot", revision: 1, items: [{ id: "i1", state: "new" }, { id: "i2", state: "done" }], usage: {} });
-    for (const id of ["i1", "i3", "i1"]) host.broadcast({ type: "inboxItemArrived", item: { id, title: id, state: "new" } });
+    for (const id of ["i1", "i3", "i1"]) host.broadcast({ type: "inboxItemArrived", item: { id, title: id, state: "new", source: { kind: "cli" } } });
     await until("they arrived", () => state(page, "inbox").arrivals.map(({ id }) => id).join() === "i3,i1");
     expect(state(page, "inbox")).toMatchObject({ loaded: true, newCount: 1 });
     await run(page, "inbox.dismissArrival", { itemId: "i3" });
-    expect(state(page, "inbox").arrivals.map(({ id }) => id)).toEqual(["i1"]);
+    expect(state(page, "inbox").arrivals).toEqual([]);
   });
 });
 

@@ -163,7 +163,23 @@ describe("mail", () => {
     await settled(page);
     arrive(host, "i5");
     await settled(page);
-    expect([rows(), shell.notices.length]).toEqual([["i1"], 2]);
+    // The dock's own row went when a notice took its place.
+    expect([rows(), shell.notices.length]).toEqual([[], 2]);
+  });
+
+  // parity: P22-213
+  it("leaves a briefing to the row of its meeting while that row shows, and tells any other", async () => {
+    const { host, page } = await desktop();
+    page.client.subscribe("inbox", () => {});
+    const soon = new Date(Date.now() + 5 * 60_000).toISOString();
+    host.broadcast({ type: "meetingsSnapshot", revision: 1, settings: { briefings: true, briefingLeadMinutes: 10 }, meetings: [{ id: "m1", title: "Review", status: "planned", briefingItemId: "i1", event: { title: "Review", start: soon } }] });
+    arrive(host, "i1", { kind: "meeting", meetingId: "m1" });
+    arrive(host, "i2", { kind: "meeting", meetingId: "m2" });
+    await until("the other one shows", () => state(page, "inbox").arrivals.length === 1);
+    expect(state(page, "inbox").arrivals.map(({ id }) => id)).toEqual(["i2"]);
+    await run(page, "meetingDesk.note", { meetingId: "m1", as: "dismissed" });
+    arrive(host, "i1", { kind: "meeting", meetingId: "m1" });
+    await until("without the row it is told", () => state(page, "inbox").arrivals.length === 2);
   });
 });
 

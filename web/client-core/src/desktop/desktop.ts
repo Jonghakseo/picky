@@ -17,6 +17,8 @@ import type { MeetingSummary } from "@src/domain/meeting";
 import { ArchiveRelease } from "./archive-release";
 import { Banners } from "./banners";
 import { MEETING_BANNER_TEXTS, notesNotice, problemNotice } from "./meeting-banners";
+import { remoteBanner, type RemoteAttention } from "./remote-banners";
+import { briefedInDock } from "./told-by-dock";
 import { firstPickyLink, parsePickyLink } from "./deep-link";
 
 export interface DesktopOptions {
@@ -27,6 +29,8 @@ export interface DesktopOptions {
   /** The Host listed its Pickles on this connection: what changes from here on is news. */
   isListed(): boolean;
   openCard(sessionId: string): void;
+  /** Meetings whose row in the dock the user closed. */
+  dismissedMeetings(): readonly string[];
   archiveUndoMs?: number;
 }
 
@@ -34,6 +38,8 @@ export class Desktop {
   visibleCards: readonly VisibleCard[] = [];
   /** Some display shows its dock. Until the shell says otherwise it is taken to. */
   dockShown = true;
+  private isHubFront = false;
+  private readonly remoteNotices = new Set<string>();
   private readonly banners: Banners;
   private readonly appControl: AppControl;
   private readonly releases: ArchiveRelease;
@@ -109,15 +115,35 @@ export class Desktop {
     this.releases.stop();
   }
 
-  /** Whether the dock gets the row (`true`), or a notice or nothing took its place. */
-  arrived(item: InboxItemSummary): boolean {
-    if (!this.options.context().settings.values.inbox.arrivalNotices) return false;
-    if (this.dockShown || !this.options.isPresenting()) {
-      this.banners.arrivalShownInDock();
-      return true;
+  /** Whether the dock gets the row, a notice takes its place, or nothing does. */
+  arrived(item: InboxItemSummary): "dock" | "notice" | "nobody" {
+    const { settings, hubHome: { meetings } } = this.options.context();
+    if (!settings.values.inbox.arrivalNotices) return "nobody";
+    if (!this.dockShown && this.options.isPresenting()) {
+      this.banners.arrived(item);
+      return "notice";
     }
-    this.banners.arrived(item);
-    return false;
+    // The meeting's own row says that its briefing is there, with a button that opens it.
+    if (item.source.meetingId !== undefined && briefedInDock(meetings.all, this.options.dismissedMeetings(), meetings.hostSettings, Date.now()) === item.source.meetingId) return "nobody";
+    this.banners.arrivalShownInDock();
+    return "dock";
+  }
+
+  noteHubFront(isFront: boolean): void {
+    this.isHubFront = isFront;
+  }
+
+  /** A device waits, or remote access was locked: a notice says where to look, unless the page is what the user looks at. */
+  remoteAttention(attention: RemoteAttention): void {
+    if (!this.options.isPresenting()) return;
+    const banner = remoteBanner(attention, this.options.context().settings.language);
+    if ("withdraw" in banner) {
+      if (this.remoteNotices.delete(banner.withdraw)) this.options.shell.withdrawNotice(banner.withdraw);
+      return;
+    }
+    if (this.isHubFront) return;
+    this.remoteNotices.add(banner.show.id);
+    this.banners.show(banner.show);
   }
 
   /** Takes a request of the CLI. The agent's own link opens as the reply that carries it lands, without a click. */
@@ -143,6 +169,7 @@ export class Desktop {
   noticeClicked(noticeId: string): void {
     const target = this.banners.target(noticeId);
     if (target?.kind === "session") return this.options.openCard(target.sessionId);
+    if (target?.kind === "remote") return this.openWindow({ kind: "hub", page: "remote" });
     if (target) this.openWindow({ kind: "hub", ...(target.kind === "meeting" ? { page: "meetings", itemId: target.meetingId } : { page: "inbox", itemId: target.itemId }) });
   }
 

@@ -12,6 +12,7 @@ import type { HubShell } from "../page/shell";
 import type { PageSource } from "../page/source";
 import { systemLanguage } from "../page/system-language";
 import { createHubHost, openHub, type HubHost } from "./host";
+import { useFront } from "./front";
 import { useOnboarding } from "./onboarding";
 import { useLook } from "../page/look";
 import { isTextSizeAction, textSize } from "../page/text-size";
@@ -94,6 +95,7 @@ export function HubPage({ hub }: { hub: Hub }): JSX.Element {
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
   }, []);
+  useFront(host);
   const { fontScale, images } = useLook(settings, size.value.value);
   // As the Mac's window: another language changes the words and nothing else.
   useLayoutEffect(redrawWords, [locale]);

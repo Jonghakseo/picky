@@ -555,7 +555,7 @@ try {
       await page.until("a file that cannot be opened is named", "document.querySelector('.hud-dialog')?.innerText.includes('/Users/me/shot.svg') && document.querySelector('.hud-dialog h2').innerText === 'File not found'");
     }],
     ["notices stand in the corner, and the alarm only while no dock rings", async (page) => {
-      // parity: P04-133, P04-134, P04-138, P04-139, P04-140, P05-194, P05-195, P08-182, P19-004, P19-012
+      // parity: P04-133, P04-134, P04-138, P04-139, P04-140, P05-194, P05-195, P08-182, P19-004, P19-012, P22-207, P22-208
       await start(page, "notices", { lang: "en" });
       await answers(page, { "vault.resolveNotice": `() => (${REFUSED})`, "shell.openWindow": NO_SHELL });
       await page.until("two cards", "document.querySelectorAll('.hud-corner').length === 2");
@@ -581,6 +581,13 @@ try {
       await page.move(await page.centre(".dock-utilities"));
       await page.until("the dock is open", has(".dock.is-expanded"));
       same(await page.evaluate("[...document.querySelectorAll('[data-notice]')].map((node) => node.dataset.notice)"), ["alarm", "mail", "meeting"]);
+      // The row stays while the pointer is over it, here or on another display: client-core has its time.
+      await page.move(await page.centre('[data-notice="mail"]'));
+      await page.until("it is held", "__picky.source.sent.some(({ name }) => name === 'arrival.hover')");
+      await page.move(await page.centre(".dock-utilities"));
+      await page.until("and let go", "__picky.source.sent.filter(({ name }) => name === 'arrival.hover').length === 2");
+      const held = await sent(page, "arrival.hover") as { display: string; isOver: boolean }[];
+      same([held.map(({ isOver }) => isOver), new Set(held.map(({ display }) => display)).size], [[true, false], 1]);
       await page.evaluate("document.querySelector('[data-notice=mail]').click()");
       same([await sent(page, "inbox.dismissArrival"), (await sent(page, "shell.openWindow"))[0]], [[{ itemId: "i2" }], { window: { kind: "hub", page: "inbox", itemId: "i2" } }]);
       await page.move(await page.centre('[data-notice="alarm"]'));

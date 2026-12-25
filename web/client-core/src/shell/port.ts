@@ -24,7 +24,7 @@ export interface ShellNotice {
   about: NoticeTarget;
 }
 
-export type NoticeTarget = { kind: "session"; sessionId: string } | { kind: "inbox"; itemId: string } | { kind: "meeting"; meetingId: string };
+export type NoticeTarget = { kind: "session"; sessionId: string } | { kind: "inbox"; itemId: string } | { kind: "meeting"; meetingId: string } | /** The Hub's Remote access page. */ { kind: "remote" };
 
 /** What a folder is chosen for: the dialog says it. */
 export type FolderUse = "newPickle" | "continuePickle";

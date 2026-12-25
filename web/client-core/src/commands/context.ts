@@ -70,7 +70,7 @@ export interface CommandContext {
   meetings: MeetingsSide;
   /** Both absent without a desktop shell. */
   shell?: ShellPort & Partial<ShellVault>;
-  desktop?: { openLink(url: string): Promise<void>; meetingProblem(meetingId: string, text: string): void };
+  desktop?: { openLink(url: string): Promise<void>; meetingProblem(meetingId: string, text: string): void; noteHubFront(isFront: boolean): void };
   /** Absent when this client only attaches to a Host. */
   hostService?: HostService;
   shellCommand?: ShellCommand;

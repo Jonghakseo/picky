@@ -42,6 +42,7 @@ import type { RemoteFileKind } from "@src/remote/protocol";
 import type { OverlayState } from "../voice/overlay-state";
 import type { StatisticsPageCommands, StatisticsTopicStates } from "./protocol-statistics";
 import type { VaultPageCommands, VaultPageTopicStates } from "./protocol-vault-items";
+import type { AttentionCommands } from "./protocol-attention";
 import type { HubHomeCommands, HubHomeTopicStates, MeetingState, MeetingTopic } from "./protocol-hub-home";
 import type { DocumentCommands, WindowState, WindowTopic } from "./protocol-documents";
 import type { MeetingSideCommands, MeetingSideTopicStates } from "./protocol-meetings";
@@ -475,7 +476,7 @@ export interface InboxState {
   loaded: boolean;
   /** Arrived and not opened yet. */
   newCount: number;
-  /** Items that arrived since client-core started, newest last, until `inbox.dismissArrival`. */
+  /** Items that arrived within the last seconds, newest last: the dock's row for them. It goes by itself, or with `inbox.dismissArrival`. */
   arrivals: InboxItemSummary[];
 }
 
@@ -582,7 +583,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands, FolderExistCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands, FolderExistCommands, AttentionCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a

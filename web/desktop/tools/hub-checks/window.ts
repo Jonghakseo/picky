@@ -30,6 +30,23 @@ export const checks: HubCheck[] = [
     await page.evaluate("__hub.host.shell.isVisible.value = false");
     await page.until("not in a hidden window", `${follows} === 0`);
   }],
+  // parity: P24-076, P24-084
+  ["client-core hears when the Hub is the window the user works in, and when it is not any more", async (page, hub) => {
+    await hub.open();
+    const told = "__hub.source.sent.filter(({ name }) => name === 'hub.noteFront').map(({ args }) => args.isFront)";
+    await page.evaluate("(window.dispatchEvent(new Event('focus')), 0)");
+    await page.until("it is in front", `${told}.at(-1) === true`);
+    await page.evaluate("(window.dispatchEvent(new Event('blur')), 0)");
+    await page.until("another window is", `${told}.at(-1) === false`);
+    await page.evaluate("(window.dispatchEvent(new Event('focus')), 0)");
+    await page.evaluate("(__hub.host.shell.isVisible.value = false, 0)");
+    await page.until("a closed one is not in front", `${told}.at(-1) === false`);
+    // The client-core that comes after a restart has to hear it too.
+    await page.evaluate("(__hub.host.shell.isVisible.value = true, __hub.source.linked.value = false, 0)");
+    const before = await page.evaluate(`${told}.length`) as number;
+    await page.evaluate("(__hub.source.linked.value = true, 0)");
+    await page.until("told again", `${told}.length === ${before + 1} && ${told}.at(-1) === true`);
+  }],
   // parity: P10-185, P10-191
   ["Ctrl+W asks the shell to close; a window shown again is on the page it was on, without its dialog", async (page, hub) => {
     await hub.open();

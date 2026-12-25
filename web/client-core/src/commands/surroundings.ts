@@ -41,9 +41,9 @@ export const SURROUNDINGS_ROWS: Rows<Exclude<Extract<CommandName, `file.${string
   },
   "inbox.dismissArrival": {
     args: z.object({ itemId: Id }),
-    run: async ({ itemId }, context) => {
-      context.boards.dismissArrival(itemId);
-      context.touch("inbox");
+    // The row stands for all of them, whichever it named.
+    run: async (_args, context) => {
+      context.boards.arrivals.clear();
       return null;
     },
   },

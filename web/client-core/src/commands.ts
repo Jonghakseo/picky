@@ -15,6 +15,7 @@ import type { PickyContextPacket } from "@src/protocol";
 import { ThinkingLevelSchema } from "@src/protocol-base";
 import { PickyReplyReferenceSchema, textWithReplyQuote, type PickyReplyReference } from "@src/protocol-reply-reference";
 import { ACCOUNT_ROWS } from "./commands/accounts";
+import { ATTENTION_ROWS } from "./commands/attention";
 import { COMPOSER_ROWS } from "./commands/composer";
 import {
   CommandRefusal, CREATED_SESSION_TIMEOUT_MS, EditedText, Folder, Id, isArchived, MAX_TEXT_CHARS, Nothing, OnSession, requireSetup, sendMessage, sendToHost, sendToSession,
@@ -137,6 +138,7 @@ const ROWS: Rows<CommandName> = {
   ...SHELL_COMMAND_ROWS,
   ...LINK_ICON_ROWS,
   ...FOLDER_EXIST_ROWS,
+  ...ATTENTION_ROWS,
   "session.send": {
     args: OnSession.extend({
       kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional(), reviewComments: z.number().int().min(1).max(10_000).optional(),

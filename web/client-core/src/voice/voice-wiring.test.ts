@@ -283,8 +283,10 @@ describe("a new connection", () => {
     await until("the daemon knows", () => host.commandsOf("setMainAgentTTSEnabled").at(-1)?.enabled === false);
     const counts = () => ["listMainMessages", "getCoreSettings", "setMainAgentTTSEnabled"].map((type) => host.commandsOf(type).length);
     const before = counts();
+    const connections = host.connections.length;
     host.dropClients();
-    await until("the page knows", () => state(page, "connection").status !== "connected");
+    // Not "the page shows that it is away": it is back within some 20 ms, and a page that hears of both at once never shows it.
+    await until("the Host is asked for a connection again", () => host.connections.length > connections);
     await listed(page);
     await until("everything was asked for again", () => counts().every((count, index) => count > before[index]!));
     expect(host.commandsOf("setMainAgentTTSEnabled").at(-1)).toMatchObject({ enabled: false });

@@ -113,8 +113,7 @@ function run(): void {
   });
   const language = (): Language => languageOf(settings());
   const dialogs = new Dialogs<BrowserWindow>({
-    language,
-    show: (owner, options) => dialog.showOpenDialog(owner, options),
+    language, show: (owner, options) => dialog.showOpenDialog(owner, options),
     withOwner: (ask) => {
       const window = windows.focused();
       return window ? ask(window) : hud.withWindow(pointerDisplay(), ask);

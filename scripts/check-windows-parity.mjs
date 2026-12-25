@@ -238,7 +238,7 @@ if (uncited === undefined && listed === undefined && unproven === undefined) {
     const stale = [...audit.keys()].filter((id) => state(id) !== "cited").length;
     console.log(
       `Audit of the cited rows: ${total.proven} proven, ${total.part} in part, ${total.unproven} not proven, ${total.outside} tested outside the product, ${total.unread} not read yet` +
-        (stale > 0 ? ` (${stale} findings are for rows no longer cited).` : "."),
+        (stale > 0 ? ` (${stale} ${stale === 1 ? "finding is for a row" : "findings are for rows"} no longer cited).` : "."),
     );
   }
 }

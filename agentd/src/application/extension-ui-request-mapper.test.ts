@@ -10,6 +10,7 @@ const baseRequest: PickyExtensionUiRequest = {
 };
 
 describe("summarizeExtensionUiAnswer", () => {
+  // parity: P21-166
   it("returns undefined for cancellations", () => {
     expect(summarizeExtensionUiAnswer({ ...baseRequest, method: "input" }, { cancelled: true })).toBeUndefined();
     expect(summarizeExtensionUiAnswer({ ...baseRequest, method: "select" }, { cancelled: true })).toBeUndefined();
@@ -30,6 +31,7 @@ describe("summarizeExtensionUiAnswer", () => {
     expect(summarizeExtensionUiAnswer({ ...baseRequest, method: "input" }, "   ")).toBeUndefined();
   });
 
+  // parity: P21-166
   it("summarizes a single-question askUserQuestion answer using option labels and dropping the prompt", () => {
     const request: PickyExtensionUiRequest = {
       ...baseRequest,
@@ -51,6 +53,7 @@ describe("summarizeExtensionUiAnswer", () => {
     expect(summary).toBe("Stop and review");
   });
 
+  // parity: P21-166
   it("joins multi-question answers with prompt prefixes and middle-dot separators", () => {
     const request: PickyExtensionUiRequest = {
       ...baseRequest,

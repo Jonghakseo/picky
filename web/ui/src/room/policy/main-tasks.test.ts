@@ -60,6 +60,7 @@ function keys(main: Partial<RemoteMainState>): string[] {
 }
 
 describe("Tasks and questions in the Picky room", () => {
+  // parity: P23-120
   it("puts a Task right after the reply that announced it", () => {
     expect(keys({
       messages: [message("request", "user", at(0)), message("announcement", "assistant", at(8)), message("result", "assistant", at(300))],
@@ -67,6 +68,7 @@ describe("Tasks and questions in the Picky room", () => {
     })).toEqual(["request", "announcement", "task-report", "result"]);
   });
 
+  // parity: P23-120
   it("puts a question after what Picky said right before asking", () => {
     expect(keys({
       messages: [
@@ -80,6 +82,13 @@ describe("Tasks and questions in the Picky room", () => {
     })).toEqual(["request", "announcement", "task-check", "explanation", "decision-fix", "after-answer"]);
   });
 
+  // parity: P23-122
+  it("keeps blocks that started in the same moment in the order of their ids", () => {
+    const tasks = [task("b", at(5)), task("c", at(5)), task("a", at(5))];
+    expect(keys({ messages: [message("request", "user", at(0))], tasks, decisions: [decision("z", at(5))] })).toEqual(["request", "decision-z", "task-a", "task-b", "task-c"]);
+  });
+
+  // parity: P23-120
   it("closes the turn while Picky has not replied yet", () => {
     const tasks = [task("rename", at(2))];
     expect(keys({ messages: [message("request", "user", at(0))], tasks })).toEqual(["request", "task-rename"]);
@@ -87,6 +96,7 @@ describe("Tasks and questions in the Picky room", () => {
       .toEqual(["request", "task-rename", "next"]);
   });
 
+  // parity: P23-121, P23-123
   it("keeps only open work and waiting questions older than the transcript, at the top", () => {
     expect(keys({
       messages: [message("hello", "user", at(100))],
@@ -95,6 +105,7 @@ describe("Tasks and questions in the Picky room", () => {
     })).toEqual(["task-old-running", "decision-old-question", "hello"]);
   });
 
+  // parity: P23-121
   it("starts a new conversation without earlier results", () => {
     expect(keys({
       tasks: [task("done", at(10), { status: "completed", canStop: false }), task("running", at(20))],
@@ -123,6 +134,7 @@ describe("Tasks and questions in the Picky room", () => {
 });
 
 describe("how a Task reads on its block", () => {
+  // parity: P23-114, P23-117
   it("shows a blocked Task a Pickle took over as handed off, not as needing input", () => {
     const blocked = task("t", at(0), { status: "blocked", canStop: false });
     expect(taskStatusKey(blocked)).toBe("hub.tasks.status.blocked");
@@ -145,6 +157,7 @@ describe("how a Task reads on its block", () => {
     expect(taskNoteKey(creating)).toBeNull();
   });
 
+  // parity: P23-116
   it("runs the elapsed clock only while the Task works", () => {
     const startedAt = at(0);
     const since = Date.parse(startedAt);
@@ -157,6 +170,7 @@ describe("how a Task reads on its block", () => {
     expect(taskElapsedSince(task("t", at(0), { status: "running" }))).toBeNull();
   });
 
+  // parity: P23-116
   it("writes elapsed time as m:ss, then h:mm:ss from an hour", () => {
     expect(taskElapsedText(START, START + 7_000)).toBe("0:07");
     expect(taskElapsedText(START, START + 65_000)).toBe("1:05");
@@ -166,6 +180,7 @@ describe("how a Task reads on its block", () => {
     expect(taskElapsedText(START + 5_000, START)).toBe("0:00");
   });
 
+  // parity: P23-117
   it("adds the one caution line the state word would hide", () => {
     expect(taskNoteKey(task("t", at(0), { status: "cancelled", cleanup: "uncertain" }))).toBe("hub.tasks.note.cleanupUncertain");
     expect(taskNoteKey(task("t", at(0), { status: "cancelled", cleanup: "confirmed" }))).toBeNull();
@@ -177,6 +192,7 @@ describe("how a Task reads on its block", () => {
     expect(taskNoteKey(task("t", at(0), { status: "running" }))).toBeNull();
   });
 
+  // parity: P23-119
   it("lists the details in the Mac's order and says when a report has no artifacts or checks", () => {
     const finished = task("t", at(0), {
       status: "completed",
@@ -203,6 +219,7 @@ describe("how a Task reads on its block", () => {
     expect(sections.at(-1)).toMatchObject({ lines: ["/work"], monospaced: true });
   });
 
+  // parity: P23-118
   it("shows only what a Task still running has: its instruction and folder", () => {
     expect(taskDetailSections(task("t", at(0), { cwd: "/work", instructions: "정리해 줘" })).map((section) => section.labelKey))
       .toEqual(["hub.tasks.detail.instructions", "hub.tasks.detail.cwd"]);

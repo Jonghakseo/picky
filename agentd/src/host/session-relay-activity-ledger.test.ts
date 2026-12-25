@@ -72,7 +72,7 @@ const statistics = (records: object[] = []) => ({
 const pickle = { id: "p1", title: "", project: "picky", createdAt: "2026-01-05T03:00:00.000Z", lastActivityAt: "2026-01-05T04:00:00.000Z", followUpCount: 0, delegationCount: 0, reviewCount: 0, category: "fix" };
 
 describe("the activity ledger", () => {
-  // parity: P12-001, P16-183, P07-156
+  // parity: P12-001, P16-183, P07-156, P23-131
   it("counts the ten kinds: messages once a daemon took them, what daemons and alarms report, and what only the client sees", async () => {
     const { client, send, exchange, emit, latest } = await connect();
     expect(client.framesOfType("hubActivitySnapshot")).toMatchObject([{ revision: 0, seeded: false, activity: {}, earned: {} }]);

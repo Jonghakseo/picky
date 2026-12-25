@@ -45,6 +45,13 @@ describe("main room activity line (Mac cursor card parity)", () => {
     expect(mainActivityLine(tool("bash", { command: "rg -n x Picky 2>/dev/null" }), true)).toMatchObject({ label: "파일 보는 중", mark: "docText" });
   });
 
+  // parity: P16-017
+  it("tells reading from writing by where the output goes", () => {
+    const labelOf = (command: string) => mainActivityLine(tool("bash", { command }), true)?.label;
+    for (const command of ["cat > a.md", "cat a >>b", "grep x a > out.txt"]) expect(labelOf(command), command).toBe(t("overlay.activity.editingFiles"));
+    for (const command of ["cat a 2> err.log", "cat a &> all.log", "ls >&2", "ls > /dev/null", "ls >/dev/null"]) expect(labelOf(command), command).toBe(t("overlay.activity.readingFiles"));
+  });
+
   it("keeps a bash title and gives it the target's mark", () => {
     const line = mainActivityLine(tool("bash", { title: "로그인 페이지 열기", command: "picky chrome navigate_page 3 https://x" }), true);
     expect(line).toMatchObject({ label: "로그인 페이지 열기", mark: "chrome" });

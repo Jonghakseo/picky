@@ -1742,6 +1742,7 @@ describe("PiSdkRuntime", () => {
     fakeSession.resolvePrompt();
   });
 
+  // parity: P23-065
   it("bridges askUserQuestion forms through extension UI requests", async () => {
     const fakeSession = new FakeSession();
     const runtime = makeRuntime(fakeSession);
@@ -1751,11 +1752,11 @@ describe("PiSdkRuntime", () => {
 
     const askUserQuestion = fakeSession.uiContext?.askUserQuestion as ((request: unknown) => Promise<unknown>) | undefined;
     expect(askUserQuestion).toBeTypeOf("function");
-    const answerPromise = askUserQuestion!({ title: "Pick", questions: [{ id: "choice", type: "radio", options: ["A", "B"] }] });
+    const answerPromise = askUserQuestion!({ title: "Pick", questions: [{ id: "choice", type: "radio", options: ["A", { value: "B", label: "Bee", description: "Buzzes" }] }] });
     const event = events.find((candidate) => typeof candidate === "object" && candidate && (candidate as { type?: string }).type === "extension_ui") as { request: { id: string; method: string; questions?: unknown[] }; waitsForInput: boolean } | undefined;
 
     expect(event).toMatchObject({ type: "extension_ui", waitsForInput: true, request: { method: "askUserQuestion" } });
-    expect(event?.request.questions).toHaveLength(1);
+    expect(event?.request.questions).toMatchObject([{ id: "choice", options: [{ value: "A", label: "A" }, { value: "B", label: "Bee", description: "Buzzes" }] }]);
     await handle.answerExtensionUi?.(event!.request.id, { choice: "B" });
     await expect(answerPromise).resolves.toEqual({ choice: "B" });
   });

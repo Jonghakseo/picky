@@ -97,7 +97,7 @@ describe("answering a checkbox question with its own text", () => {
     expect(formAnswerPayload(form, [alerts])).toEqual({ value: { alerts: ["slack", "PagerDuty 당직"] } });
   });
 
-  // parity: P01-157
+  // parity: P01-157, P21-160
   it("drops the typed text when the row is unchecked again", () => {
     let form = seedFormState([alerts]);
     form = selectOption(form, alerts, "alerts", OTHER_SENTINEL);
@@ -105,6 +105,8 @@ describe("answering a checkbox question with its own text", () => {
     form = selectOption(form, alerts, "alerts", OTHER_SENTINEL);
 
     expect(formAnswerPayload(form, [alerts])).toEqual({ value: { alerts: [] } });
+    // Checked once more it starts empty: the old text never rides along unseen.
+    expect(formAnswerPayload(selectOption(form, alerts, "alerts", OTHER_SENTINEL), [alerts])).toEqual({ value: { alerts: [] } });
   });
 
   it("does not count an empty own-text row as an answer", () => {
@@ -118,9 +120,15 @@ describe("answering a checkbox question with its own text", () => {
 describe("when submit is allowed", () => {
   const note: FormQuestion = { id: "note", type: "text", prompt: "덧붙일 조건이 있나요?" };
 
+  // parity: P21-159
   it("treats a question without `required` as required, like the Mac form", () => {
     expect(isFormComplete(seedFormState([note]), [note])).toBe(false);
     expect(isFormComplete({ ...seedFormState([note]), text: { note: "결제 실패만" } }, [note])).toBe(true);
+  });
+
+  // parity: P21-159
+  it("does not take blank text for an answer", () => {
+    expect(isFormComplete({ ...seedFormState([note]), text: { note: " \n " } }, [note])).toBe(false);
   });
 
   it("lets an explicitly optional question through", () => {
@@ -142,8 +150,21 @@ describe("when submit is allowed", () => {
   });
 });
 
+describe("a form that opens", () => {
+  // parity: P21-158, P23-063
+  it("holds the picks and the text the agent suggested", () => {
+    const questions: FormQuestion[] = [
+      { id: "when", type: "radio", default: "b", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] },
+      { ...alerts, default: ["email"] },
+      { type: "text", default: "main" },
+    ];
+    expect(formAnswerPayload(seedFormState(questions), questions)).toEqual({ value: { when: "b", alerts: ["email"], q3: "main" } });
+    expect(isFormComplete(seedFormState(questions), questions)).toBe(true);
+  });
+});
+
 describe("what a finished step shows on its chip", () => {
-  // parity: P01-155
+  // parity: P01-155, P21-162
   it("shows the option label, not the value, and how many more were picked", () => {
     let form = seedFormState([alerts]);
     form = selectOption(form, alerts, "alerts", "slack");
@@ -180,6 +201,7 @@ describe("answered form", () => {
     { id: "memo", type: "text", label: "공지" },
   ];
 
+  // parity: P21-164
   it("shows exactly the submitted picks, typed answers included", () => {
     let state = seedFormState(questions);
     state = selectOption(state, questions[0]!, "version", OTHER_SENTINEL);

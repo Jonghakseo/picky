@@ -31,7 +31,7 @@ export default (check) => {
     assert.equal(await page.evaluate("$('.hb-empty')"), null);
   });
 
-  // parity: P11-208, P11-209, P11-210
+  // parity: P11-208, P11-209, P11-210, P23-091
   check("conversation: the menu copies, starts anew and leads to the name", TALK, async (page) => {
     const open = () => page.press("$('.hv-head .hb-glyph-button')");
     await open();
@@ -171,7 +171,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate(`[${field}.value, localStorage.length + sessionStorage.length]`), ["Half a thou", 0]);
   });
 
-  // parity: P11-222, P11-223, P11-224, P11-226
+  // parity: P11-222, P11-223, P11-224, P11-226, P23-118, P23-119
   check("conversation: a Task is a card in its turn, and its state moves nothing", TALK, async (page) => {
     await page.size(1020, 560);
     await wait(page, 100);
@@ -201,7 +201,7 @@ export default (check) => {
     assert.equal(await text(page, ".hv-block time"), "1:05");
   });
 
-  // parity: P11-225
+  // parity: P11-225, P23-115, P23-129
   check("conversation: a Task is stopped or continued only when the daemon allows it", TALK, async (page) => {
     assert.equal(await page.evaluate("$('.hv-block:not(.hv-question) .hb-button')"), null);
     await page.evaluate("answersConversation.delay = 100; answersConversation.refusal = 'It has already ended.'");
@@ -218,7 +218,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("asked('conversation.controlTask').at(-1)"), ["report", "resume"]);
   });
 
-  // parity: P11-227, P11-228, P11-229
+  // parity: P11-227, P11-228, P11-229, P23-123, P23-124, P23-125, P23-126, P23-127
   check("conversation: a question is answered in place and leaves its outcome", TALK, async (page) => {
     assert.equal(await page.evaluate("css('.hv-question', 'box-shadow') === css('.hv-block', 'box-shadow')"), false);
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hv-question button')].map((node) => node.textContent)"), ["Cancel request", "Don't hand off", "Hand to Pickle"]);
@@ -229,7 +229,11 @@ export default (check) => {
     await set(page, decision("{ state: 'pickle', canRunAsTask: false, pickle: { state: 'failed', error: 'No folder' } }"));
     assert.deepEqual([await text(page, ".hv-question strong"), await text(page, ".hv-question .hb-inline-error"), await page.evaluate("[...document.querySelectorAll('.hv-question button')].map((node) => node.textContent)")], ["Could not create the Pickle.", "No folder", ["Cancel request", "Retry"]]);
     await set(page, decision("{ state: 'task', pickle: undefined }"));
-    assert.match(await text(page, ".hv-record"), /^Fix the discount math and rerun the report·Not handed off/);
+    assert.match(await text(page, ".hv-record"), /^Fix the discount math and rerun the report·Not handed off\. The main agent is on it$/);
+    await set(page, decision("{ state: 'cancelled', pickle: undefined }"));
+    assert.match(await text(page, ".hv-record"), /·Request cancelled$/);
+    await set(page, decision("{ state: 'pickle', pickle: { state: 'created' } }"));
+    assert.match(await text(page, ".hv-record"), /·Handed to a Pickle$/);
     await set(page, handed());
     assert.equal(await page.evaluate("$('.hv-record')"), null);
     await page.press(button("Open Pickle"));

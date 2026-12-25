@@ -103,7 +103,7 @@ afterEach(() => {
 });
 
 describe("where a window opens", () => {
-  // parity: P06-002
+  // parity: P06-002, P06-003, P07-018
   it("shows the uncommitted changes or the whole branch when asked, else what has changes, else the files", async () => {
     await review.open("/work/shop", "uncommitted");
     expect([now().review.mode, now().review.scope]).toEqual(["changes", { kind: "uncommitted" }]);
@@ -194,6 +194,7 @@ describe("where a window opens", () => {
     expect([now().review.mode, now().diff.state, now().listing.state]).toEqual(["files", "loaded", "loaded"]);
   });
 
+  // parity: P06-025
   it("goes on without branches, summary, list or file that cannot be read", async () => {
     repository.override = ({ kind }) => (["branches", "workingTreeSummary", "files", "file"].includes(kind) ? "failed" : undefined);
     await review.open("/work/shop", "uncommitted");
@@ -547,6 +548,19 @@ describe("changes since the last load", () => {
     review.setActive(true);
     await settle();
     expect(now().hasNewChanges).toBe(true);
+    review.setActive(false);
+    repository.override = () => undefined;
+    await review.refresh();
+    expect(now().hasNewChanges).toBe(false);
+    // The same for the open file: b.ts took the place of a.ts, which the window shows again.
+    const { openFile } = now().review;
+    review.actions.openFile("b.ts");
+    await settle();
+    review.actions.setState({ ...now().review, openFile });
+    repository.override = ({ kind }) => (kind === "file" ? "silent" : undefined);
+    review.setActive(true);
+    await settle();
+    expect([repository.asked.at(-1), now().hasNewChanges]).toMatchObject([{ kind: "file", path: "a.ts" }, true]);
   });
 
   // parity: P06-029

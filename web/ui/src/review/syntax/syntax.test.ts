@@ -135,7 +135,7 @@ describe("asking for colors", () => {
     expect(worker.asked).toHaveLength(3);
   });
 
-  // parity: P07-126
+  // parity: P07-126, P07-011
   it("keeps 4,000 hunks and 12 files, and nothing after the window closes", () => {
     const worker = new StubWorker();
     const service = new SyntaxService(worker as unknown as ColorWorker);

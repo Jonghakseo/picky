@@ -613,6 +613,7 @@ check("right clicks offer the file and commit actions", { scene: "mixed", lang: 
   assert.equal((await page.evaluate(menu)).length, 2);
 });
 
+// parity: P07-031
 check("the toolbar names the place, marks new changes and wraps", { scene: "mixed", lang: "en" }, async (page) => {
   assert.equal(await page.evaluate("document.querySelector('.rv-location-title').textContent"), "shop · fix/login-tests");
   const before = await page.evaluate("topLines()");

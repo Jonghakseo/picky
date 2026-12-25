@@ -288,7 +288,8 @@ export function changesChecks({ check, at, gutter, scrollTo, state, type, CODE }
     await scrollTo(page, "README.md");
     const { nodes } = await page.send("Accessibility.getFullAXTree");
     const named = (role, name) => nodes.filter((node) => node.role?.value === role && node.name?.value === name).map((node) => Object.fromEntries((node.properties ?? []).map(({ name: property, value }) => [property, value.value])));
-    assert.deepEqual(named("button", "README.md").map(({ expanded }) => expanded), [true, undefined].slice(0, named("button", "README.md").length));
+    // One is the file's own, the header's; the tree's row of the same name folds nothing.
+    assert.deepEqual(named("button", "README.md").map(({ expanded }) => expanded).filter((expanded) => expanded !== undefined), [true]);
     assert.deepEqual([named("button", "Code")[0]?.pressed, named("button", "Preview")[0]?.pressed], ["true", "false"]);
     await press(page, `${header("README.md")}.querySelector('.rv-file-name')`);
     assert.equal(await page.evaluate(`${header("README.md")}.querySelector('.rv-file-name').getAttribute('aria-expanded')`), "false");

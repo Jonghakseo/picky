@@ -109,6 +109,8 @@ it("serves pages, keeps its Host running through a crash, asks the shell, and le
   expect(await (await fetch(main.find("link")!.link)).text()).toContain('location.replace("/hub.html")');
 
   await until("the primary is ready", () => daemonPids(at.supportDir).length > 0, WAIT);
+  // parity: P21-008
+  expect(existsSync(join(at.supportDir, "Workspace", "AGENTS.md"))).toBe(true);
   const created = async () => (await command("pickle.create", { cwd: at.supportDir })).ok;
   const deadline = Date.now() + WAIT;
   while (!(await created())) if (Date.now() > deadline) throw new Error(main.log());

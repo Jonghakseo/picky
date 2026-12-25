@@ -9,6 +9,7 @@ import { planAdoption } from "./adoption.js";
 import { plainGitCreationWorktrees } from "./creation-worktrees.js";
 import { createHostAppSettings } from "./app-settings-wiring.js";
 import { createHostPluginCatalog } from "./plugin-catalog-wiring.js";
+import { seedDefaultWorkspace } from "./default-workspace.js";
 import { ActivityLedgerStore, activityLedgerPath } from "./activity-ledger-store.js";
 import { createHostCronJobs, type HostCronJobs } from "./cron-jobs/cron-jobs-wiring.js";
 import { DockLayoutStore, dockLayoutPath } from "./dock-layout-store.js";
@@ -430,6 +431,8 @@ const dockLayoutStore = new DockLayoutStore(dockLayoutPath(appSupportDir));
 const pickleFoldersStore = new PickleFoldersStore(pickleFoldersPath(appSupportDir));
 // Only for a client that has no Mac app to keep `Settings/settings.json`: its launcher says so (`PICKY_HOST_APP_SETTINGS`).
 const appSettings = createHostAppSettings({ env, appSupportDir, readCoreSettings: () => pickleAgentSettings.readCoreSettings(), log: logHost });
+// Before the primary starts in it. The Mac app makes the folder itself.
+if (appSettings) seedDefaultWorkspace(appSupportDir, logHost);
 // The same Host then drives remote access, which the Mac app does on macOS: pairing, the lock, Tailscale, and Telegram.
 const remoteControl = appSettings ? await createHostRemoteControl({
   appSettings,

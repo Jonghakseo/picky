@@ -1,5 +1,6 @@
 /** The keys of the HUD page while it has the keyboard. Which key does what is data: web/desktop/shortcuts.json. */
 import { useLayoutEffect, useRef } from "preact/hooks";
+import { commandKey } from "@ui/text-box/keys";
 import table from "../../shortcuts.json";
 import { hudTokens } from "../tokens";
 
@@ -15,7 +16,10 @@ export interface Shortcut {
   windows: string | null;
 }
 
-/** What a key press has to be. Letters, digits and signs go by the physical key, so a Korean layout changes nothing. */
+/**
+ * What a key press has to be. Digits and signs go by the physical key. A letter is the one the layout types, and the key's place where
+ * the layout types no Latin letter (Korean, Russian): Ctrl+Z of a French keyboard is on the key where others have W, and stays an undo.
+ */
 interface Binding {
   action: ShortcutAction;
   code: string;
@@ -67,12 +71,23 @@ export function shortcutText(action: ShortcutAction): string | undefined {
   return table.shortcuts.find((row) => row.action === action)?.windows ?? undefined;
 }
 
-export type KeyPress = Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
+export type KeyPress = Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey"> & Partial<Pick<KeyboardEvent, "key">>;
+
+/** The press as a binding names it. */
+function pressed({ key, code }: KeyPress): string {
+  // The keypad's Enter is an Enter.
+  if (code === "NumpadEnter") return "Enter";
+  const typed = key === undefined ? undefined : commandKey({ key, code });
+  if (typed === undefined || !/^[ -~]$/.test(typed)) return code;
+  if (/^[a-z]$/.test(typed)) return `Key${typed.toUpperCase()}`;
+  // A sign on a key where another layout has a letter (Dvorak's comma) is no letter.
+  return /^Key[A-Z]$/.test(code) ? "" : code;
+}
 
 export function shortcutFor(event: KeyPress, bindings: readonly Binding[] = BINDINGS): Binding | undefined {
   if (event.metaKey) return undefined;
-  // The keypad's Enter is an Enter, and "+" needs Shift on most layouts.
-  const code = event.code === "NumpadEnter" ? "Enter" : event.code;
+  // "+" needs Shift on most layouts.
+  const code = pressed(event);
   return bindings.find((binding) => binding.code === code && binding.ctrl === event.ctrlKey && binding.alt === event.altKey && (binding.shift === event.shiftKey || (code === "Equal" && binding.ctrl)));
 }
 

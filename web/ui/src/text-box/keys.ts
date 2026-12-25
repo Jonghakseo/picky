@@ -5,6 +5,15 @@ type Press = Pick<KeyboardEvent, "shiftKey" | "altKey" | "ctrlKey" | "metaKey">;
 /** Return, Esc and the arrows belong to an input method while it composes (Korean, Japanese). Chrome reports the key that ends it as 229. */
 export const isComposingKey = (event: Pick<KeyboardEvent, "isComposing" | "keyCode">): boolean => event.isComposing || event.keyCode === 229;
 
+/**
+ * The key a command was pressed with: what the layout types there, so Ctrl+W is the key marked W also on a French keyboard, where it lies
+ * elsewhere. Where the layout types no ASCII character (Korean, Russian, Greek), the key's place says which letter it is.
+ */
+export function commandKey(event: Pick<KeyboardEvent, "key" | "code">): string {
+  const key = event.key.toLowerCase();
+  return /^[ -~]$/.test(key) ? key : /^Key[A-Z]$/.test(event.code) ? event.code.slice(3).toLowerCase() : key;
+}
+
 /** The keypad's Enter too, and the press an input method reports as "Process". */
 export const isReturn = (event: Pick<KeyboardEvent, "key" | "code">): boolean => event.key === "Enter" || event.code === "Enter" || event.code === "NumpadEnter";
 

@@ -17,6 +17,7 @@ import { ToolDetails } from "@ui/hud-panels/model/tool-detail";
 import { firstWindowFrame, HISTORY_WINDOW, REPORT_WINDOW, reportWindowFrame } from "@ui/hud-panels/model/window-frame";
 import { Icon } from "@ui/icon/Icon";
 import { t } from "@ui/i18n";
+import { commandKey } from "@ui/text-box/keys";
 import type { ToolHistoryRange } from "@ui/room/policy/tool-history-scope";
 import { cardFiles, type CardFiles } from "../card/files";
 import { sessionFeed } from "../card/session-feed";
@@ -187,10 +188,10 @@ function FloatingWindow({ kind, label, frame, area, minimum, isFront, onFrame, o
       onPointerMove={(event) => move(event, false)} onPointerUp={(event) => move(event, true)} onPointerCancel={(event) => move(event, true)}
       onKeyDown={(event) => {
         // The keys of a window are its own: Esc and Return do nothing to the card behind it.
-        // Also where the Korean input source names the key by its letter.
-        const isW = event.code === "KeyW" || event.key.toLowerCase() === "w";
-        if (event.ctrlKey && !event.shiftKey && !event.altKey && isW && !event.defaultPrevented) { event.preventDefault(); onClose(); }
-        if (event.key === "Escape" || event.key === "Enter" || (event.ctrlKey && (isW || event.key.toLowerCase() === "k"))) event.stopPropagation();
+        // The letter the layout types, and the key's place where it types none (the Korean input source).
+        const letter = commandKey(event);
+        if (event.ctrlKey && !event.shiftKey && !event.altKey && letter === "w" && !event.defaultPrevented) { event.preventDefault(); onClose(); }
+        if (event.key === "Escape" || event.key === "Enter" || (event.ctrlKey && (letter === "w" || letter === "k"))) event.stopPropagation();
       }}
     >
       {children}

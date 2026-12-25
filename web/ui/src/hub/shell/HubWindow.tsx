@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import { hubTokens } from "../../desktop/tokens/hub";
 import { Icon } from "../../icon/Icon";
 import { t } from "../../i18n";
+import { commandKey } from "../../text-box/keys";
 import { HubContext } from "../components/environment";
 import { HubModalLayer } from "../components/modal";
 import { contentWidth, stacksRows } from "../model/layout";
@@ -71,8 +72,8 @@ export function HubWindow({ navigator, modals, pages, sidebar, fontScale, mainAg
   useEffect(() => markInput(root.current!), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      // The key itself: with the Korean input source on, some systems name it by its letter there.
-      if ((event.code !== "KeyW" && event.key.toLowerCase() !== "w") || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      // The letter the layout types, and the key's place where it types none (the Korean input source): not Ctrl+Z of a French keyboard.
+      if (commandKey(event) !== "w" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       event.preventDefault();
       onClose?.();
     };

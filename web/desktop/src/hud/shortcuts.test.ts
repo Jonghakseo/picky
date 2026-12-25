@@ -14,6 +14,14 @@ describe("the shipped table", () => {
       .toEqual(["closeCard", "openNumber 3", "openNext", "armPickle", "escape", "focusComposer"]);
   });
 
+  it("takes a letter as the layout types it, and by the key's place where the layout types no Latin letter", () => {
+    const typed = (key: string, code: string) => actionOf({ ...press(code, "ctrl"), key });
+    // QWERTY, the key marked W on a French keyboard, the Korean and the Russian layout.
+    expect([typed("w", "KeyW"), typed("w", "KeyZ"), typed("\u3148", "KeyW"), typed("\u0446", "KeyW"), typed("k", "KeyK")]).toEqual(["closeCard", "closeCard", "closeCard", "closeCard", "armPickle"]);
+    // Ctrl+Z of a French keyboard and Ctrl+, of Dvorak are on the key where QWERTY has W; digits go by the key.
+    expect([typed("z", "KeyW"), typed(",", "KeyW"), typed("&", "Digit1")]).toEqual([undefined, undefined, "openNumber 1"]);
+  });
+
   // parity: P05-068, P19-047
   it("takes a chord only with exactly its modifiers", () => {
     expect([press("KeyW"), press("KeyW", "ctrl", "shift"), press("KeyW", "ctrl", "alt"), press("KeyW", "meta"), press("Numpad3", "ctrl"), press("BracketRight", "ctrl")].map(actionOf)).toEqual(Array(6).fill(undefined));

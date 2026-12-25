@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preac
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { t } from "../copy";
 import { COPIED_MS } from "../pending-tokens";
+import { commandKey } from "../../text-box/keys";
 
 /** What a panel asks its page for. Paths are absolute, in the system's own form. */
 export interface PanelActions {
@@ -121,11 +122,7 @@ export const isTyping = (event: KeyboardEvent): boolean => event.isComposing || 
 /** The Mac's Command key is Control on Windows. */
 export const hasCommand = (event: KeyboardEvent): boolean => (event.ctrlKey || event.metaKey) && !event.altKey;
 
-/** What a command was pressed with. Where the input source writes another script (Korean), the key's place says which letter it is. */
-export function commandKey(event: KeyboardEvent): string {
-  const key = event.key.toLowerCase();
-  return /^[ -~]$/.test(key) ? key : /^Key[A-Z]$/.test(event.code) ? event.code.slice(3).toLowerCase() : key;
-}
+export { commandKey };
 
 /* Menus ----------------------------------------------------------------------------------------------------------------------- */
 

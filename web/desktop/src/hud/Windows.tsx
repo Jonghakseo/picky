@@ -27,7 +27,7 @@ import type { PageSource } from "../page/source";
 import type { DisplayStore } from "./display-state";
 
 export type PanelWindow =
-  | { kind: "report"; sessionId: string; tabs: ReportTabs; frame: Rect; /** How often it opened for want of room beside the card. */ noRoom: number }
+  | { kind: "report"; sessionId: string; tabs: ReportTabs; frame: Rect; /** How often it opened for want of room beside the card. */ noRoom: number; /** How many reports were opened in it. */ openings: number }
   | { kind: "toolHistory"; sessionId: string; range: ToolHistoryRange; frame: Rect };
 
 const same = (a: Pick<PanelWindow, "kind" | "sessionId">, b: Pick<PanelWindow, "kind" | "sessionId">): boolean => a.kind === b.kind && a.sessionId === b.sessionId;
@@ -66,7 +66,7 @@ export function usePanelWindows(display: DisplayStore, area: Size): PanelWindows
     openReport: (document, noRoom = false) => setList((held) => {
       const { sessionId } = document;
       const known = held.find((window) => same(window, { kind: "report", sessionId })) as Extract<PanelWindow, { kind: "report" }> | undefined;
-      return put({ kind: "report", sessionId, tabs: openTab(known?.tabs ?? { tabs: [] }, document), frame: known?.frame ?? frameFor("report", sessionId, held), noRoom: (known?.noRoom ?? 0) + (noRoom ? 1 : 0) })(held);
+      return put({ kind: "report", sessionId, tabs: openTab(known?.tabs ?? { tabs: [] }, document), frame: known?.frame ?? frameFor("report", sessionId, held), noRoom: (known?.noRoom ?? 0) + (noRoom ? 1 : 0), openings: (known?.openings ?? 0) + 1 })(held);
     }),
     openHistory: (sessionId, range) => setList((held) => {
       const known = held.find((window) => same(window, { kind: "toolHistory", sessionId }));
@@ -132,7 +132,7 @@ export function PanelWindowView(props: PanelWindowProps): JSX.Element {
       {own.kind === "toolHistory" ? <ToolHistoryWindow title={pickle.title} tools={tools} range={own.range} details={details} place={place} actions={actions} onRefresh={() => { older.forget(); void older.reach({}, newest); details.close(); }} onClose={close} /> : (
         <>
           <ReportWindow
-            pickle={pickle} tabs={own.tabs.tabs.map((document) => currentReport(document, messages, locale))} selectedId={own.tabs.selected} preferences={props.preferences} onPreferences={props.onPreferences} actions={actions}
+            pickle={pickle} tabs={own.tabs.tabs.map((document) => currentReport(document, messages, locale))} selectedId={own.tabs.selected} openings={own.openings} preferences={props.preferences} onPreferences={props.onPreferences} actions={actions}
             onSelectTab={(selected) => windows.change({ ...own, tabs: { ...own.tabs, selected } })}
             onCloseTab={(id) => { const tabs = closeTab(own.tabs, id); if (tabs) windows.change({ ...own, tabs }); else close(); }}
             onOpenPickle={() => props.openPickle(sessionId)} onRevealFile={() => { const shown = own.tabs.tabs.find(({ id }) => id === own.tabs.selected); if (shown) props.onRevealReport(shown); }} onOpenPath={(path) => props.onOpenPath(files, path)} onClose={close}

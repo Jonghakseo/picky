@@ -19,6 +19,8 @@ export interface ReportPreferences { zoom: number; showsOutline: boolean }
 /** What was being read: the block at the top, how far it was from the edge, and the blocks it was one of. */
 export interface ReadingPlace { id: string; index: number; offset: number; blocks: ReportBlock[] }
 
+export interface Reading { place?: ReadingPlace | undefined; query?: string | undefined }
+
 interface ViewerProps {
   document: ReportDocument;
   preferences: ReportPreferences;
@@ -28,8 +30,10 @@ interface ViewerProps {
   onRevealFile(): void;
   /** Opens a path the text names. */
   onOpenPath(path: string): void;
-  /** Outlives the viewer: the same report opens again where the reader was (`PickyReportSidePanelContent`). */
-  place?: { current: ReadingPlace | undefined };
+  /** Outlives the viewer: the same report opens again where the reader was, and a search that was open is open again (`PickyReportSidePanelContent`). */
+  reading?: Reading;
+  /** Counts the reports that were opened here, the same one again too: each is searched from its start. */
+  openings?: number;
 }
 
 export interface ReportPanelProps extends ViewerProps { back?: BackAction | undefined; onDetach(): void; onClose(): void }
@@ -114,20 +118,21 @@ function textOf(node: Node): string {
 }
 const blockOf = (node: HTMLElement): ReportBlock => ({ text: textOf(node), ...(/^H[1-3]$/.test(node.tagName) ? { level: Number(node.tagName[1]) } : {}) });
 
-function ReportViewer({ document: report, preferences, onPreferences, actions, onRevealFile, onOpenPath, onClose, isWindow = false, chrome, place: kept }: ViewerProps & { onClose(): void; isWindow?: boolean; chrome: (tools: JSX.Element, outline: OutlineEntry[]) => JSX.Element }): JSX.Element {
+function ReportViewer({ document: report, preferences, onPreferences, actions, onRevealFile, onOpenPath, onClose, isWindow = false, chrome, reading: kept, openings = 0 }: ViewerProps & { onClose(): void; isWindow?: boolean; chrome: (tools: JSX.Element, outline: OutlineEntry[]) => JSX.Element }): JSX.Element {
   const [blocks, setBlocks] = useState<ReportBlock[]>([]);
-  const [query, setQuery] = useState<string | undefined>(undefined);
+  const [query, setQuery] = useState<string | undefined>(kept?.query);
   const [match, setMatch] = useState(0);
   const [active, setActive] = useState<number | undefined>(undefined);
   const [width, setWidth] = useState(0);
-  const [isCopied, copy] = useCopy(actions.copyText, `${report.id}\n${report.markdown}`);
+  const [isCopied, copy] = useCopy(actions.copyText, `${openings}\n${report.id}\n${report.markdown}`);
   const root = useRef<HTMLDivElement>(null);
   useWindowKeyboard(isWindow ? root : NOWHERE);
   const scroller = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const own = useRef<ReadingPlace | undefined>(undefined);
-  const place = kept ?? own;
+  const own = useRef<Reading>({});
+  const reading = kept ?? own.current;
+  useLayoutEffect(() => { reading.query = query; }, [query]);
 
   const outline = outlineOf(blocks);
   const hasOutline = outline.length >= 2;
@@ -141,7 +146,7 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
     // Before the blocks are read there is no place yet, and one that was kept must not be lost.
     if (tops.length === 0 || blocks.length === 0) return;
     const index = tops.reduce((best, top, at) => (Math.abs(top) < Math.abs(tops[best]!) ? at : best), 0);
-    place.current = scroller.current!.scrollTop <= 0 ? undefined : { id: report.id, index, offset: tops[index]!, blocks };
+    reading.place = scroller.current!.scrollTop <= 0 ? undefined : { id: report.id, index, offset: tops[index]!, blocks };
     const headings = outline.filter((entry) => tops[entry.block]! <= 16);
     setActive((headings.at(-1) ?? outline[0])?.block);
   };
@@ -158,7 +163,7 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
     return () => observer.disconnect();
   }, [report.id, report.markdown]);
   useLayoutEffect(() => {
-    const held = place.current;
+    const held = reading.place;
     if (!held) scroller.current!.scrollTop = 0;
     else if (held.id === report.id && held.blocks !== blocks && blocks.length > 0) {
       const node = blockNodes(body.current)[sameBlock(held.blocks, held.index, blocks)];
@@ -168,12 +173,12 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
   }, [blocks]);
   // Another message starts at the top.
   useLayoutEffect(() => {
-    if (place.current?.id === report.id) return;
-    place.current = undefined;
+    if (reading.place?.id === report.id) return;
+    reading.place = undefined;
     scroller.current!.scrollTop = 0;
   }, [report.id]);
-  // Another text, or the same one written anew, is searched from its start.
-  useLayoutEffect(() => setMatch(0), [report.id, report.markdown]);
+  // Another text, or the same one opened again, is searched from its start.
+  useLayoutEffect(() => setMatch(0), [report.id, report.markdown, openings]);
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry!.contentRect.width)));
     observer.observe(root.current!);

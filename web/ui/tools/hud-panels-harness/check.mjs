@@ -400,9 +400,11 @@ check("search marks the blocks that hold the words, the current one amber and th
   await page.type("shop_sid");
   const marks = "[document.querySelector('.pn-search-count').textContent, [...document.querySelectorAll('[data-match]')].map((node) => [node.tagName, node.dataset.match])]";
   assert.deepEqual(await page.evaluate(marks), ["1 / 2", [["P", "current"], ["PRE", "other"]]]);
-  const fills = await page.evaluate("[...document.querySelectorAll('[data-match]')].map((node) => getComputedStyle(node).backgroundColor)");
+  const fills = await page.evaluate("[...document.querySelectorAll('[data-match]')].map((node) => getComputedStyle(node, '::after').backgroundColor)");
   assert.deepEqual(fills, [await colorOf(page, "color-mix(in srgb, var(--ds-color-warning) 16%, transparent)"), await colorOf(page, "var(--ds-color-accent-subtle)")]);
   assert.notEqual(fills[0], fills[1]);
+  // Behind the block, 6 beyond its sides and 4 above and below.
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[data-match]')].map((node) => { const mark = getComputedStyle(node, '::after'); const own = getComputedStyle(node); const reach = (side, border) => -parseFloat(mark[side]) - parseFloat(own[border]); return [reach('top', 'borderTopWidth'), reach('bottom', 'borderBottomWidth'), reach('left', 'borderLeftWidth'), reach('right', 'borderRightWidth'), mark.zIndex, mark.borderRadius]; })"), Array(2).fill([4, 4, 6, 6, "-1", "8px"]));
   // Blocks and not words: nothing inside them is marked.
   assert.equal(await page.evaluate("document.querySelectorAll('.pn-report-text mark, .pn-report-text [data-match] [data-match]').length"), 0);
 });
@@ -428,6 +430,13 @@ check("a search starts at its first match again with another text, another tab a
   assert.deepEqual(await state(), ["1 / 4", 1]);
   await page.key("Enter");
   await page.key("f", { modifiers: CTRL });
+  assert.deepEqual(await state(), ["1 / 4", 1]);
+  // The same message, opened from its card once more.
+  await page.key("Enter");
+  await page.key("Enter");
+  assert.deepEqual(await state(), ["3 / 4", 1]);
+  await page.evaluate("(harness.again(), 0)");
+  await page.settle();
   assert.deepEqual(await state(), ["1 / 4", 1]);
 }, [860, 680]);
 
@@ -662,6 +671,25 @@ check("the same report opens again where the reader was and as large, another on
   assert.equal(await page.evaluate(scrolled), 0);
 });
 
+// parity: P07-182
+check("a panel closed with its search open opens with it, from the first match", { scene: "report", lang: "en" }, async (page) => {
+  await page.key("f", { modifiers: CTRL });
+  await page.settle();
+  await page.type("shop_sid");
+  await page.key("Enter");
+  const state = "[document.querySelector('.pn-search input')?.value, document.querySelector('.pn-search-count')?.textContent]";
+  assert.deepEqual(await page.evaluate(state), ["shop_sid", "2 / 2"]);
+  const again = async () => { await page.until("it closed", "document.querySelector('.pn-side') === null"); await page.evaluate("document.querySelector('#opener').click()"); await page.until("it is open", "document.querySelector('.pn-side .pn-report-text h1, .pn-side .pn-report-text h2')"); await page.settle(); };
+  await press(page, "Close Panel");
+  await again();
+  assert.deepEqual(await page.evaluate(state), ["shop_sid", "1 / 2"]);
+  // One that was closed stays closed.
+  await page.key("Escape");
+  await press(page, "Close Panel");
+  await again();
+  assert.deepEqual(await page.evaluate(state), [null, null]);
+});
+
 // parity: P07-205
 check("copy takes the Markdown and says so with a check for 1.5 s; an empty report has nothing to copy", { scene: "report", lang: "en" }, async (page) => {
   const look = () => page.evaluate("(() => { const node = [...document.querySelectorAll('.pn-report-tools .pn-tool')].find((item) => ['Copy', 'Copied'].includes(item.getAttribute('aria-label'))); return [node.textContent, node.querySelector('path').getAttribute('d'), node.dataset.active !== undefined, node.disabled]; })()");
@@ -884,7 +912,7 @@ check("what the outline and the search know about a report's blocks holds after 
   await page.type("SESSION_COOKIE");
   await page.settle();
   // The mark lies on the block itself, wherever that is now.
-  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[data-match]')].map((node) => [node.tagName, node.textContent.includes('SESSION_COOKIE'), getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)'])"), [["LI", true, true], ["PRE", true, true]]);
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[data-match]')].map((node) => [node.tagName, node.textContent.includes('SESSION_COOKIE'), getComputedStyle(node, '::after').backgroundColor !== 'rgba(0, 0, 0, 0)'])"), [["LI", true, true], ["PRE", true, true]]);
 });
 
 // parity: P07-187

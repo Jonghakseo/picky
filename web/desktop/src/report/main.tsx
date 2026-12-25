@@ -36,6 +36,8 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
   /** How often a report came here for want of room beside its card. */
   const noRoom = signal(0);
   const isMissing = signal(false);
+  /** Every report that opens, one that is open already too, is searched from its start. */
+  const openings = signal(0);
 
   // One after another: the tabs stand in the order they were asked for.
   let opening: Promise<void> = Promise.resolve();
@@ -54,6 +56,7 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
       // The tab does not wait for the disk, and is there without the copy as well.
       void source.command("report.keep", report.copy);
       opened.set(report.document.id, report);
+      openings.value += 1;
       tabs.value = openTab(tabs.peek() ?? { tabs: [] }, report.document);
     });
   });
@@ -69,7 +72,7 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
     return (
       <>
         <ReportWindow
-          pickle={look.value} tabs={shown} selectedId={held.selected} preferences={preferences.value.value} onPreferences={(next) => preferences.set(next)} actions={actions} onOpenPath={actions.openPath}
+          pickle={look.value} tabs={shown} selectedId={held.selected} openings={openings.value} preferences={preferences.value.value} onPreferences={(next) => preferences.set(next)} actions={actions} onOpenPath={actions.openPath}
           onSelectTab={(selected) => { tabs.value = { ...held, selected }; }}
           onCloseTab={(id) => {
             const request = opened.get(id)?.request;

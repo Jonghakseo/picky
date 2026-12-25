@@ -10,6 +10,7 @@ import { plainGitCreationWorktrees } from "./creation-worktrees.js";
 import { createHostAppSettings } from "./app-settings-wiring.js";
 import { createHostPluginCatalog } from "./plugin-catalog-wiring.js";
 import { ActivityLedgerStore, activityLedgerPath } from "./activity-ledger-store.js";
+import { createHostCronJobs, type HostCronJobs } from "./cron-jobs/cron-jobs-wiring.js";
 import { DockLayoutStore, dockLayoutPath } from "./dock-layout-store.js";
 import { PickleFoldersStore, pickleFoldersPath } from "./pickle-folders-store.js";
 import { PickyDatabase, pickyDatabasePath } from "./picky-db.js";
@@ -175,6 +176,7 @@ const topologyChanged = (): void => {
 let completionLinks: CompletionLinks | undefined;
 /** The Host's following of pull requests; made once the repository worker exists, which the links answer for lazily. */
 let githubFollow: GithubFollowService | undefined;
+let cronJobs: HostCronJobs | undefined;
 // A sleeping Pickle's cron session lease (cron-session-delegates.ts): held after its child exits, handed to the next child it starts.
 const cronSessionDelegates = new CronSessionDelegates({
   file: cronSessionDelegatesPath(appSupportDir),
@@ -214,6 +216,8 @@ const supervisor: HostSupervisor = new HostSupervisor({
     // Waking a child lends its lease from the primary, so the scan waits for it. The Host exits with its primary, so this runs once.
     void scheduledMessageWake.start();
     void cronSessionDelegates.start();
+    // Its jobs run through the launcher the primary just wrote. Only on Windows; elsewhere the Cron package's daemon runs them.
+    cronJobs?.start();
     // The primary's HTTP base (Edge Read Aloud) is known now, and may be another primary than before when the Host adopted one.
     void connectionFile?.publish();
     topologyChanged();
@@ -226,7 +230,7 @@ const supervisor: HostSupervisor = new HostSupervisor({
     const exitCode = lifetime === "background" && exit.code === 0 ? 1 : exit.code ?? 1;
     logHost("primary exited, host exiting", { exitCode });
     // The repository worker's git processes would outlive the Host, so they end first (bounded).
-    void (connectionFile?.remove() ?? Promise.resolve()).then(() => cronSessionDelegates.stop()).then(() => server?.stop()).then(() => repositoryWorker.shutdown()).finally(() => process.exit(exitCode));
+    void (connectionFile?.remove() ?? Promise.resolve()).then(stopCron).then(() => server?.stop()).then(() => repositoryWorker.shutdown()).finally(() => process.exit(exitCode));
   },
 });
 // Whatever is written before the adoption plan is done must not lose what it is about.
@@ -451,6 +455,16 @@ const sessionCommands = new SessionCommands({
   wake: (sessionId) => childLifecycle.wakeForHost(sessionId),
   links: { sendToDaemon: (target, body, timeoutMs) => completionLinks?.sendToDaemon(target, body, timeoutMs) ?? Promise.reject(new Error("The Host is not connected to the daemons.")) },
 });
+// The scheduled jobs: their list for clients without the Mac app, and on Windows their scheduler too.
+cronJobs = createHostCronJobs({
+  env,
+  appSupportDir,
+  sendToPickle: (sessionId, body, timeoutMs) => sessionCommands.send(sessionId, body, { wake: true, timeoutMs }),
+  sendToPrimary: (body, timeoutMs) => completionLinks?.sendToDaemon({ kind: "primary" }, body, timeoutMs) ?? Promise.reject(new Error("The Host is not connected to the daemon.")),
+  isMainBusy: async () => (await pickleAgentSettings.mainAgentWork(MAIN_AGENT_WORK_TIMEOUT_MS)).mainTurnRunning,
+  paused: () => retirement.retiring || shuttingDown,
+  log: logHost,
+});
 const githubFollowStore = pickyDatabase ? new SqliteGithubFollowStore(pickyDatabase) : new MemoryGithubFollowStore();
 githubFollow = new GithubFollowService({
   store: githubFollowStore,
@@ -472,7 +486,7 @@ githubFollow.start();
 if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
 // A client's PR badge that finds an open pull request lets the follow service link that Pickle now, not on its next round.
 const clientRepository = observingPullRequestAnswers(repositoryWorker, (cwd, branch, ref) => githubFollow?.pullRequestSeen(cwd, branch, ref));
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, ...(appSettings ? { appSettings } : {}), repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, pluginCatalog: pluginCatalog.service, activityLedgerStore, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), ...(remoteControl ? { remoteAccess: remoteControl } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), ...(lifetime === "background" && mailbox ? { onSessionRead: (sessionId: string) => void settleKeptCompletions(mailbox, sessionId) } : {}), retiring: () => retirement.retiring, acceptedWork, log: logHost });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, ...(appSettings ? { appSettings } : {}), repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, pluginCatalog: pluginCatalog.service, activityLedgerStore, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), ...(remoteControl ? { remoteAccess: remoteControl } : {}), cronJobs: cronJobs.service, onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), ...(lifetime === "background" && mailbox ? { onSessionRead: (sessionId: string) => void settleKeptCompletions(mailbox, sessionId) } : {}), retiring: () => retirement.retiring, acceptedWork, log: logHost });
 /** What runs under this Host: `hostStatus.work`, and what a retiring Host waits for. */
 function readWork(options: { strict?: boolean } = {}): ReturnType<typeof collectHostWork> {
   return collectHostWork({
@@ -737,6 +751,11 @@ function replaceEnvironment(target: NodeJS.ProcessEnv, next: NodeJS.ProcessEnv):
  * `exitCode`: 0 for a signal, the app's pid going away, and `stopHost`; `HOST_RETIRE_EXIT_CODE` for `retireHost now`, so launchd starts
  * the Host again.
  */
+/** The leases, and the scheduled jobs of this Host: a job cut short before its daemon goes is one to run again, not a run that failed. */
+async function stopCron(): Promise<void> {
+  await Promise.all([cronSessionDelegates.stop(), cronJobs?.stop()]);
+}
+
 async function shutdown(exitCode = 0): Promise<void> {
   retirement.stop();
   if (shuttingDown) return;
@@ -760,7 +779,7 @@ async function shutdown(exitCode = 0): Promise<void> {
   vaultService?.stop();
   alarms?.close();
   // Before the children stop: their exits must not take leases again. Without the Host's leases the cron daemon resumes those Pickles itself.
-  const cronLeasesReleased = cronSessionDelegates.stop();
+  const cronStopped = stopCron();
   sessions?.refuseConnections();
   lifecycle?.beginShutdown();
   pickleAgentSettings.stop();
@@ -789,7 +808,7 @@ async function shutdown(exitCode = 0): Promise<void> {
   await githubStopped;
   await chromeStopped;
   await remoteStopped;
-  await cronLeasesReleased;
+  await cronStopped;
   await server?.stop();
   process.exit(exitCode);
 }

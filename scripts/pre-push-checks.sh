@@ -11,7 +11,8 @@ usage() {
 Usage: $0 [mode]
   (no mode)          everything the pre-push hook runs
   --guards           repository guards and release helper tests (Linux or macOS, no Xcode)
-  --agentd-checks    typecheck, lint, web screen checks and agentd tests (Linux or macOS, no Xcode)
+  --agentd-checks    typecheck, lint and agentd tests (Linux or macOS, no Xcode)
+  --web-checks       web screen checks in headless Chrome (Linux or macOS, no Xcode)
   --macos-checks     SwiftLint, release helper tests and the agentd tests that need macOS
   --swift-tests      the whole offscreen Swift suite
   --ui-effects | --hub-focus-perf | --hub-focus-perf-calibrate   isolated VM only
@@ -22,7 +23,7 @@ TEST_MODE="${1:-local}"
 HUB_FOCUS_PERF_ONLY=false
 HUB_FOCUS_PERF_MODE=gate
 case "$TEST_MODE" in
-  local|--guards|--agentd-checks|--macos-checks|--swift-tests) ;;
+  local|--guards|--agentd-checks|--web-checks|--macos-checks|--swift-tests) ;;
   # Internal: this script calls itself with these while it holds the DerivedData lock.
   --locked-swift-build-and-test|--locked-swift-test)
     if [ -z "${PICKY_DERIVED_DATA_LOCK_HELD:-}" ]; then usage; exit 64; fi
@@ -57,7 +58,7 @@ DERIVED_DATA_PATH="${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD
 # shellcheck source=scripts/lib/pinned-toolchain.sh
 . "$SCRIPT_ROOT/scripts/lib/pinned-toolchain.sh"
 case "$TEST_MODE" in
-  --guards|--agentd-checks) ;;
+  --guards|--agentd-checks|--web-checks) ;;
   *) picky_require_pinned_toolchain "pre-push" ;;
 esac
 PRE_PUSH_REFS="$(mktemp "${TMPDIR:-/tmp}/picky-pre-push-refs.XXXXXX")"
@@ -398,13 +399,15 @@ run_guards() {
   run_release_helper_tests
 }
 
-run_agentd_checks() {
+run_agentd_static_checks() {
   run_step "agentd: typecheck" pnpm --dir agentd run typecheck
   run_step "agentd: typecheck (remote web app)" pnpm --dir agentd run typecheck:web
   run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint
   run_step "Lint suppression guard" pnpm run check:eslint-suppressions
   run_step "agentd: anti-slop lint rule tests" pnpm --dir agentd run test:lint-rules
-  run_step "agentd: web screen checks (headless Chrome)" run_web_checks
+}
+
+run_agentd_tests() {
   # Most files run in Vitest's parallel pool. The e2e and integration suites (and
   # async-control) start real Hosts and child daemons and wait on wall-clock
   # deadlines; on every core at once they starved each other and a different case
@@ -425,9 +428,18 @@ fi
 
 if [ "$TEST_MODE" = --agentd-checks ]; then
   require_command pnpm "$PNPM_HINT"
-  run_agentd_checks
+  run_agentd_static_checks
+  run_agentd_tests
   echo
   echo "✅ agentd checks passed; the macOS-only tests are in --macos-checks."
+  exit 0
+fi
+
+if [ "$TEST_MODE" = --web-checks ]; then
+  require_command pnpm "$PNPM_HINT"
+  run_step "agentd: web screen checks (headless Chrome)" run_web_checks
+  echo
+  echo "✅ web screen checks passed."
   exit 0
 fi
 
@@ -458,7 +470,9 @@ if [ -s "$PRE_PUSH_REFS" ]; then
   done < <(awk '$2 !~ /^0+$/ { print $2 }' "$PRE_PUSH_REFS" | sort -u)
 fi
 
-run_agentd_checks
+run_agentd_static_checks
+run_step "agentd: web screen checks (headless Chrome)" run_web_checks
+run_agentd_tests
 build_remote_gateway_for_integration_test
 run_swiftlint_warning_first
 run_locked_swift_section --locked-swift-build-and-test

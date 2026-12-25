@@ -53,13 +53,20 @@ jobs:
       - name: Run guards
         run: ./scripts/pre-push-checks.sh --guards
 
-      - name: Run agentd and web checks
-        # A guard failure must not hide the test results.
+      # Each step runs even when an earlier one failed, so one run shows every failure.
+      - name: Run agentd checks
         if: ${{ !cancelled() }}
         run: |
           PICKY_CHROME_PATH="$(command -v google-chrome)"
           export PICKY_CHROME_PATH
           ./scripts/pre-push-checks.sh --agentd-checks
+
+      - name: Run web screen checks
+        if: ${{ !cancelled() }}
+        run: |
+          PICKY_CHROME_PATH="$(command -v google-chrome)"
+          export PICKY_CHROME_PATH
+          ./scripts/pre-push-checks.sh --web-checks
 
   macos:
     name: Swift suite and macOS-only checks

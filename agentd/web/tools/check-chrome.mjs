@@ -76,6 +76,7 @@ export async function openCheckTab() {
     socket = new WebSocket(target.webSocketDebuggerUrl, { perMessageDeflate: false, handshakeTimeout: 20_000 });
     await once(socket, "open");
     const send = devToolsSender(socket);
+    await emulateKoreanMac(send);
     const evaluate = async (expression) => {
       const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? "page threw");
@@ -86,6 +87,21 @@ export async function openCheckTab() {
     await close();
     throw error;
   }
+}
+
+/**
+ * The checks press ⌘K and look for Korean labels. Both follow the browser's platform and language, so a Linux runner or
+ * an English Mac would show another screen. Every check tab therefore reports a Korean Mac, wherever it runs.
+ */
+async function emulateKoreanMac(send) {
+  const { userAgent } = await send("Browser.getVersion");
+  await send("Emulation.setUserAgentOverride", {
+    userAgent: userAgent.replace(/\([^)]*\)/, "(Macintosh; Intel Mac OS X 10_15_7)"),
+    acceptLanguage: "ko-KR,ko",
+    platform: "MacIntel",
+  });
+  await send("Emulation.setLocaleOverride", { locale: "ko-KR" });
+  await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Seoul" });
 }
 
 // The demo server keeps Node alive even when Chrome disappears mid-command.

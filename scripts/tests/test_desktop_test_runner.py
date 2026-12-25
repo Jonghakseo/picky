@@ -33,6 +33,8 @@ class DesktopTestRunnerTests(unittest.TestCase):
                         PICKY_DEVELOPER_DIR=str(toolchain),
                         # Never the shared cache: these runs would wait for this Mac's real builds.
                         PICKY_DERIVED_DATA_PATH=str(self.directory / "DerivedData"),
+                        # Only its presence matters; the web checks behind it are a fake pnpm.
+                        PICKY_CHROME_PATH="/usr/bin/true",
                         PICKY_HUB_FOCUS_PERF_REPORT_PATH=str(self.directory / "report.json"),
                         FAKE_CALLS=str(self.calls), FAKE_WAKES=str(self.directory / "wakes.jsonl"),
                         GITHUB_ACTIONS="", RUNNER_ENVIRONMENT="")
@@ -288,8 +290,8 @@ os.execvp(arguments[command], arguments[command:])
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("Waiting for another Xcode run", result.stdout)
 
-    def test_guards_and_agentd_checks_need_no_xcode(self):
-        for mode in ("--guards", "--agentd-checks"):
+    def test_guards_agentd_and_web_checks_need_no_xcode(self):
+        for mode in ("--guards", "--agentd-checks", "--web-checks"):
             with self.subTest(mode=mode):
                 result = self.run_runner(mode, PICKY_DEVELOPER_DIR=str(self.directory / "missing"))
                 self.assertEqual(result.returncode, 0, result.stdout)

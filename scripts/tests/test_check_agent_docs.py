@@ -2,6 +2,7 @@
 
 import importlib.util
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("check_agent_docs", ROOT / "scripts/check-agent-docs.py")
 check = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = check  # Python 3.14 dataclasses look their module up here.
 _spec.loader.exec_module(check)
 
 

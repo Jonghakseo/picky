@@ -107,7 +107,15 @@ describe("a client of the scheduled jobs", () => {
     expect(runs.result).toEqual({ kind: "runs", jobs: [{ id: "daily", executions: [{ at: "2026-09-18T09:00:00.000Z", exitCode: 1 }], historyTruncated: false }] });
     const instructions = CronJobsResultEventSchema.parse(await page.ask("readCronJobInstructions", { cronJobId: "daily" }));
     expect(instructions.result).toEqual({ kind: "instructions", state: "loaded", text: "# Daily\n", isHistorical: false });
+    // client-core takes a result only once its ack is here.
+    expect(page.client.frames.filter((frame) => frame.type === "ack").map((frame) => frame.commandId)).toEqual([runs.commandId, instructions.commandId]);
     expect(await page.ask("readCronJobInstructions", { cronJobId: "gone" })).toMatchObject({ type: "error", code: "cronJobNotFound" });
+  });
+
+  it("answers also when the files could not be read", async () => {
+    const page = await connect();
+    vi.spyOn(CronJobsReader.prototype, "readRuns").mockRejectedValueOnce(new Error("EIO"));
+    expect(await page.ask("readCronRuns", { start: "2026-09-01T00:00:00.000Z", end: "2026-10-01T00:00:00.000Z" })).toMatchObject({ type: "error", code: "cronJobsFailed" });
   });
 
   // parity: P11-190

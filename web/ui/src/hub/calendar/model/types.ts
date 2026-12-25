@@ -1,7 +1,7 @@
 /**
  * What the Calendar page draws. Times are milliseconds since 1970. The meeting and the event are the Host's own
  * (`agentd/src/host/meeting-protocol.ts`), cut to what the calendar reads; a job is what the Mac reads from Cron's files
- * (Picky/App/PickyCronJobReader.swift), which no Host command answers yet.
+ * (Picky/App/PickyCronJobReader.swift) and the Host lists for these pages (`cronJobsSnapshot`).
  */
 export interface MeetingActionCounts {
   total: number;

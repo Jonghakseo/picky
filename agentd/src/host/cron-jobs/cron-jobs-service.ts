@@ -1,6 +1,7 @@
+import path from "node:path";
 import type { LogField } from "../../local-log.js";
 import { KeyedSerialQueue } from "../../domain/keyed-serial-queue.js";
-import { createMissingFolder, type CreateFolderFailure, type CronJobRecord, type CronJobsReader } from "./cron-jobs-reader.js";
+import { createMissingFolder, runTime, type CreateFolderFailure, type CronJobRecord, type CronJobsReader } from "./cron-jobs-reader.js";
 import type { CronJobInfo, CronJobsCommand, CronJobsErrorCode, CronJobsResult, CronJobsSnapshot } from "./cron-jobs-protocol.js";
 import type { PiSessionOwners } from "./pi-session-owners.js";
 
@@ -63,28 +64,36 @@ export class CronJobsService {
   }
 
   handle(client: CronJobsClient, command: CronJobsCommand): Promise<void> {
-    return this.run(async () => {
-      await this.publish(command.type === "refreshCronJobs" ? client : undefined);
-      if (command.type === "refreshCronJobs") {
-        client.sendCronJobsSnapshot(this.snapshot!, command.id);
-        return client.ackCronJobsCommand(command.id);
-      }
-      if (command.type === "readCronRuns") {
-        const runs = await this.options.reader.readRuns(this.jobs, Date.parse(command.start), Date.parse(command.end));
-        const jobs = [...runs].map(([id, { executions, truncated }]) => ({ id, executions, historyTruncated: truncated }));
-        return client.sendCronJobsResult(command.id, { kind: "runs", jobs: jobs.filter((job) => job.executions.length > 0 || job.historyTruncated) });
-      }
-      const job = this.jobs.find((candidate) => candidate.id === command.cronJobId);
-      if (!job) return client.failCronJobsCommand(command.id, "cronJobNotFound", `No Cron job "${command.cronJobId}"`);
-      if (command.type === "readCronJobInstructions") {
-        const { instructions, isHistorical } = await this.options.reader.readInstructions(job, command.runAt === undefined ? undefined : Date.parse(command.runAt));
-        return client.sendCronJobsResult(command.id, { kind: "instructions", ...instructions, isHistorical });
-      }
-      const problem = await createMissingFolder(job);
-      if (problem) return client.failCronJobsCommand(command.id, FOLDER_ERROR[problem.failure], problem.message);
-      await this.publish();
-      client.ackCronJobsCommand(command.id);
-    });
+    return this.run(() => this.answer(client, command).catch((error: unknown) => {
+      // A command without an answer would hold its page up until the time limit.
+      client.failCronJobsCommand(command.id, "cronJobsFailed", "The scheduled jobs could not be read.");
+      throw error;
+    }));
+  }
+
+  private async answer(client: CronJobsClient, command: CronJobsCommand): Promise<void> {
+    await this.publish(command.type === "refreshCronJobs" ? client : undefined);
+    if (command.type === "refreshCronJobs") {
+      client.sendCronJobsSnapshot(this.snapshot!, command.id);
+      return client.ackCronJobsCommand(command.id);
+    }
+    if (command.type === "readCronRuns") {
+      const runs = await this.options.reader.readRuns(this.jobs, Date.parse(command.start), Date.parse(command.end));
+      const jobs = [...runs].map(([id, { executions, truncated }]) => ({ id, executions, historyTruncated: truncated }));
+      client.sendCronJobsResult(command.id, { kind: "runs", jobs: jobs.filter((job) => job.executions.length > 0 || job.historyTruncated) });
+      return client.ackCronJobsCommand(command.id);
+    }
+    const job = this.jobs.find((candidate) => candidate.id === command.cronJobId);
+    if (!job) return client.failCronJobsCommand(command.id, "cronJobNotFound", `No Cron job "${command.cronJobId}"`);
+    if (command.type === "readCronJobInstructions") {
+      const { instructions, isHistorical } = await this.options.reader.readInstructions(job, command.runAt === undefined ? undefined : Date.parse(command.runAt));
+      client.sendCronJobsResult(command.id, { kind: "instructions", ...instructions, isHistorical });
+      return client.ackCronJobsCommand(command.id);
+    }
+    const problem = await createMissingFolder(job);
+    if (problem) return client.failCronJobsCommand(command.id, FOLDER_ERROR[problem.failure], problem.message);
+    await this.publish();
+    client.ackCronJobsCommand(command.id);
   }
 
   private watch(): void {
@@ -114,10 +123,10 @@ export class CronJobsService {
 
   private async describe(jobs: readonly CronJobRecord[]): Promise<CronJobInfo[]> {
     const ownerOf = jobs.some((job) => job.session) ? await this.options.owners.lookup() : undefined;
-    return jobs.map(({ session, lastRunLog: _log, lastRunPromptFile: _prompt, nextRunAt, lastRunAt, completedAt, createdAt, ...job }) => {
+    return jobs.map(({ session, lastRunLog, lastRunPromptFile: _prompt, nextRunAt, lastRunAt, completedAt, createdAt, ...job }) => {
       const owner = session && ownerOf?.(session);
       return {
-        ...job, ...isoTimes({ nextRunAt, lastRunAt, completedAt, createdAt }),
+        ...job, ...isoTimes({ nextRunAt, lastRunAt, completedAt, createdAt, lastRunStartedAt: lastRunLog === undefined ? undefined : runTime(path.basename(lastRunLog)) }),
         ...(session ? { session: { ...session, ...(owner?.kind === "pickle" ? { pickleSessionId: owner.sessionId } : {}) } } : {}),
       };
     });

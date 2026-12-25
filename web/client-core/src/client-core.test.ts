@@ -25,7 +25,7 @@ describe("connecting to the Host", () => {
     await listed(page);
     const registrations = host.commandsOf("registerAppCapabilities");
     expect(registrations).toHaveLength(1);
-    expect(registrations[0]).toMatchObject({ profile, capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "github", "appSettings", "meetings", "pluginCatalog", ...capabilities] });
+    expect(registrations[0]).toMatchObject({ profile, capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "github", "appSettings", "meetings", "pluginCatalog", "cronJobs", ...capabilities] });
     expect(host.connections[0]?.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
     expect(page.received.join("")).not.toContain(FAKE_TOKEN);
   });

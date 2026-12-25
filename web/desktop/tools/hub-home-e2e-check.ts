@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /** The Hub's Meetings, Calendar, Inbox, Conversation, and Guides pages as they ship, over client-core to a real Host in mock runtime. */
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionStore } from "@src/session-store";
@@ -8,7 +8,7 @@ import { PageServer } from "../../client-core/src/bridge/page-server";
 import { ClientCore } from "../../client-core/src/client-core";
 import { HostClient } from "../../client-core/src/host/host-client";
 import { buildDesktop } from "../build.mjs";
-import { ok, runChecks, same, type Page } from "./checks";
+import { runChecks, same, type Page } from "./checks";
 import { coreClient, startMockHost } from "./mock-host";
 
 const pageRoot = await mkdtemp(join(tmpdir(), "picky-hub-home-"));
@@ -91,7 +91,23 @@ try {
       await page.until("it is on the calendar", "document.querySelector('.hc-block[data-kind=planned]')?.textContent.includes('Design review')", 30_000);
       await page.click(".hc-block[data-kind=planned]");
       await page.until("its details", `${textOf(".hc-detail")}.includes("Sam")`);
-      ok(await page.evaluate(`${textOf("#hub-page-calendar")}.length > 0 && document.querySelector('#hub-page-calendar .hb-status, #hub-page-calendar [role=status], #hub-page-calendar [role=alert]') !== null`), "the page says that it has no jobs");
+      await page.until("the page says that it has no jobs", "document.querySelector('.hc-no-jobs')", 30_000);
+    }],
+    ["calendar: a scheduled job of Cron's files shows by itself, with what it is told to do", async (page) => {
+      // parity: P11-181, P19-158
+      const cronDir = join(host.supportDir, "pi-agent", "cron");
+      await openPage(page, "calendar");
+      await mkdir(cronDir, { recursive: true });
+      const promptFile = join(cronDir, "daily-report.md");
+      await writeFile(promptFile, "# Morning report\n\nCount the open pull requests.\n");
+      await writeFile(join(cronDir, "jobs.json"), JSON.stringify({ version: 2, history: [], jobs: [{ id: "daily-report", name: "daily-report", enabled: true, kind: "cron", schedule: "0 9 * * *", promptFile, cwd: host.supportDir, nextRunAt: new Date(Date.now() + 3_600_000).toISOString() }] }));
+      await page.until("the jobs have a lane", "document.querySelector('.hc-lane-header')", 30_000);
+      if (await page.evaluate("document.querySelector('.hc-lane-header').getAttribute('aria-expanded') === 'false'")) await page.click(".hc-lane-header");
+      await page.until("the job has a row under its heading", `${textOf(".hc-lane-name")}.includes("Morning report")`);
+      await page.click(".hc-lane-name");
+      await page.until("its instructions", `${textOf("#hub-page-calendar")}.includes("Count the open pull requests.")`);
+      await openPage(page, "dashboard");
+      await page.until("it is coming up on the dashboard", `${textOf("#hub-page-dashboard")}.includes("Morning report")`, 30_000);
     }],
     ["inbox: an item that arrives is listed, opened, read, and handled", async (page) => {
       // parity: P11-199, P22-198, P23-251

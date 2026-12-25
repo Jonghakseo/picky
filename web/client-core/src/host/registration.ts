@@ -25,6 +25,7 @@
  *   `ClientCore.attachPresenter` stops making a new one.
  */
 import type { PickyClientProfile } from "@src/domain/client-profile";
+import { CRON_JOBS_CAPABILITY } from "@src/host/cron-jobs/cron-jobs-protocol";
 import { DOCK_LAYOUT_CAPABILITY } from "@src/host/dock-layout-protocol";
 import { HUB_ACTIVITY_CAPABILITY } from "@src/host/activity-ledger-protocol";
 import { APP_SETTINGS_CAPABILITY } from "@src/host/app-settings-protocol";
@@ -44,7 +45,7 @@ export interface Registration {
 }
 
 /** Exactly what client-core serves (P20-202), and none of it is taken from another client. */
-const SERVED_CAPABILITIES: readonly string[] = ["sessionProjectionV2", DOCK_LAYOUT_CAPABILITY, PICKLE_FOLDERS_CAPABILITY, REPOSITORY_CAPABILITY, GITHUB_CAPABILITY, APP_SETTINGS_CAPABILITY, MEETINGS_CAPABILITY, PLUGIN_CATALOG_CAPABILITY];
+const SERVED_CAPABILITIES: readonly string[] = ["sessionProjectionV2", DOCK_LAYOUT_CAPABILITY, PICKLE_FOLDERS_CAPABILITY, REPOSITORY_CAPABILITY, GITHUB_CAPABILITY, APP_SETTINGS_CAPABILITY, MEETINGS_CAPABILITY, PLUGIN_CATALOG_CAPABILITY, CRON_JOBS_CAPABILITY];
 /** Only of a desktop client: a file import names a file of this computer, and a ledger beside a Mac app would be a second one. */
 const HUB_CAPABILITIES: readonly string[] = [HUB_ACTIVITY_CAPABILITY, VAULT_IMPORT_CAPABILITY];
 /** `picky open`, `picky stop`, and `picky main-new` go to the app the user sees. */

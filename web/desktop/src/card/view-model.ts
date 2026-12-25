@@ -79,6 +79,7 @@ function roomOf({ sessionId, row, untitled }: CardInput, view: SessionView | und
     pinned: false,
     archived: view?.meta.archived === true,
     groupIds: [],
+    ...(row?.cronRuns ? { cronRuns: row.cronRuns } : {}),
     pendingQuestion: view ? view.question !== null : row?.pendingQuestion === true,
     backgroundTasks: view?.meta.asyncWorkSummary?.activeRootCount ?? 0,
   };

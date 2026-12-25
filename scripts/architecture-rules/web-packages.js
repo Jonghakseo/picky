@@ -147,6 +147,7 @@ const CLIENT_CORE_MODULES = new Set([
   "host/app-settings-protocol",
   "host/background-environment",
   "host/command-classes",
+  "host/cron-jobs/cron-jobs-protocol",
   "host/dock-layout-policy",
   "host/dock-layout-protocol",
   "host/github/protocol",

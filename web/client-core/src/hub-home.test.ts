@@ -1,6 +1,7 @@
 /** The Hub's Meetings, Calendar, Inbox, and Conversation pages on a scripted Host. */
 import { describe, expect, it } from "vitest";
 import type { CommandArgs, CommandName } from "./page/protocol";
+import { PROTOCOL_VERSION } from "@src/protocol-base";
 import { memoryStores } from "./stores";
 import { FAST, fakeHost, listed, run, settled, startCore, state } from "./testing/core-page";
 import { until, type FakeHost, type SentCommand } from "./testing/fake-host";
@@ -37,6 +38,8 @@ async function started(options: Parameters<typeof startCore>[1] = {}) {
   for (const topic of ["meetings", "mailbox", "handedPickles", "cronJobs"] as const) page.client.subscribe(topic, () => {});
   return { host, page };
 }
+const DAILY = { id: "j", name: "daily-brief", displayName: "daily-brief", status: "active", enabled: true, hasGuard: false, schedule: "0 9 * * *", nextRunAt: LATER, session: { id: "pi-1", pickleSessionId: "p1" } };
+const cronJobs = (jobs: object[], part: object = {}) => ({ type: "cronJobsSnapshot", id: "e", protocolVersion: PROTOCOL_VERSION, timestamp: AT, state: "jobs", cronDir: "/cron", scheduler: "host", jobs, ...part });
 const result = (part: object) => ({ type: "meetingCommandResult", ...part });
 
 describe("the meetings topic", () => {
@@ -262,10 +265,40 @@ describe("scheduled jobs", () => {
   it("are unknown until a Host sends them", async () => {
     const { host, page } = await started();
     expect(state(page, "cronJobs")).toEqual({ snapshot: null });
-    const job = { id: "j", name: "brief", status: "active", isEnabled: true };
-    host.broadcast({ type: "cronJobsSnapshot", state: "jobs", jobs: [job], folder: "/cron" });
+    host.broadcast(cronJobs([{ ...DAILY, displayName: "Morning brief", lastRunAt: LATER, lastRunStartedAt: AT, blocker: { reason: "failingGuard", guard: "./check.sh", streak: 3, since: AT } }]));
     await until("they came", () => state(page, "cronJobs").snapshot !== null);
-    expect(state(page, "cronJobs").snapshot).toEqual({ state: "jobs", jobs: [job], folder: "/cron" });
+    expect(state(page, "cronJobs").snapshot).toEqual({ state: "jobs", folder: "/cron", jobs: [{
+      id: "j", name: "daily-brief", promptTitle: "Morning brief", status: "active", isEnabled: true, hasGuard: false, schedule: "0 9 * * *", nextRunAt: Date.parse(LATER), lastRunAt: Date.parse(LATER), lastRunStartedAt: Date.parse(AT),
+      session: { sessionId: "pi-1", pickleId: "p1" }, blocker: { reason: "failingGuard", guardCommand: "./check.sh", streak: 3, since: Date.parse(AT) },
+    }] });
+  });
+
+  // parity: P22-214
+  it("are marked on the dock's row of the Pickle they go to, but not when they will not run", async () => {
+    const { host, page } = await started();
+    page.client.subscribe("dock", () => {});
+    const off = [{ ...DAILY, id: "off", enabled: false, status: "disabled" }, { ...DAILY, id: "done", status: "completed" }, { ...DAILY, id: "elsewhere", session: { id: "pi-2" } }, { ...DAILY, id: "user", session: undefined }];
+    host.broadcast(cronJobs([DAILY, { ...DAILY, id: "once", schedule: undefined, nextRunAt: undefined, runAt: AT }, ...off]));
+    await until("the row has them", () => state(page, "dock").rows.p1?.cronRuns !== undefined);
+    expect(state(page, "dock").rows.p1!.cronRuns).toEqual([{ id: "j", name: "daily-brief", nextRunAt: LATER, schedule: "0 9 * * *" }, { id: "once", name: "daily-brief", nextRunAt: AT, once: true }]);
+    // A half-written file keeps the last good marks: the Host sends the jobs along.
+    host.broadcast(cronJobs([DAILY], { state: "malformed" }));
+    await until("one is left", () => state(page, "dock").rows.p1?.cronRuns?.length === 1);
+    host.broadcast(cronJobs([], { state: "empty" }));
+    await until("none is left", () => state(page, "dock").rows.p1?.cronRuns === undefined);
+  });
+
+  it("ask the Host under its own command names and pass its refusals on", async () => {
+    const { host, page } = await started();
+    answerWith(host, {
+      readCronRuns: ({ start, end }) => ({ type: "cronJobsResult", result: { kind: "runs", jobs: [{ id: `${start as string} ${end as string}`, executions: [{ at: AT, exitCode: null }, { at: LATER, exitCode: 2 }], historyTruncated: true }] } }),
+      readCronJobInstructions: ({ runAt }) => ({ type: "cronJobsResult", result: runAt === undefined ? { kind: "instructions", state: "tooLarge", isHistorical: false } : { kind: "instructions", state: "loaded", text: "# Then", isHistorical: true } }),
+      createCronJobFolder: () => ({ type: "error", code: "cronJobFolderIsFile", message: "There is a file at this path." }),
+    });
+    expect(await run(page, "cron.runs", { from: AT, to: LATER })).toEqual({ jobs: [{ jobId: `${AT} ${LATER}`, executions: [{ at: Date.parse(AT) }, { at: Date.parse(LATER), exitCode: 2 }], isTruncated: true }] });
+    expect(await run(page, "cron.instructions", { jobId: "j" })).toEqual({ state: "tooLarge" });
+    expect(await run(page, "cron.instructions", { jobId: "j", ranAt: AT })).toEqual({ state: "loaded", text: "# Then", isHistorical: true });
+    expect(await page.client.command("cron.createFolder", { jobId: "j" })).toMatchObject({ ok: false, error: { code: "cronJobFolderIsFile" } });
   });
 });
 

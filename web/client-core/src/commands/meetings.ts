@@ -1,10 +1,11 @@
 /** The Hub's Meetings and Calendar pages: one command per button, each the Host's own (`agentd/src/host/meeting-protocol.ts`). */
 import { z } from "zod";
 import type { MeetingDetail } from "@src/domain/meeting";
+import { CronJobsResultSchema, type CronJobsResult } from "@src/host/cron-jobs/cron-jobs-protocol";
 import { MeetingCommandSchema, type MeetingCommand } from "@src/host/meeting-protocol";
 import type { HostFrame } from "../host/host-client";
 import type { CommandName, MeetingChanges } from "../page/protocol";
-import { ask, CommandRefusal, Id, type CommandContext, type Row, type Rows } from "./context";
+import { ask, CommandRefusal, Id, Nothing, type CommandContext, type Row, type Rows } from "./context";
 
 /** An import copies the file before it answers (P11-010). */
 const MEETING_TIMEOUT_MS = 90_000;
@@ -50,6 +51,15 @@ function argsOf(type: MeetingCommand["type"]): z.ZodObject {
   const option = MeetingCommandSchema.options.find((one) => one.shape.type.value === type)!;
   return z.strictObject(Object.fromEntries(Object.entries(option.shape).filter(([key]) => !ENVELOPE.has(key))) as z.ZodRawShape);
 }
+
+const IsoTime = z.string().refine((text) => !Number.isNaN(Date.parse(text)), "not a time").transform((text) => new Date(text).toISOString());
+
+async function readCron(context: CommandContext, command: CronJobsRead, signal: AbortSignal): Promise<CronJobsResult> {
+  const parsed = CronJobsResultSchema.safeParse((await ask(context, command, { signal, reply: "cronJobsResult", timeoutMs: CRON_TIMEOUT_MS })).result);
+  if (!parsed.success) throw new CommandRefusal("noReply", "The Host's answer about the scheduled jobs could not be read.");
+  return parsed.data;
+}
+type CronJobsRead = { type: "readCronRuns"; start: string; end: string } | { type: "readCronJobInstructions"; cronJobId: string; runAt?: string };
 
 type Answer = HostFrame & { meeting?: MeetingDetail };
 
@@ -107,6 +117,36 @@ export const MEETING_ROWS: Rows<MeetingRow> = {
       const { calendarEvents } = await read(context, { type: "listCalendarEvents", ...args }, signal);
       if (!calendarEvents) throw new CommandRefusal("noReply", "The Host answered without events.");
       return calendarEvents as never;
+    },
+  },
+  "cron.runs": {
+    args: z.object({ from: IsoTime, to: IsoTime }),
+    run: async ({ from, to }, context, signal) => {
+      const result = await readCron(context, { type: "readCronRuns", start: from, end: to }, signal);
+      if (result.kind !== "runs") throw new CommandRefusal("noReply", "The Host answered without runs.");
+      return { jobs: result.jobs.map(({ id, executions, historyTruncated }) => ({ jobId: id, isTruncated: historyTruncated, executions: executions.map(({ at, exitCode }) => ({ at: Date.parse(at), ...(exitCode === null ? {} : { exitCode }) })) })) };
+    },
+  },
+  "cron.instructions": {
+    args: z.object({ jobId: Id, ranAt: IsoTime.optional() }),
+    run: async ({ jobId, ranAt }, context, signal) => {
+      const result = await readCron(context, { type: "readCronJobInstructions", cronJobId: jobId, ...(ranAt === undefined ? {} : { runAt: ranAt }) }, signal);
+      if (result.kind !== "instructions") throw new CommandRefusal("noReply", "The Host answered without instructions.");
+      return result.state === "loaded" ? { state: "loaded", text: result.text ?? "", isHistorical: result.isHistorical } : { state: result.state };
+    },
+  },
+  "cron.refresh": {
+    args: Nothing,
+    run: async (_args, context) => {
+      await context.host.request({ type: "refreshCronJobs" }, { timeoutMs: CRON_TIMEOUT_MS });
+      return null;
+    },
+  },
+  "cron.createFolder": {
+    args: z.object({ jobId: Id }),
+    run: async ({ jobId }, context) => {
+      await context.host.send({ type: "createCronJobFolder", cronJobId: jobId }, { timeoutMs: CRON_TIMEOUT_MS });
+      return null;
     },
   },
   "cron.remove": {

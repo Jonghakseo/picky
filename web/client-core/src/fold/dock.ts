@@ -5,7 +5,7 @@ import type { DockLayout } from "@src/host/dock-layout-policy";
 import { DockLayoutSnapshotEventSchema } from "@src/host/dock-layout-protocol";
 import { PickleFoldersSnapshotEventSchema } from "@src/host/pickle-folders-protocol";
 import type { HostFrame } from "../host/host-client";
-import type { ArchivedRow, DockEntry, DockRow, DockState, PickleFolders } from "../page/protocol";
+import type { ArchivedRow, CronRun, DockEntry, DockRow, DockState, PickleFolders } from "../page/protocol";
 import { shortText } from "../topics/newest";
 import { metaOf, type HeldSession, type Sessions } from "./sessions";
 
@@ -23,11 +23,11 @@ export class Dock {
   private layout?: Kept<DockLayout>;
   private folders?: Kept<PickleFolders>;
   private live = false;
-  private readonly rows = new Map<string, { session: HeldSession; unread: boolean; row: DockRow }>();
+  private readonly rows = new Map<string, { session: HeldSession; unread: boolean; cronRuns: CronRun[] | undefined; row: DockRow }>();
   private archivedKey = "";
   private archivedVersion = 0;
 
-  constructor(private readonly sessions: Sessions, private readonly isUnread: (sessionId: string) => boolean) {}
+  constructor(private readonly sessions: Sessions, private readonly isUnread: (sessionId: string) => boolean, private readonly cronRunsOf: (sessionId: string) => CronRun[] | undefined = () => undefined) {}
 
   /** Takes the Host's own dock frames; returns false for any other. */
   receive(frame: HostFrame): boolean {
@@ -133,9 +133,10 @@ export class Dock {
     const session = this.sessions.get(sessionId)!;
     const unread = this.isUnread(sessionId);
     const held = this.rows.get(sessionId);
-    if (held && held.session === session && held.unread === unread) return held.row;
-    const row = dockRow(session, unread);
-    this.rows.set(sessionId, { session, unread, row });
+    const cronRuns = this.cronRunsOf(sessionId);
+    if (held && held.session === session && held.unread === unread && held.cronRuns === cronRuns) return held.row;
+    const row = { ...dockRow(session, unread), ...(cronRuns ? { cronRuns } : {}) };
+    this.rows.set(sessionId, { session, unread, cronRuns, row });
     return row;
   }
 }

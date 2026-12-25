@@ -49,7 +49,7 @@ export interface MailboxState {
   usage: InboxUsage | null;
 }
 
-/** Times are milliseconds since 1970. */
+/** A job as the Host lists it (`cronJobsSnapshot`), in the pages' words. Times are milliseconds since 1970. */
 export interface CronJobSummary {
   id: string;
   name: string;
@@ -66,16 +66,25 @@ export interface CronJobSummary {
   createdAt?: number;
   promptFile?: string;
   promptTitle?: string;
-  session?: { sessionId?: string; sessionFile?: string };
+  /** `pickleId`: the Pickle that keeps the session. */
+  session?: { sessionId?: string; sessionFile?: string; pickleId?: string };
   hasGuard?: boolean;
   blocker?: { reason: "missingFolder" | "failingGuard"; cwd?: string; guardCommand?: string; lastError?: string; streak: number; since?: number; lastCheck?: number };
 }
 export interface CronJobsSnapshot {
   state: "jobs" | "missing" | "empty" | "malformed" | "unsupportedVersion" | "unreadable";
+  /** With `malformed` and `unreadable` the ones last read well. */
   jobs: CronJobSummary[];
   /** Cron's own folder. */
   folder: string;
 }
+export interface CronJobRuns {
+  jobId: string;
+  /** Without an exit code the run left no result: never a success. */
+  executions: Array<{ at: number; exitCode?: number }>;
+  isTruncated: boolean;
+}
+export type CronInstructions = { state: "loaded"; text: string; isHistorical: boolean } | { state: "missing" | "unreadable" | "unsafePath" | "tooLarge" };
 /** Null while the Host has not said anything about Cron's jobs. */
 export interface CronJobsState {
   snapshot: CronJobsSnapshot | null;
@@ -168,6 +177,14 @@ export interface HubHomeCommands extends MeetingChangeCommands {
   "mailbox.remove": { args: { itemId: string }; result: Done };
   /** One of the item's own attachments, in its program or in the file manager. */
   "mailbox.openAttachment": { args: { itemId: string; path: string; reveal?: boolean }; result: Done };
+  /** The runs that really were, from `from` up to `to`, of the jobs that have some. `isTruncated`: there were more than the Host reads. */
+  "cron.runs": { args: { from: string; to: string }; result: { jobs: CronJobRuns[] } };
+  /** What the job is told to do; with `ranAt` what it was told in that run, or today's words with `isHistorical` false. */
+  "cron.instructions": { args: { jobId: string; ranAt?: string }; result: CronInstructions };
+  /** Reads Cron's files again now; the topic carries what changed. */
+  "cron.refresh": { args: Record<string, never>; result: Done };
+  /** Makes the working folder a blocked job lost, empty. Refused with `cronJobFolderNotMissing`, `...IsFile`, or `...Failed`. */
+  "cron.createFolder": { args: { jobId: string }; result: Done };
   /** Its files stay. Refused with `running`, `notFound`, `unreadable`, or `unavailable`. */
   "cron.remove": { args: { jobId: string }; result: Done };
   /** Messages of the main conversation older than what `main` carries, oldest first: the ones right before `before`. */

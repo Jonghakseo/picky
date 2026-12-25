@@ -3,8 +3,9 @@ import type { InboxItemSummary, InboxUsage } from "@src/domain/inbox";
 import type { MeetingDetail } from "@src/domain/meeting";
 import type { MainDelegationDecision } from "@src/features/main-tasks/schema";
 import type { HostFrame } from "../host/host-client";
-import type { CronJobsSnapshot, HandedPicklesState, HubHomeTopicStates, MailboxState, MeetingState, MeetingTopic } from "../page/protocol";
+import type { HandedPicklesState, HubHomeTopicStates, MailboxState, MeetingState, MeetingTopic } from "../page/protocol";
 import { HostList } from "../topics/first-of";
+import { CronJobs } from "./cron-jobs";
 import { Meetings } from "./meetings";
 import { metaOf, type HeldSession } from "./sessions";
 
@@ -25,7 +26,7 @@ export class HubHome {
   private mailbox = new HostList<InboxItemSummary>(MAILBOX_SHARE);
   private mailboxRevision = -1;
   private usage: InboxUsage | null = null;
-  private cron: CronJobsSnapshot | null = null;
+  readonly cron = new CronJobs();
 
   constructor(private readonly handlers: HubHomeHandlers) {
     this.meetings = new Meetings({
@@ -43,7 +44,7 @@ export class HubHome {
     switch (topic) {
       case "meetings": return this.meetings.state();
       case "mailbox": return this.mailboxState();
-      case "cronJobs": return { snapshot: this.cron };
+      case "cronJobs": return { snapshot: this.cron.snapshot };
       case "handedPickles": return this.handedPickles();
       default: return this.meetings.detail(topic.slice("meeting/".length));
     }
@@ -63,11 +64,7 @@ export class HubHome {
     this.meetings.receive(frame);
     switch (frame.type) {
       case "inboxSnapshot": return this.replaceMailbox(frame as HostFrame & { revision: number; items: InboxItemSummary[]; usage: InboxUsage });
-      case "cronJobsSnapshot": {
-        const { state, jobs, folder } = frame as HostFrame & CronJobsSnapshot;
-        this.cron = { state, jobs, folder };
-        return this.handlers.onChanged("cronJobs");
-      }
+      case "cronJobsSnapshot": return this.cron.receive(frame) ? this.handlers.onChanged("cronJobs") : undefined;
       case "mainTasksUpdated": return this.handlers.onChanged("handedPickles");
     }
   }

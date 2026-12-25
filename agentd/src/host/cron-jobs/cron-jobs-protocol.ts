@@ -49,6 +49,8 @@ export const CronJobSchema = z.object({
   nextRunAt: isoTimestamp.optional(),
   lastRunAt: isoTimestamp.optional(),
   completedAt: isoTimestamp.optional(),
+  /** When the run that `lastRunAt` ended has begun, from its log's name. */
+  lastRunStartedAt: isoTimestamp.optional(),
   createdAt: isoTimestamp.optional(),
   lastExitCode: z.number().int().optional(),
   /** It checks a command first, so a planned time can pass without a run. */
@@ -67,7 +69,7 @@ export type CronExecution = z.infer<typeof CronExecutionSchema>;
 export const CronJobsCommandSchema = z.discriminatedUnion("type", [
   /** Reads the files again; answered with a snapshot that carries the command's id, then an ack. */
   CommandBaseSchema.extend({ type: z.literal("refreshCronJobs") }),
-  /** The real runs from `start` up to `end`. */
+  /** The real runs from `start` up to `end`. Answered with `cronJobsResult`, then an ack, as is the next one. */
   CommandBaseSchema.extend({ type: z.literal("readCronRuns"), start: isoTimestamp, end: isoTimestamp }),
   /** A job's instructions; with `runAt` the ones that run had. */
   CommandBaseSchema.extend({ type: z.literal("readCronJobInstructions"), cronJobId: IdSchema, runAt: isoTimestamp.optional() }),
@@ -106,7 +108,7 @@ export const CronJobsResultSchema = z.discriminatedUnion("kind", [
 export type CronJobsResult = z.infer<typeof CronJobsResultSchema>;
 export const CronJobsResultEventSchema = EventBaseSchema.extend({ type: z.literal("cronJobsResult"), commandId: z.string(), result: CronJobsResultSchema });
 
-export const CronJobsErrorCodeSchema = z.enum(["cronJobsNotRegistered", "cronJobNotFound", "cronJobFolderNotMissing", "cronJobFolderIsFile", "cronJobFolderFailed"]);
+export const CronJobsErrorCodeSchema = z.enum(["cronJobsNotRegistered", "cronJobNotFound", "cronJobFolderNotMissing", "cronJobFolderIsFile", "cronJobFolderFailed", "cronJobsFailed"]);
 export type CronJobsErrorCode = z.infer<typeof CronJobsErrorCodeSchema>;
 
 export const CRON_JOBS_COMMAND_TYPES: ReadonlySet<string> = new Set(CronJobsCommandSchema.options.map((option) => option.shape.type.value as string));

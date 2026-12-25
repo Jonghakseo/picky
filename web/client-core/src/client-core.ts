@@ -14,7 +14,7 @@ import { Drafts, MAIN_DRAFT_ID } from "./drafts";
 import { FileAccess, type Conversation } from "./files";
 import { Dock } from "./fold/dock";
 import { HubRecords } from "./fold/hub-records";
-import { HubHome } from "./fold/hub-home";
+import { HubHome, type HubHomeTopic } from "./fold/hub-home";
 import { MainConversation } from "./fold/main-conversation";
 import { NoticeBoards } from "./fold/notice-boards";
 import { liveLine, PresenceLines } from "./fold/presence-line";
@@ -157,7 +157,7 @@ export class ClientCore {
     this.hubRecords = this.makeHubRecords();
     this.presenceLines = new PresenceLines((sessionId) => this.hub.touch(`session/${sessionId}`));
     this.hubHome = new HubHome({
-      onChanged: (topic) => this.hub.touch(topic),
+      onChanged: (topic) => this.hubHomeChanged(topic),
       isWatched: (topic) => this.hub.isWatched(topic),
       readMeeting: (meetingId) => readMeeting(this.host, meetingId),
       decisions: () => this.main.state().decisions,
@@ -210,7 +210,7 @@ export class ClientCore {
       onListed: (outcome) => this.sessionsListed(outcome),
       onStalled: (sessionId) => this.sessionStalled(sessionId),
     }, this.log, recoveryDeadlineMs);
-    this.dock = new Dock(this.sessions, (sessionId) => this.isUnread(sessionId));
+    this.dock = new Dock(this.sessions, (sessionId) => this.isUnread(sessionId), (sessionId) => this.hubHome.cron.runsOf(sessionId));
     this.host = new HostClient({
       supportDir: options.supportDir,
       registration: () => registrationFor({ presenter: this.presenter !== undefined, shell: options.shell !== undefined, voice: this.hasNative, vault: this.showsVault }),
@@ -577,6 +577,12 @@ export class ClientCore {
     // Another run of the Host may have other plugins.
     this.slashCommands.invalidateAll();
     this.dock.setLive(true);
+  }
+
+  private hubHomeChanged(topic: HubHomeTopic): void {
+    this.hub.touch(topic);
+    // The dock's rows show the next run of a job.
+    if (topic === "cronJobs") this.hub.touch("dock");
   }
 
   private receive(frame: HostFrame): void {

@@ -53,8 +53,8 @@ export function relativeTime(at: string, now: number, locale: string): string {
   return new Intl.RelativeTimeFormat(locale, { numeric: "always" }).format(Math.trunc(seconds / unit[1]), unit[0]);
 }
 
-export function scheduleText(row: Pick<DockRow, "nextScheduledAt">, now: number, locale: string): string | undefined {
-  const next = nextSchedule(row.nextScheduledAt ? { nextScheduledMessageAt: row.nextScheduledAt } : {}, now);
+export function scheduleText(row: Pick<DockRow, "nextScheduledAt" | "cronRuns">, now: number, locale: string): string | undefined {
+  const next = nextSchedule({ ...(row.nextScheduledAt ? { nextScheduledMessageAt: row.nextScheduledAt } : {}), ...(row.cronRuns ? { cronRuns: row.cronRuns } : {}) }, now);
   return next ? nextScheduleText(next, now, locale) : undefined;
 }
 

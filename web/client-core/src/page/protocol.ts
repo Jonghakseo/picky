@@ -191,7 +191,19 @@ export interface DockRow {
   backgroundWork: boolean;
   backgroundAttention: number;
   todo?: { done: number; total: number };
+  /** The next timed message. */
   nextScheduledAt?: string;
+  /** Scheduled jobs that will hand their instructions to this Pickle. One whose time has passed may still be among them. */
+  cronRuns?: CronRun[];
+}
+
+/** The next run of one job. `schedule` is absent for a one-time run. */
+export interface CronRun {
+  id: string;
+  name: string;
+  nextRunAt: string;
+  schedule?: string;
+  once?: boolean;
 }
 
 export interface DockGroup {

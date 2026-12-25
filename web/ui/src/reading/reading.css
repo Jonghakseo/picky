@@ -73,8 +73,17 @@
 /* A report's words keep to a column. A diagram may be wider: both then start at its left, and the whole stands in the middle. */
 .rd-report { --rd-column: calc(720px * var(--rd-scale)); width: fit-content; min-width: min(100%, var(--rd-column)); margin: 0 auto; }
 .rd-report > :not(table) { max-width: var(--rd-column); }
-.rd-report > .rd-diagram { --hud-font-scale: var(--rd-scale); max-width: 100%; }
-.rd .rd-diagram .md-mermaid { margin: 0; }
+.rd-report > .rd-diagram { max-width: 100%; }
+/* `PickyMermaidDiagramView.Style.report`: the drawing and its source at 14, the caption at 12. The room draws at 12 for a scale of 1. The
+   frame, its insets and the lines keep their size at every zoom. A drag that selects the words around it leaves the drawing out. */
+.rd-report > .rd-diagram { --hud-font-scale: calc(var(--rd-scale) * 14 / 12); }
+.rd .rd-diagram .md-mermaid { margin: 0; border-radius: var(--ds-radius-surface); }
+.rd .rd-diagram .md-mermaid-caption { min-height: 0; padding: 7px 12px; }
+.rd .rd-diagram :is(.md-mermaid-kind, .md-mermaid-toggle) { padding: 0; font: 500 calc(12px * var(--rd-scale)) var(--hud-font-family); line-height: 1.25; }
+.rd .rd-diagram .md-mermaid-scroll { padding: 6px 12px 12px; }
+.rd .rd-diagram .md-mermaid-source { font: 400 calc(14px * var(--rd-scale)) var(--hud-font-family-mono); line-height: 1.2; }
+.rd .rd-diagram .mm-stroke { vector-effect: non-scaling-stroke; }
+.rd .rd-diagram :is(.md-mermaid-caption, .md-mermaid-svg), .rd .rd-diagram :is(.md-mermaid-caption, .md-mermaid-svg) * { user-select: none; }
 
 /* Its menu, where the window has none of its own (text-menu.tsx) */
 .rd-menu { position: fixed; inset: auto; box-sizing: border-box; min-width: 140px; max-width: calc(100vw - 16px); margin: 0; padding: 4px; border: 1px solid var(--ds-color-border-subtle); border-radius: 8px; background: var(--ds-color-surface1); box-shadow: var(--picky-hud-shadow-floating-panel); font: 400 calc(12px * var(--hud-font-scale, 1)) var(--hud-font-family); color: var(--ds-color-text-primary); }

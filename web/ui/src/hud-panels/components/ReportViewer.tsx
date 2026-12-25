@@ -10,10 +10,14 @@ import { ReadingDocument } from "../../reading/ReadingDocument";
 import { t } from "../copy";
 import { matchingBlocks, OUTLINE_PUSHED_FROM, outlineOf, sameBlock, sectionSummary, stepMatch, tabTitle, zoomed, type OutlineEntry, type ReportBlock, type ReportDocument } from "../model/report";
 import { panelStyle } from "../pending-tokens";
-import { classes, hasCommand, isTyping, keepKeyboard, MenuButton, PanelHeader, ToolButton, ToolDivider, useCopy, useWindowKeyboard, type BackAction, type PanelActions } from "./parts";
+import { glide } from "./glide";
+import { classes, commandKey, hasCommand, isTyping, keepKeyboard, MenuButton, PanelHeader, ToolButton, ToolDivider, useCopy, useWindowKeyboard, type BackAction, type PanelActions } from "./parts";
 
 /** Kept by the page for every report, and across restarts. */
 export interface ReportPreferences { zoom: number; showsOutline: boolean }
+
+/** What was being read: the block at the top, how far it was from the edge, and the blocks it was one of. */
+export interface ReadingPlace { id: string; index: number; offset: number; blocks: ReportBlock[] }
 
 interface ViewerProps {
   document: ReportDocument;
@@ -24,6 +28,8 @@ interface ViewerProps {
   onRevealFile(): void;
   /** Opens a path the text names. */
   onOpenPath(path: string): void;
+  /** Outlives the viewer: the same report opens again where the reader was (`PickyReportSidePanelContent`). */
+  place?: { current: ReadingPlace | undefined };
 }
 
 export interface ReportPanelProps extends ViewerProps { back?: BackAction | undefined; onDetach(): void; onClose(): void }
@@ -99,22 +105,29 @@ const NOWHERE = { current: null };
 /** A list's items are blocks of their own, as on the Mac. */
 const BLOCKS = ":scope > :not(ul, ol), :scope > :is(ul, ol) > li";
 const blockNodes = (body: HTMLElement | null): HTMLElement[] => [...(body?.querySelector(".rd")?.querySelectorAll<HTMLElement>(BLOCKS) ?? [])];
-const blockOf = (node: HTMLElement): ReportBlock => ({ text: node.textContent ?? "", ...(/^H[1-3]$/.test(node.tagName) ? { level: Number(node.tagName[1]) } : {}) });
+/** What the block says: a diagram by its source and not by its drawing, a table with its cells apart (`PickyReportBlockPresentation.plainText`). */
+function textOf(node: Node): string {
+  if (!(node instanceof HTMLElement)) return node.textContent ?? "";
+  if (node.dataset.source !== undefined) return node.dataset.source;
+  if (node.tagName === "BR") return "\n";
+  return [...node.childNodes].map(textOf).join(/^(?:TABLE|THEAD|TBODY|TR)$/.test(node.tagName) ? " " : "");
+}
+const blockOf = (node: HTMLElement): ReportBlock => ({ text: textOf(node), ...(/^H[1-3]$/.test(node.tagName) ? { level: Number(node.tagName[1]) } : {}) });
 
-function ReportViewer({ document: report, preferences, onPreferences, actions, onRevealFile, onOpenPath, onClose, isWindow = false, chrome }: ViewerProps & { onClose(): void; isWindow?: boolean; chrome: (tools: JSX.Element, outline: OutlineEntry[]) => JSX.Element }): JSX.Element {
+function ReportViewer({ document: report, preferences, onPreferences, actions, onRevealFile, onOpenPath, onClose, isWindow = false, chrome, place: kept }: ViewerProps & { onClose(): void; isWindow?: boolean; chrome: (tools: JSX.Element, outline: OutlineEntry[]) => JSX.Element }): JSX.Element {
   const [blocks, setBlocks] = useState<ReportBlock[]>([]);
   const [query, setQuery] = useState<string | undefined>(undefined);
   const [match, setMatch] = useState(0);
   const [active, setActive] = useState<number | undefined>(undefined);
   const [width, setWidth] = useState(0);
-  const [isCopied, copy] = useCopy(actions.copyText);
+  const [isCopied, copy] = useCopy(actions.copyText, `${report.id}\n${report.markdown}`);
   const root = useRef<HTMLDivElement>(null);
   useWindowKeyboard(isWindow ? root : NOWHERE);
   const scroller = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  /** What was being read: the block at the top, how far it was from the edge, and the blocks it was one of. */
-  const place = useRef<{ id: string; index: number; offset: number; blocks: ReportBlock[] } | undefined>(undefined);
+  const own = useRef<ReadingPlace | undefined>(undefined);
+  const place = kept ?? own;
 
   const outline = outlineOf(blocks);
   const hasOutline = outline.length >= 2;
@@ -125,7 +138,8 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
   const track = (): void => {
     const edge = scroller.current!.getBoundingClientRect().top;
     const tops = blockNodes(body.current).map((node) => node.getBoundingClientRect().top - edge);
-    if (tops.length === 0) return;
+    // Before the blocks are read there is no place yet, and one that was kept must not be lost.
+    if (tops.length === 0 || blocks.length === 0) return;
     const index = tops.reduce((best, top, at) => (Math.abs(top) < Math.abs(tops[best]!) ? at : best), 0);
     place.current = scroller.current!.scrollTop <= 0 ? undefined : { id: report.id, index, offset: tops[index]!, blocks };
     const headings = outline.filter((entry) => tops[entry.block]! <= 16);
@@ -153,7 +167,13 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
     track();
   }, [blocks]);
   // Another message starts at the top.
-  useLayoutEffect(() => { place.current = undefined; scroller.current!.scrollTop = 0; }, [report.id]);
+  useLayoutEffect(() => {
+    if (place.current?.id === report.id) return;
+    place.current = undefined;
+    scroller.current!.scrollTop = 0;
+  }, [report.id]);
+  // Another text, or the same one written anew, is searched from its start.
+  useLayoutEffect(() => setMatch(0), [report.id, report.markdown]);
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry!.contentRect.width)));
     observer.observe(root.current!);
@@ -167,10 +187,19 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
       else delete node.dataset.match;
     }
   });
-  const scrollTo = (index: number, block: ScrollLogicalPosition): void => blockNodes(body.current)[index]?.scrollIntoView({ block, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  useEffect(() => { if (current !== undefined) scrollTo(current, "center"); }, [current]);
+  const stopGlide = useRef<() => void>(() => {});
+  useEffect(() => () => stopGlide.current(), []);
+  const scrollTo = (index: number, at: "start" | "center"): void => {
+    const node = blockNodes(body.current)[index]?.getBoundingClientRect();
+    if (!node) return;
+    const view = scroller.current!;
+    stopGlide.current();
+    stopGlide.current = glide(view, view.scrollTop + node.top - view.getBoundingClientRect().top - (at === "center" ? (view.clientHeight - node.height) / 2 : 0));
+  };
+  const currentMatch = current === undefined ? undefined : `${report.id}:${current}:${blocks[current]!.text}`;
+  useEffect(() => { if (current !== undefined) scrollTo(current, "center"); }, [currentMatch]);
 
-  const openSearch = (): void => { setQuery((held) => held ?? ""); requestAnimationFrame(() => field.current?.select()); };
+  const openSearch = (): void => { setQuery((held) => held ?? ""); setMatch(0); requestAnimationFrame(() => field.current?.select()); };
   const closeSearch = (): void => { setQuery(undefined); setMatch(0); root.current?.focus({ preventScroll: true }); };
   const toggleOutline = (): void => {
     if (document.activeElement?.closest(".pn-outline")) root.current?.focus({ preventScroll: true });
@@ -180,7 +209,7 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (isTyping(event)) return;
-    const key = event.key.toLowerCase();
+    const key = commandKey(event);
     const command = hasCommand(event);
     if (event.key === "Escape" && query !== undefined) closeSearch();
     else if (event.key === "Escape" && showsOutline) toggleOutline();

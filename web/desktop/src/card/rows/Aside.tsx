@@ -6,7 +6,7 @@
  */
 import type { JSX } from "preact";
 import type { PickySessionMessage } from "@src/protocol";
-import { openReportHelp } from "@ui/hud-panels/model/report";
+import { openReportHelp, openReportSymbol } from "@ui/hud-panels/model/report";
 import { Icon } from "@ui/icon/Icon";
 import { t } from "@ui/i18n";
 import type { BubbleAsideProps } from "@ui/room/contract";
@@ -33,7 +33,7 @@ export function asideOf(context: RowContext): (props: BubbleAsideProps) => JSX.E
       <button
         type="button" class={`by-button is-report${isShown ? " is-shown-beside" : ""}`} data-side={panel ?? "none"} title={help} aria-label={help} aria-pressed={isShown}
         onClick={(event) => { event.stopPropagation(); onOpenAsReport(); }}
-      ><Icon name={panel === "left" ? "sidebar.left" : panel === "right" ? "sidebar.right" : "macwindow"} size={11} /></button>
+      ><Icon name={openReportSymbol(panel)} size={11} /></button>
     ) : null;
     if (side === "agent" && message.kind !== "agent_text") return <span class={`by-corner${message.customType === undefined ? " is-plain" : ""}`}>{report}</span>;
     const reply = onReply ? <button type="button" class="by-button is-reply" title={t("hud.message.reply")} aria-label={t("hud.message.reply")} onClick={onReply}><Icon name="arrowshape.turn.up.left" size={11} /></button> : null;

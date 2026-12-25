@@ -49,7 +49,16 @@ export function MermaidFrame({ source, layout, showsSource, onToggleSource }: Me
     if (!element) return;
     setFades(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
   };
-  useEffect(updateFade, [showsSource, layout]);
+  // Also when the bubble or the window gets narrower, or the text larger.
+  useEffect(() => {
+    const element = scroller.current!;
+    updateFade();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateFade);
+    observer.observe(element);
+    observer.observe(element.firstElementChild!);
+    return () => observer.disconnect();
+  }, [showsSource, layout]);
 
   const label = mermaidKindLabel(layout.kind);
   return (

@@ -7,7 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import type { PickySessionMessage, PickyToolActivity } from "@src/protocol";
 import type { PanelActions } from "@ui/hud-panels/components/parts";
-import { ReportPanel, type ReportPreferences } from "@ui/hud-panels/components/ReportViewer";
+import { ReportPanel, type ReadingPlace, type ReportPreferences } from "@ui/hud-panels/components/ReportViewer";
 import { SidePanel } from "@ui/hud-panels/components/SidePanel";
 import { ToolCallPanel } from "@ui/hud-panels/components/ToolCallPanel";
 import { WorkProcessPanel } from "@ui/hud-panels/components/WorkProcessPanel";
@@ -32,6 +32,9 @@ export function currentReport(document: ReportDocument, messages: readonly Picky
   const now = message && messageReport(document.sessionId, message, locale);
   return now && now.markdown !== document.markdown ? now : document;
 }
+
+/** Where the reader was in the last report beside a card, for as long as the dock's page is there: opened again, it is not at its start. */
+const lastPlace: { current: ReadingPlace | undefined } = { current: undefined };
 
 export interface SidePanelHostProps {
   source: PageSource;
@@ -83,7 +86,7 @@ export function SidePanelHost(props: SidePanelHostProps): JSX.Element {
           if (page.kind === "workProcess") return <WorkProcessPanel work={work} back={back} actions={actions} onOpenCall={(id) => props.onOpenCall(id, turn)} onDetach={() => { close(); props.openHistory(turn); }} onClose={close} />;
           if (page.kind === "report") {
             const document = currentReport(page.document, messages, locale);
-            return <ReportPanel document={document} back={back} preferences={props.preferences} onPreferences={props.onPreferences} actions={actions} onRevealFile={() => props.onRevealReport(document)} onOpenPath={props.onOpenPath} onDetach={() => { close(); props.openReportWindow(document); }} onClose={close} />;
+            return <ReportPanel document={document} place={lastPlace} back={back} preferences={props.preferences} onPreferences={props.onPreferences} actions={actions} onRevealFile={() => props.onRevealReport(document)} onOpenPath={props.onOpenPath} onDetach={() => { close(); props.openReportWindow(document); }} onClose={close} />;
           }
           const range = call?.range ?? {};
           return <ToolCallPanel tools={inTurn} entries={callEntries} selectedId={call?.id ?? ""} details={details} place={place} back={back} actions={actions} onSelect={props.onSelectCall} onDetach={() => { close(); props.openHistory(range); }} onClose={close} />;

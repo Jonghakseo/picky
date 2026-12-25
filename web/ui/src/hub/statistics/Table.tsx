@@ -1,7 +1,7 @@
 /** A table of fixed columns under a heading that stays, scrolling both ways inside at most 480 points. */
 import type { JSX } from "preact";
 import { classes, px } from "../components/environment";
-import { VirtualRows } from "./VirtualRows";
+import { HubVirtualRows } from "../components/virtual-rows";
 
 export interface Column<Row> {
   title: string;
@@ -20,7 +20,7 @@ export function StatisticsTable<Row>({ label, columns, rows, rowHeight, keyOf }:
     <div class="hb-card st-table" role="table" aria-label={label} aria-rowcount={rows.length + 1} tabIndex={0}>
       <div class="st-table-body" style={{ width: px(width) }}>
         <div class="st-table-head" role="row" aria-rowindex={1}>{columns.map((column) => <span key={column.title} role="columnheader" class="hb-selectable" {...cell(column)}>{column.title}</span>)}</div>
-        <VirtualRows keys={rows.map(keyOf)} estimate={rowHeight} scroller=".st-table">
+        <HubVirtualRows keys={rows.map(keyOf)} estimate={rowHeight} scroller=".st-table">
           {(index) => {
             const row = rows[index]!;
             return (
@@ -29,7 +29,7 @@ export function StatisticsTable<Row>({ label, columns, rows, rowHeight, keyOf }:
               </div>
             );
           }}
-        </VirtualRows>
+        </HubVirtualRows>
       </div>
     </div>
   );

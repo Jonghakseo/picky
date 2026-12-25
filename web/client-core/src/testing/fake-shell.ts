@@ -1,4 +1,5 @@
 import type { ShellWindow } from "../page/protocol";
+import type { PermissionId } from "../page/protocol-accounts";
 import type { FolderUse, ShellNotice, ShellPort, ShellVault } from "../shell/port";
 
 /** A shell that writes down what it was asked. */
@@ -67,6 +68,17 @@ export class FakeShell implements ShellPort, ShellVault {
   beep(): void {
     this.calls.push(["beep", undefined]);
   }
+
+  /** What the system allows; the test changes it as the user would in the system's settings. */
+  allowed: Array<{ id: PermissionId; isGranted: boolean }> = [];
+  permissionReads = 0;
+
+  permissions(): Promise<Array<{ id: PermissionId; isGranted: boolean }>> {
+    this.permissionReads += 1;
+    return this.fails ? Promise.reject(new Error(this.fails)) : Promise.resolve(this.allowed);
+  }
+
+  requestPermission = (id: PermissionId): Promise<void> => this.note("requestPermission", id);
 
   private note(name: string, value: unknown): Promise<void> {
     if (this.fails) return Promise.reject(new Error(this.fails));

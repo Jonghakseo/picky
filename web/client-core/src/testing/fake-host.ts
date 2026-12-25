@@ -147,6 +147,9 @@ export class FakeHost {
         reply(this.snapshot(command.sessionId as string, command.requestId as string));
       } else if (command.type === "listMainMessages") {
         reply({ type: "mainMessagesSnapshot", messages: [] });
+      } else if (command.type === "listMainAgentModels") {
+        // Somebody who has set Picky up.
+        reply({ type: "mainAgentModelsSnapshot", models: [{ provider: "anthropic", modelId: "claude" }] });
       }
       reply({ type: "ack", commandId: command.id });
     });

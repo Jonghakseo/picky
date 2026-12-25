@@ -142,7 +142,7 @@ function clientOrigin(hub) {
   return hub.rect;
 }
 
-const environment = { ...process.env, PICKY_APP_SUPPORT_DIR: support, PICKY_AGENTD_RUNTIME: "mock", PICKY_AGENTD_PORT: String(await freePort()), PI_CODING_AGENT_DIR: join(out, "pi-agent"), PICKY_DEFAULT_CWD: project, PICKY_MAIN_AGENT_CWD: project };
+const environment = { ...process.env, PICKY_APP_SUPPORT_DIR: support, PICKY_AGENTD_RUNTIME: "mock", PICKY_SKIP_ONBOARDING: "1", PICKY_AGENTD_PORT: String(await freePort()), PI_CODING_AGENT_DIR: join(out, "pi-agent"), PICKY_DEFAULT_CWD: project, PICKY_MAIN_AGENT_CWD: project };
 delete environment.PICKY_CHECK_KOFFI;
 function start(...args) {
   const child = spawn(join(app, "Picky.exe"), [`--remote-debugging-port=${debugPort}`, ...args], { env: environment, stdio: "ignore", detached: true });

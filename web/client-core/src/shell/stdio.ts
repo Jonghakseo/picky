@@ -5,6 +5,7 @@
 import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
 import { PAGE_ADDRESS } from "../bridge/page-server";
+import type { PermissionId } from "../page/protocol-accounts";
 import type { HostServiceState, CompletionNotice, ShellWindow } from "../page/protocol";
 import type { FolderUse, ShellNotice, ShellPort, ShellVault } from "./port";
 
@@ -25,6 +26,7 @@ export type ToShell =
   | { type: "stopped" };
 
 const Id = z.union([z.string(), z.number()]);
+const PermissionsSchema = z.array(z.object({ id: z.enum(["microphone", "accessibility", "screenRecording", "browserContent"]), isGranted: z.boolean() }));
 export const FromShellSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("answer"), id: z.number(), value: z.unknown().optional(), error: z.string().optional() }),
   z.object({ type: z.literal("presenter"), attached: z.boolean() }),
@@ -76,6 +78,9 @@ export class StdioShell implements ShellPort, ShellVault {
   chooseFile = async (options: { extensions: string[] }): Promise<string | null> => z.string().nullable().parse(await this.call("chooseFile", options, null) ?? null);
   verifyUser = async (request: { purpose: "show" | "copy"; itemName: string }): Promise<boolean> => await this.call("verifyUser", request, null) === true;
   copySecret = async (text: string): Promise<void> => { await this.call("copySecret", { text }); };
+
+  permissions = async (): ReturnType<ShellPort["permissions"]> => PermissionsSchema.parse(await this.call("permissions", {}));
+  requestPermission = async (id: PermissionId): Promise<void> => { await this.call("requestPermission", { id }); };
 
   showNotice(notice: ShellNotice): void {
     this.send({ type: "call", method: "showNotice", args: notice });

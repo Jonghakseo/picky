@@ -5,6 +5,10 @@ import { isNonSkillSlashCommand } from "@src/domain/slash-commands";
 import { parseUserBashInput } from "@src/domain/user-bash-format";
 import { commandClass } from "@src/host/command-classes";
 import type { DocumentSide } from "../documents/side";
+import type { Accounts } from "../fold/accounts";
+import type { Onboarding } from "../fold/onboarding";
+import { FINISH_SETUP } from "../fold/onboarding";
+import type { Permissions } from "../fold/permissions";
 import type { Drafts } from "../drafts";
 import type { Extensions } from "../extensions/side";
 import type { FileAccess } from "../files";
@@ -89,12 +93,20 @@ export interface CommandContext {
   extensions: Extensions;
   /** Reviews, reports, and tool histories in windows of their own. */
   documents: DocumentSide;
+  accounts: Accounts;
+  permissions: Permissions;
+  onboarding: Onboarding;
 }
 
 export class CommandRefusal extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
   }
+}
+
+/** Before anything the user sends from this desktop. While setup is unfinished it comes to the front, and nothing is captured or sent. */
+export function requireSetup({ onboarding, settings }: CommandContext): void {
+  if (!onboarding.admit()) throw new CommandRefusal("setupNeeded", FINISH_SETUP[settings.language]);
 }
 
 export const SESSION_COMMAND_TIMEOUT_MS = 60_000;

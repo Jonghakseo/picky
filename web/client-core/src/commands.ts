@@ -14,9 +14,10 @@ import { submissionTextWithAttachments } from "@src/gateway/submission-text";
 import type { PickyContextPacket } from "@src/protocol";
 import { ThinkingLevelSchema } from "@src/protocol-base";
 import { PickyReplyReferenceSchema, textWithReplyQuote, type PickyReplyReference } from "@src/protocol-reply-reference";
+import { ACCOUNT_ROWS } from "./commands/accounts";
 import { COMPOSER_ROWS } from "./commands/composer";
 import {
-  CommandRefusal, CREATED_SESSION_TIMEOUT_MS, EditedText, Folder, Id, isArchived, MAX_TEXT_CHARS, Nothing, OnSession, sendMessage, sendToHost, sendToSession,
+  CommandRefusal, CREATED_SESSION_TIMEOUT_MS, EditedText, Folder, Id, isArchived, MAX_TEXT_CHARS, Nothing, OnSession, requireSetup, sendMessage, sendToHost, sendToSession,
   sessionOrRefuse, type CommandContext, type Row, type Rows,
 } from "./commands/context";
 import { DOCUMENT_ROWS } from "./commands/documents";
@@ -129,11 +130,13 @@ const ROWS: Rows<CommandName> = {
   ...REMOTE_ROWS,
   ...DOCUMENT_ROWS,
   ...MEETING_SIDE_ROWS,
+  ...ACCOUNT_ROWS,
   "session.send": {
     args: OnSession.extend({
       kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional(), reviewComments: z.number().int().min(1).max(10_000).optional(),
     }),
     run: async ({ sessionId, kind, replyTo, inboxItem, reviewComments, ...message }, context) => {
+      requireSetup(context);
       const text = messageText(message);
       // `/name` is a label, not a message: sent as one it would start a sleeping Pickle's process.
       if (isNameSlashCommand(text)) return await sendToSession(context, { type: "renameSession", sessionId, title: text.trimStart().slice("/name".length).trim() });
@@ -373,6 +376,7 @@ const ROWS: Rows<CommandName> = {
       // It has a sentence to silence and a request to the daemon of its own.
       if (context.voice.running) context.voice.running.stopTurn();
       else await sendToHost(context, { type: "abortMainAgent" }, MAIN_TIMEOUT_MS);
+      context.onboarding.typed.stopped();
       // The daemon sends no event for a turn that was stopped.
       context.main.turnEnded();
       context.touch("main");
@@ -579,15 +583,21 @@ function openCard(context: CommandContext, sessionId: string, display: string | 
 
 /** `shownAs`: the line the conversation shows in the place of a text Picky wrote for the agent. */
 async function sendMain({ replyTo, meeting, inboxItem, ...message }: CommandArgs<"main.send">, context: CommandContext, shownAs?: string): Promise<CommandValue<"main.send">> {
+  requireSetup(context);
   const plain = textContext("text", replyTo, messageText(message), { ...(meeting ? { meeting } : {}), ...(inboxItem ? { inboxItem } : {}) });
   const packet = shownAs === undefined ? plain : { ...plain, displayTranscript: shownAs };
+  const { typed } = context.onboarding;
+  typed.began(packet.id);
+  typed.captured(packet.id, packet.id);
   const undoStart = context.main.turnStarted();
   context.touch("main");
   try {
     await sendToHost(context, { type: "routeTask", context: packet }, MAIN_TIMEOUT_MS);
+    typed.accepted(packet.id);
   } catch (error) {
     // Without an answer the turn may be running: its own events end it.
     if (!(error instanceof HostNoAnswerError)) {
+      typed.failed(packet.id, errorMessage(error));
       undoStart();
       context.touch("main");
     }

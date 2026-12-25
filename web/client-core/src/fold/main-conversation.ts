@@ -51,6 +51,11 @@ export class MainConversation {
     };
   }
 
+  /** Every kept message, oldest first. */
+  get all(): readonly MainMessage[] {
+    return this.messages;
+  }
+
   /** One kept message in full. */
   message(id: string): MainMessage | undefined {
     return this.messages.find((message) => message.id === id);

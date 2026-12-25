@@ -6,6 +6,7 @@
  * A method that rejects is shown to the page as a refused command.
  */
 import type { ShellWindow } from "../page/protocol";
+import type { PermissionId } from "../page/protocol-accounts";
 import type { Presenter } from "../notices";
 
 /** A system notification, in the user's language and ready to show. */
@@ -56,6 +57,10 @@ export interface ShellPort {
   beep?(): void;
   /** The system's own sound for it, over whatever plays. */
   playSound(sound: "alarm"): void;
+  /** Everything this system asks the user to allow Picky, in the order to show it, and whether it is allowed now. Asked again and again: it must cost nothing. */
+  permissions(): Promise<Array<{ id: PermissionId; isGranted: boolean }>>;
+  /** Has the system ask the user, or opens the page of its settings where this one is allowed. Done when that is on screen. */
+  requestPermission(id: PermissionId): Promise<void>;
 }
 
 /** A conversation card the user can really see: not on a hidden or minimized dock, not on another virtual desktop. */

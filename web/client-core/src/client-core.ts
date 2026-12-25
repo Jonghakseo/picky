@@ -14,12 +14,15 @@ import { DocumentSide } from "./documents/side";
 import { Drafts, MAIN_DRAFT_ID } from "./drafts";
 import { FileAccess, type Conversation } from "./files";
 import { AlarmRings } from "./fold/alarm-rings";
+import { Accounts } from "./fold/accounts";
 import { Dock } from "./fold/dock";
 import { HubRecords } from "./fold/hub-records";
 import { HubHome, type HubHomeTopic } from "./fold/hub-home";
 import { MeetingsSide } from "./meetings/side";
 import { MainConversation } from "./fold/main-conversation";
 import { NoticeBoards } from "./fold/notice-boards";
+import { Onboarding } from "./fold/onboarding";
+import { Permissions } from "./fold/permissions";
 import { liveLine, PresenceLines } from "./fold/presence-line";
 import { RewindUndo } from "./fold/rewind-undo";
 import { sessionList, sessionView } from "./fold/session-view";
@@ -75,6 +78,13 @@ export interface ClientCoreOptions {
   voice?: Partial<Pick<VoiceSideOptions, "clock" | "secrets" | "environment" | "makeVoice" | "makeTranscriber">>;
   /** The system's languages, best first. */
   systemLanguages?(): readonly string[];
+  /** The folder with the sample pages of the first-run setup. */
+  samplePages?: string;
+  /**
+   * `PICKY_FORCE_PERMISSIONS_MISSING=1` shows setup as if nothing were allowed. `PICKY_SKIP_ONBOARDING=1` leaves setup out and holds nothing
+   * back, for checks on the mock runtime, which has no model. Default: this process's.
+   */
+  environment?: NodeJS.ProcessEnv;
   /**
    * Hand an empty dock layout and folder list to a Host that has none, without which it refuses every change. The Host takes
    * only the first copy it is offered, so this is off unless the embedder knows that no Picky.app has a real one to hand over: the
@@ -83,7 +93,7 @@ export interface ClientCoreOptions {
   seedHostStores?: boolean;
   /** Whoever starts this client's own Host (`launcher/`). It reports through `hostServiceChanged`. */
   hostService?: HostService;
-  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number; archiveUndoMs?: number };
+  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number; archiveUndoMs?: number; permissionPollMs?: number };
   log?: Log;
 }
 
@@ -152,6 +162,9 @@ export class ClientCore {
   private readonly documents: DocumentSide;
   private readonly meetings: MeetingsSide;
   private native?: NativePort;
+  private readonly accounts: Accounts;
+  private readonly permissions: Permissions;
+  private readonly onboarding: Onboarding;
   private hasNative = false;
   /** A page can show waiting Vault uses. True until one was missed. */
   private showsVault = true;
@@ -175,7 +188,7 @@ export class ClientCore {
       session: (sessionId) => this.sessions.get(sessionId),
     });
     this.settings = new Settings(options.systemLanguages);
-    const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, archiveUndoMs, ...hostTiming } = options.timing ?? {};
+    const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, archiveUndoMs, permissionPollMs, ...hostTiming } = options.timing ?? {};
     this.presenter = options.presenter;
     if (options.shell) {
       this.desktop = new Desktop({
@@ -242,9 +255,27 @@ export class ClientCore {
     });
     this.meetings = this.makeMeetings();
     this.meetings.setPresenting(options.presenter !== undefined, undefined);
+    this.accounts = new Accounts({
+      host: this.host,
+      ...(options.shell ? { openUrl: (url: string) => options.shell!.openUrl(url) } : {}),
+      onChanged: () => this.hub.touch("accounts"),
+      onCredentialsChanged: () => this.onboarding.checkModels(),
+    });
+    this.permissions = new Permissions({
+      ...(options.shell ? { shell: options.shell } : {}),
+      onChanged: () => {
+        this.hub.touch("permissions");
+        this.onboarding.permissionsChanged();
+      },
+      forceMissing: (options.environment ?? process.env).PICKY_FORCE_PERMISSIONS_MISSING === "1",
+      ...(permissionPollMs === undefined ? {} : { pollMs: permissionPollMs }),
+      log: this.log,
+    });
+    this.onboarding = this.makeOnboarding();
     this.voice = this.makeVoice();
     this.voice.setPresenting(options.presenter !== undefined);
     this.alarmRings.listen(options.presenter !== undefined);
+    this.onboarding.setPresenting(options.presenter !== undefined);
     this.extensions = this.makeExtensions();
     this.documents = new DocumentSide({
       supportDir: options.supportDir, stores: this.stores, touch: (topic) => this.hub.touch(topic),
@@ -293,6 +324,9 @@ export class ClientCore {
       log: this.log,
       extensions: this.extensions,
       documents: this.documents,
+      accounts: this.accounts,
+      permissions: this.permissions,
+      onboarding: this.onboarding,
     };
   }
 
@@ -312,6 +346,7 @@ export class ClientCore {
     this.meetings.stop();
     this.voice.stop();
     this.extensions.stop();
+    this.permissions.setWatching(false);
     this.desktop?.stop();
     for (const page of this.pages) page.close();
     this.pages.clear();
@@ -339,6 +374,7 @@ export class ClientCore {
     this.meetings.setPresenting(presenter !== undefined, this.native);
     this.voice.setPresenting(presenter !== undefined);
     this.alarmRings.listen(presenter !== undefined);
+    this.onboarding.setPresenting(presenter !== undefined);
     if (!presenter) this.desktop?.presenterLeft();
     if (changesRegistration) this.host.reconnect("presenter changed");
   }
@@ -391,6 +427,22 @@ export class ClientCore {
     return new HubRecords({ send: (command) => this.sendQuietly(command), onChanged: (topic) => this.hub.touch(topic) });
   }
 
+  private makeOnboarding(): Onboarding {
+    const { shell, samplePages, environment = process.env } = this.options;
+    return new Onboarding({
+      isSkipped: environment.PICKY_SKIP_ONBOARDING === "1",
+      host: this.host,
+      accounts: this.accounts,
+      permissions: this.permissions,
+      messages: () => this.main.all,
+      ...(shell ? { openHub: () => this.desktop!.openWindow({ kind: "hub", page: "conversation" }), openFile: (path: string) => shell.openFile(path) } : {}),
+      ...(samplePages === undefined ? {} : { samplePages }),
+      language: () => this.settings.language,
+      onChanged: () => this.hub.touch("onboarding"),
+      log: this.log,
+    });
+  }
+
   private makeVoice(): VoiceSide {
     const { ui, options } = this;
     // Dictation and meetings share the user's limits at Groq.
@@ -425,6 +477,8 @@ export class ClientCore {
       },
       gesture: (event) => this.gesture(event),
       meeting: this.meetings.talkKey,
+      isReady: () => this.onboarding.admit(),
+      typed: this.onboarding.typed,
       replyRead: (contextId) => this.hubRecords.activity.replyRead(contextId),
       dictated: (draftId, text) => this.drafts.append(draftId, text),
     });
@@ -536,6 +590,9 @@ export class ClientCore {
       case "settings": return this.settings.state();
       case "voice": return this.voice.state();
       case "presentation": return this.presentation.state();
+      case "accounts": return this.accounts.state();
+      case "permissions": return this.permissions.state();
+      case "onboarding": return this.onboarding.state();
       case "hubActivity": case "vaultItems": case "vaultImport": return this.hubRecords.state(topic);
       case "alarms": case "github": case "inbox": case "vault": return this.boards.state(topic);
     }
@@ -614,6 +671,7 @@ export class ClientCore {
       this.sendQuietly({ type: "getCoreSettings" });
       this.boards.connected();
       this.extensions.connected();
+      this.onboarding.connected();
       return;
     }
     this.meetings.disconnected();
@@ -621,6 +679,7 @@ export class ClientCore {
     this.hubRecords.disconnected();
     this.hubHome.disconnected();
     this.extensions.disconnected();
+    this.onboarding.disconnected();
     this.sessions.disconnected();
     this.main.disconnected();
     this.dock.setLive(false);
@@ -648,6 +707,8 @@ export class ClientCore {
     if (!this.extensions.isOfRemoteTurn(frame)) this.presentation.receive(frame);
     this.hubHome.receive(frame);
     this.meetings.receive(frame);
+    this.onboarding.receive(frame);
+    if (this.accounts.receive(frame)) return;
     if (this.desktop?.receive(frame)) return;
     this.voice.receive(frame);
     if (this.settings.receive(frame)) return this.settingsChanged();
@@ -684,6 +745,7 @@ export class ClientCore {
   private settingsChanged(): void {
     this.hub.touch("settings");
     this.voice.running?.settingsChanged();
+    this.onboarding.settingsChanged(this.settings.state());
     const { language } = this.settings;
     if (this.language !== undefined && this.language !== language) {
       this.boards.languageChanged();

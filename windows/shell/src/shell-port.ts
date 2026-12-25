@@ -26,6 +26,8 @@ async function run(port: ShellPort, method: Call["method"], args: unknown): Prom
     case "chooseFolder": return port.chooseFolder(args as { startIn?: string });
     case "chooseFile": return port.chooseFile(args as { extensions: string[] });
     case "readClipboardText": return port.readClipboardText();
+    case "permissions": return port.permissions();
+    case "requestPermission": return port.requestPermission((args as { id: Parameters<ShellPort["requestPermission"]>[0] }).id);
     case "writeClipboardText": return port.writeClipboardText((args as { text: string }).text);
     case "playSound": return port.playSound((args as { sound: "alarm" }).sound);
     default: throw new Error(`This shell cannot do ${String(method satisfies never)}.`);

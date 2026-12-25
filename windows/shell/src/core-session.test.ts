@@ -96,6 +96,7 @@ it("every question of client-core's end is answered, with a refusal where the sh
     openUrl: async (url) => { asked.push(url); }, openFile: async (path) => { asked.push(path); }, revealFile: async (path) => { asked.push(path); },
     chooseFolder: async ({ startIn }) => startIn ?? null, chooseFile: async ({ extensions }) => extensions.join(),
     readClipboardText: async () => "한글\n둘째 줄", writeClipboardText: async (text) => { asked.push(text); }, playSound: (sound) => { asked.push(sound); },
+    permissions: async () => [{ id: "microphone", isGranted: false }], requestPermission: async (id) => { asked.push(id); },
   };
   toShell.setEncoding("utf8").on("data", (lines: string) => {
     for (const line of lines.trim().split("\n")) {

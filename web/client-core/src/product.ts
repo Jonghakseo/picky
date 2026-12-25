@@ -1,5 +1,5 @@
 /** client-core, its page server, and its Host, put together for one shell. `main.ts` is the process around it. */
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { parseArgs } from "node:util";
 import { defaultPickyAppSupportDir } from "@src/platform/app-support-dir";
@@ -69,6 +69,8 @@ export async function startProduct(options: ProductOptions, pipes: { input: Read
     stores: openClientStores(supportDir, log),
     shell,
     seedHostStores: isProduct,
+    samplePages: join(options.pages, "onboarding"),
+    ...(pipes.environment ? { environment: pipes.environment } : {}),
     ...(launcher ? { verifyHost: launcher.verify, hostService: launcher } : {}),
     log,
   });

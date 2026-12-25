@@ -3,7 +3,7 @@ import { z } from "zod";
 import { PickyReplyReferenceSchema } from "@src/protocol-reply-reference";
 import type { CommandArgs, CommandName, CommandValue } from "../page/protocol";
 import type { VoiceRuntime } from "../voice/turn-runtime";
-import { CommandRefusal, Id, MAX_TEXT_CHARS, Nothing, sendMessage, sessionOrRefuse, unlessCancelled, type CommandContext, type Row, type Rows } from "./context";
+import { CommandRefusal, Id, MAX_TEXT_CHARS, Nothing, requireSetup, sendMessage, sessionOrRefuse, unlessCancelled, type CommandContext, type Row, type Rows } from "./context";
 
 export const DisplayId = z.string().min(1).max(500);
 
@@ -62,6 +62,7 @@ export function voiceRows(sendMain: (message: { text: string; replyTo?: CommandA
           return null;
         }
         runtimeOf(context);
+        requireSetup(context);
         if (draftId === undefined) throw new CommandRefusal("invalid", "Name the draft the words are for.");
         if (!context.voice.startDictation(draftId)) throw new CommandRefusal("busy", "The microphone is in use.");
         return null;
@@ -97,6 +98,7 @@ function onPointer<N extends "voice.pointerParked" | "voice.pointerReturned">(ru
 
 /** Without `sessionId` it goes to the Pickle that is armed now; null means the main agent whatever is armed. */
 async function submit({ text, sessionId, replyTo }: CommandArgs<"quickInput.submit">, context: CommandContext, sendMain: Parameters<typeof voiceRows>[0]): Promise<CommandValue<"quickInput.submit">> {
+  requireSetup(context);
   const armed = context.ui.state().armedTarget;
   const target = sessionId === undefined ? armed?.sessionId : sessionId ?? undefined;
   if (target !== undefined) sessionOrRefuse(context, target);

@@ -188,7 +188,7 @@ export class HostClient {
   }
 
   /** Resolves with the event that answers the command: by default the one that carries its id as `requestId` or `commandId`. */
-  async request(command: HostCommand, options: { id?: string; timeoutMs?: number; matches?: (frame: HostFrame) => boolean; endsWithReply?: boolean } = {}): Promise<HostFrame> {
+  async request(command: HostCommand, options: { id?: string; timeoutMs?: number | "none"; matches?: (frame: HostFrame) => boolean; endsWithReply?: boolean } = {}): Promise<HostFrame> {
     const id = options.id ?? randomUUID();
     const matches = options.matches ?? ((frame) => frame.commandId === id || frame.requestId === id);
     const reply = await this.dispatch(command, { ...options, id, matches });
@@ -218,7 +218,7 @@ export class HostClient {
     return this.greeted && this.socket?.readyState === WebSocket.OPEN ? this.socket : undefined;
   }
 
-  private dispatch(command: HostCommand, options: { id?: string; timeoutMs?: number; matches?: Pending["matches"]; endsWithReply?: boolean; onLateAck?: () => void }): Promise<HostFrame | undefined> {
+  private dispatch(command: HostCommand, options: { id?: string; timeoutMs?: number | "none"; matches?: Pending["matches"]; endsWithReply?: boolean; onLateAck?: () => void }): Promise<HostFrame | undefined> {
     const socket = this.readySocket();
     return socket ? this.exchange(socket, command, options) : Promise.reject(new HostNotConnectedError());
   }

@@ -142,6 +142,14 @@ describe("AppSettingsStore", () => {
     expect(await change(store, { path: ["ttsEnabled"], value: false })).toMatchObject({ file: "saved", settings: { appearance: "light", ttsEnabled: false } });
   });
 
+  // parity: P26-046
+  it("counts setup milestones it cannot read, or an end only a newer build knows, as finished", async () => {
+    for (const onboardingProgress of ["oops", { completion: "somethingNewer" }, undefined]) {
+      await writeSettings({ appearance: "light", onboardingProgress });
+      expect((await openStore()).snapshot().settings.onboardingProgress).toEqual({ practiceStarted: false, completion: "legacy" });
+    }
+  });
+
   it("reports a save that failed and keeps showing what is saved", async () => {
     const store = await openStore();
     // A file where the folder should be.

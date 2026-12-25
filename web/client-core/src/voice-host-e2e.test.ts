@@ -2,9 +2,9 @@
  * The voice on the Host's own code over real sockets (`@src/gateway/__tests__/remote-turn-stack`): a turn that a paired phone or Telegram
  * started leaves this desktop as it was, and the speech services' keys come from the Host's store. The helper is a fake one.
  */
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { writeConnectionInfo } from "@src/connection-info-store";
 import { AppSettingsService } from "@src/features/app-settings/app-settings-service";
@@ -49,6 +49,8 @@ let settingsFolder: string;
 
 beforeAll(async () => {
   settingsFolder = await mkdtemp(join(tmpdir(), "picky-voice-host-"));
+  await mkdir(dirname(appSettingsPath(settingsFolder)), { recursive: true });
+  await writeFile(appSettingsPath(settingsFolder), JSON.stringify({ onboardingProgress: { practiceStarted: false, completion: "skipped" } }));
   const settings = new AppSettingsService({
     store: new AppSettingsStore({ file: appSettingsPath(settingsFolder), context: { appSupportDir: settingsFolder, systemLanguages: () => ["en"] } }),
     readSecrets: () => readSecretStatuses(async (account) => stored[account]),
@@ -56,6 +58,8 @@ beforeAll(async () => {
   });
   await settings.ready;
   stack = await RemoteTurnStack.start({ appSettings: settings });
+  // Somebody who has set Picky up: until then nothing is heard.
+  stack.supervisor.listMainAgentModels = async () => [{ provider: "anthropic", modelId: "claude", displayName: "Claude", pattern: "anthropic/claude" }];
   const url = new URL(stack.hostUrl);
   await writeConnectionInfo(stack.root, {
     protocolVersion: PROTOCOL_VERSION, url: stack.hostUrl, token: stack.token, port: Number(url.port), pid: process.pid, appSupportDir: stack.root, defaultCwd: stack.root,

@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import type { AppSettings } from "@src/features/app-settings/catalog.generated";
 import type { PickyContextPacket } from "@src/protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
+import type { TypedRequests } from "../fold/onboarding";
 import type { HostFrame } from "../host/host-client";
 import type { SessionStatus } from "../page/protocol";
 import type { TurnView } from "../interaction/turn-composition";
@@ -80,6 +81,8 @@ export interface VoiceRuntimeOptions extends Omit<HostInputOptions, "styles">, P
   readonly meeting?: MeetingSide;
   /** False while the first-run setup is not done. */
   readonly isReady?: () => boolean;
+  /** Follows a typed request for the main agent: setup waits for the answer to its first one. */
+  readonly typed?: TypedRequests;
   /** What the user drew and which displays they chose for the request that ends now. */
   readonly takeScreenChoice?: () => ScreenChoice;
   /** The turn was stopped or lost: what the main agent was doing is not shown any more. */
@@ -204,6 +207,7 @@ export class VoiceRuntime {
       replyStarted: (contextID) => { if (this.applied.ttsEnabled) options.replyRead?.(contextID); },
       armedMode: () => settings().armedPickleDispatchMode,
       makeID: this.makeID,
+      typed: options.typed,
     });
   }
 
@@ -582,7 +586,10 @@ export class VoiceRuntime {
     const id = this.makeID();
     const outcome = this.runner.expectText(id, { text: message, isQuickInput, replyTo });
     if (isQuickInput && sessionId !== undefined) this.apply({ type: "pickleTextSubmitted", token: id, sessionID: sessionId });
-    else this.apply({ type: "textSubmitted", inputID: id, text: message, isQuickInput });
+    else {
+      this.options.typed?.began(id);
+      this.apply({ type: "textSubmitted", inputID: id, text: message, isQuickInput });
+    }
     return outcome;
   }
 

@@ -3,6 +3,7 @@ import type { PickyContextPacket } from "@src/protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type { PointerTarget } from "../interaction/interaction-state";
 import type { ArmedTarget, TurnContext, TurnEffect, TurnInput } from "../interaction/turn-state";
+import type { TypedRequests } from "../fold/onboarding";
 import type { Log } from "../log";
 import { errorMessage } from "../log";
 import type { ContextCapture, ScreenChoice } from "./context-capture";
@@ -45,6 +46,7 @@ export interface TurnRunnerOptions {
   readonly replyStarted: (contextID: string) => void;
   readonly armedMode: () => ArmedTarget["mode"];
   readonly makeID: () => string;
+  readonly typed?: TypedRequests;
 }
 
 interface TypedRequest {
@@ -106,6 +108,8 @@ export class TurnRunner {
   private finishText(id: string, outcome: SubmitOutcome): void {
     const request = this.typed.get(id);
     this.typed.delete(id);
+    if (outcome.isDelivered) this.options.typed?.accepted(id);
+    else this.options.typed?.failed(id, outcome.message ?? "");
     request?.resolve(outcome);
   }
 
@@ -129,7 +133,10 @@ export class TurnRunner {
       abortTurn: ({ token, sessionID }) => {
         const aborts = [host.ask({ type: "abortMainAgent" }), ...(sessionID === undefined ? [] : [host.ask({ type: "abort", sessionId: sessionID })])];
         Promise.all(aborts).then(
-          () => apply({ type: "stopAnswered", token, isAccepted: true }),
+          () => {
+            this.options.typed?.stopped();
+            apply({ type: "stopAnswered", token, isAccepted: true });
+          },
           (error: unknown) => {
             log("stop refused", { error: errorMessage(error) });
             apply({ type: "stopAnswered", token, isAccepted: false });
@@ -211,9 +218,13 @@ export class TurnRunner {
   }
 
   private async submitText({ inputID, context }: EffectOf<"submitText">): Promise<void> {
-    const { apply, host, text } = this.options;
+    const { apply, host, text, typed } = this.options;
+    typed?.captured(inputID, context.id);
     try {
-      await host.submit({ type: "routeTask", context: packetOf(context) }, (message) => apply({ type: "agentFailed", message }));
+      await host.submit({ type: "routeTask", context: packetOf(context) }, (message) => {
+        typed?.failed(inputID, message);
+        apply({ type: "agentFailed", message });
+      });
       apply({ type: "textDelivered", inputID, contextID: context.id });
     } catch (error) {
       apply({ type: "textFailed", inputID, message: text("error.directMessage.deliverFailed", errorMessage(error)) });

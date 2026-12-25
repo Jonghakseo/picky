@@ -10,6 +10,7 @@ Picky.exe (this) -> node client-core\main.mjs -> node agentd\dist\host\index.js 
 - `page-windows.ts`: the only place that makes a window. No Node in a page, a sandbox, no other address, no permission, no request to anything but client-core. `preload/` gives a page its bridge (`HudBridge` and `HubBridge` in `web/desktop/src/page/shell.ts`) and checks what comes back; the shell checks it again.
 - `hud-windows.ts`: one transparent window per display over its work area. `keyboard-lease.ts` borrows the keyboard for an open card and gives it back.
 - `pointer.ts`: who takes a click. `native/pointer-standin.ts` is a mouse hook in a thread of this process, used until the native helper has run on Windows; `native/pointer-helper.ts` asks the helper over a pipe (`PICKY_SHELL_POINTER=helper`). The foreground window still needs `native/win32.ts` in both cases.
+- `permissions.ts`: what Windows asks the user to allow, which is the microphone alone, and the page of Settings for it.
 - `app-windows.ts`: the Hub, and a window per document. A document whose page is not built yet is refused.
 - `core-page.ts`: the shell as one more page, for the settings it follows. It never sees the Host's token.
 

@@ -1,8 +1,9 @@
 /** What client-core asks of Windows: the browser, files, the clipboard. */
 import { existsSync, statSync } from "node:fs";
-import { clipboard, shell } from "electron";
+import { clipboard, shell, systemPreferences } from "electron";
 import type { ShellPort } from "../../../web/client-core/src/shell/port";
 import { isExternalUrl, wouldRun } from "./links";
+import { permissionPort } from "./permissions";
 
 function requireFile(path: string): void {
   if (!existsSync(path)) throw new Error("The file is not there any more.");
@@ -23,6 +24,7 @@ export const systemPort: Omit<ShellPort, "openWindow" | "showNotice" | "withdraw
     requireFile(path);
     shell.showItemInFolder(path);
   },
+  ...permissionPort({ microphone: () => systemPreferences.getMediaAccessStatus("microphone"), open: (url) => shell.openExternal(url) }),
   readClipboardText: async () => clipboard.readText(),
   writeClipboardText: async (text) => clipboard.writeText(text),
   // The sound the user chose in Windows. A file of its own comes with the overlay windows.

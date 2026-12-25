@@ -45,8 +45,10 @@ import type { VaultPageCommands, VaultPageTopicStates } from "./protocol-vault-i
 import type { HubHomeCommands, HubHomeTopicStates, MeetingState, MeetingTopic } from "./protocol-hub-home";
 import type { DocumentCommands, WindowState, WindowTopic } from "./protocol-documents";
 import type { MeetingSideCommands, MeetingSideTopicStates } from "./protocol-meetings";
+import type { AccountCommands, AccountsTopicState, PermissionsState } from "./protocol-accounts";
 import type { ConnectorsState, GithubConnectorState, IntegrationCommands, McpState } from "./protocol-integrations";
 import type { MemoryCommands, MemoryState } from "./protocol-memory";
+import type { OnboardingCommands, OnboardingState } from "./protocol-onboarding";
 import type { PluginCommands, PluginsState } from "./protocol-plugins";
 import type { MainActivityCard, MainAgentCommands } from "./protocol-main-agent";
 import type { RemoteActivityState, RemoteCommands, RemoteTopicState } from "./protocol-remote";
@@ -58,6 +60,8 @@ export type * from "./protocol-statistics";
 export type * from "./protocol-vault-items";
 export type * from "./protocol-documents";
 export type * from "./protocol-main-agent";
+export type * from "./protocol-accounts";
+export type * from "./protocol-onboarding";
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
@@ -86,6 +90,9 @@ export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicS
   remote: RemoteTopicState;
   /** Apart from `remote`, because it is long. */
   remoteActivity: RemoteActivityState;
+  accounts: AccountsTopicState;
+  permissions: PermissionsState;
+  onboarding: OnboardingState;
 }
 
 export type SessionTopic = `session/${string}`;
@@ -562,7 +569,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a

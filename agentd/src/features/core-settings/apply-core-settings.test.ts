@@ -55,6 +55,7 @@ describe("applyCoreSettings", () => {
     expect(calls).toEqual(everyValue);
   });
 
+  // parity: P20-023
   it("applies only the values an edit changed, and ignores Pickle defaults", async () => {
     const { targets, calls } = recordingTargets();
     const edited = { ...stored, "mainAgent.fastMode": true, "pickleAgent.model": "x/y", "mainAgent.disabledBuiltinTools": ["picky_screen_overlay"] };

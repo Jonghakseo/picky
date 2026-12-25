@@ -81,7 +81,7 @@ describe("what may be done with each plugin", () => {
 });
 
 describe("Pi's own files", () => {
-  // parity: P09-011
+  // parity: P09-011, P19-172, P19-173
   it("say what is installed, pinned, and in which version, as the Mac reads them", async () => {
     const cases = recorded<{ source: string; packages?: unknown; settings?: string; manifest?: unknown; identity: string; answer: { isInstalled: boolean; isPinned: boolean; version?: string } }>("packages.json");
     for (const [index, { source, packages, settings, manifest, identity, answer }] of cases.entries()) {

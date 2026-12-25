@@ -13,7 +13,7 @@ import { NO_DRAFT, reduceDraft } from "./model/draft";
 import { firstVoice, localeOptions, voiceLocale, voiceOptions, type EdgeVoice } from "./model/edge-voices";
 import { failureText } from "./model/failure";
 import { leadOptions, normalizedInstructions, transcriberOptions } from "./model/meetings";
-import { automaticTitles, bundleOptions, bundlePatch, BUNDLES, currentBundle, followTitle, lacksFastMode, modelOptions, withTier } from "./model/models";
+import { automaticTitles, bundleOptions, bundlePatch, BUNDLES, currentBundle, followTitle, lacksFastMode, modelOptions, thinkingTitle, THINKING_LEVELS, withTier } from "./model/models";
 import { nameView, normalizeName, openName, reduceName, type IdentityState } from "./model/name-editor";
 import { cutMiddle } from "./model/paths";
 import { permissionView } from "./model/permissions";
@@ -133,6 +133,19 @@ describe("models", () => {
     expect(titles(bundleOptions("custom"))).toHaveLength(4);
   });
 
+  // parity: P19-204
+  it("sets with a preset the same models as the daemon does for a first account", () => {
+    const { claudeSubscription, openAISubscription } = JSON.parse(contract("core-settings/model-bundles.json")) as Record<string, unknown>;
+    expect([bundlePatch("claudeSubscription"), bundlePatch("openAISubscription")]).toEqual([claudeSubscription, openAISubscription]);
+    expect(bundlePatch("automatic")).toEqual({ "mainAgent.model": "", "mainAgent.thinkingLevel": "off", "pickleAgent.model": "", "pickleAgent.thinkingLevel": "automatic", "mainAgent.taskModelPresets": {}, "meetingNotes.model": "" });
+  });
+
+  // parity: P20-018, P20-019
+  it("names the thinking levels in order, and automatic for new Pickles as Pi's default", () => {
+    expect(THINKING_LEVELS.map(thinkingTitle)).toEqual(["Off", "Minimal", "Low", "Medium", "High", "Extra High", "Maximum"]);
+    expect(thinkingTitle("automatic")).toBe("Automatic (Pi default)");
+  });
+
   // parity: P10-056, P10-058
   it("keeps a saved model that is no longer listed, and turns fast mode off only for a model known to lack it", () => {
     const options = [{ pattern: "a/one", name: "One", supportsFastMode: false }, { pattern: "a/two", name: "Two" }];
@@ -141,7 +154,7 @@ describe("models", () => {
     expect(["a/one", "a/two", "a/gone", ""].map((model) => lacksFastMode(options, model))).toEqual([true, false, false, false]);
   });
 
-  // parity: P10-059
+  // parity: P10-059, P20-023
   it("changes one choice of a Task level and forgets a level with none", () => {
     const one = withTier({}, "fast", { model: "openai/gpt/mini" });
     expect(one).toEqual({ fast: { model: { provider: "openai", id: "gpt/mini" } } });
@@ -164,7 +177,7 @@ describe("connected accounts", () => {
   const state = (accounts: Account[], part: Partial<ProviderState> = {}): ProviderState => ({ status: { kind: "configured" }, accounts, ...part });
   const spent = { needsLogin: false, session: { usedPercent: 100, resetsAt: 5_400_000 } };
 
-  // parity: P10-030, P10-039, P10-041
+  // parity: P10-030, P10-039, P10-041, P19-107
   it("offers the buttons that fit the state", () => {
     expect(providerActions("openai-codex", state([], { status: { kind: "notConfigured" } }))).toEqual(["signInWithCode", "signIn"]);
     expect(providerActions("anthropic", state([], { status: { kind: "notConfigured" } }))).toEqual(["signIn"]);
@@ -173,21 +186,22 @@ describe("connected accounts", () => {
     expect(providerActions("anthropic", state([]))).toEqual(["reconnect", "disconnect"]);
   });
 
-  // parity: P10-028
+  // parity: P10-028, P19-103
   it("has a word for every status", () => {
     expect(statusWord({ kind: "configured", source: "API key" })).toEqual({ text: "Configured: API key", tone: "success" });
     const words = [{ kind: "signingIn", method: "browser" }, { kind: "signingIn", method: "deviceCode" }, { kind: "signingIn", method: "deviceCode", code: { userCode: "A", url: "b" } }] as const;
     expect(new Set(words.map((status) => statusWord(status).text)).size).toBe(3);
+    expect((["checking", "notConfigured", "signingOut"] as const).map((kind) => statusWord({ kind }).text)).toEqual(["Checking…", "Not configured", "Disconnecting…"]);
   });
 
-  // parity: P10-032, P10-037
+  // parity: P10-032, P10-037, P19-111
   it("names an account by the user's name, the email, or its place", () => {
     const accounts = [account("1", { label: "a@b.c", name: "Work" }), account("2", { label: "d@e.f" }), account("3")];
     expect(accounts.map(({ id }) => accountName(accounts, id))).toEqual(["Work", "d@e.f", "Account 3"]);
     expect(accounts.map(({ id }) => namePlaceholder(accounts, id))).toEqual(["a@b.c", "d@e.f", "Account 3"]);
   });
 
-  // parity: P10-032, P10-033, P10-034
+  // parity: P10-032, P10-033, P10-034, P19-112
   it("switches only to a signed-in account while nothing else runs", () => {
     const accounts = [account("1", { isActive: true }), account("2"), account("3", { limits: { needsLogin: true } })];
     const rows = (part: Partial<ProviderState> = {}) => accounts.map((item) => accountRow("anthropic", item, state(accounts, part)).canSwitch);
@@ -334,6 +348,7 @@ describe("rows that depend on the system", () => {
     expect(bubbleParagraphs("a\nb\n\nc")).toEqual(["a\nb", "c"]);
   });
 
+  // parity: P11-301
   it("cuts a path before its last folder on every system", () => {
     expect([cutMiddle("/Users/me/work"), cutMiddle("C:\\Users\\me"), cutMiddle("work")]).toEqual([["/Users/me", "/work"], ["C:\\Users", "\\me"], ["work", ""]]);
   });

@@ -269,7 +269,7 @@ describe("compacting and stopping", () => {
     expect(await stop()).toEqual({ ok: true, value: null });
   });
 
-  // parity: P22-094, P22-095
+  // parity: P22-094, P22-095, P02-100, P02-101
   it("cancels exactly the background task the user saw", async () => {
     const owner = { sessionId: ID, piSessionId: "p", runtimeInstanceId: "r1", providerId: "x", providerInstanceId: "y" };
     const task = { ...owner, taskId: "t", rootTaskId: "t", kind: "bash", title: "server", execution: "running" as const, presence: "active" as const, registration: "spawned" as const, providerRevision: 1, controlGeneration: 1, createdAt: AT, updatedAt: AT };

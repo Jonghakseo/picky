@@ -38,6 +38,7 @@ afterEach(() => {
 });
 
 describe("AlarmService", () => {
+  // parity: P16-180
   it("rings at its time, tells listeners, and keeps ringing in the file until removed", async () => {
     const service = makeService();
     await service.ready;
@@ -97,6 +98,7 @@ describe("AlarmService", () => {
     expect((await stored()).map((alarm) => alarm.state)).toEqual(["missed", "ringing", "scheduled"]);
   });
 
+  // parity: P16-181
   it("snoozes a ringing alarm so it rings again after the given minutes", async () => {
     const service = makeService();
     await service.ready;

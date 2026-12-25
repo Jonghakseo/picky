@@ -890,6 +890,7 @@ describe("session endpoint commands that name a session but belong to the primar
 });
 
 describe("session endpoint commands every daemon receives", () => {
+  // parity: P20-208, P19-110
   it.each(["reloadPlugins", "reloadPiAuthentication"])("sends %s to every live daemon once, after telling the client how many will answer", async (type) => {
     const h = new Harness();
     const childA = h.readyChild("a");

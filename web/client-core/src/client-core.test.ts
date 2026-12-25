@@ -746,7 +746,7 @@ describe("unread and warm hints", () => {
     expect(host.commandsOf("markSessionRead")).toHaveLength(2);
   });
 
-  // parity: P22-065, P22-066, P21-139
+  // parity: P22-065, P22-066, P21-139, P02-134
   it("wakes a Pickle once for focus and typing together", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });

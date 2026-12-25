@@ -122,6 +122,7 @@ describe("picky settings commands with daemon-owned core settings", () => {
     expect(appRequests.slice(1).map((request) => `${request.action}:${request.key}`)).toEqual(["get:mainAgent.displayName", "set:mainAgent.disabledBuiltinTools"]);
   });
 
+  // parity: P19-197
   it("stores, applies, and broadcasts a core key set, reporting the result the CLI prints", async () => {
     const { handlers, acks, broadcast, appRequests } = await harness();
     await handlers.setPickySettings({ ...base, id: "c1", type: "setPickySettings", key: "mainAgent.fastMode", value: true, toggle: true });

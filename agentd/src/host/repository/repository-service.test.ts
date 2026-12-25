@@ -288,6 +288,7 @@ describe("a query that names its repository", () => {
 
   // A probe is five git processes and the review window asks seven questions in a row, so a query that looks the repository up
   // again made the window open up to 59 % slower on small repositories. The process count is the contract here.
+  // parity: P06-019
   it("starts no git to find the repository: a working-tree file read starts none, a file listing only its ls-files", async () => {
     const workspace = committedRepository();
     const { runner, started } = countingRunner();

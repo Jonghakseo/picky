@@ -837,6 +837,7 @@ describe("AgentdServer", () => {
     observer.ws.close();
   });
 
+  // parity: P02-224
   it("returns a stable error code for a stale global model scope revision", async () => {
     const requester = await connectWithHello();
     vi.spyOn(supervisor, "setGlobalModelScope").mockRejectedValue(new PiModelScopeConflictError());
@@ -962,6 +963,7 @@ describe("AgentdServer", () => {
   });
   const usableAfterSignIn = (bundle: ModelBundleSettings) => modelOptions(modelBundlePatterns(bundle));
 
+  // parity: P19-206
   it.each([
     { name: "a new user's first account sets its model bundle", providerId: "anthropic", before: [], after: usableAfterSignIn(MODEL_BUNDLES.claudeSubscription), history: false, expected: MODEL_BUNDLES.claudeSubscription },
     { name: "a ChatGPT first account sets the OpenAI bundle", providerId: "openai-codex", before: [], after: usableAfterSignIn(MODEL_BUNDLES.openAISubscription), history: false, expected: MODEL_BUNDLES.openAISubscription },
@@ -1008,6 +1010,7 @@ describe("AgentdServer", () => {
     }
   });
 
+  // parity: P19-110
   it("keeps OAuth interactions owned by the requesting websocket and reloads active runtimes", async () => {
     await server.stop();
     const piOAuth: PiOAuthHandling = {
@@ -2354,7 +2357,7 @@ describe("AgentdServer", () => {
     }
   });
 
-  // parity: P24-038
+  // parity: P24-038, P18-142
   it("posts the app's main question to every client, answers the asking command with the answer from another client, and settles it", async () => {
     const app = await connectWithHello();
     const phone = await connectWithHello();
@@ -2373,6 +2376,7 @@ describe("AgentdServer", () => {
     phone.ws.close();
   });
 
+  // parity: P18-143
   it("answers a second main question with cancelled at once, and withdraws the first when its socket closes", async () => {
     const first = await connectWithHello();
     const second = await connectWithHello();
@@ -2390,6 +2394,7 @@ describe("AgentdServer", () => {
     second.ws.close();
   });
 
+  // parity: P18-143
   it("withdraws a main question on request and tells the asking command it was cancelled", async () => {
     const { ws } = await connectWithHello();
     const request = { id: "app-q-w", sessionId: "picky", method: "askUserQuestion", questions: [], createdAt: "2026-05-01T00:00:00.000Z" };
@@ -2403,6 +2408,7 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
+  // parity: P16-053
   it("stops a device run the main agent started when its turn ends early, and leaves another session's run alone", async () => {
     const app = await connectWithHello();
     app.ws.send(JSON.stringify({ id: "cmd-register-device-main", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["deviceControl"] }));
@@ -2863,6 +2869,7 @@ describe("AgentdServer", () => {
     holder.ws.close();
   });
 
+  // parity: P20-029
   it("answers main-agent CLI list, steer, archive, and delete from the daemon, despite retired disabled settings", async () => {
     await supervisor.setDisabledBuiltinTools(["picky_pickle_sessions", "picky_steer_pickle", "picky_archive_pickle"]);
     const cli = await connectWithHello();
@@ -2883,6 +2890,7 @@ describe("AgentdServer", () => {
     cli.ws.close();
   });
 
+  // parity: P02-228, P03-134, P20-211
   it("changes a Pickle's completion notifications in the daemon that holds it, and rejects a change that names no channel", async () => {
     const cli = await connectWithHello();
     const created = await supervisor.createEmptyPickleSession(context("notify"));

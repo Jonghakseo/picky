@@ -211,6 +211,7 @@ describe("Host with real daemons", () => {
 
 // Reads another process's environment, which Windows offers no command for; supervisor.test.ts covers the values on every platform.
 describe.skipIf(process.platform === "win32")("Host with a real primary, the settings of a new Pickle's child", () => {
+  // parity: P02-222, P03-128, P20-019, P20-020
   it("starts each new Pickle's child with the Pickle model and thinking level the primary holds at that moment", async () => {
     const host = startHost();
     const hostPort = await host.hostPort;

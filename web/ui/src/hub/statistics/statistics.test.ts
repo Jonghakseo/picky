@@ -386,7 +386,7 @@ describe("the loader", () => {
     expect(loader.state.value.running).toBeUndefined();
   });
 
-  // parity: P12-011, P12-012
+  // parity: P12-011, P12-012, P11-307
   it("lets a reset take over from a refresh and ignores the older answer", async () => {
     const { asked, loader } = host();
     void loader.refresh();
@@ -399,7 +399,7 @@ describe("the loader", () => {
     expect(loader.state.value).toMatchObject({ load: { snapshot: { pendingClassificationCount: 3 } } });
   });
 
-  // parity: P12-068
+  // parity: P12-068, P12-067
   it("claims neither on nor off when a consent was not confirmed", async () => {
     const { asked, loader, kind } = host();
     void loader.refresh();

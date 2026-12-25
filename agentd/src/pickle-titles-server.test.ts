@@ -83,6 +83,7 @@ describe("naming a Pickle from what the user asked", () => {
     expect(asked[0]!.system).toContain("Korean");
   });
 
+  // parity: P20-027
   it("asks no model and says so while naming is off", async () => {
     const asked: Asked[] = [];
     const titles = await primaryWith(service({ title: "Unused" }, asked, { enabled: false }));
@@ -112,6 +113,7 @@ describe("the model that names Pickles", () => {
   const fastTier = { evaluation: { fastSelection: () => ({ provider: "openai-codex", model: "gpt-6-luna", thinking: "low" as const }) } };
   const settings = (model: string) => ({ snapshot: () => ({ settings: { "pickleAgent.autoNameModel": model } }) }) as never;
 
+  // parity: P20-026
   it("follows the Task fast tier's model until the user chooses one, with the least thinking", () => {
     expect(pickleTitleModel(settings(""), fastTier)).toEqual({ pattern: "openai-codex/gpt-6-luna", thinking: "minimal" });
     expect(pickleTitleModel(settings(" anthropic/claude-haiku-5-5 "), fastTier)).toEqual({ pattern: "anthropic/claude-haiku-5-5", thinking: "minimal" });

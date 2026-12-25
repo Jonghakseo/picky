@@ -207,6 +207,7 @@ describe("SessionSupervisor", () => {
     expect(mainRuntime.handle?.reloadAuthenticationCalls).toBe(1);
   });
 
+  // parity: P19-110
   it("waits for a pending Pickle handle before acknowledging authentication reload", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-pending-auth-reload-"));
     const runtime = new DeferredCreateRuntime();
@@ -2007,6 +2008,7 @@ describe("SessionSupervisor", () => {
     expect(replies[0]).toEqual({ text: "먼저 저장하세요. 다음 화면을 확인하세요.", metadata: expect.objectContaining({ didStreamNarration: true }) });
   });
 
+  // parity: P20-029
   it("strips disabled annotation DSL tags without emitting an overlay", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-dsl-annotation-disabled-"));
     const mainRuntime = new ManualRuntime();
@@ -5562,6 +5564,7 @@ describe("SessionSupervisor", () => {
     expect(appended[0]?.meeting).toEqual(meeting);
   });
 
+  // parity: P13-190
   it("shows the display transcript as the user message while the model reads the full instruction", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-display-transcript-"));
     const mainRuntime = new ManualRuntime();
@@ -6569,6 +6572,7 @@ describe("SessionSupervisor", () => {
     expect(handle.followUps.at(-1)?.text).toContain("두 번째 질문");
   });
 
+  // parity: P20-020
   it("restores automatic Picky main model selection on the active Pi session", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-model-auto-soft-switch-"));
     const mainRuntime = new ManualRuntime();
@@ -7654,6 +7658,7 @@ describe("SessionSupervisor", () => {
     expect(supervisor.list()[0]?.id).toBe("viewed");
   });
 
+  // parity: P02-219
   it("direct runtime selections publish the actual assistant run without changing the cycle scope", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-runtime-control-"));
     const runtime = new ManualRuntime();
@@ -7669,6 +7674,7 @@ describe("SessionSupervisor", () => {
     expect(runtime.handle!.modelPatterns).toEqual([]);
   });
 
+  // parity: P02-219
   it("persists a Pickle's fast mode choice, follows model support, and restores it on resume", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-fast-mode-"));
     const store = new SessionStore(dir);
@@ -8598,7 +8604,7 @@ describe("SessionSupervisor", () => {
     expect(new Set(events.map((event) => event.seq)).size).toBe(events.length);
   });
 
-  // parity: P21-206, P23-305
+  // parity: P21-206, P23-305, P03-063
   it("syncs Pi terminal transcript additions into canonical session messages without duplicating prior HUD history", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-terminal-sync-"));
     const piSessionFile = join(dir, "pi-session.jsonl");
@@ -9983,6 +9989,7 @@ describe("SessionSupervisor archived session purge", () => {
     expect((await store.loadAll()).some((s) => s.id === `old-${status}`)).toBe(false);
   });
 
+  // parity: P20-036
   it("purges stale archived sessions automatically during load", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-purge-test-"));
     const store = new SessionStore(dir);
@@ -9998,6 +10005,7 @@ describe("SessionSupervisor archived session purge", () => {
     expect(supervisor.get("auto-purged")).toBeUndefined();
   });
 
+  // parity: P20-036
   it("keeps stale archived sessions on load when automatic deletion is off", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-purge-test-"));
     const store = new SessionStore(dir);
@@ -10422,6 +10430,7 @@ describe("SessionSupervisor unread mark", () => {
     expect(projected).toEqual([true, null, true, null, true, null]);
   });
 
+  // parity: P02-228, P03-134
   it("leaves no dot when a muted Pickle completes, clears the dot muting finds, and keeps marking failures", async () => {
     const runtime = new ManualRuntime();
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-unread-muted-"));

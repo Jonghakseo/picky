@@ -79,6 +79,7 @@ function subject() {
 }
 
 describe("curated package duplicate protection", () => {
+  // parity: P19-177
   it("blocks installing a package whose tool or skill another local source already provides", async () => {
     const extensionDir = await writeLocalExtension("web-access", `pi.registerTool({ name: "web_search", execute() {} });`);
     const skillFile = await writeLocalSkill("excalidraw");

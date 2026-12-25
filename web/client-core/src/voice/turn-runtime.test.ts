@@ -91,6 +91,7 @@ describe("a spoken request", () => {
     expect(world.sentLines).toEqual(["abortMainAgent", "routeTask 본체에 하는 말"]);
   });
 
+  // parity: P13-045
   it('wakes the armed Pickle at the press, and nobody for the main agent ("pushToTalkKeyDownWithAPickleTargetWakesItsChildAndMainTargetWakesNothing")', async () => {
     const world = new VoiceWorld();
     await world.press();

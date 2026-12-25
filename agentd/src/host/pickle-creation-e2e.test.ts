@@ -117,7 +117,7 @@ describe("creating a Pickle through the Host", () => {
     expect(await runningChildren(control)).toMatchObject([{ sessionId: "session-abandoned", generation: 2 }]);
   }, 300_000);
 
-  // parity: P21-110
+  // parity: P21-110, P20-050
   it("gives a creation that names no notification flags the user's new-Pickle defaults, and leaves a creation that names them alone", async () => {
     host = await startRealHost();
     const client = await real(host);
@@ -134,6 +134,12 @@ describe("creating a Pickle through the Host", () => {
 
     expect(await storedFlags(host, "session-flagless")).toEqual({ notifyMainOnCompletion: true, notifyMacOSOnCompletion: false });
     expect(await storedFlags(host, "session-flagged")).toEqual({ notifyMainOnCompletion: false, notifyMacOSOnCompletion: true });
+
+    // A default changed later is for Pickles made later.
+    await client.request({ type: "updateCoreSettings", value: { "notifications.newPicklesNotifyMainOnCompletion": false, "notifications.newPicklesNotifyMacOSOnCompletion": true } });
+    await client.request({ type: "createEmptyPickleSession", sessionId: "session-later", context: contextPacket("context-3", host.supportDir) }, 120_000);
+    expect(await storedFlags(host, "session-later")).toEqual({ notifyMainOnCompletion: false, notifyMacOSOnCompletion: true });
+    expect(await storedFlags(host, "session-flagless")).toEqual({ notifyMainOnCompletion: true, notifyMacOSOnCompletion: false });
   }, 300_000);
 
   it("refuses a creation for an id that already has a flat session, and starts no child", async () => {

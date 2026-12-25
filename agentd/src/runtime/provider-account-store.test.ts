@@ -143,6 +143,7 @@ describe("ProviderAccountStore", () => {
     expect(await credentials()).toEqual({ anthropic: expect.objectContaining({ access: "token-a" }) });
   });
 
+  // parity: P19-115
   it("shows a user-given name and clears it with an empty one", async () => {
     await store.add("anthropic", oauth("token-a"), { identity: { identity: "a", label: "a@example.com" } });
 

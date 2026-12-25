@@ -20,6 +20,7 @@ describe("fast mode policy", () => {
     expect(applyFastModeToPayload(payload, { provider: "openai-codex", id: "gpt-5.5" })).toEqual({ ...payload, service_tier: "priority" });
   });
 
+  // parity: P20-021
   it("leaves unsupported models and non-object payloads unchanged", () => {
     const payload = { model: "claude-opus-5-5", messages: [] };
     expect(applyFastModeToPayload(payload, { provider: "anthropic", id: "claude-opus-5-5" })).toBe(payload);

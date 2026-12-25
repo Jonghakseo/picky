@@ -33,6 +33,7 @@ describe("normalizing a folder", () => {
 });
 
 describe("normalizing both lists", () => {
+  // parity: P19-216
   it("deduplicates pinned in order, keeps recent free of pinned folders and repeats, and caps recent", () => {
     const many = Array.from({ length: 12 }, (_, index) => `/r/${index}`);
     const result = normalizeFolders(folders(["/p/a", "~/b", "/p/a/", "  "], ["/p/a", "/r/0", "/r/0/", ...many]), HOME, "darwin");
@@ -44,7 +45,7 @@ describe("normalizing both lists", () => {
 });
 
 describe("recording", () => {
-  // parity: P23-177
+  // parity: P23-177, P20-083
   it("puts the folder first, once, and keeps at most eight", () => {
     let current = EMPTY_PICKLE_FOLDERS;
     for (let index = 1; index <= 10; index += 1) current = recordFolder(current, `/r/${index}`, HOME, "darwin");

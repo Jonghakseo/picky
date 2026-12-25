@@ -23,6 +23,7 @@ describe("Task routing defaults", () => {
 describe("Task models the user chose in settings", () => {
   const main = { provider: "openai-codex", id: "gpt-6-sol" };
 
+  // parity: P20-022
   it("replaces only what the user chose for each level and keeps the rest automatic", () => {
     const presets = buildTaskConfig(main, {
       fast: { model: { provider: "anthropic", id: "claude-haiku-5-5" } },

@@ -71,7 +71,7 @@ async function holdValues() {
   return { values, stop: () => holder.stop() };
 }
 
-// parity: P23-199
+// parity: P23-199, P11-304
 it("reads the statistics, and keeps the consent on the Host", async () => {
   expect(await run(page, "statistics.read", {})).toMatchObject({ records: [], classificationEnabled: false });
   expect(await run(page, "statistics.configure", { classificationEnabled: true })).toMatchObject({ classificationEnabled: true });

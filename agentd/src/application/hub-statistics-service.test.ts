@@ -751,6 +751,7 @@ describe("HubStatisticsService", () => {
     }
   });
 
+  // parity: P11-307
   it("resets persisted classifications and returns an unclassified replacement snapshot", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-hub-statistics-"));
     await mkdir(join(root, "sessions"), { recursive: true });
@@ -780,6 +781,7 @@ describe("HubStatisticsService", () => {
     expect((await service.snapshot()).classificationEnabled).toBe(false);
   });
 
+  // parity: P11-304
   it("persists explicit classification consent across service instances and reset", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-hub-classification-consent-"));
     await mkdir(join(root, "sessions"), { recursive: true });

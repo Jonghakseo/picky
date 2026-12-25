@@ -15,6 +15,7 @@ describe("questions about the repository", () => {
   };
   const REPOSITORY = { kind: "probe", isGitRepository: true, root: "/shop", baseRef: "origin/main", baseCommit: "abc1234" };
 
+  // parity: P06-019
   it("carry the probe's facts and its root, so the Host starts no git to find them again", async () => {
     const { answer, asked } = await ask({ type: "session.diff", sessionId: "s", scope: "branch" }, REPOSITORY);
     expect(answer).toEqual({ ok: true, data: { kind: "answer" } });

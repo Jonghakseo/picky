@@ -124,7 +124,7 @@ describe("one plugin", () => {
     expect(own.map(statusExplanation)).toEqual([expect.stringContaining("/dev/cli"), expect.stringContaining("someone else's")]);
   });
 
-  // parity: P09-035
+  // parity: P09-035, P19-177
   it("blocks an install beside another copy and lists where the copies are", () => {
     const source = `${NPM}extension-web-access`;
     const conflicts = [conflict(source, { ownerPath: "/b" }), conflict(source, { ownerPath: "/a", removal: { kind: "trash", path: "/a" } }), conflict(source, { ownerPath: "/a" })];

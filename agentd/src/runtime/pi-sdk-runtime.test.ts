@@ -3013,6 +3013,7 @@ describe("PiSdkRuntime", () => {
     expect(fakeSession.scopedModelUpdates).toEqual([[]]);
   });
 
+  // parity: P02-224
   it("persists global exact scope through Pi SettingsManager storage and rejects stale revisions", async () => {
     const agentDir = await mkdtemp(join(tmpdir(), "picky-runtime-settings-"));
     try {

@@ -298,6 +298,7 @@ describe("PackageOperations Cron lifecycle sequencing", () => {
     ]);
   });
 
+  // parity: P19-174
   it("reports a stuck package install as a timeout and cancels it", async () => {
     const events: Array<Record<string, unknown>> = [];
     let release: () => void = () => {};

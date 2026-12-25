@@ -128,6 +128,7 @@ const queued = (supervisor: SessionSupervisor, sessionId: string): { steers: str
 });
 
 describe("auto delivery of a message sent to a working Pickle", () => {
+  // parity: P20-028
   it("sends a plain steer while the plugin is off", async () => {
     const { supervisor, router, handle, sessionId } = await workingPickle(sourceOf({ "use vitest": "off" }));
 

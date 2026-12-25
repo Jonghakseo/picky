@@ -48,7 +48,7 @@ it("follows changes made meanwhile with exactly one more", () => {
   expect([sent.length, state().hasPendingChanges]).toEqual([2, false]);
 });
 
-// parity: P10-122, P09-033
+// parity: P10-122, P09-033, P20-208
 it("names what went wrong and keeps the change pending", () => {
   const { reload, sent, reached, answered, state } = world();
   reload.noteChanged();

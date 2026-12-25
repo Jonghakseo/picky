@@ -4,7 +4,7 @@ import { GROUP_COLOR_ORDER, groupAccent, relativeTime } from "../dock/text";
 import { DisplayStore } from "./display-state";
 import { folderName, folderSections, newGroupColor } from "./NewPickle";
 
-// parity: P05-151
+// parity: P05-151, P20-083
 it("lists each folder once: pinned, 3 frequent, then 5 recent or 3 beside pinned ones", () => {
   const recent = ["a", "b", "c", "d", "e", "f", "g"];
   expect(folderSections({ pinned: [], frequent: ["w", "x", "y", "z"], recent: ["x", ...recent] })).toEqual({ pinned: [], frequent: ["w", "x", "y"], recent: ["a", "b", "c", "d", "e"] });

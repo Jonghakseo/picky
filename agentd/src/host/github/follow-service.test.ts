@@ -1766,7 +1766,7 @@ describe("the popover's actions", () => {
     return h.linked("s1", overrides);
   }
 
-  // parity: P23-224
+  // parity: P23-224, P01-228
   it("merges in the Pickle's folder with the confirmed commit, leaves a note without a turn, and reads the PR again", async () => {
     const pr = await ready();
     const reads = h.github.graphqlQueries.length;
@@ -1820,7 +1820,7 @@ describe("the popover's actions", () => {
     expect(h.ghRuns.map((run) => run.args[0])).toEqual(["pr"]);
   });
 
-  // parity: P23-224
+  // parity: P23-224, P01-228
   it("builds the gh arguments of auto-merge, branch update, and re-requesting a review", async () => {
     const pr = await ready({ mergeState: "BLOCKED" });
     await h.service.runAction("s1", REF, { kind: "enableAutoMerge", method: "squash", headSha: pr.headSha });

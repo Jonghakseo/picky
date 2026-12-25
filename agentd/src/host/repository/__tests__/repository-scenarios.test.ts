@@ -144,6 +144,7 @@ describe("scenario directory", () => {
   });
 });
 
+// parity: P06-007
 describe.each(scenarioNames)("repository scenario %s", (name) => {
   (scenarios.get(name) as ScenarioFile).steps.forEach((step, index) => {
     if (step.query === undefined) return;

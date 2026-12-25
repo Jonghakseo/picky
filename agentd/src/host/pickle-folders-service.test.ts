@@ -77,6 +77,7 @@ describe("pickle folders service", () => {
     expect(store.snapshot().revision).toBe(1);
   });
 
+  // parity: P11-301
   it("records, removes, pins, unpins, and reorders, and tells every client", async () => {
     const actor = new Recorder();
     const watcher = new Recorder();

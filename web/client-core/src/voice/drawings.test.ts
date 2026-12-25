@@ -96,7 +96,7 @@ describe("a guide", () => {
   const IN_RING = [150, 475] as const;
   const guide = (world: VoiceWorld) => world.overlay.guide;
 
-  // parity: P14-101, P14-102, P14-106, P14-108, P14-109, P15-172, P15-176, P15-178, P15-180, P15-182, P23-138
+  // parity: P14-101, P14-102, P14-106, P14-108, P14-109, P15-172, P15-176, P15-178, P15-180, P15-182, P23-138, P13-190
   it("waits for the click, takes the ring down, and asks for the next step with a new screenshot", async () => {
     const { world, draw } = await asked(undefined, "파일 저장하는 법 알려줘");
     expect([guide(world), world.pointer.presses.size]).toEqual([null, 0]);

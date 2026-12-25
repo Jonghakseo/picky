@@ -195,7 +195,7 @@ it("fences late registration while the generation save is pending, without locki
   expect(f.calls.some((call) => call.action === "closeAdmission")).toBe(true);
 });
 
-// parity: P21-185, P23-186
+// parity: P21-185, P23-186, P02-100
 it("cancels one task without cancelling or suppressing an unrelated root", async () => {
   const f = await fixture(); await f.addTask(); await f.addTask(false, "task-2");
   const result = await f.supervisor.executeAsyncTaskCommand(f.command("cancelAsyncTask", { owner: f.owner, taskId: "task-1" }));
@@ -373,7 +373,7 @@ it("does not send provider effects when the durable generation cut fails", async
   expect((await f.store.loadReadOnly("session-1"))?.asyncTasks?.[0]?.presence).toBe("active");
 });
 
-// parity: P21-185
+// parity: P21-185, P02-101
 it("returns owner-scoped task detail without mutating the persisted task family", async () => {
   const f = await fixture(); await f.addTask();
   const before = await f.store.loadReadOnly("session-1");

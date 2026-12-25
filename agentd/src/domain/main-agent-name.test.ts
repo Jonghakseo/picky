@@ -10,6 +10,7 @@ const { cases } = JSON.parse(readFileSync(join(process.cwd(), "..", "contracts",
 
 describe("normalizeMainAgentName", () => {
   for (const testCase of cases) {
+    // parity: P20-030
     it(`matches the shared policy fixture: ${testCase.label}`, () => {
       if (testCase.error) {
         expect(() => normalizeMainAgentName(testCase.input)).toThrowError(expect.objectContaining({ code: testCase.error }));
@@ -35,6 +36,7 @@ describe("mainAgentDisplayName", () => {
     expect(mainAgentDisplayName("  루미 ")).toBe("루미");
   });
 
+  // parity: P20-030
   it("falls back to the default for missing or unusable input without throwing", () => {
     for (const value of [undefined, null, 42, "", "   ", "a\nb", "가".repeat(25)]) {
       expect(mainAgentDisplayName(value)).toBe(DEFAULT_MAIN_AGENT_DISPLAY_NAME);

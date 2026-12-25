@@ -69,6 +69,7 @@ describe("Picky's own Pickle naming", () => {
     expect(titles.suggest).not.toHaveBeenCalled();
   });
 
+  // parity: P20-027
   it("keeps a name given while the model was still writing", async () => {
     let answer!: (value: PickleTitleSuggestion) => void;
     const session = load({ suggest: () => new Promise((resolve) => { answer = resolve; }) });

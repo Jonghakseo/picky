@@ -193,7 +193,7 @@ describe("picky:// links", () => {
 });
 
 describe("the CLI", () => {
-  // parity: P21-217, P23-151, P23-152, P23-155
+  // parity: P21-217, P23-151, P23-152, P23-155, P16-053
   it("does what the matching control does and says why when it cannot", async () => {
     const { host, shell, page } = await desktop([{ id: "a" }, { id: "old", archived: true }]);
     expect(host.commandsOf("registerAppCapabilities").at(-1)!.capabilities).toContain("appControl");

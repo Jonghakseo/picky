@@ -79,6 +79,7 @@ describe("the model that decides auto delivery", () => {
   const fastTier = { evaluation: { fastSelection: () => ({ provider: "openai-codex", model: "gpt-6-luna", thinking: "low" as const }) } };
   const settings = (values: Record<string, string>) => ({ snapshot: () => ({ settings: values }) }) as never;
 
+  // parity: P20-026
   it("uses its own setting and never the model that names Pickles", () => {
     const namingOnly = settings({ "pickleAgent.autoNameModel": "anthropic/claude-haiku-5-5", "pickleAgent.autoRouteModel": "" });
     expect(pickleInputRouteModel(namingOnly, fastTier)).toEqual({ pattern: "openai-codex/gpt-6-luna", thinking: "minimal" });

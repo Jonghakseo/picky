@@ -127,6 +127,7 @@ describe("parseAgentdConfig", () => {
     expect(parseAgentdConfig(envFor({ PICKY_MAIN_AGENT_DISPLAY_NAME: "   " })).mainAgentDisplayName).toBe("Picky");
   });
 
+  // parity: P20-036
   it("enables archived Pickle auto-delete unless the app passes PICKY_ARCHIVED_PICKLE_AUTO_DELETE=0", () => {
     expect(parseAgentdConfig(envFor()).purgeStaleArchivedSessions).toBe(true);
     expect(parseAgentdConfig(envFor({ PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "1" })).purgeStaleArchivedSessions).toBe(true);
@@ -619,6 +620,7 @@ describe("memoryCleanupModel", () => {
   type Selection = { provider: string; model: string; thinking: "low" | "medium" };
   const tasks = (tiers?: { fast: Selection; balanced: Selection; powerful: Selection }) => ({ evaluation: { tierSelections: () => tiers } }) as never;
 
+  // parity: P20-026
   it("follows the Task balanced tier until a model is chosen in settings", () => {
     const tiers = {
       fast: { provider: "openai", model: "gpt-fast", thinking: "low" as const },

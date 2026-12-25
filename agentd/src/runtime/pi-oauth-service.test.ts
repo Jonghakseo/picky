@@ -24,6 +24,7 @@ const anthropicProvider = {
 } as unknown as Provider;
 
 describe("PiOAuthService", () => {
+  // parity: P19-102, P19-103
   it("reads built-in provider status through the public ModelRuntime API", async () => {
     const agentDir = await mkdtemp(join(tmpdir(), "picky-pi-oauth-"));
     try {
@@ -379,6 +380,7 @@ describe("PiOAuthService with stored accounts", () => {
     }
   });
 
+  // parity: P19-114
   it("refreshes the listed account when the browser signs in to one Picky already stores", async () => {
     const { dir, browser, signIn } = await accountsHarness();
     try {
@@ -414,6 +416,7 @@ describe("PiOAuthService with stored accounts", () => {
     }
   });
 
+  // parity: P19-112
   it("switches the account in use and reports it", async () => {
     const { dir, service, browser, signIn, stored } = await accountsHarness();
     try {
@@ -458,6 +461,7 @@ describe("PiOAuthService with stored accounts", () => {
     }
   });
 
+  // parity: P19-116
   it("removes one account, and reports the provider signed out once none is left", async () => {
     const { dir, service, browser, signIn } = await accountsHarness();
     try {

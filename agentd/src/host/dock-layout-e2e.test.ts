@@ -73,7 +73,7 @@ async function eventually(check: () => void, timeoutMs = 30_000): Promise<void> 
 }
 
 describe("Host dock layout with a real primary", () => {
-  // parity: P23-173
+  // parity: P23-173, P20-084
   it("gives the layout before the sessions, takes the seed once, and keeps it in step with the Pickles", async () => {
     const hostPort = await startHost();
     const url = `ws://127.0.0.1:${hostPort}`;

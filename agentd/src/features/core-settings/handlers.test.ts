@@ -82,6 +82,7 @@ describe("core settings commands", () => {
     expect(applied).toEqual([{ next: values, previous: defaults }]);
   });
 
+  // parity: P19-197
   it("applies and broadcasts a real change and answers only the requester when nothing changed", async () => {
     const { handlers, sent, broadcast, applied, ready } = harness({ seeded: true });
     await ready;

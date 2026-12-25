@@ -47,6 +47,7 @@ describe("OpenAI Codex device code login", () => {
     await rm(agentDir, { recursive: true, force: true });
   });
 
+  // parity: P19-107
   it("offers browser and device_code, then reports the user code to the app", async () => {
     const requestedUrls: string[] = [];
     vi.stubGlobal("fetch", async (input: unknown) => {

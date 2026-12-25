@@ -110,6 +110,8 @@ async function clientCore() {
 
 const { build, Arch, Platform } = await import("electron-builder");
 const electron = readJson(join(shellDir, "node_modules/electron/package.json")).version;
+// Its default is the highest level, which took over 15 minutes for the 20,000 files.
+process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL ??= "5";
 process.env.ELECTRON_BUILDER_CACHE ??= join(cacheDir, "electron-builder");
 const shared = { "client-core": await clientCore(), pages: (await buildDesktop({ outDir: join(distDir, "pages") })).outDir, agentd: agentdRuntime() };
 
@@ -129,11 +131,12 @@ for (const arch of architectures) {
       electronVersion: electron,
       electronDownload: { cache: join(cacheDir, "electron") },
       directories: { output: out, buildResources: appDir },
+      // The default NSIS has no program for a Mac with Apple silicon.
+      toolsets: { nsis: "1.2.1" },
       npmRebuild: false,
       nodeGypRebuild: false,
       // The mouse hook's thread loads its files and koffi's library from the disk.
       asar: false,
-      compression: "normal",
       files: ["**/*", { from: "node_modules", to: "node_modules" }],
       extraResources: [{ from: runtime, to: "runtime", filter: ["**/*"] }, { from: join(repoDir, "THIRD_PARTY_NOTICES.md"), to: "THIRD_PARTY_NOTICES.md" }, { from: join(repoDir, "licenses"), to: "licenses" }],
       electronLanguages: ["en-US", "ko"],

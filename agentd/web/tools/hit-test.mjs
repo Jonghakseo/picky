@@ -14,6 +14,10 @@
  * Code blocks get the same check at the right end of their first line, which the
  * copy button above them once covered.
  *
+ * A point that a list has scrolled out of sight is no tap target and is left out, as a point outside the screen is: the
+ * header or the composer drawn there is not a layer over the control. Without this the main room failed for some
+ * minutes after every midnight, when one more date line moved a Task's name half under the header.
+ *
  * A scene with `edges` also taps each control just inside its four edges and 21pt above and below its center (a 44pt
  * tall target), and walks the row between neighbouring controls: each point must reach the control drawn there, the two
  * stand at least 8pt apart, the handover from one target to the next falls well inside that gap, and neither target
@@ -42,6 +46,8 @@ const siteDir = demo ? resolve(demo) : mkdtempSync(join(tmpdir(), "picky-web-hit
  * `type: [selector, text]` fills a field, `eval` runs a script (awaited) in the page, `wait` gives a timed state (a demo
  * notice) time to show, `scope` checks only the controls inside one element that covers the screen on purpose, and
  * `require` names what the scene must draw (a scene whose subject is missing would pass with nothing checked).
+ * `openedAt` gives the moment the demo counts its times back from (fixtures.ts), for this scene only; `scrolled` says that
+ * the scene is there for a control whose center a list has scrolled out of sight.
  */
 
 /** A large photo the phone shrinks, so its chip offers "Original" (plan decision 17). */
@@ -56,6 +62,8 @@ const ATTACH_LARGE_PHOTO = `(async () => {
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 })()`;
+/** Where the demo keeps the moment it first opened in this tab (`demoOpenedAt` in src/demo/fixtures.ts). */
+const DEMO_CLOCK = "picky-demo-opened-at";
 const PAGES = [
   // The New Pickle sheet: group choices, and each folder's create, worktree and pin buttons.
   { url: "/?demo=1", click: ".app-topbar .list-new" },
@@ -109,6 +117,8 @@ const PAGES = [
     edges: true,
     require: [".attachment-original", ".attachment-retry"],
   },
+  // Three minutes after midnight the last messages are of two days: one more date line, and a Task's name half under the header.
+  { url: "/room/main?demo=1", openedAt: () => new Date().setHours(0, 3, 0, 0), scrolled: true },
 ];
 
 const MIME = {
@@ -122,7 +132,7 @@ const MIME = {
 };
 
 /** Runs in the page: returns the controls whose center (and with `edges`, edge) is covered by something else. */
-const probe = (scopeSelector, edges = false, require = []) => `(() => {
+const probe = (scopeSelector, edges = false, require = [], scrolled = false) => `(() => {
   const describe = (el) => {
     if (!el) return "nothing";
     const cls = typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).join(".") : "";
@@ -131,9 +141,24 @@ const probe = (scopeSelector, edges = false, require = []) => `(() => {
   // With a sheet open only its own controls count: the screen underneath is covered on purpose.
   const scope = ${scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)})` : "null"} ?? document.querySelector('[role="dialog"]') ?? document;
   const controls = scope.querySelectorAll('button, a[href], input:not([type="hidden"]), textarea, select, [role="button"]');
+  // Whether a list that scrolls has moved this point of the element out of its own box. What is fixed to the screen moves with no list.
+  const scrolledAway = (el, x, y) => {
+    for (let node = el; node.parentElement; node = node.parentElement) {
+      if (getComputedStyle(node).position === "fixed") return false;
+      const box = node.parentElement;
+      const style = getComputedStyle(box);
+      const rect = box.getBoundingClientRect();
+      const top = rect.top + box.clientTop;
+      const left = rect.left + box.clientLeft;
+      if (/auto|scroll/.test(style.overflowY) && box.scrollHeight > box.clientHeight && (y < top || y >= top + box.clientHeight)) return true;
+      if (/auto|scroll/.test(style.overflowX) && box.scrollWidth > box.clientWidth && (x < left || x >= left + box.clientWidth)) return true;
+    }
+    return false;
+  };
   const covered = [];
   let checked = 0;
   let pairs = 0;
+  let away = 0;
   for (const el of controls) {
     const rect = el.getBoundingClientRect();
     if (rect.width < 4 || rect.height < 4) continue;
@@ -143,6 +168,7 @@ const probe = (scopeSelector, edges = false, require = []) => `(() => {
     const x = rect.left + rect.width / 2;
     const y = rect.top + rect.height / 2;
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+    if (scrolledAway(el, x, y)) { away += 1; continue; }
     checked += 1;
     const label = (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 40);
     const hit = document.elementFromPoint(x, y);
@@ -153,6 +179,7 @@ const probe = (scopeSelector, edges = false, require = []) => `(() => {
       ["21pt above the center", x, y - 21], ["21pt below the center", x, y + 21],
     ];
     for (const [where, px, py] of points) {
+      if (scrolledAway(el, px, py)) continue;
       checked += 1;
       const edgeHit = document.elementFromPoint(px, py);
       if (edgeHit && (edgeHit === el || el.contains(edgeHit))) continue;
@@ -204,7 +231,7 @@ const probe = (scopeSelector, edges = false, require = []) => `(() => {
     if (rect.width < 24 || rect.height < 16) continue;
     const x = rect.right - 8;
     const y = rect.top + 8;
-    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight || scrolledAway(pre, x, y)) continue;
     checked += 1;
     const hit = document.elementFromPoint(x, y);
     if (hit && (hit === pre || pre.contains(hit))) continue;
@@ -213,6 +240,7 @@ const probe = (scopeSelector, edges = false, require = []) => `(() => {
   const missing = ${JSON.stringify(require)}.filter((selector) => !scope.querySelector(selector));
   if (missing.length > 0) covered.push({ control: "scene", label: "not drawn: " + missing.join(", "), coveredBy: "nothing" });
   if (${edges} && pairs === 0) covered.push({ control: "scene", label: "no neighbouring controls to check", coveredBy: "nothing" });
+  if (${scrolled} && away === 0) covered.push({ control: "scene", label: "no control is scrolled half out of sight", coveredBy: "nothing" });
   return { checked, covered };
 })()`;
 
@@ -255,8 +283,10 @@ async function main() {
     await tab.send("Page.enable");
     await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenWidth: 390, screenHeight: 844 });
     for (const entry of PAGES) {
-      const { url: page, click, type, eval: script, wait, scope, touch = false, edges = false, require = [] } = typeof entry === "string" ? { url: entry } : entry;
+      const { url: page, click, type, eval: script, wait, scope, touch = false, edges = false, require = [], openedAt, scrolled = false } = typeof entry === "string" ? { url: entry } : entry;
       await tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+      // The scenes before it opened this site, so the tab's storage is the demo's.
+      const clock = openedAt && (await tab.send("Runtime.evaluate", { expression: `(() => { const kept = sessionStorage.getItem(${JSON.stringify(DEMO_CLOCK)}); sessionStorage.setItem(${JSON.stringify(DEMO_CLOCK)}, "${openedAt()}"); return kept; })()`, returnByValue: true }));
       await tab.send("Page.navigate", { url: `http://127.0.0.1:${port}${page}` });
       await sleep(800);
       if (touch) {
@@ -286,10 +316,11 @@ async function main() {
       }
       if (script) await tab.send("Runtime.evaluate", { expression: script, awaitPromise: true });
       if (wait) await sleep(wait);
-      const result = await tab.send("Runtime.evaluate", { expression: probe(scope, edges, require), returnByValue: true });
+      const result = await tab.send("Runtime.evaluate", { expression: probe(scope, edges, require, scrolled), returnByValue: true });
+      if (clock) await tab.send("Runtime.evaluate", { expression: clock.result.value === null ? `sessionStorage.removeItem(${JSON.stringify(DEMO_CLOCK)})` : `sessionStorage.setItem(${JSON.stringify(DEMO_CLOCK)}, ${JSON.stringify(clock.result.value)})` });
       const { checked, covered } = result.result.value;
       failures += covered.length;
-      console.log(`${covered.length === 0 ? "ok  " : "FAIL"} ${page}${touch ? " (touch)" : ""}${click ? ` after ${click}` : ""}${type ? ` typing in ${type[0]}` : ""}${edges ? " at edges" : ""}  (${checked} controls)`);
+      console.log(`${covered.length === 0 ? "ok  " : "FAIL"} ${page}${touch ? " (touch)" : ""}${click ? ` after ${click}` : ""}${type ? ` typing in ${type[0]}` : ""}${edges ? " at edges" : ""}${scrolled ? " just after midnight" : ""}  (${checked} controls)`);
       for (const item of covered) console.log(`     ${item.control} "${item.label}" is covered by ${item.coveredBy}`);
     }
   } finally {

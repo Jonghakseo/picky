@@ -156,6 +156,17 @@ describe("auto delivery of a message sent to a working Pickle", () => {
     expect(supervisor.get(sessionId)?.status).toBe("running");
   });
 
+  it("delivers two messages that each stop the reply once and in order", async () => {
+    const { supervisor, router, handle, sessionId } = await workingPickle(sourceOf({ "not the login page": "interrupt", "the sign-up page": "interrupt" }));
+
+    await Promise.all([router.submit(sessionId, "not the login page"), router.submit(sessionId, "the sign-up page")]);
+
+    expect(handle.stops).toEqual(["input", "input"]);
+    expect(userTexts(supervisor, sessionId)).toEqual(["not the login page", "the sign-up page"]);
+    expect(queued(supervisor, sessionId)).toEqual({ steers: [], followUps: [] });
+    expect(handle.isStreaming).toBe(true);
+  });
+
   it("starts the new turn with the message itself when nothing was queued", async () => {
     const { supervisor, router, handle, sessionId } = await workingPickle(sourceOf({ "stop, that is the wrong branch": "interrupt" }));
 

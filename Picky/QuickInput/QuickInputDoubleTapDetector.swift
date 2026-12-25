@@ -59,6 +59,9 @@ final class QuickInputDoubleTapDetector {
         didSet { reset() }
     }
 
+    /// Asked when the shortcut completes; true drops it. Set while Picky's shortcuts can be paused (PickyShortcutPause.swift).
+    var blocksTrigger: () -> Bool = { false }
+
     private var firstPressAt: Date?
     /// Set when a candidate modifier press is observed but not yet committed.
     /// Any non-matching modifier or key event before the guard expires drops it.
@@ -160,9 +163,15 @@ final class QuickInputDoubleTapDetector {
                 trackedModifier: trackedModifier,
                 now: now
             )
-        case .keyDown, .keyUp:
-            // Any real key press during a pending double-tap means the user is
-            // typing or starting a modifier-modified shortcut, not double-tapping.
+        case .keyDown:
+            // A key pressed between the two taps means the user is typing or
+            // using a modifier shortcut (Control+Q, then Control again), so the
+            // first tap no longer counts either.
+            cancelPendingPress()
+            firstPressAt = nil
+        case .keyUp:
+            // A release can belong to a key that went down before the first
+            // tap, so it only drops the press still inside its guard window.
             cancelPendingPress()
         default:
             break
@@ -186,8 +195,9 @@ final class QuickInputDoubleTapDetector {
 
         if !isTrackedModifierKey {
             // A non-tracked modifier (or a different physical key event) —
-            // any pending candidate must be discarded.
+            // the pending candidate and the first tap are both discarded.
             cancelPendingPress()
+            firstPressAt = nil
             return
         }
 
@@ -249,6 +259,7 @@ final class QuickInputDoubleTapDetector {
     }
 
     private func emitDoubleTap() {
+        guard !blocksTrigger() else { return }
         let mouseLocation = NSEvent.mouseLocation
         eventPublisher.send(QuickInputDoubleTapEvent(mouseLocation: mouseLocation))
     }

@@ -7,6 +7,7 @@
 //   node web/build.mjs --demo     production build that keeps the ?demo=1 fixtures
 //                                 (screenshot tooling only; --dev and --watch keep them too)
 //   node web/build.mjs --out DIR  write somewhere else
+//   node web/build.mjs --strings-only  write only the string tables (web/.generated/strings.json)
 //
 // Steps: generate the string catalog from Picky/Resources/Localizable.xcstrings
 // plus web/i18n/*.json, bundle src/main.tsx (JS + CSS, hashed),
@@ -479,7 +480,9 @@ async function buildAll() {
   console.log(`web: built ${relative(process.cwd(), outDir) || outDir} in ${Date.now() - started} ms (${sizes.join(", ")})`);
 }
 
-if (watch) {
+if (args.includes("--strings-only")) {
+  generateStrings(sourceFiles());
+} else if (watch) {
   await buildAll();
   // Rebuild everything on any source change; the app is small enough that this stays fast.
   const watcher = await context({ ...shared, entryPoints: [join(webDir, "src/main.tsx")], outdir: join(generatedDir, "watch"), plugins: [seamPlugin(), { name: "rebuild", setup(b) { b.onEnd(() => { buildAll().catch((error) => console.error(error)); }); } }] });

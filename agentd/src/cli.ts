@@ -810,7 +810,7 @@ Examples:
         process.stdout.write(`${JSON.stringify({ schemaVersion: 1, feedbackId: ack.feedbackId }, null, 2)}\n`);
         return;
       }
-      process.stdout.write(`Feedback saved (${ack.feedbackId}). Picky sends it in the background; its status shows in Hub's feedback form.\n`);
+      process.stdout.write(`Feedback saved (${ack.feedbackId}). Picky sends it in the background; to check its status, open Send feedback in Hub and choose Sent feedback.\n`);
     });
   });
 

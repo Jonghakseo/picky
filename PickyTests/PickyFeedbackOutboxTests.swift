@@ -107,6 +107,18 @@ private final class StubSlackTransport: PickyFeedbackTransport, @unchecked Senda
     }
 }
 
+private extension PickyFeedbackOutboxCenter {
+    /// Keeps the sent history beside the outbox root, so centers sharing a root
+    /// behave like one Mac across restarts.
+    convenience init(store: PickyFeedbackOutboxStore, delivery: PickyFeedbackOutboxDelivering) {
+        self.init(store: store, history: PickySentFeedbackStore(root: Self.historyRoot(for: store.root)), delivery: delivery)
+    }
+
+    static func historyRoot(for outboxRoot: URL) -> URL {
+        URL(fileURLWithPath: outboxRoot.path + "-sent", isDirectory: true)
+    }
+}
+
 @MainActor
 @Suite
 struct PickyFeedbackOutboxTests {
@@ -119,12 +131,14 @@ struct PickyFeedbackOutboxTests {
 
     private func makeDraft(
         submissionID: UUID = UUID(),
+        source: PickyFeedbackSource = .form,
         message: String = "Pickle hangs on send.",
         attachmentSources: [URL] = [],
         diagnosticsScope: PickyDiagnosticsBundleScope? = nil
     ) -> PickyFeedbackOutboxDraft {
         PickyFeedbackOutboxDraft(
             submissionID: submissionID,
+            source: source,
             category: .bug,
             message: message,
             appVersion: "0.14.0",
@@ -572,6 +586,215 @@ struct PickyFeedbackOutboxTests {
         await center.waitForDeliveries()
 
         #expect(order.events == ["other main-actor work", "enqueue returned"])
+    }
+
+    // MARK: - Sent history
+
+    private func sentHistory(besideOutboxAt root: URL, limit: Int = PickySentFeedbackStore.maxRecords) -> PickySentFeedbackStore {
+        PickySentFeedbackStore(root: PickyFeedbackOutboxCenter.historyRoot(for: root), limit: limit)
+    }
+
+    /// The outbox directory goes away on success, so the history is the only
+    /// place the user can still read what they sent, also after a restart.
+    @Test func aDeliveredSubmissionStaysReadableAfterARestartWithoutItsFiles() async throws {
+        let root = makeRoot()
+        let source = try writeTemporaryFile(named: "dock.png", contents: "private-bytes")
+        let center = PickyFeedbackOutboxCenter(store: PickyFeedbackOutboxStore(root: root), delivery: RecordingDelivery())
+
+        let item = try await center.enqueue(makeDraft(message: "First line.\nSecond line.", attachmentSources: [source]))
+        await center.waitForDeliveries()
+
+        let delivery = RecordingDelivery()
+        let restarted = PickyFeedbackOutboxCenter(store: PickyFeedbackOutboxStore(root: root), delivery: delivery)
+        restarted.resumePendingJobs()
+        await restarted.waitForDeliveries()
+
+        #expect(delivery.attempts.isEmpty)
+        #expect(restarted.items.isEmpty)
+        let record = try #require(restarted.sent.first)
+        #expect(restarted.sent.count == 1)
+        #expect(record.id == item.id)
+        #expect(record.message == "First line.\nSecond line.")
+        #expect(record.category == .bug)
+        #expect(record.appVersion == "0.14.0")
+        #expect(record.attachmentNames == ["dock.png"])
+        let kept = try FileManager.default.contentsOfDirectory(
+            atPath: PickyFeedbackOutboxCenter.historyRoot(for: root).path
+        )
+        #expect(kept == ["\(item.id.uuidString).json"])
+    }
+
+    /// Both entry points share the outbox; the record says which one was used.
+    @Test func theFormAndTheCommandAreRecordedWithTheirSource() async throws {
+        let root = makeRoot()
+        let center = PickyFeedbackOutboxCenter(store: PickyFeedbackOutboxStore(root: root), delivery: RecordingDelivery())
+        let submitter = PickyFeedbackExternalSubmitter(isConfigured: { true }, enqueue: { try await center.enqueue($0) })
+        let request = try JSONDecoder().decode(PickyFeedbackSubmissionRequest.self, from: Data("""
+        {"requestId":"r1","category":"idea","message":"From the terminal.","diagnostics":"off","attachmentPaths":[]}
+        """.utf8))
+
+        try await center.enqueue(makeDraft(source: .form, message: "From the form."))
+        _ = try await submitter.submit(request)
+        await center.waitForDeliveries()
+
+        let sources = Dictionary(uniqueKeysWithValues: sentHistory(besideOutboxAt: root).loadAll().map { ($0.message, $0.source) })
+        #expect(sources == ["From the form.": .form, "From the terminal.": .cli])
+    }
+
+    /// Slack has the message but its history record cannot be written. It must
+    /// never be sent again, and the next launch that can write recovers it.
+    @Test func aFailedHistoryWriteNeverResendsAndIsRecoveredLater() async throws {
+        let root = makeRoot()
+        let source = try writeTemporaryFile(named: "clip.mov", contents: "private-bytes")
+        let historyRoot = PickyFeedbackOutboxCenter.historyRoot(for: root)
+        // A file where the history directory belongs makes every write fail.
+        try Data("not a directory".utf8).write(to: historyRoot)
+        let store = PickyFeedbackOutboxStore(root: root)
+        let delivery = RecordingDelivery()
+        let center = PickyFeedbackOutboxCenter(store: store, delivery: delivery)
+
+        let item = try await center.enqueue(makeDraft(message: "Arrived once.", attachmentSources: [source]))
+        await center.waitForDeliveries()
+
+        #expect(center.items.isEmpty)
+        #expect(center.sent.map(\.message) == ["Arrived once."])
+        #expect(!FileManager.default.fileExists(
+            atPath: store.directory(for: item.id).appendingPathComponent("attachments").path
+        ))
+
+        let stillBroken = PickyFeedbackOutboxCenter(store: store, delivery: delivery)
+        stillBroken.resumePendingJobs()
+        await stillBroken.waitForDeliveries()
+        #expect(stillBroken.items.isEmpty)
+
+        try FileManager.default.removeItem(at: historyRoot)
+        let repaired = PickyFeedbackOutboxCenter(store: store, delivery: delivery)
+        repaired.resumePendingJobs()
+        await repaired.waitForDeliveries()
+
+        #expect(delivery.attempts.count == 1)
+        #expect(sentHistory(besideOutboxAt: root).loadAll().map(\.id) == [item.id])
+        #expect(store.loadAll().isEmpty)
+    }
+
+    /// The history already has the job, but its outbox record still says an
+    /// attempt is running (the sent marker could not be written).
+    @Test func aRecordedSubmissionIsNotOfferedForResendingAfterARestart() async throws {
+        let root = makeRoot()
+        let store = PickyFeedbackOutboxStore(root: root)
+        var leftover = try store.enqueue(makeDraft(message: "Confirmed."))
+        leftover.state = .inFlight
+        try store.save(leftover)
+        let firstSentAt = Date(timeIntervalSince1970: 1_800_000_100)
+        try sentHistory(besideOutboxAt: root).add(PickySentFeedbackRecord(item: leftover, sentAt: firstSentAt))
+
+        let delivery = RecordingDelivery()
+        let center = PickyFeedbackOutboxCenter(store: store, delivery: delivery)
+        center.resumePendingJobs()
+        await center.waitForDeliveries()
+
+        #expect(delivery.attempts.isEmpty)
+        #expect(center.items.isEmpty)
+        #expect(center.sent.map(\.sentAt) == [firstSentAt])
+        #expect(store.loadAll().isEmpty)
+    }
+
+    /// Jobs queued by the previous version have no source field.
+    @Test func aJobStoredWithoutASourceIsStillDeliveredAndRecorded() async throws {
+        let root = makeRoot()
+        let id = UUID()
+        let directory = root.appendingPathComponent(id.uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("""
+        {
+          "appBuild" : "1936",
+          "appVersion" : "0.14.0",
+          "attachments" : [],
+          "attemptCount" : 0,
+          "category" : "idea",
+          "createdAt" : "2026-12-01T00:00:00Z",
+          "id" : "\(id.uuidString)",
+          "message" : "Queued by the previous version.",
+          "osVersion" : "26.5.2",
+          "requestedAt" : "2026-12-01T00:00:00Z",
+          "state" : { "pending" : {} }
+        }
+        """.utf8).write(to: directory.appendingPathComponent("job.json"))
+
+        let delivery = RecordingDelivery()
+        let center = PickyFeedbackOutboxCenter(store: PickyFeedbackOutboxStore(root: root), delivery: delivery)
+        center.resumePendingJobs()
+        await center.waitForDeliveries()
+
+        #expect(delivery.attempts.map(\.message) == ["Queued by the previous version."])
+        let record = try #require(sentHistory(besideOutboxAt: root).loadAll().first)
+        #expect(record.id == id)
+        #expect(record.source == nil)
+    }
+
+    /// Deleting has to outlast a sent marker whose cleanup failed; otherwise the
+    /// next launch would write the record again.
+    @Test func aDeletedRecordDoesNotComeBackFromALeftoverJob() async throws {
+        let root = makeRoot()
+        let store = PickyFeedbackOutboxStore(root: root)
+        try store.enqueue(makeDraft(message: "Delete me."))
+        // Read-only parent: the delivered job cannot be removed.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path) }
+        let center = PickyFeedbackOutboxCenter(store: store, delivery: RecordingDelivery())
+        center.resumePendingJobs()
+        await center.waitForDeliveries()
+        let id = try #require(center.sent.first?.id)
+        #expect(store.loadAll().first?.state == .sent)
+
+        #expect(center.deleteSent(id: id))
+        #expect(center.sent.isEmpty)
+
+        let restarted = PickyFeedbackOutboxCenter(store: store, delivery: RecordingDelivery())
+        restarted.resumePendingJobs()
+        #expect(restarted.sent.isEmpty)
+        #expect(sentHistory(besideOutboxAt: root).loadAll().isEmpty)
+    }
+
+    @Test func onlyTheNewestRecordsUpToTheLimitAreKept() async throws {
+        let root = makeRoot()
+        let store = PickyFeedbackOutboxStore(root: root)
+        let history = sentHistory(besideOutboxAt: root, limit: 2)
+        for (index, message) in ["oldest", "middle"].enumerated() {
+            let item = try store.enqueue(makeDraft(message: message))
+            try history.add(PickySentFeedbackRecord(item: item, sentAt: Date(timeIntervalSince1970: Double(1_000 + index))))
+            try store.remove(item)
+        }
+        let center = PickyFeedbackOutboxCenter(store: store, history: history, delivery: RecordingDelivery())
+        center.resumePendingJobs()
+
+        try await center.enqueue(makeDraft(message: "newest"))
+        await center.waitForDeliveries()
+
+        #expect(center.sent.map(\.message) == ["newest", "middle"])
+        #expect(history.loadAll().map(\.message) == ["newest", "middle"])
+    }
+
+    /// Waiting and sent feedback share one list, ordered by date and not by kind.
+    @Test func theListMixesWaitingAndSentFeedbackNewestFirst() throws {
+        let store = PickyFeedbackOutboxStore(root: makeRoot())
+        func item(_ message: String, at seconds: Double, state: PickyFeedbackOutboxState) throws -> PickyFeedbackOutboxItem {
+            var item = try store.enqueue(makeDraft(message: message))
+            item.createdAt = Date(timeIntervalSince1970: seconds)
+            item.state = state
+            return item
+        }
+        let failed = try item("failed", at: 200, state: .failed(reason: "offline"))
+        let queued = try item("queued", at: 400, state: .pending)
+        let sentOld = PickySentFeedbackRecord(item: try item("sent old", at: 1, state: .sent), sentAt: Date(timeIntervalSince1970: 100))
+        let sentNew = PickySentFeedbackRecord(item: try item("sent new", at: 1, state: .sent), sentAt: Date(timeIntervalSince1970: 300))
+
+        let entries = PickyFeedbackHistoryEntry.entries(outbox: [failed, queued], sent: [sentNew, sentOld])
+
+        #expect(entries.map(\.message) == ["queued", "sent new", "failed", "sent old"])
+        #expect(entries.map(\.status) == [.outbox(.pending), .sent, .outbox(.failed(reason: "offline")), .sent])
+        // The notice's link goes to the failed one, not to the newer waiting or sent entries.
+        #expect(entries.first { $0.needsAttention }?.message == "failed")
     }
 
     // MARK: - Policy

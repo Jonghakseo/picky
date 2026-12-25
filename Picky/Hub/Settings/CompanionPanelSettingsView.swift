@@ -350,6 +350,8 @@ struct CompanionPanelSettingsView: View {
                 saveShortcut(newSpec, role: .focusPickle)
             }
 
+            PickyShortcutPauseSettingsRow(pause: .shared)
+
             PickyHubSettingsRow(title: "settings.shortcuts.reset.title", showsDivider: false) {
                 PickyHubButton(
                     title: "settings.shortcuts.reset.action",

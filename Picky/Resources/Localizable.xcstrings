@@ -29257,18 +29257,242 @@
         }
       }
     },
-    "feedback.outbox.title": {
+    "feedback.tab.write": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Feedback not finished sending"
+            "value": "Write"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 보내지 못한 피드백"
+            "value": "작성"
+          }
+        }
+      }
+    },
+    "feedback.tab.sent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent feedback"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보낸 피드백"
+          }
+        }
+      }
+    },
+    "feedback.attention.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback that needs your attention: %1$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인이 필요한 피드백이 %1$lld개 있어요."
+          }
+        }
+      }
+    },
+    "feedback.attention.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보기"
+          }
+        }
+      }
+    },
+    "feedback.history.state.sent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보냄"
+          }
+        }
+      }
+    },
+    "feedback.history.copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy text"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원문 복사"
+          }
+        }
+      }
+    },
+    "feedback.history.copied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복사됨"
+          }
+        }
+      }
+    },
+    "feedback.history.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete record"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 삭제"
+          }
+        }
+      }
+    },
+    "feedback.history.deleteFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t delete the record. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록을 삭제하지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "feedback.history.source.form": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent with the form"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작성 양식으로 보냄"
+          }
+        }
+      }
+    },
+    "feedback.history.source.cli": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent with picky feedback"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "picky feedback 명령으로 보냄"
+          }
+        }
+      }
+    },
+    "feedback.history.attachments": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachments: %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첨부 파일: %1$@"
+          }
+        }
+      }
+    },
+    "feedback.history.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac keeps your %1$lld most recent sent records. Deleting a record doesn’t withdraw feedback the Picky team received."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보낸 기록은 최근 %1$lld개까지 이 Mac에 남아요. 기록을 삭제해도 Picky 팀이 받은 피드백은 그대로 남아요."
+          }
+        }
+      }
+    },
+    "feedback.history.empty.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No feedback to show"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표시할 피드백이 없어요"
+          }
+        }
+      }
+    },
+    "feedback.history.empty.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback you send from now on is kept here. Feedback sent before this list was added can’t be shown, because Picky didn’t keep its text on this Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금부터 보내는 피드백이 여기에 남아요. 이 목록이 생기기 전에 보낸 피드백은 이 Mac에 원문을 저장하지 않아서 표시할 수 없어요."
           }
         }
       }
@@ -84332,6 +84556,170 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS 받아쓰기가 꺼져 있어 Apple 음성 인식으로 받아 적을 수 없어요. 시스템 설정 > 키보드 > 받아쓰기를 켜 주세요."
+          }
+        }
+      }
+    },
+    "shortcutPause.menu.pause": {
+      "comment": "Menu bar item. Pauses Push to Talk, Quick Input, and Focus Pickle.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Shortcuts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키 잠시 멈추기"
+          }
+        }
+      }
+    },
+    "shortcutPause.menu.resume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume Shortcuts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키 다시 켜기"
+          }
+        }
+      }
+    },
+    "shortcutPause.menuBar.accessibility": {
+      "comment": "Accessibility text added to the menu bar icon while shortcuts are paused.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts paused"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키 멈춤"
+          }
+        }
+      }
+    },
+    "shortcutPause.dock.title": {
+      "comment": "Dock row shown while the user paused the shortcuts. Keep it short: the row is narrow.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키 멈춤"
+          }
+        }
+      }
+    },
+    "shortcutPause.dock.resume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜기"
+          }
+        }
+      }
+    },
+    "shortcutPause.dock.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts are paused. Click to resume."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키를 잠시 멈췄어요. 누르면 다시 켜져요."
+          }
+        }
+      }
+    },
+    "shortcutPause.status": {
+      "comment": "Shown while the user paused Picky's global shortcuts.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts are paused"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키를 잠시 멈췄어요"
+          }
+        }
+      }
+    },
+    "settings.shortcutPause.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Shortcuts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키 잠시 멈추기"
+          }
+        }
+      }
+    },
+    "settings.shortcutPause.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pauses all the shortcuts above. Tasks and meeting recordings continue."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위 단축키가 모두 멈춰요. 진행 중인 작업과 회의 기록은 계속돼요."
+          }
+        }
+      }
+    },
+    "settings.shortcutPause.detail.paused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts are paused until you resume them or restart Picky."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키를 잠시 멈췄어요. 직접 다시 켜거나 Picky를 다시 시작할 때까지 유지돼요."
           }
         }
       }

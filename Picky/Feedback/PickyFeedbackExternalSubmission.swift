@@ -52,6 +52,7 @@ struct PickyFeedbackExternalSubmitter {
         let attachments = try Self.validatedAttachments(request.attachmentPaths)
 
         let draft = PickyFeedbackOutboxDraft(
+            source: .cli,
             category: request.category,
             message: message,
             appVersion: appVersion,

@@ -1,0 +1,13 @@
+{
+  "id": "event-cron-jobs-result-instructions",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-09-18T09:00:05.000Z",
+  "type": "cronJobsResult",
+  "commandId": "cmd-read-cron-job-instructions",
+  "result": {
+    "kind": "instructions",
+    "state": "loaded",
+    "text": "# Daily report\n",
+    "isHistorical": false
+  }
+}

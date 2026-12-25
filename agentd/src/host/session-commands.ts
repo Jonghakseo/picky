@@ -27,6 +27,14 @@ const POLL_MS = 250;
 const FRESH_CHILD_RETRY_MS = 500;
 const FRESH_CHILD_ATTEMPTS = 3;
 
+/** Nothing was sent: the Pickle's child was still starting at the deadline. */
+export class DaemonNotStartedError extends Error {
+  constructor() {
+    super("The Pickle's daemon did not start in time.");
+    this.name = "DaemonNotStartedError";
+  }
+}
+
 export class SessionCommands {
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly now: () => number;
@@ -48,7 +56,7 @@ export class SessionCommands {
       woke = true;
       // A session no child can serve (one the primary runs itself, or whose file is gone) is the primary's.
       if (outcome === "unavailable") return this.deps.links.sendToDaemon({ kind: "primary" }, body, Math.max(deadline - this.now(), 1));
-      if (this.now() >= deadline) throw new Error("The Pickle's daemon did not start in time.");
+      if (this.now() >= deadline) throw new DaemonNotStartedError();
       await this.sleep(POLL_MS);
     }
   }

@@ -1,0 +1,6 @@
+{
+  "id": "cmd-read-cron-job-instructions",
+  "protocolVersion": "2026-08-25",
+  "type": "readCronJobInstructions",
+  "cronJobId": "daily-report"
+}

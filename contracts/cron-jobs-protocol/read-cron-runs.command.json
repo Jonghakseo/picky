@@ -1,0 +1,7 @@
+{
+  "id": "cmd-read-cron-runs",
+  "protocolVersion": "2026-08-25",
+  "type": "readCronRuns",
+  "start": "2026-09-01T00:00:00.000Z",
+  "end": "2026-10-01T00:00:00.000Z"
+}

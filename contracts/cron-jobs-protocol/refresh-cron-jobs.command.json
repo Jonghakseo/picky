@@ -1,0 +1,5 @@
+{
+  "id": "cmd-refresh-cron-jobs",
+  "protocolVersion": "2026-08-25",
+  "type": "refreshCronJobs"
+}

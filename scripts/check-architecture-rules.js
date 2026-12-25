@@ -592,6 +592,8 @@ function hostHandledProtocolMessages() {
     ["agentd/src/host/plugin-catalog-protocol.ts", "PluginCatalogCommandSchema", "PluginCatalogSnapshotEventSchema"],
     ["agentd/src/host/plugin-catalog-protocol.ts", undefined, "PluginCatalogResultEventSchema"],
     ["agentd/src/host/plugin-catalog-protocol.ts", undefined, "PluginFilesChangedEventSchema"],
+    ["agentd/src/host/cron-jobs/cron-jobs-protocol.ts", "CronJobsCommandSchema", "CronJobsSnapshotEventSchema"],
+    ["agentd/src/host/cron-jobs/cron-jobs-protocol.ts", undefined, "CronJobsResultEventSchema"],
   ]) {
     const source = read(file);
     const commandStart = commandSchema === undefined ? 0 : source.indexOf(`export const ${commandSchema}`);

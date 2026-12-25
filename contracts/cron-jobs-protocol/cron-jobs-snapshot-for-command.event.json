@@ -1,0 +1,12 @@
+{
+  "id": "event-cron-jobs-snapshot-for-command",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-09-18T09:00:05.000Z",
+  "type": "cronJobsSnapshot",
+  "commandId": "cmd-refresh-cron-jobs",
+  "state": "unsupportedVersion",
+  "version": 3,
+  "cronDir": "/Users/me/.pi/agent/cron",
+  "scheduler": "package",
+  "jobs": []
+}

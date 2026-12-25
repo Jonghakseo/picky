@@ -1,0 +1,61 @@
+{
+  "id": "event-cron-jobs-snapshot",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-09-18T09:00:05.000Z",
+  "type": "cronJobsSnapshot",
+  "state": "jobs",
+  "cronDir": "C:\\Users\\me\\.pi\\agent\\cron",
+  "scheduler": "host",
+  "jobs": [
+    {
+      "id": "daily-report",
+      "name": "daily-report",
+      "displayName": "Daily report",
+      "status": "active",
+      "enabled": true,
+      "schedule": "0 9 * * *",
+      "once": false,
+      "timezone": "Asia/Seoul",
+      "nextRunAt": "2026-09-19T00:00:00.000Z",
+      "lastRunAt": "2026-09-18T00:02:11.000Z",
+      "createdAt": "2026-09-01T00:00:00.000Z",
+      "lastExitCode": 0,
+      "hasGuard": false,
+      "promptFile": "C:\\Users\\me\\.pi\\agent\\cron\\prompts\\daily-report.md"
+    },
+    {
+      "id": "pr-watch",
+      "name": "PR watch",
+      "displayName": "PR watch",
+      "status": "active",
+      "enabled": true,
+      "schedule": "*/10 * * * *",
+      "hasGuard": true,
+      "session": {
+        "id": "01999999-0000-7000-8000-000000000000",
+        "file": "C:\\Users\\me\\.pi\\agent\\sessions\\a\\2026-09-01T00-00-00-000Z_01999999-0000-7000-8000-000000000000.jsonl",
+        "pickleSessionId": "session-1"
+      },
+      "blocker": {
+        "reason": "missingFolder",
+        "cwd": "C:\\work\\gone",
+        "guard": "./check.sh",
+        "lastError": "guard exited with code 127",
+        "streak": 4,
+        "since": "2026-09-18T08:00:00.000Z",
+        "lastCheck": "2026-09-18T08:30:00.000Z"
+      }
+    },
+    {
+      "id": "qa-follow-up",
+      "name": "QA follow-up",
+      "displayName": "QA follow-up",
+      "status": "completed",
+      "enabled": false,
+      "runAt": "2026-09-10T00:00:00.000Z",
+      "once": true,
+      "completedAt": "2026-09-10T00:01:00.000Z",
+      "hasGuard": false
+    }
+  ]
+}

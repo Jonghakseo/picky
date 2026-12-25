@@ -15,6 +15,7 @@ import { DockLayoutService } from "./dock-layout-service.js";
 import type { DockLayoutStore } from "./dock-layout-store.js";
 import { PickleFoldersService } from "./pickle-folders-service.js";
 import type { PickleFoldersStore } from "./pickle-folders-store.js";
+import type { CronJobsService } from "./cron-jobs/cron-jobs-service.js";
 import type { PluginCatalogService } from "./plugin-catalog-service.js";
 import { SessionDirectory, type SessionTopology } from "./session-directory.js";
 import type { PickleCompletionNotice } from "./completion-router.js";
@@ -73,6 +74,8 @@ export interface SessionEndpointOptions {
   remoteAccess?: HostRemoteAccessService;
   /** The Host's plugin catalog, served to clients that register `pluginCatalog`. Fold its `ready` into `ready` (`plugin-catalog-wiring.ts`). */
   pluginCatalog?: PluginCatalogService;
+  /** The scheduled jobs, served to clients that register `cronJobs`. */
+  cronJobs?: CronJobsService;
   /**
    * A client registered and was sent the end of its bootstrap. `send` sends it a completion's macOS notice and returns whether it took it (only a desktop client does).
    * The Host uses this to give a desktop client the banners that had nobody to go to when their Pickle finished.
@@ -298,6 +301,7 @@ export class SessionEndpoint {
       ...(this.activityLedger ? { activityLedger: this.activityLedger } : {}),
       ...(this.options.remoteAccess ? { remoteAccess: this.options.remoteAccess } : {}),
       ...(this.options.pluginCatalog ? { pluginCatalog: this.options.pluginCatalog } : {}),
+      ...(this.options.cronJobs ? { cronJobs: this.options.cronJobs } : {}),
       ...(this.options.timing ? { timing: this.options.timing } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
       hooks: {

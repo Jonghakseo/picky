@@ -1,0 +1,6 @@
+{
+  "id": "cmd-create-cron-job-folder",
+  "protocolVersion": "2026-08-25",
+  "type": "createCronJobFolder",
+  "cronJobId": "pr-watch"
+}

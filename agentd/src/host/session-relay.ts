@@ -44,6 +44,8 @@ import { UpstreamLink, type UpstreamConnector } from "./upstream-link.js";
 import type { ActivityLedgerService } from "./activity-ledger-service.js";
 import { RelayActivityLedger } from "./session-relay-activity-ledger.js";
 import { vaultImportProtocol } from "./session-relay-vault-import.js";
+import type { CronJobsService } from "./cron-jobs/cron-jobs-service.js";
+import { cronJobsProtocol } from "./session-relay-cron-jobs.js";
 
 import { HOLD_ERRORS, MAX_REMEMBERED_REQUESTS, forgetOldest, hostEvent, isRecord, type Frame, type HoldKind } from "./session-relay-frames.js";
 export { DEFAULT_RELAY_TIMING, type RelayTiming } from "./session-relay-timing.js";
@@ -132,6 +134,8 @@ export interface SessionRelayOptions {
   remoteAccess?: HostRemoteAccessService;
   /** The Host's plugin catalog (`session-relay-plugin-catalog.ts`); likewise optional. */
   pluginCatalog?: PluginCatalogService;
+  /** The scheduled jobs, served to clients that register `cronJobs`. */
+  cronJobs?: CronJobsService;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -377,6 +381,7 @@ export class SessionRelay {
       vaultImportProtocol(options.vault, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), log: options.log }),
       this.remoteAccess.hostProtocol,
       pluginCatalogProtocol(options.pluginCatalog, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message) }),
+      cronJobsProtocol(options.cronJobs, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message) }),
     ];
   }
 

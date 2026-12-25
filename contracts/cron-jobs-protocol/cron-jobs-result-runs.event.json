@@ -1,0 +1,26 @@
+{
+  "id": "event-cron-jobs-result-runs",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-09-18T09:00:05.000Z",
+  "type": "cronJobsResult",
+  "commandId": "cmd-read-cron-runs",
+  "result": {
+    "kind": "runs",
+    "jobs": [
+      {
+        "id": "daily-report",
+        "executions": [
+          {
+            "at": "2026-09-17T00:00:00.000Z",
+            "exitCode": 1
+          },
+          {
+            "at": "2026-09-18T00:00:00.000Z",
+            "exitCode": null
+          }
+        ],
+        "historyTruncated": false
+      }
+    ]
+  }
+}

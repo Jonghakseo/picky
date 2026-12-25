@@ -127,7 +127,8 @@ try {
       await start(page);
       await page.until("the changes", DRAWN);
       await page.click(".rv-send-bar .rv-text-button");
-      await page.until("the sheet", "document.querySelector('dialog[open]')");
+      // It slides in for a quarter of a second, and a press goes where a button was.
+      await page.until("the sheet at rest", "document.querySelector('dialog[open]')?.getAnimations().length === 0");
       const [idle, running] = ["The Pickle starts working on this right away.", "The Pickle is working. This is sent as a follow-up after its current response."];
       same(await words(page, ".rv-sheet > p"), idle);
       for (const [status, sentence] of [["running", running], ["waiting_for_input", idle], ["queued", running]] as const) {

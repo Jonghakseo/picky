@@ -480,17 +480,28 @@ export function windowChecks({ check, scrollTo, state }) {
   });
 
   // parity: P07-076, P07-075
-  check("Show in Changes makes its file the current one, also the last of a long diff", { scene: "mixed", lang: "en" }, async (page) => {
-    await page.evaluate("harness.set({ timelineHeight: 120 })");
-    await scrollTo(page, "yarn.lock");
-    await page.evaluate("document.querySelector('.rv-file-name[aria-label=\"yarn.lock\"]').closest('.rv-file-header').querySelector('.rv-open').click()");
-    await page.until("the file is open", "document.querySelector('.rv-open-file .rv-text-button')");
-    await page.click(".rv-open-file .rv-text-button");
-    // The viewer is a new one, which measures again once it knows that the fonts are there.
-    await page.evaluate("document.fonts.ready.then(() => true)");
-    await page.settle();
-    assert.equal(await state(page, "state.mode"), "changes");
-    assert.ok(await page.evaluate("document.querySelector('.rv-file-name[aria-label=\"yarn.lock\"]').closest('.rv-row').getBoundingClientRect().top - document.querySelector('.rv-scroller').getBoundingClientRect().top") > 0, "it cannot reach the top");
-    assert.equal(await current(page), "yarn.lock");
-  });
+  for (const [when, isEarly] of [["with its text there", false], ["before its text came", true]]) {
+    check(`Show in Changes makes its file the current one, also the last of a long diff (${when})`, { scene: "mixed", lang: "en" }, async (page) => {
+      await page.evaluate("harness.set({ timelineHeight: 120 })");
+      await scrollTo(page, "yarn.lock");
+      const show = "document.querySelector('.rv-open-file .rv-text-button')";
+      // Early: in the turn the file's header appears. The page answers with the text 20 ms after it was asked.
+      const early = page.evaluate(`new Promise((done) => {
+        if (!${isEarly}) return done(true);
+        const observer = new MutationObserver(() => { if (!${show}) return; observer.disconnect(); globalThis.hadText = harness.state.openFile?.content !== undefined; ${show}.click(); done(true); });
+        observer.observe(document.body, { subtree: true, childList: true });
+      })`);
+      await page.evaluate("document.querySelector('.rv-file-name[aria-label=\"yarn.lock\"]').closest('.rv-file-header').querySelector('.rv-open').click()");
+      await early;
+      await page.until("its text is there", "harness.state.openFile?.content");
+      if (isEarly) assert.equal(await page.evaluate("globalThis.hadText"), false);
+      else await page.click(".rv-open-file .rv-text-button");
+      await page.until("the diff", "harness.state.mode === 'changes' && document.querySelector('.rv-file-name[aria-label=\"yarn.lock\"]')");
+      // The viewer is a new one, which measures again once it knows that the fonts are there.
+      await page.evaluate("document.fonts.ready.then(() => true)");
+      await page.settle();
+      assert.ok(await page.evaluate("document.querySelector('.rv-file-name[aria-label=\"yarn.lock\"]').closest('.rv-row').getBoundingClientRect().top - document.querySelector('.rv-scroller').getBoundingClientRect().top") > 0, "it cannot reach the top");
+      assert.equal(await current(page), "yarn.lock");
+    });
+  }
 }

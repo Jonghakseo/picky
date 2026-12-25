@@ -2,7 +2,7 @@
  * Menus, popovers and dialogs of the HUD page: DOM layers that stay inside the work area and close on a press outside, Esc, or a
  * choice (client-architecture: "Popovers, menus, tooltips"). The dock stays open while one is up.
  */
-import type { ComponentChildren, JSX } from "preact";
+import { render, type ComponentChildren, type JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { focusableIn } from "@ui/use-dialog";
 import { t } from "@ui/i18n";
@@ -26,6 +26,30 @@ interface LayerProps {
 }
 
 const GAP = 8;
+
+/** The layers that are up, the newest last: a menu opened from a popover closes alone. */
+const open: Array<HTMLElement> = [];
+
+/**
+ * Draws at the end of the page, whatever opened it: inside a card it would lie under what is beside the card, and inside an element
+ * with a filter it would take its place from that element.
+ */
+function OnTop({ children }: { children: ComponentChildren }): null {
+  const host = useRef<HTMLElement | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!host.current) {
+      host.current = document.createElement("div");
+      (document.querySelector(".hud") ?? document.body).append(host.current);
+    }
+    render(<>{children}</>, host.current);
+  });
+  useLayoutEffect(() => () => {
+    if (!host.current) return;
+    render(null, host.current);
+    host.current.remove();
+  }, []);
+  return null;
+}
 
 export function Layer({ at, side, role, label, class: className, width, onClose, children }: LayerProps): JSX.Element {
   const node = useRef<HTMLDivElement>(null);
@@ -55,9 +79,15 @@ export function Layer({ at, side, role, label, class: className, width, onClose,
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    const pressed = (event: PointerEvent): void => { if (!(event.target as Element).closest(".hud-layer, .hud-dialog")) close.current(); };
+    const own = node.current!;
+    open.push(own);
+    const pressed = (event: PointerEvent): void => {
+      const target = event.target as Element;
+      // The button that opened it closes it itself.
+      if (!target.closest('.hud-dialog, [aria-haspopup][aria-expanded="true"]') && !open.slice(open.indexOf(own)).some((layer) => layer.contains(target))) close.current();
+    };
     const key = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" || event.isComposing) return;
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented || open.at(-1) !== own) return;
       event.preventDefault();
       event.stopPropagation();
       close.current();
@@ -67,10 +97,11 @@ export function Layer({ at, side, role, label, class: className, width, onClose,
     window.addEventListener("blur", onBlur);
     function onBlur(): void { close.current(); }
     return () => {
+      open.splice(open.indexOf(own), 1);
       document.removeEventListener("pointerdown", pressed, true);
       document.removeEventListener("keydown", key, true);
       window.removeEventListener("blur", onBlur);
-      if (opener?.isConnected && document.activeElement === document.body) opener.focus();
+      if (opener?.isConnected && (document.activeElement === document.body || own.contains(document.activeElement))) opener.focus({ preventScroll: true });
     };
   }, []);
   // Once it is in place: what is not visible yet cannot take the keyboard.
@@ -81,13 +112,13 @@ export function Layer({ at, side, role, label, class: className, width, onClose,
   }, [placed]);
 
   return (
-    <div
+    <OnTop><div
       ref={node} class={`hud-layer${className ? ` ${className}` : ""}`} data-chrome={8} role={role} aria-label={label}
       style={{ left: `${place?.left ?? 0}px`, top: `${place?.top ?? 0}px`, visibility: place ? undefined : "hidden", ...(width ? { width: `${width}px` } : {}) }}
       onContextMenu={(event) => event.preventDefault()}
     >
       {children}
-    </div>
+    </div></OnTop>
   );
 }
 

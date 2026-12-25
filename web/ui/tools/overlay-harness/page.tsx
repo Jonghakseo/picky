@@ -8,6 +8,7 @@ import "../../src/styles/tokens.css";
 import "../../src/styles/desktop-tokens.css";
 import "../../src/styles/desktop-fonts.css";
 import "../../src/overlay/overlay.css";
+import "../../src/overlay/question-panel.css";
 import "../../src/quick-input/quick-input.css";
 import "./page.css";
 import type { OverlayDrawing } from "@picky/client-core/voice/overlay-state";
@@ -31,10 +32,12 @@ import { areDrawing, Drawings, drawingTimes } from "../../src/overlay/view/Drawi
 import { css } from "../../src/overlay/view/css";
 import { CaptureBorder, InkLayer } from "../../src/overlay/view/Ink";
 import { CapturePill, DismissControl, GuidePill, StopPill, type StopPillProps } from "../../src/overlay/view/Pills";
+import { QuestionPanel } from "../../src/overlay/view/QuestionPanel";
 import { ThemeImages } from "../../src/overlay/view/theme-glyph";
 import type { QuickInputProps } from "../../src/quick-input/QuickInput";
 import { mainTimeline } from "../../src/room/policy/main-tasks";
 import { BOARDS, HISTORY, NO_HISTORY, quickInput, replyCard, type Piece } from "./boards";
+import { QUESTIONS } from "./questions";
 import { DISPLAY, RecordedTurn } from "./turn";
 
 const query = new URLSearchParams(location.search);
@@ -56,8 +59,14 @@ interface Harness {
   /** For speed.mjs: draws the next frame of the busiest scene. */
   frame?: (index: number) => void;
   drawn: Record<string, Rect | undefined>;
+  /** The agent says something while Quick Input is open. */
+  say: (text: string) => void;
+  /** Asks one of questions.ts, or nothing. */
+  ask: (name: string | null) => void;
+  /** How the next answers end: a reason is a refusal. */
+  refusal?: string;
 }
-const harness: Harness = { at: () => {}, calls: [], set: () => {}, drawn: {} };
+const harness: Harness = { at: () => {}, calls: [], set: () => {}, drawn: {}, ask: () => {}, say: () => {} };
 Object.assign(globalThis, { harness });
 const call = (name: string) => (...values: unknown[]): void => void harness.calls.push([name, ...values]);
 
@@ -258,12 +267,33 @@ function Composer(): JSX.Element {
   return <div class="composer-window">{quickInput(draft, scale, { onDraft: setDraft, onSubmit: call("submit"), onClose: call("close"), onToggleScreens: call("toggleScreens"), onClearReply: call("clearReply"), onSize: call("size"), ...props })}</div>;
 }
 
+/** Quick Input's conversation, which goes on while it is open. */
+function Talk(): JSX.Element {
+  const [said, setSaid] = useState<string[]>([]);
+  harness.say = (text) => setSaid((before) => [...before, text]);
+  const entries = [...(query.has("short") ? HISTORY : LONG_HISTORY), ...said.map((text, index) => ({ kind: "message" as const, key: `said-${index}`, message: { id: `said-${index}`, role: "assistant" as const, text, createdAt: at(60 + index) } }))];
+  return <div class="composer-window">{quickInput("", scale, { onSize: call("size"), onClose: call("close"), history: { ...NO_HISTORY, entries, now: Date.parse(at(95)), reduceTransparency: query.has("opaque"), onNewConversation: call("newConversation"), onResolve: call("resolve"), onOpenPickle: call("openPickle"), onReply: call("reply") } })}</div>;
+}
+
 const at = (second: number): string => new Date(1_796_600_000_000 + second * 1000).toISOString();
 const LONG_HISTORY = mainTimeline({
   messages: [...Array.from({ length: 12 }, (_, index) => ({ id: `m${index}`, role: index % 2 === 0 ? "user" as const : "assistant" as const, text: `${index}번째 말이에요. 카드보다 긴 대화를 만들려고 몇 줄로 넘어가게 적었어요.`, createdAt: at(index) }))],
   tasks: [{ id: "t", title: "분기 매출 표를 다시 계산해서 보고서에 넣기", status: "running", readonly: false, createdAt: at(20), updatedAt: at(20), revisionStartedAt: at(20), canStop: true, canResume: false, tier: "balanced" }],
   decisions: [{ id: "q", state: "pending", title: "할인 계산 고치기", question: "이 수정은 피클에게 맡길까요?", instructions: "", createdAt: at(21), updatedAt: at(21) }, ...(query.has("creating") ? [{ id: "q2", state: "pickle" as const, title: "표 만들기", instructions: "", createdAt: at(22), updatedAt: at(22), pickle: { state: "creating" as const } }, { id: "q3", state: "pickle" as const, title: "표 고치기", instructions: "", createdAt: at(23), updatedAt: at(23), pickle: { state: "failed" as const, error: "폴더를 찾지 못했어요." } }] : []), { id: "done", state: "pickle", title: "로그 정리", instructions: "", createdAt: at(3), updatedAt: at(3), pickle: { state: "created", sessionId: "s" } }],
 });
+
+/** The panel as its page has it: an answer that was taken ends the question. */
+function Asking(): JSX.Element {
+  const [name, setName] = useState<string | null>(query.get("ask") ?? "one");
+  harness.ask = setName;
+  const onAnswer = async (requestId: string, value: unknown): Promise<string | undefined> => {
+    call("answer")(requestId, value);
+    await new Promise((done) => setTimeout(done, 30));
+    if (harness.refusal === undefined) setName((asked) => (asked !== null && QUESTIONS[asked]!.id === requestId ? null : asked));
+    return harness.refusal;
+  };
+  return <QuestionPanel request={name === null ? null : QUESTIONS[name]!} agentName="Picky" onAnswer={onAnswer} onSize={call("size")} onShown={call("shown")} onMove={call("move")} onOpenLink={call("openLink")} />;
+}
 
 const now = Number(query.get("now") ?? 0.2);
 const drawn = (name: string) => (rect: Rect | undefined): void => { harness.drawn[name] = rect; };
@@ -292,7 +322,8 @@ const SCENES: Readonly<Record<string, () => JSX.Element>> = {
   replies: () => <div class="board">{TEXTS.concat([TEXTS.join("\n\n"), "**굵은 글자**와 `코드 조각`이 섞인 긴 문장은 글꼴마다 폭이 달라서 줄이 바뀌는 자리를 글자마다 재야 해요. *기울인 글자*도 있어요."]).map((text, index) => <div key={index}>{replyCard(text, { size: (["small", "standard", "large", "extraLarge"] as const)[index % 4] })}</div>)}</div>,
   startled: () => <Beside anchor={{ x: 200, y: 200 }} place={(anchor, card) => bubbleWindow(MAIN, anchor, card, STARTLED_GAP).rect}><StartledBubble language={locale} /></Beside>,
   composer: () => <Composer />,
-  history: () => <div class="composer-window">{quickInput("", scale, { onSize: call("size"), onClose: call("close"), history: { ...NO_HISTORY, entries: query.has("short") ? HISTORY : LONG_HISTORY, now: Date.parse(at(95)), reduceTransparency: query.has("opaque"), onNewConversation: call("newConversation"), onResolve: call("resolve"), onOpenPickle: call("openPickle"), onReply: call("reply") } })}</div>,
+  question: () => <Asking />,
+  history: () => <Talk />,
 };
 
 function Board({ pieces }: { pieces: readonly Piece[] }): JSX.Element {

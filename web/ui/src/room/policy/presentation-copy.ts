@@ -279,7 +279,7 @@ function vaultScopeOption<Option extends { value: string; label: string; descrip
 }
 
 /** The question and its title render inline markdown, so a name or an address with `*` or `_` in it must stay as typed. */
-function escapeInlineMarkdown(text: string): string {
+export function escapeInlineMarkdown(text: string): string {
   return text.replace(/[\\`*_{}[\]()#+!<>~|]/g, "\\$&");
 }
 

@@ -1,0 +1,77 @@
+/* The main agent's question (view/QuestionPanel.tsx; PickyMainQuestionPanelView.swift, PickyQuestionFormComponents.swift). A window of
+ * its own. No :hover, as in overlay.css. */
+.ov-question { box-sizing: border-box; display: flex; flex-direction: column; width: 380px; max-height: 100vh; padding: 10px; font-family: var(--hud-font-family); color: var(--ds-color-text-primary); user-select: none; }
+.ov-question *, .ov-question *::before { box-sizing: border-box; margin: 0; }
+.ov-question :is(b, i, em, kbd) { font: inherit; }
+.ov-question :is(button, input) { appearance: none; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.ov-question :is(button, input):focus-visible { outline: 2px solid var(--ds-color-accent); outline-offset: 1px; }
+.ov-q-card { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 16px; border-radius: var(--ds-radius-panel); outline: none; background: color-mix(in srgb, var(--ds-color-surface1) 97%, transparent); box-shadow: 0 0 0 0.4px color-mix(in srgb, var(--ds-color-accent) 35%, transparent), inset 0 0 0 0.4px color-mix(in srgb, var(--ds-color-accent) 35%, transparent), 0 6px 24px rgba(0, 0, 0, 0.18); }
+.ov-q-card > * { flex: none; }
+
+/* The strip reaches the card's upper edge without adding height. */
+.ov-q-grip { display: grid; place-items: center; height: 20px; margin: -8px -16px 0; cursor: grab; touch-action: none; }
+.ov-q-grip:active { cursor: grabbing; }
+.ov-q-grip i { width: 36px; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--ds-color-text-primary) 18%, transparent); }
+.ov-q-head { display: flex; align-items: center; gap: 6px; font: var(--hud-type-meta-semibold); color: var(--ds-color-accent-text); }
+.ov-q-head svg { flex: none; }
+.ov-q-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-q-head b { font: var(--hud-type-meta-monospaced-medium); color: var(--ds-color-text-tertiary); }
+
+.ov-q-card > .ov-q-scroll { flex: 0 1 auto; min-height: 0; max-height: 420px; overflow-y: auto; }
+.ov-q-body, .ov-q-question { display: flex; flex-direction: column; gap: 10px; }
+.ov-q-title { display: flex; flex-direction: column; gap: 3px; user-select: text; }
+.ov-question :is(.ov-q-name, .ov-q-more, .ov-q-ask, .ov-q-label, .ov-q-note) { overflow-wrap: anywhere; word-break: keep-all; }
+.ov-question :is(.ov-q-name, .ov-q-more, .ov-q-label, .ov-q-note, .ov-q-ask) :is(strong, b) { font-weight: 700; }
+.ov-question :is(.ov-q-name, .ov-q-more, .ov-q-label, .ov-q-note, .ov-q-ask) code { font-family: var(--hud-font-family-mono); color: var(--ds-color-code-text); }
+.ov-question a { color: var(--ds-color-link); }
+.ov-question p + p { margin-top: 6px; }
+.ov-q-name { font: var(--hud-type-body-semibold); }
+.ov-q-more { font: var(--hud-type-supporting); color: var(--ds-color-text-secondary); }
+
+.ov-q-progress { display: flex; gap: 4px; }
+.ov-q-progress i { flex: 1; height: 3px; border-radius: 999px; background: var(--ds-color-border-subtle); }
+.ov-q-progress [data-place="done"] { background: var(--ds-color-accent); }
+.ov-q-progress [data-place="now"] { background: color-mix(in srgb, var(--ds-color-accent) 45%, transparent); }
+.ov-q-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ov-question .ov-q-chip { display: flex; gap: 4px; max-width: 100%; padding: 2px 8px; border-radius: var(--ds-radius-control); background: var(--ds-color-surface1); box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle); font: var(--hud-type-meta-medium); white-space: nowrap; }
+.ov-q-chip > * { overflow: hidden; text-overflow: ellipsis; }
+.ov-q-chip span { color: var(--ds-color-text-secondary); }
+.ov-q-chip b { font-weight: 600; }
+
+.ov-q-question { gap: 6px; }
+.ov-q-prompt { display: flex; align-items: baseline; gap: 6px; }
+.ov-q-ask { flex: 1; font: var(--hud-type-supporting-semibold); }
+.ov-q-prompt em { margin-left: auto; font: var(--hud-type-meta); color: var(--ds-color-text-tertiary); white-space: nowrap; }
+.ov-question [data-tone="error"] { color: var(--ds-color-destructive-text); }
+.ov-q-options { display: flex; flex-direction: column; gap: 4px; }
+.ov-q-option { border-radius: var(--ds-radius-compact); background: color-mix(in srgb, var(--ds-color-surface2) 80%, transparent); box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle); }
+.ov-q-option[data-hover] { background: var(--ds-color-surface2); }
+.ov-q-option[data-selected] { background: var(--ds-color-accent-subtle); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-accent) 70%, transparent); }
+.ov-question .ov-q-option > button { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 8px; border-radius: inherit; }
+.ov-q-option > button > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ov-q-label { font: var(--hud-type-supporting-medium); }
+.ov-q-option[data-quiet]:not([data-selected]) .ov-q-label { color: var(--ds-color-text-secondary); }
+.ov-q-note { font: var(--hud-type-status); color: var(--ds-color-text-secondary); }
+.ov-q-mark { display: grid; flex: none; place-items: center; width: 14px; height: 14px; margin-top: 1px; border-radius: 4px; background: var(--ds-color-surface1); box-shadow: inset 0 0 0 1.5px var(--ds-color-border-strong); color: var(--ds-color-text-on-accent); }
+.ov-q-mark[data-kind="radio"] { border-radius: 50%; }
+[data-selected] .ov-q-mark { background: var(--ds-color-accent); box-shadow: none; }
+[data-selected] .ov-q-mark[data-kind="radio"]::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.ov-question .ov-q-key { flex: none; padding: 1px 4px; border-radius: 4px; box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle); font: var(--hud-type-minimum-monospaced-medium); color: var(--ds-color-text-tertiary); }
+.ov-question .ov-q-field { width: 100%; padding: 4px 8px; border-radius: var(--ds-radius-compact); background: var(--ds-color-surface1); box-shadow: inset 0 0 0 0.5px var(--ds-color-border-strong); font: var(--hud-type-supporting); user-select: text; }
+.ov-q-field::placeholder { color: var(--ds-color-text-tertiary); }
+/* Under its label: the mark and the gap beside it. */
+.ov-question .ov-q-option .ov-q-field { width: calc(100% - 38px); margin: 0 8px 6px 30px; }
+
+.ov-q-foot { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; box-shadow: inset 0 1px 0 var(--ds-color-border-subtle); }
+.ov-q-voice { display: flex; align-items: center; gap: 5px; font: var(--hud-type-meta); color: var(--ds-color-text-tertiary); }
+.ov-q-buttons { display: flex; align-items: center; gap: 6px; }
+.ov-q-status { display: flex; flex: 1; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--hud-type-meta); font-variant-numeric: tabular-nums; color: var(--ds-color-text-tertiary); }
+.ov-q-status svg { flex: none; }
+.ov-question .ov-q-button { display: flex; flex: none; align-items: center; gap: 4px; padding: 5px 12px; border-radius: var(--ds-radius-control); font: var(--hud-type-supporting-medium); white-space: nowrap; }
+.ov-question .ov-q-button[data-role="ghost"] { padding-inline: 6px; color: var(--ds-color-text-secondary); }
+.ov-question .ov-q-button[data-role="ghost"][data-hover] { background: var(--ds-color-surface2); }
+.ov-question .ov-q-button[data-role="secondary"] { background: var(--ds-color-surface1); box-shadow: inset 0 0 0 0.5px var(--ds-color-border-strong); }
+.ov-question .ov-q-button[data-role="secondary"]:is([data-hover], :active) { background: var(--ds-color-surface3); }
+.ov-question .ov-q-button[data-role="primary"] { background: var(--ds-color-accent); font: var(--hud-type-supporting-semibold); color: var(--ds-color-text-on-accent); }
+.ov-question .ov-q-button[data-role="primary"]:is([data-hover], :active) { background: var(--ds-color-accent-hover); }
+.ov-question .ov-q-button[data-role="primary"]:disabled { background: var(--ds-color-disabled-background); color: var(--ds-color-disabled-text); }

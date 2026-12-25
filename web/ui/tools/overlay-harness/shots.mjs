@@ -16,7 +16,7 @@ const out = resolve(values.out, "scenes");
 
 /** Seconds of a turn worth a look: `contracts/voice/turn/`, the scenarios page.tsx names. */
 const MOMENTS = { turn: [0.5, 1.1, 1.35, 1.9, 2.1, 3.2, 4.8, 6], drawings: [0.3, 3.1, 3.3, 3.5, 3.9, 4.5, 10.6, 11.4] };
-const STILLS = { every: [800, 600], spotlight: [800, 600], ink: [800, 600], pills: [480, 760], bubbles: [420, 860], history: [342, 420], composer: [342, 120] };
+const STILLS = { every: [800, 600], spotlight: [800, 600], ink: [800, 600], pills: [480, 760], bubbles: [420, 860], history: [342, 420], composer: [342, 120], question: [380, 420] };
 
 const site = await serveHarness();
 const page = await openHarness(site.origin);

@@ -130,3 +130,19 @@ export function quickInputRoom(display: Display, pointer: Point): { readonly scr
   const area = pageWorkArea(display);
   return { screenHeight: area.height, above: Math.max(0, pointer.y + QUICK_INPUT_OFFSET.height - area.y - QUICK_INPUT_ROOM_ABOVE - SHADOW_OUTSET) };
 }
+
+/** `PickyMainQuestionPanelLayout`: the most of the display's height the panel takes. */
+const QUESTION_PANEL_HEIGHT = 0.7;
+
+/** The question panel in the middle of what the taskbar leaves. `content` is what the page asked for (`onSize`), its shadow's room with it. */
+export function questionPanelWindow(display: Display, content: Size): Rect {
+  const area = pageWorkArea(display);
+  const height = Math.min(content.height, area.height * QUESTION_PANEL_HEIGHT);
+  return windowRect(display, { x: midX(area) - content.width / 2, y: area.y + (area.height - height) / 2, width: content.width, height });
+}
+
+/** After the user dragged it, a panel whose content changes keeps its upper edge, and moves up only to stay above the taskbar. */
+export function resizedQuestionPanel(display: Display, before: Rect, content: Size): Rect {
+  const { height } = questionPanelWindow(display, content);
+  return { ...before, y: Math.min(before.y, bottom(display.workArea) - height), height };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activityWindow, bubbleWindow, capturePillWindow, dismissWindow, displayAt, guidePillWindow, mascotWindow, quickInputRoom, quickInputWindow, stopPillWindow, toPage, toPhysical, type Display } from "./displays";
+import { activityWindow, bubbleWindow, capturePillWindow, dismissWindow, displayAt, guidePillWindow, mascotWindow, questionPanelWindow, quickInputRoom, quickInputWindow, resizedQuestionPanel, stopPillWindow, toPage, toPhysical, type Display } from "./displays";
 import { belongsToDisplay, mascotAtTarget, mascotBeside } from "./placement";
 import { bottom, midX, right, type Rect } from "./rect";
 
@@ -106,6 +106,30 @@ describe("Quick Input's window", () => {
   it("knows the room above the pointer", () => {
     expect(quickInputRoom(LEFT, { x: 10, y: 130 })).toEqual({ screenHeight: 1032, above: 100 });
     expect(quickInputRoom(LEFT, { x: 10, y: 5 }).above).toBe(0);
+  });
+});
+
+describe("the question panel (`PickyMainQuestionPanelPolicyTests`)", () => {
+  const isCentred = (one: Display, rect: Rect): boolean => Math.abs(midX(rect) - midX(one.workArea)) <= 1 && Math.abs(rect.y - one.workArea.y - (bottom(one.workArea) - bottom(rect))) <= 1;
+
+  // parity: P14-174, P14-177
+  it("opens in the middle of the work area and takes at most 70% of its height", () => {
+    for (const one of ALL) {
+      const rect = questionPanelWindow(one, { width: 380, height: 300 });
+      expect(isCentred(one, rect) && isInside(rect, one.workArea), one.id).toBe(true);
+      expect([rect.width, rect.height]).toEqual([380 * one.scale, 300 * one.scale]);
+    }
+    expect(questionPanelWindow(LEFT, { width: 380, height: 900 }).height).toBe(Math.ceil(1032 * 0.7));
+  });
+
+  // parity: P14-179
+  it("stays in the middle until it was dragged; then its upper edge stays, above the taskbar", () => {
+    const taller = { width: 380, height: 400 };
+    expect(isCentred(MAIN, questionPanelWindow(MAIN, taller))).toBe(true);
+    const dragged = { ...questionPanelWindow(MAIN, { width: 380, height: 300 }), x: 90, y: 60 };
+    expect(resizedQuestionPanel(MAIN, dragged, taller)).toEqual({ x: 90, y: 60, width: 570, height: 600 });
+    const low = resizedQuestionPanel(MAIN, { ...dragged, y: 1400 }, taller);
+    expect(bottom(low)).toBe(bottom(MAIN.workArea));
   });
 });
 

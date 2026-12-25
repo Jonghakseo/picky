@@ -282,6 +282,15 @@ check("the conversation opens at its question, turns solid on a real scroll, and
   assert.equal((await calls(page, "newConversation")).length, 1);
 }, [342, 420]);
 
+// parity: P13-114
+check("the open conversation takes a new message at once, and shows it when it is at its end", { scene: "history", short: "" }, async (page) => {
+  const before = await count(page, "[data-key]");
+  await page.evaluate(`harness.say("All done.")`);
+  await page.settle();
+  assert.equal(await count(page, "[data-key]"), before + 1);
+  assert.match(await page.evaluate(`[...document.querySelectorAll("[data-key]")].at(-1).textContent`), /All done\./);
+}, [342, 420]);
+
 // parity: P14-164
 check("with Reduce Transparency the conversation is solid from the start", { scene: "history", opaque: "" }, async (page) => {
   assert.equal(await page.evaluate(`document.querySelector(".qi-history").dataset.surface`), "solid");
@@ -321,7 +330,7 @@ check("the cards share one surface, follow Picky's light and dark mode, and keep
   assert.notEqual((await styles(page, "[data-hub] .ov-reply", "color"))[0], (await styles(page, ".ov-reply", "color"))[0]);
 }, [460, 1100]);
 
-// parity: P16-005, P16-006, P16-007, P16-008, P16-009, P16-029
+// parity: P16-005, P16-006, P16-007, P16-008, P16-009, P16-029, P16-001
 check("activity lines step back, pulse, finish with a check, and give way to a question", { scene: "cards" }, async (page) => {
   const line = (index, what) => page.evaluate(`(() => { const line = document.querySelectorAll(".ov-activity-line")[${index}]; return ${what}; })()`);
   assert.deepEqual([await line(0, "line.style.opacity"), await line(1, "line.style.opacity")], ["0.55", "1"]);
@@ -384,6 +393,137 @@ check("a Pickle being made says so, and one that failed says why and can be trie
   assert.deepEqual(questions[1], ["피클을 만드는 중이에요", "표 만들기", "피클을 만드는 중이에요"]);
   assert.deepEqual(questions[2], ["피클을 만들지 못했어요.", "표 고치기", "폴더를 찾지 못했어요.", "요청 취소", "맡기지 않기", "다시 시도"]);
 }, [342, 420]);
+
+const QUESTION = [380, 900];
+const inPanel = (page, selector) => page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((node) => node.textContent)`);
+const answers = (page) => calls(page, "answer");
+const shown = async (page) => (await calls(page, "shown")).map(([one]) => one);
+
+// parity: P14-177, P14-180, P14-181, P14-187
+check("the question panel says who asks and what, at the Mac's sizes, and grows with its question up to 420", { scene: "question", lang: "en" }, async (page) => {
+  await page.until("its words are drawn", `document.querySelector(".ov-q-name strong")`);
+  await page.settle();
+  const card = await box(page, ".ov-q-card");
+  assert.deepEqual([card.x, card.y, card.width], [10, 10, 360]);
+  assert.deepEqual(await styles(page, ".ov-q-card", "border-radius"), ["14px"]);
+  assert.equal((await calls(page, "size")).at(-1)[0].height, Math.ceil(card.height + 20));
+  assert.deepEqual([await text(page, ".ov-q-head span"), await count(page, ".ov-q-head b"), await text(page, ".ov-q-voice")], ["Question from Picky", 0, "You can answer by voice"]);
+  assert.deepEqual([await text(page, ".ov-q-name strong"), await text(page, ".ov-q-more code"), await text(page, ".ov-q-note em")], ["branch", "main", "ships"]);
+  await page.click(".ov-q-more a");
+  assert.deepEqual(await calls(page, "openLink"), [["https://example.com/guide"]]);
+  await page.evaluate(`harness.ask("long")`);
+  await page.settle();
+  await page.settle();
+  assert.equal((await box(page, ".ov-q-scroll")).height, 420);
+  const wanted = (await calls(page, "size")).at(-1)[0].height;
+  // In a window that is lower the buttons stay in reach, and what is wanted stays the same.
+  await page.size(380, 400);
+  await page.settle();
+  const foot = await box(page, ".ov-q-foot");
+  assert.ok(foot.y + foot.height <= 390, JSON.stringify(foot));
+  assert.equal((await calls(page, "size")).at(-1)[0].height, wanted);
+}, QUESTION);
+
+// parity: P14-178
+check("the grip moves the question panel from the first press, and nothing else does", { scene: "question" }, async (page) => {
+  const [strip, grip] = [await box(page, ".ov-q-grip"), await box(page, ".ov-q-grip i")];
+  assert.deepEqual([strip.height, strip.width, grip.width, grip.height], [20, 360, 36, 4]);
+  assert.deepEqual(await styles(page, ".ov-q-grip", "cursor"), ["grab"]);
+  const from = { x: strip.x + 40, y: strip.y + 10 };
+  await page.drag(from, { x: from.x + 60, y: from.y + 30 });
+  const moved = (await calls(page, "move")).reduce(([x, y], [by]) => [x + by.x, y + by.y], [0, 0]);
+  assert.deepEqual(moved, [60, 30]);
+  const before = (await calls(page, "move")).length;
+  await page.mouse("mouseMoved", { x: 200, y: 20 });
+  await page.drag({ x: 100, y: 60 }, { x: 160, y: 90 });
+  assert.equal((await calls(page, "move")).length, before);
+}, QUESTION);
+
+// parity: P14-180, P14-181, P14-182, P14-185, P21-158, P21-161, P21-162
+check("several questions are asked one at a time and answered together", { scene: "question", ask: "steps", lang: "en" }, async (page) => {
+  const primary = ".ov-q-button[data-role=primary]";
+  const isDisabled = () => page.evaluate(`document.querySelector(${JSON.stringify(primary)}).disabled`);
+  assert.deepEqual([await text(page, ".ov-q-head b"), await text(page, ".ov-q-status"), await isDisabled(), await inPanel(page, ".ov-q-button")], ["1 / 3", "Fill in the required fields", true, ["Skipesc", "Next"]]);
+  assert.equal(await page.evaluate(`getComputedStyle(document.querySelector(".ov-q-status")).color === getComputedStyle(document.querySelector(".ov-q-head")).color`), false);
+  assert.deepEqual(await inPanel(page, ".ov-q-more"), ["Three things."]);
+  await page.key("2", { code: "Digit2", keyCode: 50 });
+  assert.deepEqual([await text(page, ".ov-q-status"), await isDisabled()], ["", false]);
+  await page.key("Enter");
+  assert.deepEqual([await text(page, ".ov-q-head b"), await inPanel(page, ".ov-q-more"), await inPanel(page, ".ov-q-chip"), await inPanel(page, ".ov-q-button")], ["2 / 3", [], ["WhenTomorrow"], ["Previous", "Next"]]);
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(".ov-q-option button")].map((node) => node.getAttribute("aria-checked"))`), ["true", "true", "false", "false"]);
+  await page.click(primary);
+  assert.deepEqual([await inPanel(page, ".ov-q-chip"), await isDisabled()], [["WhenTomorrow", "WhatNotes +1"], true]);
+  // Back by the chip of the first: the answers wait where they were.
+  await page.click(".ov-q-chip");
+  assert.deepEqual([await text(page, ".ov-q-head b"), await page.evaluate(`document.querySelector(".ov-q-option[data-selected] .ov-q-label").textContent`)], ["1 / 3", "Tomorrow"]);
+  await page.key("Enter");
+  await page.key("Enter");
+  await page.click(".ov-q-field");
+  await page.type("  to be 1st ");
+  // A field keeps its keys.
+  await page.key("1", { code: "Digit1", keyCode: 49, text: "1" });
+  await page.key("Enter");
+  assert.deepEqual(await answers(page), [["steps", { value: { when: "tomorrow", what: ["notes", "files"], why: "to be 1st 1" } }]]);
+}, QUESTION);
+
+// parity: P14-183, P14-184, P21-160
+check("the question panel works without the mouse, also for an answer of one's own", { scene: "question", lang: "en" }, async (page) => {
+  await page.key("3", { code: "Digit3", keyCode: 51 });
+  assert.equal(await page.evaluate(`document.activeElement.className`), "ov-q-field");
+  await page.send("Input.imeSetComposition", { text: "한", selectionStart: 1, selectionEnd: 1 });
+  await page.key("Escape", { keyCode: 229 });
+  await page.key("Enter", { keyCode: 229 });
+  assert.deepEqual(await answers(page), []);
+  await page.type("한글");
+  await page.key("Enter");
+  assert.deepEqual(await answers(page), [["one", { value: { branch: "한글" } }]]);
+  await page.until("it has gone", `document.querySelector(".ov-question") === null`);
+  await page.evaluate(`harness.ask("optional")`);
+  await page.settle();
+  assert.deepEqual([await inPanel(page, ".ov-q-name"), await count(page, ".ov-q-ask")], [["Anything else?"], 0]);
+  await page.key("Escape");
+  assert.deepEqual((await answers(page)).at(-1), ["optional", { cancelled: true }]);
+}, QUESTION);
+
+// parity: P13-111, P14-186
+check("the question panel goes the moment it is answered, and comes back with everything when that failed", { scene: "question", lang: "en" }, async (page) => {
+  await page.evaluate(`harness.refusal = "Picky is offline."`);
+  await page.key("1", { code: "Digit1", keyCode: 49 });
+  await page.evaluate(`dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))`);
+  assert.deepEqual([(await answers(page)).length, await shown(page)], [1, [true, false]]);
+  await page.until("it is back", `document.querySelector(".ov-q-status")?.textContent === "Could not send your answer."`);
+  assert.deepEqual([await shown(page), await page.evaluate(`document.querySelector(".ov-q-status").title`), await text(page, ".ov-q-option[data-selected] .ov-q-label")], [[true, false, true], "Picky is offline.", "main"]);
+  await page.evaluate("harness.refusal = undefined");
+  await page.key("Enter");
+  await page.until("it has gone", `document.querySelector(".ov-question") === null`);
+  await page.settle();
+  assert.deepEqual([(await answers(page)).length, (await shown(page)).at(-1)], [2, false]);
+}, QUESTION);
+
+// parity: P14-187, P14-188
+check("a permission is given with its buttons: Deny and Allow, what it lasts for, and the time that is left", { scene: "question", ask: "vault", lang: "en" }, async (page) => {
+  assert.deepEqual([await inPanel(page, ".ov-q-button"), await count(page, ".ov-q-option"), await count(page, ".ov-q-voice")], [["Denyesc", "Allow"], 2, 0]);
+  await page.until("its words are drawn", `document.querySelector(".ov-q-name:not(:has(.md-plain))")`);
+  assert.match(await text(page, ".ov-q-name"), /Sentry_API/);
+  const left = async () => Number(/^Denies in (\d+) seconds without an answer$/.exec(await text(page, ".ov-q-status"))?.[1]);
+  const before = await left();
+  assert.ok(before > 30 && before <= 45, String(before));
+  await page.until("it counts", `!document.querySelector(".ov-q-status").textContent.includes(" ${before} ")`);
+  // Return on the focused button is that button's.
+  await page.evaluate(`document.querySelector(".ov-q-button[data-role=ghost]").focus()`);
+  await page.key("Enter", { text: "\r" });
+  assert.deepEqual(await answers(page), [["vault", { cancelled: true }]]);
+  await page.until("it has gone", `document.querySelector(".ov-question") === null`);
+  await page.evaluate(`harness.ask("vaultOnce")`);
+  await page.settle();
+  assert.deepEqual([await count(page, ".ov-q-option"), await text(page, ".ov-q-status")], [0, ""]);
+  await page.click(".ov-q-button[data-role=primary]");
+  assert.deepEqual((await answers(page)).at(-1), ["vaultOnce", { value: { scope: "once" } }]);
+  await page.until("it has gone", `document.querySelector(".ov-question") === null`);
+  await page.evaluate(`harness.ask("gmail")`);
+  await page.settle();
+  assert.deepEqual([await count(page, ".ov-q-voice"), await inPanel(page, ".ov-q-label")], [0, ["Allow", "Don't allow"]]);
+}, QUESTION);
 
 const only = process.argv.slice(2);
 const chosen = checks.filter(({ name }) => only.length === 0 || only.some((part) => name.includes(part)));

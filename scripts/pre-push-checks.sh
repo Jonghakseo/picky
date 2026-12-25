@@ -15,6 +15,10 @@ HUB_FOCUS_PERF_ONLY=false
 HUB_FOCUS_PERF_MODE=gate
 case "$TEST_MODE" in
   local|--swift-tests) ;;
+  # Internal: this script calls itself with these while it holds the DerivedData lock.
+  --locked-swift-build-and-test|--locked-swift-test)
+    if [ -z "${PICKY_DERIVED_DATA_LOCK_HELD:-}" ]; then usage; exit 64; fi
+    ;;
   --ui-effects) ;;
   --hub-focus-perf) HUB_FOCUS_PERF_ONLY=true ;;
   --hub-focus-perf-calibrate) HUB_FOCUS_PERF_ONLY=true; HUB_FOCUS_PERF_MODE=calibrate ;;
@@ -164,6 +168,17 @@ run_picky_tests() {
       --xcode-log "$PICKY_TEST_LOG" \
       --profile github-hosted
   fi
+}
+
+# One Xcode run per DerivedData path on this Mac. Every worktree shares the path,
+# so parallel pushes line up here; the build and its tests stay one unit, or the
+# next worktree's build would replace the products in between. The section runs in
+# a child of this script because the lock has to outlive a killed push until
+# xcodebuild has really stopped (scripts/derived-data-lock.py).
+run_locked_swift_section() {
+  # The child resolves DEVELOPER_DIR itself, the way this run did.
+  python3 "$SCRIPT_ROOT/scripts/derived-data-lock.py" --derived-data "$DERIVED_DATA_PATH" -- \
+    env -u DEVELOPER_DIR bash "$SCRIPT_ROOT/scripts/pre-push-checks.sh" "$1"
 }
 
 # PickyRemoteGatewayIntegrationTests launches agentd/dist/gateway/main.js through
@@ -321,12 +336,29 @@ if [ "$UI_EFFECTS" = true ]; then
   exit 0
 fi
 
+if [[ "$TEST_MODE" == --locked-swift-* ]]; then
+  if [ "$TEST_MODE" = --locked-swift-build-and-test ]; then
+    run_step "Picky app build" xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" build
+  fi
+  # `-parallel-testing-enabled NO` forces a single xctest runner process. When xcodebuild
+  # shards PickyTests across two runners (the default), both host processes initialize the
+  # shared Speech/Audio/agentd-launcher frameworks at the same time and one of them
+  # occasionally trips a malloc double-free inside those system frameworks, killing the
+  # runner and reporting every still-scheduled test in that shard as a failure (observed
+  # ~20% of consecutive runs). Serializing the runners avoids the cross-process collision
+  # and trades ~5-9s for deterministic results.
+  # Real UI contracts run in isolated-ui-tests.yml, never on the user's desktop.
+  # scripts/release-local.sh publishes only after that workflow's UI job succeeds.
+  run_picky_tests
+  exit 0
+fi
+
 if [ "$TEST_MODE" = --swift-tests ]; then
   require_command xcodebuild "Install Xcode."
   require_command pnpm "Install pnpm 10.34.5 or run Corepack setup."
   run_step "test environment isolation guard" python3 "$SCRIPT_ROOT/scripts/check-test-environment-isolation.py"
   build_remote_gateway_for_integration_test
-  run_picky_tests
+  run_locked_swift_section --locked-swift-test
   echo "✅ offscreen Swift checks passed; real UI checks belong to isolated CI."
   exit 0
 fi
@@ -374,18 +406,7 @@ run_step "agentd: web screen checks (headless Chrome)" run_web_checks
 run_step "agentd: tests (parallel + isolated server)" pnpm --dir agentd run test:ci
 build_remote_gateway_for_integration_test
 run_swiftlint_warning_first
-run_step "Picky app build" xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" build
-
-# `-parallel-testing-enabled NO` forces a single xctest runner process. When xcodebuild
-# shards PickyTests across two runners (the default), both host processes initialize the
-# shared Speech/Audio/agentd-launcher frameworks at the same time and one of them
-# occasionally trips a malloc double-free inside those system frameworks, killing the
-# runner and reporting every still-scheduled test in that shard as a failure (observed
-# ~20% of consecutive runs). Serializing the runners avoids the cross-process collision
-# and trades ~5-9s for deterministic results.
-# Real UI contracts run in isolated-ui-tests.yml, never on the user's desktop.
-# scripts/release-local.sh publishes only after that workflow's UI job succeeds.
-run_picky_tests
+run_locked_swift_section --locked-swift-build-and-test
 
 echo
 echo "✅ pre-push: local checks passed. Real UI/latency validation is required separately in isolated CI."

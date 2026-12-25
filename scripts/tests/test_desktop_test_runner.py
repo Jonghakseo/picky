@@ -4,9 +4,11 @@ import json
 import os
 from pathlib import Path
 import runpy
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,13 +31,22 @@ class DesktopTestRunnerTests(unittest.TestCase):
         swift.chmod(0o755)
         self.env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
                         PICKY_DEVELOPER_DIR=str(toolchain),
+                        # Never the shared cache: these runs would wait for this Mac's real builds.
+                        PICKY_DERIVED_DATA_PATH=str(self.directory / "DerivedData"),
                         PICKY_HUB_FOCUS_PERF_REPORT_PATH=str(self.directory / "report.json"),
                         FAKE_CALLS=str(self.calls), FAKE_WAKES=str(self.directory / "wakes.jsonl"),
                         GITHUB_ACTIONS="", RUNNER_ENVIRONMENT="")
         # Fake only external executables. Selection, opt-in routing, validation,
         # shell failures and log persistence run through the production scripts.
         xcode = self.bin / "xcodebuild"
-        xcode.write_text(f"#!{sys.executable}\n" + '''import json, os, pathlib, shutil, sys
+        xcode.write_text(f"#!{sys.executable}\n" + '''import json, os, pathlib, shutil, sys, time
+def mark(event):
+    with open(os.environ["FAKE_CALLS"] + ".timeline", "a") as file:
+        file.write(json.dumps({"event": event, "run": os.environ.get("FAKE_RUN"), "pid": os.getpid()}) + "\\n")
+if os.environ.get("FAKE_RUN"):
+    mark("start")
+    time.sleep(float(os.environ["FAKE_XCODE_SECONDS"]))
+    mark("end")
 with open(os.environ["FAKE_CALLS"], "a") as file:
     file.write(json.dumps({"args": sys.argv[1:], "environment": {
         key: value for key, value in os.environ.items()
@@ -68,14 +79,15 @@ else:
         python = self.bin / "python3"
         python.write_text(f"#!{sys.executable}\n" + f'''import os, sys
 if len(sys.argv) > 1 and ("--ui-effect-selectors" in sys.argv or any(
-    sys.argv[1].endswith(name) for name in ("validate-ui-effect-test-log.py", "test_hub_focus_perf_runner.py")
+    sys.argv[1].endswith(name) for name in (
+        "validate-ui-effect-test-log.py", "test_hub_focus_perf_runner.py", "derived-data-lock.py")
 )):
     os.execv({sys.executable!r}, [{sys.executable!r}] + sys.argv[1:])
 ''')
         python.chmod(0o755)
         for name in ("node", "pnpm", "swiftlint"):
             command = self.bin / name
-            command.write_text("#!/bin/sh\nexit 0\n")
+            command.write_text(f'#!/bin/sh\n[ "$FAKE_FAILING_COMMAND" = {name} ] && exit 1\nexit 0\n')
             command.chmod(0o755)
         # The runner asks the Mac whether its displays sleep and wakes them for the Swift suite.
         # A test must neither read this Mac's displays nor turn them on.
@@ -212,6 +224,69 @@ os.execvp(arguments[command], arguments[command:])
                                  FAKE_EMPTY_RUN="1")
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertEqual(len(self.xcode_test_run_calls()), 1)
+
+    def start_runner(self, *args, **environment):
+        process = subprocess.Popen(["bash", str(RUNNER), *args], cwd=ROOT, env=dict(self.env, **environment),
+                                   stdin=subprocess.DEVNULL, text=True, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT)
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        return process
+
+    def timeline(self):
+        path = Path(f"{self.calls}.timeline")
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def wait_for(self, condition):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if value := condition():
+                return value
+            time.sleep(0.05)
+        self.fail("condition was not met in time")
+
+    def test_parallel_pushes_build_and_test_one_after_the_other(self):
+        runs = [self.start_runner(FAKE_RUN=name, FAKE_XCODE_SECONDS="0.5") for name in ("a", "b")]
+        outputs = [run.communicate(timeout=30)[0] for run in runs]
+        self.assertEqual([run.returncode for run in runs], [0, 0], outputs)
+        events = [(entry["run"], entry["event"]) for entry in self.timeline()]
+        first = events[0][0]
+        second = "b" if first == "a" else "a"
+        # Each push builds and then tests; the other one enters only after both.
+        one_push = ["start", "end", "start", "end"]
+        self.assertEqual(events, [(first, event) for event in one_push] + [(second, event) for event in one_push])
+
+    def test_killing_the_holding_push_stops_its_build_and_lets_the_next_one_in(self):
+        for number in (signal.SIGKILL, signal.SIGTERM):
+            with self.subTest(signal=number.name):
+                Path(f"{self.calls}.timeline").unlink(missing_ok=True)
+                holder = self.start_runner("--swift-tests", FAKE_RUN="holder", FAKE_XCODE_SECONDS="60")
+                build = self.wait_for(self.timeline)[0]["pid"]
+                waiter = self.start_runner("--swift-tests", FAKE_RUN="waiter", FAKE_XCODE_SECONDS="0")
+                lines = []
+                self.wait_for(lambda: lines.append(waiter.stdout.readline()) or "Holder: /" in lines[-1])
+                self.assertIn(f"{ROOT} (PID {holder.pid})", lines[-1])
+                holder.send_signal(number)
+                holder.wait(timeout=10)
+                output = waiter.communicate(timeout=20)[0]
+                self.assertEqual(waiter.returncode, 0, output)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(build, 0)
+                self.assertEqual([(entry["run"], entry["event"]) for entry in self.timeline()],
+                                 [("holder", "start"), ("waiter", "start"), ("waiter", "end")])
+
+    def test_a_failing_guard_does_not_wait_for_another_build(self):
+        self.start_runner("--swift-tests", FAKE_RUN="holder", FAKE_XCODE_SECONDS="60")
+        self.wait_for(self.timeline)
+        result = self.run_runner(FAKE_FAILING_COMMAND="node")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("Waiting for another Xcode run", result.stdout)
+
+    def test_locked_section_cannot_be_started_without_the_lock(self):
+        result = self.run_runner("--locked-swift-test", PICKY_DERIVED_DATA_LOCK_HELD="")
+        self.assertEqual(result.returncode, 64, result.stdout)
+        self.assertEqual(self.xcode_calls(), [])
 
     def test_log_validator_rejects_a_skipped_or_different_contract(self):
         for log in ("Executed 0 tests. TEST SUCCEEDED", "✔ Test wanted() skipped",

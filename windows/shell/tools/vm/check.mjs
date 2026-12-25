@@ -273,6 +273,27 @@ await step("secondStart", async () => {
   return { ok: count === 1 && w.foreground()?.handle === window.handle, shells: count, window, page: await hub.read("({ title: document.title, text: document.querySelector('#hub').innerText.slice(0, 200), bridge: Object.keys(window.pickyHub ?? {}) })") };
 });
 
+await step("folderDialog", async () => {
+  // As the New popover asks: from the dock, with another app in front.
+  const { rect } = w.describe(peerState().handle);
+  const minimized = hubWindow();
+  if (minimized) { hub.read("window.pickyHub.close()"); await until("the Hub is hidden", () => !hubWindow(), 10_000); }
+  w.moveTo(rect.x + 300, rect.y + 60);
+  w.buttonDown(); w.buttonUp();
+  await sleep(400);
+  const asked = command(hud, "shell.chooseFolder", { use: "newPickle", startIn: project });
+  const dialog = await until("the dialog is open", () => w.windows().find((window) => window.pid === pid && window.visible && window.class === "#32770"), 10_000);
+  await sleep(1200);
+  w.screenshot(join(out, "6b-folder-dialog.png"));
+  const front = w.foreground();
+  const again = await command(hud, "shell.chooseFolder", {});
+  await w.press(0x01);
+  const answer = await asked;
+  await sleep(500);
+  const count = w.windows().filter((window) => window.pid === pid && window.visible && window.class === "#32770").length;
+  return { ok: front?.handle === dialog.handle && answer.ok && answer.value.path === null && again.value.path === null && count === 0 && w.foreground()?.handle === peerState().handle, dialog, front, again, answer, after: w.foreground() };
+});
+
 await step("hideShow", async () => {
   const display = await hud.read("window.pickyHud.display");
   const hide = await command(hud, "settings.change", { changes: [{ path: ["hudDockVisibilityByDisplayID", display], value: false }] });
@@ -343,7 +364,7 @@ await step("toast", async () => {
   w.screenshot(join(out, "11-toast.png"));
   const history = powershell("$null=[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]; ConvertTo-Json -Compress @(@([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('com.jonghakseo.picky')) | Where-Object { $_ } | ForEach-Object { @{ tag=$_.Tag; xml=$_.Content.GetXml() } })").trim();
   const list = JSON.parse(history || "[]");
-  return { ok: list.some(({ xml }) => xml.includes(`pickle=${created}`)), list };
+  return { ok: list.some(({ xml }) => xml.includes(`session=${created}`)), list };
 });
 
 await step("archive", async () => {
@@ -377,6 +398,8 @@ await step("crash", async () => {
   pid = start();
   const tab = await hudTab();
   await tab.until("the dock is ready", "document.querySelector('.hud[data-ready]')", 120_000);
+  await command(tab, "display.set", { display: await tab.read("window.pickyHud.display"), key: "hud", value: { position: { side: "left", anchorPercent: 40 }, preset: "large" } });
+  await sleep(500);
   const before = processes();
   process.kill(pid, "SIGKILL");
   return { before: before.map(({ role }) => role), ...(await noneLeft(40_000)) };
@@ -387,6 +410,9 @@ await step("sessionEnd", async () => {
   pid = start();
   const tab = await hudTab();
   await tab.until("the dock is ready", "document.querySelector('.hud[data-ready]')", 120_000);
+  await sleep(500);
+  w.screenshot(join(out, "14-restarted.png"));
+  const dock = await tab.read("({ x: document.querySelector('.dock-shell').getBoundingClientRect().x, size: document.querySelector('.hud').dataset.dockSize })");
   const LOGOFF = 0x80000000;
   const answers = picky().map(({ handle, title }) => {
     const answer = Buffer.alloc(8);
@@ -394,7 +420,8 @@ await step("sessionEnd", async () => {
     w.fn.SendMessageTimeoutW(handle, 0x16, 1, LOGOFF, 2, 5000, Buffer.alloc(8));
     return { title, agrees: answer.readBigInt64LE(0).toString() };
   });
-  return { answers, ...(await noneLeft(25_000)) };
+  const left = await noneLeft(25_000);
+  return { answers, dock, ...left, ok: left.ok && dock.x < 100 };
 });
 
 for (const { pid: left } of processes()) try { process.kill(left, "SIGKILL"); } catch { /* gone */ }

@@ -58,6 +58,11 @@ export class AppWindows {
     await this.show("hub", "hub", opening);
   }
 
+  /** The one the user works in now. */
+  focused(): Electron.BrowserWindow | undefined {
+    return [...this.open.values()].map(({ page }) => page.window).find((window) => window.isFocused());
+  }
+
   /** Rejects for a document whose page this build does not have. */
   async showDocument(request: DocumentWindow): Promise<void> {
     const { kind, ...about } = request;

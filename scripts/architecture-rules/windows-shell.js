@@ -8,7 +8,7 @@ const path = require("node:path");
 
 const GUARD_FILE = "scripts/architecture-rules/windows-shell.js";
 const SHELL = "windows/shell/src/";
-const ELECTRON_FREE = new Set(["core-page", "core-process", "core-session", "geometry", "hit-table", "keyboard-lease", "links", "log", "native/click-through", "native/pointer-standin", "native/pointer-worker", "native/win32", "notices", "paths", "pointer", "shell-port", "state-file", "words"].map((name) => `${SHELL}${name}.ts`));
+const ELECTRON_FREE = new Set(["core-page", "core-process", "core-session", "geometry", "hit-table", "keyboard-lease", "links", "log", "native/click-through", "native/helper-wire", "native/pointer-helper", "native/pointer-standin", "native/pointer-worker", "native/win32", "notices", "paths", "pointer", "shell-port", "state-file", "words"].map((name) => `${SHELL}${name}.ts`));
 /** The only file with native calls. It goes away when the helper (windows/native) has them. */
 const NATIVE_CALLS = `${SHELL}native/win32.ts`;
 /** Code the shell loads from the rest of Picky. Types may come from anywhere in web/. */

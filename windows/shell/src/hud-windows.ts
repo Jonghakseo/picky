@@ -5,9 +5,10 @@
  * It covers the work area and not the whole display: the page places the dock in it, the taskbar stays free where the user has one, and a
  * window as large as the display could be taken for a full-screen app. An activated taskbar comes above it, so nothing may lie there.
  */
+import { homedir } from "node:os";
 import type { BrowserWindow, Screen } from "electron";
 import type { HitShapes } from "../../../web/desktop/src/page/shell";
-import { displayChange, pagePoint, physicalShape, type DisplayInfo, type Point } from "./geometry";
+import { displayChange, pagePoint, type DisplayInfo, type Point } from "./geometry";
 import { KeyboardLease, type LeasingWindow } from "./keyboard-lease";
 import type { Log } from "./log";
 import { PageWindow, refusePermissionsOf, type PageAddress, type PageMessages } from "./page-windows";
@@ -26,6 +27,10 @@ interface HudWindow {
   origin: Point;
   shown: { card: string | null; isMinimized: boolean };
   isVisible: boolean;
+  /** The page has something open to type in. */
+  wantsKeyboard: boolean;
+  /** A dialog of the system is open above it. */
+  isAsking: boolean;
 }
 
 export interface HudWindowsOptions {
@@ -91,6 +96,23 @@ export class HudWindows {
     return [...this.windows.values()].flatMap(({ shown: { card }, isVisible, display }) => (card !== null && isVisible ? [{ sessionId: card, display: display.id }] : []));
   }
 
+  /**
+   * Runs `ask` with the window of one display in front, so that a dialog it opens belongs to it: it lies above the dock and has the
+   * keyboard, which then goes back where it was.
+   */
+  async withWindow<Answer>(displayId: string, ask: (window: BrowserWindow) => Promise<Answer>): Promise<Answer | undefined> {
+    const hud = this.windows.get(displayId) ?? [...this.windows.values()][0];
+    if (!hud) return undefined;
+    this.keyboard.take(hud.lease);
+    hud.isAsking = true;
+    try {
+      return await ask(hud.page.window);
+    } finally {
+      hud.isAsking = false;
+      if (!hud.wantsKeyboard) this.keyboard.release(hud.lease);
+    }
+  }
+
   /** The GPU process died: what the windows showed is gone until each draws again. */
   redraw(): void {
     for (const { page, isVisible } of this.windows.values()) {
@@ -140,7 +162,7 @@ export class HudWindows {
     const page = new PageWindow({
       name: `hud-${display.id}`,
       preload: options.preload,
-      arguments: [asArgument("display", display.id)],
+      arguments: [asArgument("display", display.id), asArgument("home", homedir())],
       window: {
         ...display.workArea, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false,
         fullscreenable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, title: "Picky", roundedCorners: false, thickFrame: false,
@@ -165,9 +187,9 @@ export class HudWindows {
         window.webContents.focus();
       },
     };
-    const hud: HudWindow = { display, page, lease, shapes: { revision: 0, rects: [] }, origin: this.originOf(display), shown: { card: null, isMinimized: false }, isVisible: false };
+    const hud: HudWindow = { display, page, lease, shapes: { revision: 0, rects: [] }, origin: this.originOf(display), shown: { card: null, isMinimized: false }, isVisible: false, wantsKeyboard: false, isAsking: false };
     window.on("session-end", () => options.onSessionEnd());
-    window.on("blur", () => this.keyboard.blurred(lease));
+    window.on("blur", () => { if (!hud.isAsking) this.keyboard.blurred(lease); });
     options.messages.add(page, `hud-${display.id}`, {
       "hud:shapes": (shapes) => {
         hud.shapes = shapes;
@@ -178,6 +200,8 @@ export class HudWindows {
         this.report();
       },
       "hud:keyboard": (wanted) => {
+        hud.wantsKeyboard = wanted;
+        if (hud.isAsking) return;
         if (wanted && hud.isVisible) this.keyboard.take(lease);
         else this.keyboard.release(lease);
       },
@@ -187,6 +211,7 @@ export class HudWindows {
       // The next document counts its reports from the beginning and has nothing open yet.
       hud.shapes = { revision: 0, rects: [] };
       hud.shown = { card: null, isMinimized: false };
+      hud.wantsKeyboard = false;
       this.keyboard.release(lease);
       this.writeShapes();
     });
@@ -227,8 +252,7 @@ export class HudWindows {
 
   private writeShapes(): void {
     this.pointer.setWindows([...this.windows.values()].filter(({ isVisible }) => isVisible).map(({ lease, shapes, origin, display }) => ({
-      handle: lease.handle,
-      shapes: shapes.rects.map((shape) => physicalShape(shape, origin, display.scaleFactor)),
+      handle: lease.handle, origin, scale: display.scaleFactor, shapes: shapes.rects,
     })));
   }
 

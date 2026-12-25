@@ -2,7 +2,8 @@
  * Picky for Windows. This process has the windows, the tray icon and the notifications; client-core, a child process, has everything
  * that Picky knows and decides, and the Host. See README.md.
  */
-import { mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync } from "node:fs";
 import { release } from "node:os";
 import { join } from "node:path";
 import { app, crashReporter, Menu, nativeImage, screen, type Tray } from "electron";
@@ -11,9 +12,11 @@ import type { AppSettings } from "@src/features/app-settings/catalog.generated";
 import { AppWindows } from "./app-windows";
 import { CorePage } from "./core-page";
 import { CoreSession } from "./core-session";
+import { Dialogs } from "./dialogs";
 import { HudWindows } from "./hud-windows";
 import { linkIn, SCHEME } from "./links";
 import { fileLog } from "./log";
+import { helperPointerHook } from "./native/pointer-helper";
 import { foreground, startPointerHook } from "./native/pointer-standin";
 import { NoticeCenter } from "./notice-center";
 import { PageMessages, refusePermissions } from "./page-windows";
@@ -48,6 +51,8 @@ else app.exit(0);
 function run(): void {
   const here = import.meta.dirname;
   const runtime = runtimeAt(process.env.PICKY_SHELL_RUNTIME?.trim() || join(process.resourcesPath, "runtime"));
+  // client-core starts it. The pipe between it and this process has a name nobody can guess and take first.
+  const helper = existsSync(runtime.helper) ? { program: runtime.helper, shellPipe: `picky-shell-${randomUUID()}` } : undefined;
   log("start", { version: app.getVersion(), electron: process.versions.electron, windows: release(), arch: process.arch, pid: process.pid });
   refusePermissions();
   const state = new StateFile(folders.state, log);
@@ -62,7 +67,9 @@ function run(): void {
     screen,
     messages,
     foreground,
-    startPointer: (events) => startPointerHook(join(here, "pointer-worker.mjs"), events, log),
+    startPointer: (events) => helper && process.env.PICKY_SHELL_POINTER === "helper"
+      ? helperPointerHook(`\\\\.\\pipe\\${helper.shellPipe}`, events, log)
+      : startPointerHook(join(here, "pointer-worker.mjs"), events, log),
     // Windows gives a few seconds.
     onSessionEnd: () => app.quit(),
     onShown: ({ cards, isDockShown }) => {
@@ -88,18 +95,30 @@ function run(): void {
 
   const notices = new NoticeCenter({
     send: (message) => core.send(message),
-    completions: () => page.state("ui")?.notices ?? [],
     open: (target) => {
-      if (target.kind === "pickle") void page.command("ui.openCard", { sessionId: target.sessionId, display: pointerDisplay() });
-      else void windows.showHub({ url: target.url });
+      if (target.kind === "session") void page.command("ui.openCard", { sessionId: target.sessionId, display: pointerDisplay() });
+      else void windows.showHub({ kind: "hub", page: "inbox", itemId: target.itemId });
     },
     log,
+  });
+  const language = (): Language => {
+    const chosen = settings()?.appLanguage;
+    return chosen === "ko" || chosen === "en" ? chosen : app.getPreferredSystemLanguages()[0]?.startsWith("ko") ? "ko" : "en";
+  };
+  const dialogs = new Dialogs({
+    language,
+    withOwner: (ask) => {
+      const window = windows.focused();
+      return window ? ask(window) : hud.withWindow(pointerDisplay(), ask);
+    },
   });
   /** The cards that were open when client-core went away. */
   let openCards: ReturnType<HudWindows["cards"]> = [];
 
   const port: ShellPort = {
     ...systemPort,
+    chooseFolder: dialogs.chooseFolder,
+    chooseFile: dialogs.chooseFile,
     openWindow: async (request) => {
       if (request.kind === "hub") return await windows.showHub(request);
       if (request.kind === "quickInput") throw new Error("This Picky has no Quick Input yet.");
@@ -113,7 +132,7 @@ function run(): void {
     command: {
       node: runtime.node,
       arguments: [runtime.clientCore, "--support-dir", folders.support, "--pages", runtime.pages, "--agentd", runtime.agentd, "--product"],
-      environment: coreEnvironment(process.env, folders.support),
+      environment: coreEnvironment(process.env, folders.support, helper),
       folder: folders.support,
     },
     onReady: (address) => void opened(address).catch((error: unknown) => log("Picky did not open its windows", { error: String(error) })),
@@ -135,17 +154,28 @@ function run(): void {
     for (const card of openCards.splice(0)) void page.command("ui.openCard", card);
   }
 
-  page.subscribe("ui", () => {});
   page.subscribe("settings", () => hud.setDockVisibility(isDockVisible));
 
   followStarts(windows);
   // Held: a tray icon that is collected disappears.
-  const tray = addTray({ icon: join(here, "tray.png"), page, settings, isDockVisible, pointerDisplay, open: () => void windows.showHub() });
+  const tray = addTray({ icon: join(here, "tray.png"), page, settings, language, isDockVisible, pointerDisplay, open: () => void windows.showHub() });
   app.on("child-process-gone", (_event, { type, reason, exitCode }) => {
     log("a process of Electron ended", { type, reason, exitCode });
     if (type === "GPU") hud.redraw();
   });
-  // Closing the last window does not end Picky.
+  endWith(core, () => {
+    hud.close();
+    windows.close();
+    tray.destroy();
+    page.disconnect();
+  });
+
+  mkdirSync(folders.support, { recursive: true });
+  core.start();
+}
+
+/** Picky ends when the user says so, not with its last window, and takes its processes along. */
+function endWith(core: CoreSession, close: () => void): void {
   app.on("window-all-closed", () => {});
   let isQuitting = false;
   app.on("before-quit", (event) => {
@@ -154,18 +184,12 @@ function run(): void {
     isQuitting = true;
     log("quit");
     core.send({ type: "presenter", attached: false });
-    hud.close();
-    windows.close();
-    tray.destroy();
-    page.disconnect();
+    close();
     void core.stop().finally(() => {
       log("stopped");
       app.exit(0);
     });
   });
-
-  mkdirSync(folders.support, { recursive: true });
-  core.start();
 }
 
 /** Starts of Picky while it runs, and the address this one was started with. */
@@ -184,16 +208,13 @@ interface TraySources {
   icon: string;
   page: CorePage;
   settings(): AppSettings | undefined;
+  language(): Language;
   isDockVisible(display: string): boolean;
   pointerDisplay(): string;
   open(): void;
 }
 
-function addTray({ icon, page, settings, isDockVisible, pointerDisplay, open }: TraySources): Tray {
-  const language = (): Language => {
-    const chosen = settings()?.appLanguage;
-    return chosen === "ko" || chosen === "en" ? chosen : app.getPreferredSystemLanguages()[0]?.startsWith("ko") ? "ko" : "en";
-  };
+function addTray({ icon, page, settings, language, isDockVisible, pointerDisplay, open }: TraySources): Tray {
   const change = (path: string[], value: unknown): void => void page.command("settings.change", { changes: [{ path, value }] });
   return createTray(nativeImage.createFromPath(icon), () => ({ language: language(), isDockVisible: settings() && isDockVisible(pointerDisplay()), appearance: settings()?.appearance }), {
     open,

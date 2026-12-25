@@ -8,6 +8,9 @@ export const WORDS = {
   appearance: { key: "hub.menu.appearance", en: "Appearance", ko: "화면 모양" },
   light: { key: "hub.appearance.light", en: "Light appearance", ko: "라이트 모드" },
   dark: { key: "hub.appearance.dark", en: "Dark appearance", ko: "다크 모드" },
+  folderTitle: { key: "hud.folderPicker.title", en: "Choose a Working Folder", ko: "작업 폴더 선택" },
+  newPickle: { key: "hud.folderPicker.start", en: "Start", ko: "시작" },
+  continuePickle: { key: "hud.workingFolder.panel.prompt", en: "Continue", ko: "이어가기" },
   quit: { key: "common.quit", en: "Quit", ko: "종료" },
 } as const;
 

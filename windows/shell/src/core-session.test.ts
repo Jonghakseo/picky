@@ -66,7 +66,7 @@ it("starts client-core again when it dies, and a window that waited gets a link 
   // Asked before it is there.
   const early = session.issueLink();
   expect((await early).link).toBe(`${(await early).origin}/1`);
-  expect(log).toContain("its log");
+  await until("its log arrived", () => log.includes("its log"));
   const first = session.pid!;
   session.send({ type: "retryHost" });
   await until("it was lost", () => lost() === 1);
@@ -115,8 +115,8 @@ it("every question of client-core's end is answered, with a refusal where the sh
   expect(await core.chooseFolder({ startIn: "C:\\x" })).toBe("C:\\x");
   expect(await core.chooseFile({ extensions: ["csv", "json"] })).toBe("csv,json");
   expect(await core.readClipboardText()).toBe("한글\n둘째 줄");
-  core.showNotice({ id: "n", title: "t", body: "b" });
+  core.showNotice({ id: "n", title: "t", body: "b", about: { kind: "session", sessionId: "s" } });
   core.withdrawNotice("n");
   await until("the notices arrived", () => asked.length === 8);
-  expect(asked).toEqual([{ kind: "hub", page: "vault" }, { kind: "review", sessionId: "s" }, "https://example.com", "C:\\a.pdf", "C:\\b.pdf", "copied", { id: "n", title: "t", body: "b" }, "n"]);
+  expect(asked).toEqual([{ kind: "hub", page: "vault" }, { kind: "review", sessionId: "s" }, "https://example.com", "C:\\a.pdf", "C:\\b.pdf", "copied", { id: "n", title: "t", body: "b", about: { kind: "session", sessionId: "s" } }, "n"]);
 });

@@ -7,6 +7,7 @@ import { hear, keepStorage, tell } from "./page";
 keepStorage();
 const bridge: HudBridge = {
   display: argument(process.argv, "display") ?? "",
+  home: argument(process.argv, "home") ?? "",
   onPointer: (listener) => hear("hud:pointer", (point) => listener(point ?? undefined)),
   setHitShapes: (shapes) => tell("hud:shapes", shapes),
   setShown: (shown) => tell("hud:shown", shown),

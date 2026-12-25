@@ -1,5 +1,6 @@
 /** The mouse hook in a thread of the shell, until the native helper has one. */
 import { Worker } from "node:worker_threads";
+import { physicalShape } from "../geometry";
 import { HitTable } from "../hit-table";
 import type { Log } from "../log";
 import type { Foreground, PointerEvents, PointerHook } from "../pointer";
@@ -31,7 +32,7 @@ export function startPointerHook(workerFile: string, events: PointerEvents, log:
   start();
   return {
     setWindows: (windows) => {
-      table.write(windows);
+      table.write(windows.map(({ handle, origin, scale, shapes }) => ({ handle, shapes: shapes.map((shape) => physicalShape(shape, origin, scale)) })));
       if (thread !== undefined) settle(thread);
     },
     stop: () => {

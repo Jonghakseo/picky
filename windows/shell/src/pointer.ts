@@ -3,12 +3,19 @@
  * what it draws, and that has to be decided before Windows routes the click: Electron's own forwarding answers through the page and was
  * wrong for 4.6% of quick clicks, a mouse hook for none of 2,000 (docs/multi-platform-plan.md 10.8).
  *
- * The native helper (windows/native) takes this over behind the same interface. Until then `native/pointer-standin.ts` does it.
+ * The native helper (windows/native) has such a hook, reached through `native/pointer-helper.ts`. Until it has run on Windows the shell uses
+ * its own, `native/pointer-standin.ts`; `PICKY_SHELL_POINTER=helper` switches.
  */
-import type { Point } from "./geometry";
-import type { PointerWindow } from "./hit-table";
+import type { Point, Shape } from "./geometry";
 
-export type { PointerWindow };
+/** A window by its native handle, with its shapes in its page's pixels. */
+export interface PointerWindow {
+  handle: number;
+  /** Where the page begins on the desktop, in physical pixels. */
+  origin: Point;
+  scale: number;
+  shapes: readonly Shape[];
+}
 
 export interface PointerEvents {
   /** Physical pixels of the desktop. Told while the pointer is over a shape or a button is held that went down on one, then once `undefined`. */

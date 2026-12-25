@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
-import { HitTable, type PointerWindow } from "../hit-table";
+import { HitTable, type HitWindow } from "../hit-table";
 import { ClickThrough } from "./click-through";
 
 const [MOVE, DOWN, UP, RIGHT_DOWN, RIGHT_UP] = [0x200, 0x201, 0x202, 0x204, 0x205];
 
-function setUp(windows: PointerWindow[]) {
+function setUp(windows: HitWindow[]) {
   // As in the shell: one side writes, the other reads the same memory.
   const table = new HitTable();
   const clicksThrough = new Map<number, boolean>();

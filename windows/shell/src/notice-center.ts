@@ -1,15 +1,13 @@
 /** Shows client-core's notices as toasts and takes them down again. What a toast says and carries is in notices.ts. */
 import { createHash } from "node:crypto";
 import { Notification } from "electron";
-import type { ShellNotice } from "../../../web/client-core/src/shell/port";
-import type { CompletionNotice } from "../../../web/client-core/src/page/protocol";
+import type { NoticeTarget, ShellNotice } from "../../../web/client-core/src/shell/port";
 import type { ToCore } from "./core-process";
 import type { Log } from "./log";
-import { launchArgument, readLaunchArgument, targetOf, toastXml, type NoticeTarget } from "./notices";
+import { launchArgument, readLaunchArgument, toastXml } from "./notices";
 
 export interface NoticeCenterOptions {
   send(message: ToCore): void;
-  completions(): readonly CompletionNotice[];
   /** For a toast client-core no longer knows. */
   open(target: NoticeTarget): void;
   log: Log;
@@ -32,9 +30,8 @@ export class NoticeCenter {
   show(notice: ShellNotice): void {
     const { send, log } = this.options;
     if (notice.replaces !== undefined) this.withdraw(notice.replaces);
-    const target = targetOf(notice.id, this.options.completions());
     // One with the same tag takes the place of the earlier one.
-    const toast = new Notification({ id: tag(notice.id), toastXml: toastXml(notice, launchArgument(notice.id, target)) });
+    const toast = new Notification({ id: tag(notice.id), toastXml: toastXml(notice, launchArgument(notice)) });
     this.shown.set(notice.id, toast);
     toast.on("show", () => send({ type: "notice", id: notice.id, event: "shown" }));
     toast.on("failed", (_event, error) => log("a notice was not shown", { error }));
@@ -58,6 +55,6 @@ export class NoticeCenter {
     const { noticeId, target } = click;
     // client-core knows what it showed itself; what is left from an earlier run says so in its address.
     if (this.shown.delete(noticeId)) this.options.send({ type: "notice", id: noticeId, event: "clicked" });
-    else if (target) this.options.open(target);
+    else this.options.open(target);
   }
 }

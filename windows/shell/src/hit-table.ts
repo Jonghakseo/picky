@@ -4,8 +4,8 @@
  */
 import { contains, type Shape } from "./geometry";
 
-/** A window by its native handle, with its shapes in physical pixels. */
-export interface PointerWindow {
+/** A window by its native handle, with its shapes in physical pixels of the desktop. */
+export interface HitWindow {
   handle: number;
   shapes: readonly Shape[];
 }
@@ -25,7 +25,7 @@ export class HitTable {
     this.cells = new Int32Array(memory);
   }
 
-  write(windows: readonly PointerWindow[]): void {
+  write(windows: readonly HitWindow[]): void {
     const { cells } = this;
     const writes = Atomics.load(cells, WRITES) + 1;
     const base = HEADER + (writes % 2) * COPY;

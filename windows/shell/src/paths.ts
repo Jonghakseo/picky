@@ -9,10 +9,12 @@ export interface Runtime {
   clientCore: string;
   pages: string;
   agentd: string;
+  /** `picky-native.exe` (windows/native). client-core goes without a voice when it is not there. */
+  helper: string;
 }
 
 export function runtimeAt(folder: string): Runtime {
-  return { node: join(folder, "node", "node.exe"), clientCore: join(folder, "client-core", "main.mjs"), pages: join(folder, "pages"), agentd: join(folder, "agentd") };
+  return { node: join(folder, "node", "node.exe"), clientCore: join(folder, "client-core", "main.mjs"), pages: join(folder, "pages"), agentd: join(folder, "agentd"), helper: join(folder, "native", "picky-native.exe") };
 }
 
 export interface UserFolders {
@@ -30,7 +32,7 @@ export function userFolders(environment: NodeJS.ProcessEnv): UserFolders {
 }
 
 /** The shell's environment without what steers Electron's own Node. */
-export function coreEnvironment(environment: NodeJS.ProcessEnv, support: string): NodeJS.ProcessEnv {
-  const kept = Object.entries(environment).filter(([name]) => !/^(ELECTRON_|NODE_OPTIONS$|PICKY_SHELL_)/i.test(name));
-  return { ...Object.fromEntries(kept), PICKY_APP_SUPPORT_DIR: support };
+export function coreEnvironment(environment: NodeJS.ProcessEnv, support: string, helper: { program: string; shellPipe: string } | undefined): NodeJS.ProcessEnv {
+  const kept = Object.entries(environment).filter(([name]) => !/^(ELECTRON_|NODE_OPTIONS$|PICKY_SHELL_|PICKY_NATIVE_)/i.test(name));
+  return { ...Object.fromEntries(kept), PICKY_APP_SUPPORT_DIR: support, ...(helper ? { PICKY_NATIVE_HELPER: helper.program, PICKY_NATIVE_SHELL_PIPE: helper.shellPipe } : {}) };
 }

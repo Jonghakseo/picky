@@ -391,13 +391,16 @@ try {
       await page.click(".rv-sidebar .rv-field input");
       await page.key("w", { code: "KeyW", keyCode: 87, modifiers: CTRL });
       same(await page.evaluate(closes), 1);
+      // With the Korean input source, which names the key by its letter.
+      await page.key("\u3148", { code: "KeyW", keyCode: 87, modifiers: CTRL });
+      same(await page.evaluate(closes), 2);
       await comment(page, "Gone with the Pickle");
       await settled("it is saved", async () => (await run("review.load", { sessionId: one })).saved !== null);
       await run("session.archive", { sessionId: one, mode: "stopThenArchive" });
       await new Promise((resolve) => setTimeout(resolve, 300));
-      same(await page.evaluate(closes), 1);
+      same(await page.evaluate(closes), 2);
       await run("session.delete", { sessionId: one });
-      await page.until("the window closes", `(${closes}) === 2`, 30_000);
+      await page.until("the window closes", `(${closes}) === 3`, 30_000);
       await page.evaluate("__document.review.actions.setOverallNote('still typing')");
       await new Promise((resolve) => setTimeout(resolve, 100));
       same(await run("review.load", { sessionId: one }), { saved: null, kept: null });

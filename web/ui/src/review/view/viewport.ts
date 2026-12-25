@@ -237,7 +237,10 @@ export class ReviewViewport {
     this.applyInput();
     this.moveDocument(anchor ? this.restoredTop(anchor) : keepsPlace ? this.top : 0);
     if (!keepsPlace) this.setCodeX(0);
-    this.redraw();
+    // The same rows measured again, as when the fonts arrive: nobody went anywhere, so the current file stays.
+    const isSameRows = keepsPlace && previous.snapshot === input.snapshot && previous.metrics === input.metrics && previous.locale === input.locale;
+    if (isSameRows) this.reportedTop = this.top;
+    this.redraw(isSameRows);
     this.showPendingMatch();
   }
 

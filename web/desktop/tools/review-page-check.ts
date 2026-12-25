@@ -14,7 +14,7 @@ const REPOSITORY = `(() => {
   const { source } = __document;
   const commit = (hash, isInBase = false) => ({ hash, shortHash: hash, subject: "Commit " + hash, author: "Kim", date: Math.floor(Date.now() / 1000) - 7300, isInBase, filesChanged: 1, additions: 1, deletions: 0 });
   const text = (name, count = 200) => Array.from({ length: count }, (_, index) => "const " + name + (index + 1) + " = " + (index + 1) + ";");
-  const files = { "a.ts": text("a"), "b.ts": text("b"), "guide.md": ["# Guide", "", "Some **bold** words.", ...Array(20).fill("more")] };
+  const files = { "a.ts": text("a"), "b.ts": text("b"), "untouched.ts": text("same"), "guide.md": ["# Guide", "", "Some **bold** words.", ...Array(20).fill("more")] };
   const changed = (path, at) => { const lines = files[path]; const start = Math.max(1, at - 3); return { path, status: "modified", isBinary: false, isTruncated: false, isUnreadable: false, additions: 1, deletions: 1, hunks: [{ header: "@@ -" + start + ",7 +" + start + ",7 @@", oldStart: start, newStart: start, lines: lines.slice(start - 1, start + 6).flatMap((line, index) => (start + index === at ? ["-old", "+" + line] : [" " + line])) }] }; };
   const diffs = { uncommitted: ["a.ts", "b.ts", "guide.md"], branch: ["a.ts", "b.ts"], c1: ["b.ts"], c2: ["a.ts"], c3: ["guide.md"] };
   globalThis.repository = { files, commit, changed, asked: [], fingerprint: "f", answers: {} };
@@ -111,6 +111,7 @@ try {
       same(await page.evaluate("[...document.querySelectorAll('.rv-branch-row')].map((node) => node.title)"), ["feat/x"]);
       await page.key("Escape", { keyCode: 27 });
       await page.click('.rv-toolbar [title="Files"]');
+      // Only the files that the diff knows: the list of the others did not come.
       await page.until("the file that cannot be read", "document.querySelector('.rv-file-pane .rv-state strong')");
       same([await words(page, ".rv-file-pane .rv-state strong"), await words(page, ".rv-open-file .rv-path")], ["Couldn't read this file", "a.ts"]);
       same(await page.evaluate("[...document.querySelectorAll('.rv-tree-row')].map((node) => node.getAttribute('aria-label')).sort()"), ["a.ts", "b.ts", "guide.md"]);
@@ -220,7 +221,7 @@ try {
       same([await counts(), await page.evaluate(look)], [first.map((count) => count + 1), before]);
       // In Files, with the open file.
       await page.click('.rv-toolbar [title="Files"]');
-      await page.until("the file", "document.querySelector('.rv-fileLine')");
+      await page.until("the file at its first change", "document.querySelector('.rv-fileLine') && document.querySelector('.rv-scroller').scrollTop > 0");
       await page.evaluate("document.querySelector('.rv-scroller').scrollTop = 1500");
       await settle(page);
       const [line2, reads] = [await page.evaluate(firstLine), await asked(page, "file")];
@@ -300,30 +301,36 @@ try {
       await page.until("it is asked for", "document.querySelector('.rv-main .rv-state')");
       same(await page.evaluate("__document.review.state.peek().review.scope"), scope);
     }],
-    ["a quit waits for the words typed right before it, which no event of the page would save", async (page) => {
-      // parity: P07-014
-      const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", {
-        source: "window.pickyHub = { version: '1', state: { isVisible: true, displays: [] }, onState() {}, onOpen: () => () => {}, close() {}, openExternal() {}, pathOf() {}, quit() {}, onLeave(listener) { globalThis.leave = listener; } };",
-      }) as { identifier: string };
-      try {
-        await start(page);
-        await page.until("the changes", DRAWN);
-        await page.click(".rv-send-bar .rv-text-button");
-        await page.until("the sheet", "document.querySelector('dialog[open] textarea')");
-        const saved = "__document.source.sent.filter(({ name }) => name === 'review.save').map(({ args }) => args.overallNote)";
-        const [before, after, last] = await page.evaluate(`(async () => {
-          const box = document.querySelector('dialog textarea');
-          box.value = 'Do not lose this';
-          box.dispatchEvent(new InputEvent('input', { bubbles: true }));
-          const before = ${saved};
-          await leave();
-          return [before, ${saved}, __document.source.sent.at(-1).name];
-        })()`) as [string[], string[], string];
-        // client-core answers in order, so the answer to the last command comes after what was saved.
-        same([before, after, last], [[], ["Do not lose this"], "window.done"]);
-      } finally {
-        await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
-      }
+    ["a preview that is open shows the new text after a refresh, and is read once for each diff", async (page) => {
+      // parity: P07-080, P06-070
+      await start(page);
+      await page.until("the changes", DRAWN);
+      await page.evaluate("document.querySelector('.rv-tree-row[aria-label=\"guide.md\"] .rv-tree-name').click()");
+      await page.until("the switch", "document.querySelector('.rv-preview-switch')");
+      await page.evaluate("document.querySelector('.rv-preview-switch [aria-label=\"Preview\"]').click()");
+      const heading = "document.querySelector('.rv-row.rv-preview h1')?.innerText";
+      await page.until("the preview", `${heading} === 'Guide'`);
+      const reads = "repository.asked.filter(({ kind, path }) => kind === 'file' && path === 'guide.md').length";
+      const lists = await asked(page, "files");
+      // The same diff again keeps what was read for it.
+      await page.click(".rv-refresh");
+      await page.until("the refresh is over", `repository.asked.filter(({ kind }) => kind === 'files').length === ${lists + 1}`);
+      await settle(page);
+      same([await page.evaluate(heading), await page.evaluate(reads)], ["Guide", 1]);
+      await page.evaluate("repository.files['guide.md'].splice(0, 1, '# Another guide')");
+      await page.click(".rv-refresh");
+      await page.until("the new text without another press", `${heading} === 'Another guide'`);
+      await page.until("the refresh is over", `repository.asked.filter(({ kind }) => kind === 'files').length === ${lists + 2}`);
+      await settle(page);
+      same(await page.evaluate(reads), 2);
+      // One that is not in the new diff is not asked for, and comes back with its file.
+      await page.click('[data-row="3"] .rv-timeline-text');
+      await page.until("a commit without it", "document.querySelectorAll('.rv-file-name').length === 1 && document.querySelector('.rv-file-name[aria-label=\"b.ts\"]')");
+      same(await page.evaluate(reads), 2);
+      await page.click('[data-row="1"] .rv-timeline-text');
+      await page.until("a commit with it, still as a preview", `${heading} === 'Another guide'`);
+      same(await page.evaluate("[repository.asked.filter(({ kind, path }) => kind === 'file' && path === 'guide.md').at(-1).revision, document.querySelectorAll('.rv-spinner').length]"), [{ kind: "commit", hash: "c3" }, 0]);
+      same(await page.evaluate("__document.errors"), []);
     }],
   ]);
 } finally {

@@ -143,7 +143,7 @@ export function windowChecks({ check, scrollTo, state }) {
     assert.deepEqual([await wrap(), await height(".rv-fileLine")], [["Wrap lines", "Off", "false"], 20]);
   });
 
-  // parity: P07-040
+  // parity: P07-040, P07-031
   check("the refresh button turns blue and gets a dot when changes wait, and keeps its name", { scene: "mixed", lang: "en" }, async (page) => {
     const look = () => page.evaluate("(() => { const node = document.querySelector('.rv-refresh'); const dot = getComputedStyle(node, '::after'); return { size: [node.offsetWidth, node.offsetHeight], color: getComputedStyle(node).color, name: node.getAttribute('aria-label'), value: node.getAttribute('aria-description'), help: node.title, dot: dot.content === 'none' ? null : [dot.width, dot.height, dot.top, dot.right, dot.borderRadius, dot.backgroundColor] }; })()");
     assert.deepEqual(await look(), { size: [28, 28], color: await palette(page, "text-secondary"), name: "Refresh", value: null, help: "Refresh", dot: null });
@@ -373,7 +373,7 @@ export function windowChecks({ check, scrollTo, state }) {
     for (const off of [...place.sideways, place.updown]) assert.ok(Math.abs(off) <= 3, JSON.stringify(place));
   });
 
-  // parity: P07-067, P07-025, P06-023, P06-032, P07-023
+  // parity: P07-067, P07-025, P06-023, P06-032, P07-023, P06-020
   check("a diff that could not be loaded says why in words, which can be copied, and is asked for again", { scene: "mixed", lang: "en" }, async (page) => {
     const reasons = {
       notGitRepository: "This folder is not a Git repository",
@@ -477,5 +477,20 @@ export function windowChecks({ check, scrollTo, state }) {
     await setState(page, "{ ...state, collapsedPaths: new Set(['src/more/file5.ts']) }");
     await page.click(".rv-open-file .rv-text-button");
     assert.deepEqual([await state(page, "[state.mode, state.collapsedPaths.size]"), await current(page)], [["changes", 0], "src/more/file5.ts"]);
+  });
+
+  // parity: P07-076, P07-075
+  check("Show in Changes makes its file the current one, also the last of a long diff", { scene: "mixed", lang: "en" }, async (page) => {
+    await page.evaluate("harness.set({ timelineHeight: 120 })");
+    await scrollTo(page, "yarn.lock");
+    await page.evaluate("document.querySelector('.rv-file-name[aria-label=\"yarn.lock\"]').closest('.rv-file-header').querySelector('.rv-open').click()");
+    await page.until("the file is open", "document.querySelector('.rv-open-file .rv-text-button')");
+    await page.click(".rv-open-file .rv-text-button");
+    // The viewer is a new one, which measures again once it knows that the fonts are there.
+    await page.evaluate("document.fonts.ready.then(() => true)");
+    await page.settle();
+    assert.equal(await state(page, "state.mode"), "changes");
+    assert.ok(await page.evaluate("document.querySelector('.rv-file-name[aria-label=\"yarn.lock\"]').closest('.rv-row').getBoundingClientRect().top - document.querySelector('.rv-scroller').getBoundingClientRect().top") > 0, "it cannot reach the top");
+    assert.equal(await current(page), "yarn.lock");
   });
 }

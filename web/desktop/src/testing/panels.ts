@@ -1,8 +1,9 @@
 /** Topics for what stands around the card: a turn with tool calls, a pull request, links, messages that wait, notices and a meeting. */
 import type { PickyArtifact, PickySessionMessage, PickyToolActivity } from "@src/protocol";
-import type { MeetingCardModel } from "@ui/hud-panels/model/meeting";
-import type { GithubSession, GithubState, SessionView, VaultState } from "../../../client-core/src/page/protocol";
+import type { MeetingDetail, MeetingSettings, MeetingSummary } from "@src/domain/meeting";
+import type { GithubSession, GithubState, MeetingsState, SessionView, VaultState } from "../../../client-core/src/page/protocol";
 import type { Summary } from "../card/github/presentation";
+import type { MeetingLive } from "../hud/meeting-rules";
 
 const START = Date.parse("2026-12-20T02:00:00Z");
 export const minute = (at: number): string => new Date(START + at * 60_000).toISOString();
@@ -71,11 +72,17 @@ export const github = (summary = pullRequest(), more: Partial<GithubSession> = {
 
 export const VAULT: VaultState = { notices: [{ id: "v1", itemId: "i1", itemName: "GitHub", requester: { kind: "pickle", sessionId: "one", label: "결제 모듈 리팩터" }, route: "http", target: "GET api.github.com/repos", startedAt: minute(60), firesAt: "2099-01-01T00:00:00Z" }] };
 
-export const MEETING: MeetingCardModel = {
-  id: "m", title: "가격 협의", startedAt: minute(30), attendees: ["마야"], elapsed: 1_421,
-  phase: { kind: "live", isPaused: false, health: "listening", lines: [{ id: "1", speaker: "them", text: "가격표는 언제 받을 수 있을까요?", isFinal: true }, { id: "2", speaker: "me", text: "오늘 안에 보내 드릴게요", isFinal: false }] },
-};
-export const MEETING_DONE: MeetingCardModel = {
-  ...MEETING, endedAt: minute(55),
-  phase: { kind: "done", summary: "첫해 할인은 **10%**예요.", actions: [{ number: 1, title: "가격표 보내기", owner: { kind: "me" }, state: { kind: "open" } }, { number: 2, title: "계약서 보기", owner: { kind: "other", name: "하르샤" }, state: { kind: "open" } }] },
-};
+const COUNTS = { total: 0, open: 0, handing: 0, running: 0, done: 0 };
+export const meeting = (more: Partial<MeetingSummary> = {}): MeetingSummary => ({
+  id: "m", title: "가격 협의", source: "recorded", status: "recording", startedAt: minute(30), attendees: [], interrupted: false, actionCounts: COUNTS, notesUnread: false, hasNotes: false, autoRecord: false, liveCandidates: [], bytes: 0,
+  event: { title: "가격 협의", start: minute(30), attendees: [{ name: "마야" }], origin: "google", ref: "google:1" }, createdAt: minute(30), updatedAt: minute(30), ...more,
+});
+export const meetingDetail = (more: Partial<MeetingDetail> = {}): MeetingDetail => ({
+  ...meeting({ status: "ready", endedAt: minute(55), hasNotes: true, notesUnread: true, actionCounts: { ...COUNTS, total: 2, open: 2 } }), audio: [], folder: "/m", runs: [], materials: [],
+  notes: { summary: "첫해 할인은 **10%**예요.", decisions: ["가격표를 먼저 보내요"], runId: "r", createdAt: minute(56) },
+  actions: [{ meetingId: "m", number: 1, title: "가격표 보내기", owner: "me", status: "open", updatedAt: minute(56) }, { meetingId: "m", number: 2, title: "계약서 보기", owner: "other", ownerName: "하르샤", status: "open", updatedAt: minute(56) }], ...more,
+});
+export const MEETING_SETTINGS: MeetingSettings = { transcriber: "apple", calendarSync: true, briefings: true, briefingAuto: false, briefingLeadMinutes: 10, briefingInstructions: "", detectCalls: true, liveCandidates: true };
+export const meetingsState = (...items: MeetingSummary[]): MeetingsState => ({ loaded: true, meetings: { items, more: 0, moreVersion: 0 }, settings: MEETING_SETTINGS, personas: [] });
+/** What a recorder on this PC would say. */
+export const LIVE: MeetingLive = { meetingId: "m", elapsed: 1_421, health: "listening", lines: [{ id: "1", speaker: "them", text: "가격표는 언제 받을 수 있을까요?", isFinal: true }, { id: "2", speaker: "me", text: "오늘 안에 보내 드릴게요", isFinal: false }] };

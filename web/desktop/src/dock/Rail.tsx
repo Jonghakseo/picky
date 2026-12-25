@@ -17,7 +17,7 @@ import { ExpansionState, presetAfterDrag, previewTarget, scrollFades, type Previ
 import { entryId, groupWithId, horizontalNotchLength, listLength, notchShoulder, projectDock, railLayout, railSize, scrollTargetId, shortcutSessionIds, visibleMemberIds, withPlaceholders, type DockEntry, type DockProjection } from "./layout";
 import type { Anchor, DockActions, DockModel } from "./model";
 import { scrollAxisTo, slideFrom } from "./motion";
-import { AlarmButtons, AlarmGlyph, AlarmRow, MailGlyph, MailRow, MeetingGlyph, meetingLabel, MeetingRow, MeetingWords, type NoticeActions } from "./Notices";
+import { AlarmButtons, AlarmGlyph, AlarmRow, MailGlyph, MailRow, MeetingButtons, MeetingGlyph, meetingLabel, MeetingRow, MeetingWords, type NoticeActions } from "./Notices";
 import { AddButton, EmptyGroupRow, GroupHeader, PickleRow, WorktreeRow, accentStyle } from "./Rows";
 import { groupColorName, groupName, pickleName, statusText } from "./text";
 
@@ -53,13 +53,13 @@ export function Rail({ model, actions, held, stays = false, addingTo, still }: R
   const making = model.worktrees ?? [];
   // A drag speaks of places the Host knows; what is being made is not one of them.
   const projection = drag ? projectDock(draggedLayout(model.layout, drag), ids) : making.length > 0 ? projectDock(withPlaceholders(model.layout, making), [...ids, ...making.map(({ id }) => id)]) : persisted;
-  const notices = { alarm: model.alarm !== undefined, mail: model.mail !== undefined, meeting: model.meeting !== undefined };
+  const notices = { alarm: model.alarm !== undefined, mail: model.mail !== undefined, meeting: model.meeting?.needsDetailLine ? "tall" as const : model.meeting !== undefined };
   // A drag over a collapsed group takes a row out of the list; the shell does not shrink for that.
   const minimum = drag?.kind === "session" ? listLength(persisted, orientationOf(side), metrics) : 0;
   const { railLength, viewportLength, needsScroll } = railLayout(projection, side, metrics, model.available, notices, minimum);
   const size = railSize(side, metrics, railLength);
 
-  const hasPreview = vertical || lastTarget !== undefined || openId !== undefined || notices.alarm || notices.mail || notices.meeting;
+  const hasPreview = vertical || lastTarget !== undefined || openId !== undefined || notices.alarm || notices.mail || model.meeting !== undefined;
   const holds = (vertical && model.pinned) || (!vertical && (notices.alarm || notices.mail)) || openId !== undefined || model.showsNumbers || held || addingTo !== undefined || handleDragging || drag !== undefined || tabHovered || resizing;
   const wasExpanded = useRef(false);
   const expansion = useExpansion(hovered && hasPreview, (holds || (stays && wasExpanded.current)) && hasPreview);
@@ -322,7 +322,7 @@ function VerticalNotices({ model, actions, expanded }: { model: DockModel; actio
     <>
       {model.alarm ? <><AlarmRow alarm={model.alarm} model={model} actions={actions} expanded={expanded} /><span class="dock-separator is-notice" /></> : null}
       {model.mail ? <><MailRow mail={model.mail} model={model} actions={actions} /><span class="dock-separator is-notice" /></> : null}
-      {model.meeting ? <><MeetingRow meeting={model.meeting} model={model} actions={actions} /><span class="dock-separator is-notice" /></> : null}
+      {model.meeting ? <><MeetingRow meeting={model.meeting} model={model} actions={actions} expanded={expanded} /><span class="dock-separator is-notice" /></> : null}
     </>
   );
 }
@@ -393,7 +393,12 @@ function NameRow({ target, model, actions }: { target: PreviewTarget; model: Doc
     case "mail":
       return <button type="button" class="dock-name-notice is-button" data-control title={model.mail?.title} onClick={() => actions.openMail()}>{model.mail?.title}</button>;
     case "meeting":
-      return model.meeting ? <button type="button" class="dock-name-notice is-button" data-control title={meetingLabel(model.meeting)} onClick={() => actions.openMeeting()}>{model.meeting.title} <MeetingWords meeting={model.meeting} /></button> : words("");
+      return model.meeting ? (
+        <>
+          <button type="button" class="dock-name-notice is-button is-meeting" data-tone={model.meeting.tone} data-control title={meetingLabel(model.meeting)} onClick={() => actions.openMeeting()}><span class="dock-name-meeting">{model.meeting.title}</span>{model.meeting.titleTimer ? <span class="dock-meeting-timer">{model.meeting.titleTimer}</span> : null}<MeetingWords meeting={model.meeting} /></button>
+          {model.meeting.buttons?.length ? <MeetingButtons meeting={model.meeting} actions={actions} /> : null}
+        </>
+      ) : words("");
     case "newPickle": return words(t("dock.newMenu"));
     case "archive": return words(t("hud.archivedList.title"));
   }

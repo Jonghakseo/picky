@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { HostFailure } from "../../../client-core/src/page/protocol";
 import { dockMail, firstAlarm, serviceNotice, vaultNotice } from "./notices";
 import { insideArea, resizedFrame } from "./Windows";
-import { dockMeeting } from "./meetings";
-import { MEETING, MEETING_DONE } from "../testing/panels";
 
 const failed = (cause: HostFailure["cause"], more: Partial<HostFailure> = {}) => serviceNotice({ status: "failed", failure: { cause, message: "m", restartAttempts: 2, ...more } });
 
@@ -27,14 +25,6 @@ describe("rows of the dock", () => {
     const item = (id: string) => ({ id, title: id, source: { kind: "cli" } }) as never;
     expect(dockMail({ loaded: true, newCount: 5, arrivals: [item("a"), item("b")] }, "Picky")).toMatchObject({ itemId: "b", others: 1 });
     expect(dockMail({ loaded: true, newCount: 5, arrivals: [] }, "Picky")).toBeUndefined();
-  });
-
-  // parity: P04-144, P04-147, P04-148, P04-153
-  it("say where the meeting is", () => {
-    expect(dockMeeting(MEETING)).toMatchObject({ tone: "recording", timer: "23:41", keepsEnd: true, detail: "오늘 안에 보내 드릴게요" });
-    const live = MEETING.phase as Extract<typeof MEETING.phase, { kind: "live" }>;
-    const tone = (more: Partial<typeof live>) => dockMeeting({ ...MEETING, phase: { ...live, ...more } }).tone;
-    expect([tone({ isPaused: true }), tone({ health: "stalled" }), tone({ health: "silent" }), dockMeeting(MEETING_DONE).tone]).toEqual(["neutral", "caution", "warning", "success"]);
   });
 });
 

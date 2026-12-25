@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RemoteCommand } from "@src/remote/protocol";
-import type { CommandName, CommandOutcome, DraftState } from "../../../client-core/src/page/protocol";
+import type { CommandName, CommandOutcome, DraftState, PresenceLine } from "../../../client-core/src/page/protocol";
+import { derivePresence } from "@ui/room/policy/presence";
 import { RecordedSource } from "../page/source";
 import { conversation, dockRow, sessionView } from "../testing/recordings";
 import { cardActions, pageCommand, roomError, type CardHost } from "./actions";
@@ -32,11 +33,26 @@ describe("the room's view of a Pickle", () => {
     expect([titled(), titled("user")]).toEqual(["새 피클 · shop", "New Pickle · shop"]);
   });
 
-  it("keeps a retry's time and says when the Host or the page is away", () => {
-    const view = sessionView("one", { presence: { writing: false, preparingTool: false, retry: { attempt: 2, maxAttempts: 5, errorMessage: "429", retryAt: "2026-01-01T00:00:08Z" } } });
-    const vm = roomViewModel(input({ state: { availability: "ready", session: view }, connection: { ...CONNECTED, status: "hostMissing" }, linked: false }));
-    expect(vm.autoRetry).toEqual({ attempt: 2, maxAttempts: 5, errorMessage: "429", retryAt: Date.parse("2026-01-01T00:00:08Z") });
+  it("says when the Host or the page is away", () => {
+    const vm = roomViewModel(input({ connection: { ...CONNECTED, status: "hostMissing" }, linked: false }));
     expect([vm.macConnected, vm.online]).toEqual([false, false]);
+  });
+
+  // parity: P01-117, P01-122, P01-123, P03-095
+  it("draws the working line client-core holds, whatever the tools and the clock say meanwhile", () => {
+    const at = "2026-01-01T00:00:00.000Z";
+    const drawn = (line: PresenceLine | null) => {
+      const running = { toolCallId: "t", name: "write", status: "running", preview: "", argsPreview: '{"path":"/other.ts"}' } as const;
+      const view = sessionView("one", { meta: { ...sessionView("one").meta, status: line?.phase === "waitingForInput" ? "waiting_for_input" : "running" }, messages: { items: [{ id: "u", kind: "user_text", text: "x", createdAt: at }], older: 0 }, tools: { items: [running], older: 0 }, presence: { writing: false, preparingTool: false, retry: null, line } });
+      const { session, autoRetry, streaming } = roomViewModel(input({ state: { availability: "ready", session: view } }));
+      return derivePresence(session!, Date.parse(at) + 60_000, autoRetry, streaming);
+    };
+    for (const phase of ["thinking", "writing", "preparing"] as const) expect(drawn({ phase, startedAt: at })).toMatchObject({ phase, startedAt: at });
+    expect(drawn({ phase: "readingFile", detail: "a.ts", path: "C:\\shop\\a.ts", startedAt: at })).toEqual({ phase: "readingFile", detail: "a.ts", detailHelp: "C:\\shop\\a.ts", startedAt: at });
+    expect(drawn({ phase: "editingFile" })).toMatchObject({ phase: "editingFile", detail: undefined });
+    expect([drawn({ phase: "working", detail: "Run tests" }), drawn({ phase: "workFailed", detail: "Run tests" }), drawn({ phase: "workCompleted" })].map((line) => [line!.phase, line!.detail])).toEqual([["working", "Run tests"], ["workFailed", "Run tests"], ["workCompleted", undefined]]);
+    expect(drawn({ phase: "retrying", attempt: 2, maxAttempts: 5, detail: "429 · Slow down", retryAt: "2026-01-01T00:01:08Z" })).toMatchObject({ phase: "retrying", titleArgs: [2, 5], retryInSeconds: 8, detail: "429 · Slow down" });
+    expect([drawn({ phase: "waitingForNetwork" })!.phase, drawn({ phase: "waitingForInput" })!.phase]).toEqual(["waitingForNetwork", "waitingForInput"]);
   });
 });
 

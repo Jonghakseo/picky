@@ -305,7 +305,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
       }}
       onCompositionStart={() => { isComposing.current = true; }} onCompositionEnd={() => { isComposing.current = false; setTimeout(takeDraft); }}
       onKeyDown={(event) => { if (questionKey(event)) event.preventDefault(); }}
-      ref={node} class={`hud-card status-${vm.room.status} side-${side}${settled ? "" : " is-opening"}${armed ? " is-armed" : ""}${cwd.current || trayArtifacts(vm.session?.artifacts ?? []).length > 0 ? " has-context" : ""}`} data-chrome={14} data-card={sessionId} aria-label={vm.room.title}
+      ref={node} class={`hud-card status-${vm.room.status} side-${side}${settled ? "" : " is-opening"}${armed ? " is-armed" : ""}${view && !view.presence.line ? " has-no-line" : ""}${cwd.current || trayArtifacts(vm.session?.artifacts ?? []).length > 0 ? " has-context" : ""}`} data-chrome={14} data-card={sessionId} aria-label={vm.room.title}
       style={{ left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px`, height: `${frame.height}px` }}
     >
       <div class="hud-card-clip">
@@ -315,7 +315,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
         {mounts && state?.availability !== "missing" ? (
           <>
             <ContextLine
-              card={node} source={host.source} sessionId={sessionId} cwd={cwd.current} status={vm.session?.status} updatedAt={vm.session?.updatedAt} artifacts={vm.session?.artifacts ?? NO_ARTIFACTS} pull={pull} unlinked={desk.github?.sessions[sessionId]?.unlinked ?? NO_PULLS}
+              card={node} source={host.source} sessionId={sessionId} cwd={cwd.current} status={vm.session?.status} updatedAt={view?.meta.updatedAt} artifacts={vm.session?.artifacts ?? NO_ARTIFACTS} pull={pull} unlinked={desk.github?.sessions[sessionId]?.unlinked ?? NO_PULLS}
               files={files} place={place} now={desk.now} locale={locale} openUrl={(url) => host.openExternal(url)} copyText={desk.copyText} openReview={() => void openReview()} openIntegrations={() => desk.openHub("integrations")}
               onUnlinked={(repo, number) => desk.onUnlinked(sessionId, repo, number)} onUnopened={desk.onUnopened}
               onRemoteFailed={(action) => desk.failed(action === "push" ? t("hud.gitRemote.push.failed.title") : t("hud.gitRemote.pull.failed.title"), t("hud.gitRemote.failed.body"))}

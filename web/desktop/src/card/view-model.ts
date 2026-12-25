@@ -2,8 +2,9 @@
 import type { PickyAgentSession } from "@src/protocol";
 import type { RemoteRoom } from "@src/remote/protocol";
 import { shownPickleTitle } from "@src/domain/pickle-placeholder-title";
-import { roomAutoRetry, type RoomAutoRetry, type RoomViewModel } from "@ui/room/contract";
+import type { RoomViewModel } from "@ui/room/contract";
 import type { ConnectionState, DockRow, Newest, SessionState, SessionView } from "../../../client-core/src/page/protocol";
+import { withWorkingLine } from "./working-line";
 
 export interface CardInput {
   sessionId: string;
@@ -21,12 +22,9 @@ export interface CardInput {
 
 export function roomViewModel(input: CardInput): RoomViewModel {
   const view = input.state?.availability === "ready" ? input.state.session : undefined;
-  const autoRetry = view ? retryOf(view) : undefined;
   return {
     room: roomOf(input, view),
-    ...(view ? { session: agentSession(view, input.revision) } : {}),
-    ...(autoRetry ? { autoRetry } : {}),
-    ...(view ? { streaming: { writing: view.presence.writing, preparingTool: view.presence.preparingTool } } : {}),
+    ...(view ? withWorkingLine(agentSession(view, input.revision), view.presence.line ?? null) : {}),
     markdown: "mac",
     loading: view === undefined && input.state?.availability !== "missing",
     // "The Mac" of the room is the Host here.
@@ -84,13 +82,4 @@ function roomOf({ sessionId, row, untitled }: CardInput, view: SessionView | und
     pendingQuestion: view ? view.question !== null : row?.pendingQuestion === true,
     backgroundTasks: view?.meta.asyncWorkSummary?.activeRootCount ?? 0,
   };
-}
-
-function retryOf(view: SessionView): RoomAutoRetry | undefined {
-  const { retry } = view.presence;
-  if (!retry) return undefined;
-  const { retryAt, ...rest } = retry;
-  const at = retryAt ? Date.parse(retryAt) : Number.NaN;
-  // The Host runs on this machine, so its clock is the page's.
-  return Number.isFinite(at) ? { ...rest, retryAt: at } : roomAutoRetry(rest, 0);
 }

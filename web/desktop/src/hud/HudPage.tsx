@@ -8,7 +8,6 @@ import { t } from "@ui/i18n";
 import { dockUnreadBadgeCount } from "@src/remote/status-presentation";
 import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, DockEntry, GithubState, PickleFolders, ShellWindow } from "../../../client-core/src/page/protocol";
 import { archiveError as wordsFor, type ArchiveError, type AsyncOutcome } from "@ui/hud-panels/model/archive";
-import type { MeetingCardModel } from "@ui/hud-panels/model/meeting";
 import { ToastSlot, type HudToast } from "@ui/hud-panels/model/notices";
 import { ConversationCard, type CardControls, type CardDesk } from "../card/ConversationCard";
 import { managedState } from "../card/github/presentation";
@@ -17,10 +16,10 @@ import { canCompact, canStop, openAfterClick, openAfterCycle, openAfterNumber } 
 import { cycleOrder, groupWithId, projectDock, railLayout, railSize, shortcutSessionIds, withCollapse, withPlaceholders, type DockLayout, type Rect } from "../dock/layout";
 import type { Anchor, DockModel, WorktreeNotice } from "../dock/model";
 import { MinimizedDock, Rail } from "../dock/Rail";
-import { MeetingPanel, type MeetingRequests } from "./MeetingPanel";
+import { MeetingPanel } from "./MeetingPanel";
 import { ArchivedPopover } from "./ArchivedPopover";
 import { CornerNotices } from "./CornerNotices";
-import { dockMeeting } from "./meetings";
+import type { MeetingLive } from "./meeting-rules";
 import { ALARM_SNOOZE_MINUTES, dockAlarm, dockMail, DOWNLOAD_PAGE, firstAlarm, serviceNotice } from "./notices";
 import { PanelWindowView, usePanelWindows } from "./Windows";
 import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName } from "../dock/text";
@@ -34,6 +33,7 @@ import { availableRailLength, cardFrame, clampedAnchor, minimizedButtonOrigin, r
 import { Dialog, Menu, RenameDialog, type MenuItem } from "./Popups";
 import { reportHitShapes } from "./hit-shapes";
 import { useShortcuts } from "./shortcuts";
+import { useMeetings } from "./use-meetings";
 
 type Popup =
   | { kind: "row" | "group"; id: string; at: Anchor }
@@ -56,8 +56,8 @@ export interface HudPageProps {
   display: DisplayStore;
   positions: { get(sessionId: string): string | undefined; set(sessionId: string, messageId: string): void };
   locale: "ko" | "en";
-  /** Drawings only: a fixed clock, a meeting, which no topic carries yet, and an expanded dock at rest. */
-  recorded?: { now?: number; meeting?: MeetingCardModel; expanded?: boolean };
+  /** Drawings only: a fixed clock, what a recorder says of a meeting, and an expanded dock at rest. */
+  recorded?: { now?: number; live?: MeetingLive; expanded?: boolean };
 }
 
 const point = ({ x, y }: { x: number; y: number }): Anchor => ({ left: x, top: y, right: x, bottom: y });
@@ -82,7 +82,6 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const toasts = useMemo(() => new ToastSlot(setToast), []);
   useEffect(() => () => toasts.close(), []);
   const [worktrees, setWorktrees] = useState<readonly WorktreeNotice[]>([]);
-  const [meetingOpen, setMeetingOpen] = useState(false);
   const [onMeeting, setOnMeeting] = useState(false);
   const windows = usePanelWindows(display, area);
   const [flashing, setFlashing] = useState<ReadonlySet<string>>(new Set());
@@ -205,7 +204,6 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
 
   const alarm = firstAlarm(topics.alarms.value.value);
   const mail = dockMail(topics.inbox.value.value, MAIN_AGENT);
-  const meeting = recorded?.meeting;
   const service = serviceNotice(connection?.service);
   const groupOf = (sessionId: string) => layout.entries.flatMap((entry) => (entry.kind === "group" && entry.group.memberIds.includes(sessionId) ? [entry.group] : []))[0];
   const names = useRef((_: string): string => "");
@@ -255,6 +253,15 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     openHub("inbox", { itemId: mail.itemId });
     void source.command("inbox.dismissArrival", { itemId: mail.itemId });
   };
+  const meetings = useMeetings({
+    source, live: recorded?.live, fixedNow: recorded?.now, isMinimized: minimized, change, failed, openHub, openUrl,
+    openPickle: (id) => { 
+      if (rows[id]) return showCard(id, shown);
+      // Archived: its card opens when it is back in the dock.
+      void change("session.restore", { sessionId: id }).then((outcome) => { if (outcome.ok) setAwaited({ sessionId: id, created: true }); });
+    }, pickleTitle: (id) => (rows[id] ? pickleName(rows[id]) : undefined),
+  });
+  const meeting = meetings.notice;
   const checkouts = useRef(new Map<string, Promise<boolean>>());
   const isCheckout = (cwd: string): Promise<boolean> => {
     const known = checkouts.current.get(cwd) ?? source.command("repository.query", { cwd, query: { kind: "probe" } }).then((outcome) => {
@@ -268,7 +275,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
 
   const dragFrom = useRef<{ x: number; y: number } | undefined>(undefined);
   const making = worktrees.filter(({ id }) => !rows[id]);
-  const rail = railLayout(projectDock(withPlaceholders(layout, making), [...ids, ...making.map(({ id }) => id)]), position.side, metrics, availableRailLength(area, position), { alarm: alarm !== undefined, mail: mail !== undefined, meeting: meeting !== undefined });
+  const rail = railLayout(projectDock(withPlaceholders(layout, making), [...ids, ...making.map(({ id }) => id)]), position.side, metrics, availableRailLength(area, position), { alarm: alarm !== undefined, mail: mail !== undefined, meeting: meeting?.needsDetailLine ? "tall" : meeting !== undefined });
   const size = railSize(position.side, metrics, rail.railLength);
   const frame = railFrame(area, position, size);
   const dragDock = (delta: { x: number; y: number }, ended: boolean): void => {
@@ -290,7 +297,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     managed: managedOf(topics.github.value.value),
     ...(alarm ? { alarm: dockAlarm(alarm) } : {}),
     ...(mail ? { mail } : {}),
-    ...(meeting ? { meeting: dockMeeting(meeting) } : {}),
+    ...(meeting ? { meeting } : {}),
   };
 
   const cardControls = useRef<CardControls | undefined>(undefined);
@@ -348,7 +355,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   useEffect(() => reportHitShapes(root.current!, shell), []);
 
   const cardBox = shown === undefined || minimized ? undefined : cardFrame(area, position, frame, cardSize);
-  const shellBox = useShellBox(root, meetingOpen && meeting !== undefined && !minimized, [frame.x, frame.y, connection?.everLoaded]);
+  const shellBox = useShellBox(root, meetings.card !== undefined && !minimized, [frame.x, frame.y, connection?.everLoaded]);
   const button = minimizedButtonOrigin(position.side, metrics, size);
   const status = connectionText(source, connection?.status);
   return (
@@ -370,7 +377,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       ) : (
         <div class="dock-place" style={{ position: "absolute", left: `${frame.x}px`, top: `${frame.y}px` }}>
           <Rail
-            model={model} stays={onMeeting && meetingOpen} held={popup !== undefined && popup.kind !== "new"} addingTo={popup?.kind === "new" ? (popup.group ?? null) : undefined}
+            model={model} stays={onMeeting && meetings.card !== undefined} held={popup !== undefined && popup.kind !== "new"} addingTo={popup?.kind === "new" ? (popup.group ?? null) : undefined}
             {...(recorded?.expanded === undefined ? {} : { still: { expanded: recorded.expanded } })}
             actions={{
               toggleCard: (id) => showCard(openAfterClick(shown, id), shown),
@@ -392,15 +399,15 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
               openColorMenu: (id, at) => setPopup({ kind: "color", id, at }),
               openNew: (at, group) => setPopup({ kind: "new", group, at }),
               openArchive: (at) => setPopup({ kind: "archive", at }),
-              snoozeAlarm: () => { if (alarm) snooze(alarm.id); }, dismissAlarm: () => { if (alarm) dismissAlarm(alarm.id); }, openMail, openMeeting: () => setMeetingOpen((held) => !held),
+              snoozeAlarm: () => { if (alarm) snooze(alarm.id); }, dismissAlarm: () => { if (alarm) dismissAlarm(alarm.id); }, openMail, openMeeting: meetings.open, pressMeeting: meetings.press,
             }}
           />
         </div>
       )}
       {popup ? renderPopup(popup) : null}
       {question ? <Fragment key={questionKeyOf(question)}>{renderQuestion(question)}</Fragment> : null}
-      {meeting && meetingOpen && !minimized && connection?.everLoaded ? (
-        <MeetingPanel key={meeting.id} meeting={meeting} chrome={cardBox ? unionOf(shellBox ?? frame, cardBox) : (shellBox ?? frame)} area={area} side={position.side} place={{ home: shell.home }} requests={meetingRequests(failed, openHub, openUrl)} pickFolder={chooseFolder} onHover={setOnMeeting} onClose={() => setMeetingOpen(false)} />
+      {meetings.card && !minimized && connection?.everLoaded ? (
+        <MeetingPanel key={meetings.card.id} meeting={meetings.card} firstFolder={firstFolder(dock?.folders)} chrome={cardBox ? unionOf(shellBox ?? frame, cardBox) : (shellBox ?? frame)} area={area} side={position.side} place={{ home: shell.home }} requests={meetings.requests} pickFolder={chooseFolder} onHover={setOnMeeting} onClose={meetings.close} />
       ) : null}
       {windows.list.map((window) => {
         const group = groupOf(window.sessionId);
@@ -566,14 +573,8 @@ const NO_FOLDERS: PickleFolders = { pinned: [], recent: [], frequent: [] };
 /** The name before a user gives one; no topic says it yet. */
 const MAIN_AGENT = "Picky";
 
-/** client-core has no command for a meeting yet, so what the card asks for ends in a notice. Opening a page or a link works. */
-function meetingRequests(failed: (title: string, reason: string) => void, openHub: (page: string) => void, openUrl: (url: string) => void): MeetingRequests {
-  const later = (): void => failed(t("desktop.toast.failed"), t("desktop.meeting.unavailable"));
-  return {
-    togglePause: later, stop: later, submit: later, startRecording: later, declineRecording: later, setAutoRecord: later, openBriefing: later, prepareBriefing: later, finishHere: later, keepRecording: later, switchRecording: later,
-    continueConversation: later, handOff: later, setActionDone: later, removeAction: later, openPickle: later, openPage: () => openHub("meetings"), openUrl,
-  };
-}
+/** Where a hand-off starts: the first pinned or recent folder. The Host refuses one that is gone, and the action then says so. */
+const firstFolder = (folders: PickleFolders | undefined): string | undefined => folders && [...folders.pinned, ...folders.recent][0];
 
 /** The Host's answer as the words for it need it. */
 const ASYNC_OUTCOMES: ReadonlySet<string> = new Set(["blocked_cleanup", "blocked_delivery", "stale", "rejected", "unsupported"]);

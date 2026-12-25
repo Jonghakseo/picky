@@ -128,7 +128,8 @@ export function withCollapse(entries: readonly DockEntry[], overrides: Readonly<
 export interface DockNotices {
   alarm: boolean;
   mail: boolean;
-  meeting?: boolean;
+  /** `tall`: the row shows its second line at S and M too. */
+  meeting?: boolean | "tall";
 }
 export const NO_NOTICES: DockNotices = { alarm: false, mail: false };
 
@@ -170,7 +171,7 @@ export function fixedChromeLength(side: DockSide, metrics: DockMetrics, hasAddUt
   }
   const utilities = hasAddUtility ? DOCK.utilityButtonSide * 2 + DOCK.utilitySpacing : DOCK.utilityButtonSide;
   const gap = DOCK.chromeSpacing * 2 + DOCK.chromeSeparatorThickness;
-  return DOCK.handleInset + DOCK.collapseInset + utilities + gap + count * (metrics.rowHeight + gap);
+  return DOCK.handleInset + DOCK.collapseInset + utilities + gap + count * (metrics.rowHeight + gap) + (notices.meeting === "tall" ? metrics.twoLineRowHeight - metrics.rowHeight : 0);
 }
 
 /** The rail's width when vertical; its icon row and name row together when horizontal. Reserved whether or not it is expanded. */

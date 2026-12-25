@@ -93,3 +93,6 @@
 .hud-card.side-bottom .hud-card-resize { top: -8px; right: -8px; cursor: nesw-resize; }
 .hud-card.side-right .hud-card-resize svg,
 .hud-card.side-bottom .hud-card-resize svg { transform: rotate(90deg); }
+
+/* client-core says when there is a working line; the room would also draw one from the status alone. */
+.hud-card.has-no-line .presence { display: none; }

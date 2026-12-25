@@ -16,6 +16,8 @@ export type MeetingRequests = Omit<MeetingCardActions, "handOff"> & { handOff(nu
 
 export interface MeetingPanelProps {
   meeting: MeetingCardModel;
+  /** Where a hand-off starts. */
+  firstFolder: string | undefined;
   /** The dock's visible shell and an open card, together. */
   chrome: Rect;
   area: Size;
@@ -28,7 +30,7 @@ export interface MeetingPanelProps {
   onClose(): void;
 }
 
-export function MeetingPanel({ meeting, chrome, area, side, place, requests, pickFolder, onHover, onClose }: MeetingPanelProps): JSX.Element {
+export function MeetingPanel({ meeting, firstFolder, chrome, area, side, place, requests, pickFolder, onHover, onClose }: MeetingPanelProps): JSX.Element {
   const node = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(320);
@@ -52,7 +54,7 @@ export function MeetingPanel({ meeting, chrome, area, side, place, requests, pic
   return (
     <>
       <div ref={node} class="hud-meeting" data-chrome={14} style={{ left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px` }}>
-        <MeetingCard meeting={meeting} place={place} actions={{ ...rest, handOff: (only) => setHandoff(only === undefined ? {} : { only }) }} onClose={onClose} />
+        <MeetingCard meeting={meeting} place={place} actions={{ ...rest, handOff: (only) => setHandoff({ ...(only === undefined ? {} : { only }), ...(firstFolder === undefined ? {} : { folder: firstFolder }) }) }} onClose={onClose} />
       </div>
       {handoff && meeting.phase.kind === "done" ? (
         <div ref={sheet} class="hud-handoff" data-chrome={14} style={beside ? { left: `${beside.x}px`, top: `${beside.y}px` } : { visibility: "hidden" }}>

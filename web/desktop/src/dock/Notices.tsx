@@ -10,7 +10,7 @@ import { useHover } from "../page/hover";
 import { Glyph } from "@ui/icon/Glyph";
 import { alarm as alarmMissed, alarmWavesLeftAndRightFill, envelopeFill } from "@ui/icon/glyphs.generated";
 import { Icon } from "@ui/icon/Icon";
-import type { AlarmNotice, DockModel, MailNotice, MeetingNotice } from "./model";
+import type { AlarmNotice, DockModel, MailNotice, MeetingNotice, MeetingNoticeButton } from "./model";
 import { alarmStatus } from "./text";
 
 export interface NoticeActions {
@@ -19,6 +19,7 @@ export interface NoticeActions {
   openMail(): void;
   /** The meeting's card, or away with it. */
   openMeeting(): void;
+  pressMeeting(role: MeetingNoticeButton["role"]): void;
 }
 
 function Others({ count, kind }: { count: number; kind: "alarm" | "mail" }): JSX.Element | null {
@@ -97,23 +98,62 @@ export function MailRow({ mail, model, actions }: { mail: MailNotice; model: Doc
   );
 }
 
-export const MeetingGlyph = ({ meeting, side }: { meeting: MeetingNotice; side: number }): JSX.Element => <span class="dock-meeting-glyph" data-tone={meeting.tone} style={{ height: `${side}px` }} aria-hidden="true"><Icon name={meeting.symbol} size={side * 0.8} /></span>;
+export const MeetingGlyph = ({ meeting, side }: { meeting: MeetingNotice; side: number }): JSX.Element => (
+  <span class={`dock-meeting-glyph${meeting.symbol === "mic.fill" ? (meeting.tone === "recording" ? " is-live" : " needs-attention") : ""}`} data-tone={meeting.tone} style={{ height: `${side}px` }} aria-hidden="true"><Icon name={meeting.symbol} size={side * 0.8} /></span>
+);
 
-export const meetingLabel = ({ title, detail, timer }: MeetingNotice): string => t("meeting.dock.accessibility", title, [timer, detail].filter(Boolean).join(" "));
+export const meetingLabel = ({ title, detail, timer }: MeetingNotice): string => t("meeting.dock.accessibility", title, [timer, detail].filter(Boolean).join(" \u00b7 "));
 
 export function MeetingWords({ meeting }: { meeting: MeetingNotice }): JSX.Element {
-  return <span class="dock-meeting-words">{meeting.timer ? <span class="dock-meeting-timer">{meeting.timer}</span> : null}<span class={meeting.keepsEnd ? "keeps-end" : ""}><bdi>{meeting.detail}</bdi></span></span>;
+  return <span class={`dock-meeting-words${meeting.isSaid ? " is-said" : ""}`}>{meeting.timer ? <span class="dock-meeting-timer">{`${meeting.timer} \u00b7`}</span> : null}<span class={meeting.keepsEnd ? "keeps-end" : ""}><bdi>{meeting.detail}</bdi></span></span>;
 }
 
-export function MeetingRow({ meeting, model, actions }: { meeting: MeetingNotice; model: DockModel; actions: NoticeActions }): JSX.Element {
+/** Every button as text, then the secondary ones as icons, then all, then tighter ones. None is ever dropped. */
+export function MeetingButtons({ meeting, actions, fills = false }: { meeting: MeetingNotice; actions: NoticeActions; fills?: boolean }): JSX.Element {
+  const row = useRef<HTMLSpanElement>(null);
+  const [step, setStep] = useState(FULL);
+  const buttons = meeting.buttons ?? [];
+  const words = buttons.map(({ title }) => title).join("\n");
+  useLayoutEffect(() => setStep(FULL), [words]);
+  useLayoutEffect(() => {
+    const node = row.current;
+    if (node && step < SHORTEST && node.scrollWidth > node.clientWidth) setStep(step + 1);
+  });
   return (
-    <button type="button" class="dock-notice is-meeting" data-tone={meeting.tone} data-notice="meeting" data-control title={meetingLabel(meeting)} aria-label={meetingLabel(meeting)} onClick={() => actions.openMeeting()}>
-      <span class="dock-lane-icon"><MeetingGlyph meeting={meeting} side={model.metrics.rowGlyphSide + 7} /></span>
+    <span ref={row} class={`dock-alarm-buttons is-meeting-buttons${fills ? " is-filling" : ""}${step === SHORTEST ? " is-tight" : ""}`} data-control>
+      {buttons.map(({ role, title, symbol, isProminent }, index) => {
+        const isIcon = step >= 2 || (step === 1 && index < buttons.length - 1);
+        return <button key={role} type="button" class={`${isProminent ? "is-prominent" : ""}${isIcon && step === 1 ? " is-own-width" : ""}`} title={title} aria-label={title} onClick={() => actions.pressMeeting(role)}>{isIcon ? <Icon name={symbol} size={11} /> : <span>{title}</span>}</button>;
+      })}
+    </span>
+  );
+}
+
+export function MeetingRow({ meeting, model, actions, expanded }: { meeting: MeetingNotice; model: DockModel; actions: NoticeActions; expanded: boolean }): JSX.Element {
+  const node = useRef<HTMLDivElement>(null);
+  const hovered = useHover(node);
+  // Buttons only show under the pointer; the keyboard finds them by the focus inside the row.
+  const [hasFocus, setFocus] = useState(false);
+  const { showsDetailLine, rowHeight, twoLineRowHeight, rowGlyphSide } = model.metrics;
+  const showsDetail = showsDetailLine || meeting.needsDetailLine === true;
+  const timer = meeting.titleTimer ?? (showsDetail ? undefined : meeting.compactTimer);
+  const showsButtons = expanded && (hovered || hasFocus) && (meeting.buttons?.length ?? 0) > 0;
+  const label = meetingLabel(meeting);
+  return (
+    <div
+      ref={node} class="dock-notice is-meeting" data-tone={meeting.tone} data-notice="meeting" data-control title={label} role="group" aria-label={label} style={{ height: `${meeting.needsDetailLine ? twoLineRowHeight : rowHeight}px` }}
+      onFocusCapture={() => setFocus(true)} onBlurCapture={(event) => { if (!node.current?.contains(event.relatedTarget as Node | null)) setFocus(false); }}
+    >
+      <button type="button" class="dock-meeting-open" aria-label={`${t("meeting.dock.open")}, ${label}`} onClick={() => actions.openMeeting()} />
+      <span class="dock-lane-icon"><MeetingGlyph meeting={meeting} side={rowGlyphSide + 7} /></span>
       <span class="dock-lane-label">
-        <span class="dock-row-text">
-          {model.metrics.showsDetailLine ? <><span class="dock-title">{meeting.title}</span><span class="dock-detail"><MeetingWords meeting={meeting} /></span></> : <span class="dock-title">{`${meeting.timer ?? meeting.detail} \u00b7 ${meeting.title}`}</span>}
-        </span>
+        {showsButtons ? <MeetingButtons meeting={meeting} actions={actions} fills /> : (
+          <span class="dock-row-text">
+            <span class="dock-meeting-title"><span class="dock-title">{meeting.title}</span>{timer ? <span class="dock-meeting-timer">{timer}</span> : null}</span>
+            {showsDetail ? <span class="dock-detail"><MeetingWords meeting={meeting} /></span> : null}
+          </span>
+        )}
       </span>
-    </button>
+    </div>
   );
 }

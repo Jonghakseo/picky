@@ -13,6 +13,7 @@ export type DockOrientation = "vertical" | "horizontal";
 
 export const DOCK_SIZE_PRESETS: readonly DockSizePreset[] = ["small", "medium", "large"];
 const SIZE_KEYS = { small: "s", medium: "m", large: "l" } as const;
+const TWO_LINES = { s: 37, m: 38, l: 38 } as const;
 
 export function orientationOf(side: DockSide): DockOrientation {
   return side === "left" || side === "right" ? "vertical" : "horizontal";
@@ -58,6 +59,8 @@ export interface DockMetrics {
   listWidth: number;
   iconColumnWidth: number;
   rowHeight: number;
+  /** Of a notice that shows its second line where rows have one (`twoLineRowHeightBase`). */
+  twoLineRowHeight: number;
   rowGlyphSide: number;
   groupHeaderHeight: number;
   groupMemberIndent: number;
@@ -80,6 +83,7 @@ export function dockMetrics(preset: DockSizePreset, fontScale = 1): DockMetrics 
     listWidth: size.listWidth,
     iconColumnWidth: size.iconColumnWidth,
     rowHeight: size.rowHeight(fontScale),
+    twoLineRowHeight: size.showsRowDetailLine ? size.rowHeight(fontScale) : Math.max(size.rowHeight(fontScale), Math.ceil(TWO_LINES[SIZE_KEYS[preset]] * Math.max(1, fontScale))),
     rowGlyphSide: size.rowGlyphSide,
     groupHeaderHeight: size.groupHeaderHeight(fontScale),
     groupMemberIndent: size.groupMemberIndent,

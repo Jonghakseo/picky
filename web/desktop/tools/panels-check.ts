@@ -2,7 +2,7 @@
 /** What stands around the card and the dock, in a real browser, on recorded states. `pnpm --dir web/desktop run check:panels [name part ...]`. */
 import type { CommandName } from "../../client-core/src/page/protocol";
 import type { Rect } from "../src/dock/layout";
-import { DETAIL, github, MEETING, pullRequest } from "../src/testing/panels";
+import { DETAIL, github, meeting, meetingDetail, meetingsState, minute, pullRequest } from "../src/testing/panels";
 import { serveRecordings } from "./browser.mjs";
 import { near, ok, runChecks, same, type Page } from "./checks";
 
@@ -559,14 +559,57 @@ try {
       await page.until("it goes with the dock", "document.querySelector('.hud-meeting') === null");
       await press(page, ".dock-minimized");
       await page.until("and comes back", has(".hud-meeting"));
-      same(await texts(page, ".pn-meeting-heading h2"), [MEETING.title]);
+      same(await texts(page, ".pn-meeting-heading h2"), ["가격 협의"]);
     }],
-    ["a finished meeting hands its actions over from a sheet beside its card", async (page) => {
-      // parity: P08-175
+    ["a meeting about to start asks in the dock, and its answers go to the Host", async (page) => {
+      // parity: P04-146, P04-150, P04-151, P04-157, P04-158, P04-160, P08-134, P08-136
       await start(page, "meeting");
-      await answers(page, { "shell.chooseFolder": "() => ({ ok: true, value: { path: '/Users/me/other' } })" });
+      await answers(page, { "meeting.startRecording": "() => ({ ok: false, error: { code: 'meetingNoWorker', message: 'Nothing here records.', uncertain: false } })" });
+      const row = '[data-notice="meeting"]';
+      near((await box(page, row)).height, 38, 0.5, "two lines where a Pickle has one");
+      await page.move(await page.centre('[data-row="one"]'));
+      await page.until("the dock is open", has(".dock.is-expanded"));
+      same((await texts(page, `${row} .dock-detail`))[0], "Prepare a briefing? \u00b7 in 6 min");
+      await page.move(await page.centre(row));
+      await page.until("its buttons", "document.querySelectorAll('.is-meeting-buttons button').length === 3");
+      const fits = "(() => { const row = document.querySelector('.is-meeting-buttons'); return row.scrollWidth <= row.clientWidth; })()";
+      await page.until("they fit", fits);
+      same(await page.evaluate("[...document.querySelectorAll('.is-meeting-buttons button')].map((node) => node.title)"), ["Prepare Briefing", "Don't Record", "Record"]);
+      await press(page, ".is-meeting-buttons button");
+      same((await sent(page, "meeting.writeBriefing") as Array<{ meetingId: string }>).map(({ meetingId }) => meetingId), ["m"]);
+      await page.evaluate("[...document.querySelectorAll('.is-meeting-buttons button')].at(-1).click()");
+      await page.until("why nothing records", "document.querySelector('.hud-toast')?.innerText.includes('Nothing here records.')");
+      same(await sent(page, "meeting.startRecording"), [{ meetingId: "m" }]);
+      await press(page, ".dock-meeting-open");
+      await page.until("its card", has(".hud-meeting"));
+      await page.evaluate(`__picky.source.set("meetings", ${JSON.stringify(meetingsState(meeting({ status: "planned", autoRecord: true, event: { ...meeting().event!, start: minute(66) } })))})`);
+      await page.evaluate("[...document.querySelectorAll('.hud-meeting .pn-card-button')].find((node) => node.innerText === \"Don't Record\").click()");
+      await page.until("row and card go", `document.querySelector('.hud-meeting') === null && document.querySelector('${row}') === null`);
+      same(await sent(page, "meeting.setAutoRecord"), [{ meetingId: "m", on: false }]);
+    }],
+    ["a finished meeting comes to the dock, is read on its card, and hands its actions over from a sheet", async (page) => {
+      // parity: P08-150, P08-175
+      await start(page, "meeting");
+      await answers(page, { "shell.chooseFolder": "() => ({ ok: true, value: { path: '/Users/me/other' } })", "main.send": "() => ({ ok: true, value: { contextId: 'c' } })" });
+      const show = (...items: Array<ReturnType<typeof meeting>>): Promise<void> => page.evaluate(`__picky.source.set("meetings", ${JSON.stringify(meetingsState(...items))})`);
+      await show(meetingDetail());
+      await page.until("notes that were there before stay away", "document.querySelector('[data-notice=meeting]') === null");
+      await show(meeting({ status: "summarizing" }));
+      await page.until("they are being written", "document.querySelector('[data-notice=meeting]')?.title.includes('Summarizing')");
+      await show(meetingDetail());
+      await page.until("they are ready", "document.querySelector('[data-notice=meeting]')?.dataset.tone === 'success'");
+      same(await sent(page, "meeting.markNotesRead"), []);
       await page.click('[data-notice="meeting"]');
-      await page.until("the card", has(".hud-meeting"));
+      await page.until("the card", "document.querySelector('.hud-meeting')?.innerText.includes('가격표를 먼저 보내요')");
+      same(await sent(page, "meeting.markNotesRead"), [{ meetingId: "m" }]);
+      await show({ ...meetingDetail(), notesUnread: false });
+      await pause(100);
+      same(await page.evaluate("[document.querySelector('.hud-meeting') !== null, document.querySelector('[data-notice=meeting]') !== null]"), [true, true]);
+      await page.click(".hud-meeting input, .hud-meeting textarea");
+      await page.type("언제까지야?");
+      await page.key("Enter", { keyCode: 13, text: "\r" });
+      await page.until("the question", "__picky.source.sent.some(({ name }) => name === 'main.send')");
+      same(await sent(page, "main.send"), [{ text: "언제까지야?", meeting: { id: "m", title: "가격 협의" } }]);
       await page.evaluate("[...document.querySelectorAll('.hud-meeting .pn-card-button')].find((node) => /Pickle/.test(node.innerText)).click()");
       await page.until("the sheet", "document.querySelector('.hud-handoff') && document.querySelector('.hud-handoff').style.visibility !== 'hidden'");
       const [card, sheet] = [await box(page, ".hud-meeting"), await box(page, ".hud-handoff")];
@@ -574,8 +617,11 @@ try {
       same(await page.evaluate("[...document.querySelectorAll('.hud-handoff [role=checkbox]')].map((node) => node.getAttribute('aria-checked'))"), ["true", "false"]);
       await page.click(".pn-handoff-folder button");
       await page.until("the folder", "document.querySelector('.pn-handoff-folder').innerText.includes('/Users/me/other')");
-      await page.key("Escape", { keyCode: 27 });
-      await page.until("Esc leaves it", "document.querySelector('.hud-handoff') === null && document.querySelector('.hud-meeting')");
+      await page.evaluate("[...document.querySelectorAll('.hud-handoff .pn-card-button')].at(-1).click()");
+      await page.until("it went", "document.querySelector('.hud-handoff') === null");
+      same(await sent(page, "meeting.handOff"), [{ meetingId: "m", numbers: [1], mode: "group", cwd: "/Users/me/other" }]);
+      await page.evaluate("document.querySelector('.pn-meeting-close').click()");
+      await page.until("read, it leaves the dock with its card", "document.querySelector('[data-notice=meeting]') === null");
     }],
     ["archived Pickles come back, go for good with a second click, or all at once after a question", async (page) => {
       // parity: P03-193, P03-195, P03-196, P03-198, P05-120
@@ -619,7 +665,7 @@ try {
       const make = async (): Promise<void> => {
         await page.move(await page.centre('[data-group="group"]'));
         await page.until("the dock is open", has(".dock.is-expanded"));
-        await page.click('[data-group="group"] .dock-mini-button');
+        await tap(page, '[data-group="group"] .dock-mini-button');
         await page.until("a checkout", has("[data-worktree]"));
         await press(page, "[data-worktree]");
         await page.until("its row", has(".dock-worktree"));

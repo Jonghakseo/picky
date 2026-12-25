@@ -21,7 +21,7 @@ export interface MailNotice {
   others: number;
 }
 
-/** `PickyHUDDockMeetingPresentation`: where the meeting is, in one line. No topic carries it yet. */
+/** `PickyHUDDockMeetingPresentation`: where the meeting is, in one line. */
 export interface MeetingNotice {
   title: string;
   detail: string;
@@ -31,6 +31,23 @@ export interface MeetingNotice {
   timer?: string;
   /** Live words lose their start, so that the newest ones stay. */
   keepsEnd?: boolean;
+  /** Words of the other side of a conversation: their timer is not red, which is for an open microphone. */
+  isSaid?: boolean;
+  /** On the title's line where there is no second one (S and M). */
+  compactTimer?: string;
+  /** On the title's line at every size: the second line asks something else. */
+  titleTimer?: string;
+  /** The row asks for a decision, so its second line shows at every size and S and M rows grow for it. */
+  needsDetailLine?: boolean;
+  /** The last one is the row's answer. */
+  buttons?: readonly MeetingNoticeButton[];
+}
+
+export interface MeetingNoticeButton {
+  role: "stop" | "pause" | "resume" | "decline" | "start" | "keepRecording" | "switchRecording" | "briefing" | "prepareBriefing";
+  title: string;
+  symbol: SymbolName;
+  isProminent: boolean;
 }
 
 /** `PickyDockWorktree`: a Pickle whose worktree is being made. Only this page knows it; it takes no number and cannot be moved. */

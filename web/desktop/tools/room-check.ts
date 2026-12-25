@@ -250,26 +250,31 @@ try {
       // parity: P01-109, P01-110, P01-112, P01-115, P01-116, P01-117, P01-119, P01-121, P03-093
       await open(page, "working");
       const line = (): Promise<string[]> => text(page, ".presence-text");
-      const tool = (name: string, args: object, more: object = {}): Promise<void> => change(page, { tools: { older: 0, items: [{ toolCallId: "t", name, status: "running", argsPreview: JSON.stringify(args), startedAt: new Date().toISOString(), ...more }] } });
+      const show = (next: object | null, more: object = {}): Promise<void> => change(page, { presence: { writing: false, preparingTool: false, retry: null, line: next }, ...more });
       const reads = async (words: string): Promise<void> => page.until(words, `document.querySelector('.presence-text')?.innerText.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(words)}`);
       same(await line(), ["Thinking"]);
       same(await style(page, ".presence-dots i", "width", "animationDuration"), ["5px", "0.9s"]);
       near((await page.box(".presence"))!.height, 28, 1, "the line");
-      await tool("read", { path: "/Users/me/shop/cart.ts" });
+      await show({ phase: "readingFile", detail: "cart.ts", path: "/Users/me/shop/cart.ts" });
       await reads("Reading file · cart.ts");
       same(await page.evaluate("document.querySelector('.presence-detail').title"), "/Users/me/shop/cart.ts");
-      await tool("bash", { command: "rm -rf build", title: "Clean the build" });
+      // A tool that already runs changes nothing: client-core holds a wording until it was read.
+      await change(page, { tools: { older: 0, items: [{ toolCallId: "t", name: "bash", status: "running", argsPreview: '{"command":"rm -rf build"}', startedAt: new Date().toISOString() }] } });
+      same(await line(), ["Reading file · cart.ts"]);
+      await show({ phase: "working", detail: "Clean the build" });
       await reads("Working · Clean the build");
-      await tool("bash", { command: "rm -rf build" });
-      await reads("Working");
-      await tool("bash", { command: "x", title: "Clean the build" }, { status: "failed", endedAt: new Date().toISOString() });
+      await show({ phase: "working", skill: "deploy" });
+      await reads("Working · Using deploy skill");
+      await show({ phase: "working", agents: ["worker", "reviewer"] });
+      await reads("Working · Delegated to worker, reviewer");
+      await show({ phase: "workFailed", detail: "Clean the build" });
       await reads("Step failed · Clean the build");
-      await change(page, { tools: { older: 0, items: [] }, presence: { writing: false, preparingTool: false, retry: { attempt: 2, maxAttempts: 5, errorCode: "429", errorMessage: "Slow down", retryAt: new Date(Date.now() + 60_000).toISOString() } } });
+      await show({ phase: "retrying", attempt: 2, maxAttempts: 5, detail: "429 · Slow down", retryAt: new Date(Date.now() + 60_000).toISOString() });
       await page.until("the countdown", "/^Retrying 2\\/5 in (59|60)s · 429 · Slow down$/.test(document.querySelector('.presence-text')?.innerText.replace(/\\s+/g, ' ').trim())");
-      await change(page, { meta: { status: "waiting_for_input" }, presence: { writing: false, preparingTool: false, retry: null } });
+      await show({ phase: "waitingForInput" }, { meta: { status: "waiting_for_input" } });
       await reads("Waiting");
-      await change(page, { meta: { status: "completed" } });
-      await page.until("a finished Pickle has none", "document.querySelector('.presence') === null");
+      await show(null, { meta: { status: "running" } });
+      await page.until("without a line there is none, although it runs", "(document.querySelector('.presence')?.getClientRects().length ?? 0) === 0");
     }],
     ["queued, held and scheduled messages wait under the conversation with their actions", async (page) => {
       // parity: P01-171, P01-172, P01-173, P01-174, P01-175, P02-206, P02-209, P02-210, P03-076, P03-141, P03-165
@@ -395,7 +400,7 @@ try {
       const at = new Date(Date.now() - 65_000).toISOString();
       const task = (taskId: string, title: string, more: object = {}): object => ({ sessionId: "one", piSessionId: "p", runtimeInstanceId: "r", providerId: "pi.async-tasks", providerInstanceId: "i", taskId, rootTaskId: taskId, kind: "bash", title, execution: "running", presence: "active", registration: "spawned", providerRevision: 1, controlGeneration: 1, createdAt: at, updatedAt: at, details: { startedAt: at }, ...more });
       const summary = (activeRootCount: number): object => ({ tracking: "ready", activeRootCount, pendingCompletionCount: 0, uncertainExecutionCount: 0, attentionCount: 0, workRevision: 1, canReleaseRuntime: activeRootCount === 0 });
-      await change(page, { backgroundTasks: { older: 0, items: [task("t1", "Reindex"), task("t2", "Backfill")] }, meta: { asyncWorkSummary: summary(2), agentCycle: { cycleId: "c", runtimeInstanceId: "r", phase: "idle", controlGeneration: 1 } } });
+      await change(page, { presence: { writing: false, preparingTool: false, retry: null, line: null }, backgroundTasks: { older: 0, items: [task("t1", "Reindex"), task("t2", "Backfill")] }, meta: { asyncWorkSummary: summary(2), agentCycle: { cycleId: "c", runtimeInstanceId: "r", phase: "idle", controlGeneration: 1 } } });
       await page.until("the line", "document.querySelector('.bg-work-bar')");
       near((await page.box(".bg-work-bar"))!.height, 28, 0.5, "the line");
       same(await page.evaluate("document.querySelector('.presence')"), null);

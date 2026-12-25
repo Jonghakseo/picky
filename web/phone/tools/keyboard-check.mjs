@@ -76,8 +76,10 @@ async function main() {
   let tab;
   const failures = [];
   const evaluate = async (expression) => (await tab.send("Runtime.evaluate", { expression, returnByValue: true })).result.value;
+  // The page asks for ⌘K on a Mac and for Ctrl+K elsewhere (src/app/shortcuts.ts). 4 is Meta, 2 is Ctrl.
+  const chord = process.platform === "darwin" ? 4 : 2;
   const press = async (key, { shift = false } = {}) => {
-    const event = key === "k" ? { key, code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 4 }
+    const event = key === "k" ? { key, code: "KeyK", windowsVirtualKeyCode: 75, modifiers: chord }
       : key === "?" ? { key, code: "Slash", windowsVirtualKeyCode: 191, modifiers: 8 }
       : { key, code: key, windowsVirtualKeyCode: KEY_CODES[key], modifiers: shift ? 8 : 0 };
     const { modifiers } = event;

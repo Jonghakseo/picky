@@ -37,7 +37,7 @@ import { ThemeImages } from "../../src/overlay/view/theme-glyph";
 import type { QuickInputProps } from "../../src/quick-input/QuickInput";
 import { mainTimeline } from "../../src/room/policy/main-tasks";
 import { BOARDS, HISTORY, NO_HISTORY, quickInput, replyCard, type Piece } from "./boards";
-import { QUESTIONS } from "./questions";
+import { createdAt, QUESTIONS } from "./questions";
 import { DISPLAY, RecordedTurn } from "./turn";
 
 const query = new URLSearchParams(location.search);
@@ -63,10 +63,12 @@ interface Harness {
   say: (text: string) => void;
   /** Asks one of questions.ts, or nothing. */
   ask: (name: string | null) => void;
+  /** When every question was asked. */
+  askedAt: string;
   /** How the next answers end: a reason is a refusal. */
   refusal?: string;
 }
-const harness: Harness = { at: () => {}, calls: [], set: () => {}, drawn: {}, ask: () => {}, say: () => {} };
+const harness: Harness = { at: () => {}, calls: [], set: () => {}, drawn: {}, ask: () => {}, askedAt: createdAt, say: () => {} };
 Object.assign(globalThis, { harness });
 const call = (name: string) => (...values: unknown[]): void => void harness.calls.push([name, ...values]);
 

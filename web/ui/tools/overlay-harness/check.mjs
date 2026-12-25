@@ -509,8 +509,9 @@ check("a permission is given with its buttons: Deny and Allow, what it lasts for
   await page.until("its words are drawn", `document.querySelector(".ov-q-name:not(:has(.md-plain))")`);
   assert.match(await text(page, ".ov-q-name"), /Sentry_API/);
   const left = async () => Number(/^Denies in (\d+) seconds without an answer$/.exec(await text(page, ".ov-q-status"))?.[1]);
-  const before = await left();
-  assert.ok(before > 30 && before <= 45, String(before));
+  // 45 seconds from the moment it was asked, however long this machine took to draw it; the panel looks at the clock once a second.
+  const [before, due] = [await left(), await page.evaluate("Math.ceil((Date.parse(harness.askedAt) + 45_000 - Date.now()) / 1_000)")];
+  assert.ok(before === due || before === due + 1, `${before}, ${due} are left`);
   await page.until("it counts", `!document.querySelector(".ov-q-status").textContent.includes(" ${before} ")`);
   // Return on the focused button is that button's.
   await page.evaluate(`document.querySelector(".ov-q-button[data-role=ghost]").focus()`);

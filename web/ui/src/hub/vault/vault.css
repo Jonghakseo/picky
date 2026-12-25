@@ -73,7 +73,7 @@
 .vt-row-menus .hb-picker { padding: 0; }
 .vt-compact .vt-row-menus { gap: var(--picky-hub-space-related); padding-left: 42px; }
 .vt-compact .vt-row-menus .hb-picker { flex: 1 1 0; }
-.vt-row-chevron { flex: none; width: 16px; height: var(--picky-hub-control-minimum-height); display: grid; place-items: center; color: var(--picky-hub-color-text-tertiary); border-radius: var(--ds-radius-compact); }
+.vt-row-chevron { flex: none; width: 16px; height: var(--picky-hub-control-minimum-height); display: grid; place-content: center; color: var(--picky-hub-color-text-tertiary); border-radius: var(--ds-radius-compact); }
 .vt-removing { width: var(--picky-hub-control-minimum-height); height: var(--picky-hub-control-minimum-height); display: grid; place-items: center; }
 
 /* The item's dialog */
@@ -114,7 +114,7 @@
 .vt-count { display: flex; align-items: center; gap: 12px; min-height: 22px; }
 .vt-count > :first-child { flex: 1 1 0; }
 .vt-count > :nth-child(2) { font-variant-numeric: tabular-nums; color: var(--picky-hub-color-text-secondary); }
-.vt-count > :last-child { flex: none; width: 20px; height: 20px; display: grid; place-items: center; color: var(--picky-hub-color-text-tertiary); border-radius: var(--ds-radius-compact); }
+.vt-count > :last-child { flex: none; width: 20px; height: 20px; display: grid; place-content: center; color: var(--picky-hub-color-text-tertiary); border-radius: var(--ds-radius-compact); }
 .vt-names { display: flex; flex-direction: column; gap: 6px; }
 .vt-names[data-scrolls] { height: 176px; overflow: hidden auto; scrollbar-width: thin; }
 .vt-names > div { flex: none; display: flex; flex-direction: column; gap: 1px; }

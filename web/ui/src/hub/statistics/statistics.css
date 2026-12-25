@@ -185,4 +185,4 @@
 .st-detail li[data-metal="none"] strong { color: var(--picky-hub-color-text-secondary); }
 .st-detail li em { flex: none; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; }
 .st-detail li:not([data-metal="none"]) em { color: var(--picky-hub-color-text-secondary); }
-.st-medal { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--st-fill); color: var(--st-glyph); }
+.st-medal { flex: none; width: 18px; height: 18px; display: grid; place-content: center; border-radius: 50%; background: var(--st-fill); color: var(--st-glyph); }

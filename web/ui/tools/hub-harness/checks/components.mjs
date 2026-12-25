@@ -40,6 +40,11 @@ export default (check) => {
     });
   }
 
+  check("components: an icon that outgrows its frame stays in the middle of it", { scene: "hub", lang: "en", plain: "all", scale: "1.3" }, async (page) => {
+    const off = await page.evaluate("[...document.querySelectorAll('.hb-nav-icon, .hb-footer-icon')].map((frame) => { const [out, icon] = [frame, frame.firstElementChild].map((node) => node.getBoundingClientRect()); return Math.max(Math.abs(out.x + out.width / 2 - icon.x - icon.width / 2), Math.abs(out.y + out.height / 2 - icon.y - icon.height / 2)); })");
+    assert.ok(off.length > 12 && Math.max(...off) < 0.6, JSON.stringify(off));
+  });
+
   check("components: a section's symbol is as large as the Mac's, and its link stands 4 points above the title's foot", GALLERY, async (page) => {
     const [head, title, link, ink] = await page.evaluate("[box('.hb-section-heading'), box('.hb-section-heading h2'), box('.hb-section-heading .hb-link'), (() => { const all = [...document.querySelectorAll('.hb-section-heading svg path')].map((node) => node.getBoundingClientRect()); return { top: Math.min(...all.map(({ top }) => top)), bottom: Math.max(...all.map(({ bottom }) => bottom)) }; })()]");
     // A frame of 31 points, 8 points, the title's 24.

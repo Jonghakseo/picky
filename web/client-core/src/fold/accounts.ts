@@ -52,7 +52,7 @@ interface Held {
 type StatusFrame = HostFrame & { configured: boolean; source?: string; label?: string; accounts?: StoredAccount[]; signIn?: { accountId: string; outcome: "added" | "refreshed" } };
 
 export class Accounts {
-  private readonly held = Object.fromEntries(ACCOUNT_PROVIDERS.map((provider) => [provider, { state: { status: { kind: "unknown" }, accounts: [] }, work: 0 }])) as unknown as Record<AccountProvider, Held>;
+  private readonly held = Object.fromEntries(ACCOUNT_PROVIDERS.map((provider): [AccountProvider, Held] => [provider, { state: { status: { kind: "unknown" }, accounts: [] }, work: 0 }])) as Record<AccountProvider, Held>;
   private readonly reloads = new Map<string, { expected?: number; received: number; done(): void }>();
 
   constructor(private readonly options: AccountsOptions) {}
@@ -309,9 +309,13 @@ export class Accounts {
 
   private set(provider: AccountProvider, change: { [Key in keyof ProviderAccounts]?: ProviderAccounts[Key] | undefined }): void {
     const held = this.held[provider];
-    held.state = Object.fromEntries(Object.entries({ ...held.state, ...change }).filter(([, value]) => value !== undefined)) as unknown as ProviderAccounts;
+    held.state = withoutUndefined<ProviderAccounts>({ ...held.state, ...change });
     this.options.onChanged();
   }
+}
+
+function withoutUndefined<T extends object>(value: { [Key in keyof T]: T[Key] | undefined }): T {
+  return Object.fromEntries(Object.entries(value).filter(([, part]) => part !== undefined)) as T;
 }
 
 const isStatusOf = (id: string) => (frame: HostFrame): boolean => frame.type === "piOAuthStatus" && frame.requestId === id;

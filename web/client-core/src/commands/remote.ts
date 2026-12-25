@@ -36,7 +36,7 @@ function row<A extends object>(type: string, args: z.ZodType<A>) {
   return { args, run: (values: A, context: Parameters<typeof sendToHost>[0]) => sendToHost(context, { type, ...values }, REMOTE_TIMEOUT_MS) };
 }
 
-const plainRows = Object.fromEntries(Object.entries(PLAIN).map(([name, type]) => [name, row(type, Nothing)])) as unknown as Rows<PlainCommand>;
+const plainRows: Rows<PlainCommand> = Object.fromEntries(Object.entries(PLAIN).map(([name, type]) => [name, row(type, Nothing)])) as Record<PlainCommand, ReturnType<typeof row<Record<string, never>>>>;
 
 export const REMOTE_ROWS: Rows<RemoteCommand> = {
   ...plainRows,

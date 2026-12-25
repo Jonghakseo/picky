@@ -67,7 +67,7 @@ export function integrationRows(createPickle: CreatePickle): Rows<Extract<Comman
     "mcp.list": {
       args: Nothing,
       run: async (_args, context, signal) => {
-        const { configPath, servers, configErrors, proposals = [] } = await operate(context, { type: "listMcpServers" }, { reply: "mcpServerList", timeoutMs: MCP_LIST_TIMEOUT_MS, signal }) as unknown as McpListing;
+        const { configPath, servers, configErrors, proposals = [] } = await operate(context, { type: "listMcpServers" }, { reply: "mcpServerList", timeoutMs: MCP_LIST_TIMEOUT_MS, signal }) as HostFrame & McpListing;
         return { ...(configPath === undefined ? {} : { configPath }), servers, configErrors, proposals };
       },
     },

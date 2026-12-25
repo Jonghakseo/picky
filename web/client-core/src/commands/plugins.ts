@@ -2,7 +2,7 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import type { HostCommand } from "../host/host-client";
+import type { HostCommand, HostFrame } from "../host/host-client";
 import type { CommandName } from "../page/protocol";
 import type { PackageConflict, PackageOperation, PluginResourceListing, SubagentsState } from "../page/protocol-plugins";
 import { CommandRefusal, Folder, Id, MAX_TEXT_CHARS, Nothing, sendToHost, type CommandContext, type Rows } from "./context";
@@ -94,7 +94,7 @@ export const PLUGIN_ROWS: Rows<Extract<CommandName, `plugins.${string}` | `subag
   "plugins.listResources": {
     args: z.object({ folder: Folder.optional() }),
     run: async ({ folder }, context, signal) => {
-      const { agentDir, resources, folder: added } = await operate(context, { type: "listPluginResources", ...(folder ? { cwd: folder } : {}) }, { reply: "pluginResourceList", signal }) as unknown as PluginResourceListing;
+      const { agentDir, resources, folder: added } = await operate(context, { type: "listPluginResources", ...(folder ? { cwd: folder } : {}) }, { reply: "pluginResourceList", signal }) as HostFrame & PluginResourceListing;
       const listing = { ...(agentDir === undefined ? {} : { agentDir }), resources, ...(added ? { folder: added } : {}) };
       context.extensions.plugins.noteListing(listing);
       return listing;

@@ -205,7 +205,8 @@ describe("what the review window waits for and writes down", () => {
     vi.useFakeTimers();
     const asking = (kind: string) => {
       const cancelled: unknown[] = [];
-      const context = { host: { openStream: () => ({ id: "q", close: () => {} }), sendUnanswered: (command: unknown) => cancelled.push(command) } } as unknown as CommandContext;
+      const host: Pick<CommandContext["host"], "openStream" | "sendUnanswered"> = { openStream: () => ({ id: "q", close: () => {} }), sendUnanswered: (command) => { cancelled.push(command); } };
+      const context = { host } as CommandContext;
       let outcome: unknown;
       repositoryRows()["repository.query"].run({ cwd: "/work", query: { kind } }, context, new AbortController().signal).catch((error: unknown) => { outcome = error; });
       return { cancelled, outcome: () => outcome };

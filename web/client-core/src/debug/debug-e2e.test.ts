@@ -27,9 +27,9 @@ it("answers the developer's command line: a snapshot, a request that is timed, t
   const debug = async (...args: string[]) => {
     try {
       const { stdout } = await promisify(execFile)(process.execPath, ["--import=tsx", join(AGENTD, "src", "debug-cli.ts"), ...args], { cwd: AGENTD, env: { ...process.env, PICKY_APP_SUPPORT_DIR: supportDir }, timeout: WAIT });
-      return { answer: JSON.parse(stdout) as Record<string, never>, stderr: "" };
+      return { answer: JSON.parse(stdout) as Record<string, unknown>, stderr: "" };
     } catch (error) {
-      return { answer: {} as Record<string, never>, stderr: String((error as { stderr?: string }).stderr) };
+      return { answer: {} as Record<string, unknown>, stderr: String((error as { stderr?: string }).stderr) };
     }
   };
   try {
@@ -45,7 +45,7 @@ it("answers the developer's command line: a snapshot, a request that is timed, t
     const deadline = Date.now() + WAIT;
     while (!names.includes("agent.submit.sent") && Date.now() < deadline) {
       const { answer } = await debug("trace", "--limit", "500");
-      const records = (answer.records as unknown as Array<{ name: string; source: string; commandId?: string; contextId?: string }>) ?? [];
+      const records = (answer.records as Array<{ name: string; source: string; commandId?: string; contextId?: string }> | undefined) ?? [];
       names = records.filter(({ source }) => source === "app").map(({ name }) => name);
       expect(JSON.stringify(answer)).not.toContain("SECRET");
     }

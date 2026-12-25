@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
+import type { AppSettings } from "@src/features/app-settings/catalog.generated";
 import { startDevHost } from "@src/gateway/dev/host-process";
 import { connectInProcess } from "../bridge/in-process";
 import { ClientCore } from "../client-core";
@@ -36,7 +37,7 @@ it("opens, stops, starts anew, and changes the settings of the running app from 
     }
   };
   const windows = () => shell.calls.filter(([name]) => name === "openWindow").map(([, window]) => window);
-  const app = () => state(page, "settings").app!.values as unknown as { appearance: string; fontScales: { app: number }; hudDockVisible: boolean; hudDockVisibilityByDisplayID: Record<string, boolean> };
+  const app = () => state(page, "settings").app!.values as AppSettings;
   try {
     core.start();
     await until("the client is ready", () => page.client.state("connection")?.sessions === "complete" && page.client.state("dock")?.canEdit === true && page.client.state("settings")?.app != null, WAIT);

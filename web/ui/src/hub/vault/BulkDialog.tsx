@@ -3,12 +3,14 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import { t } from "../../i18n";
 import { HubButton } from "../components/buttons";
+import { HubMenuPicker } from "../components/menus";
+import { HubSegments } from "../components/toggles";
 import { HubConfirmDialog, HubDialogBody, HubModalHeader } from "../components/modal";
 import { HubInlineStatus } from "../components/states";
 import { plural } from "../components/counted";
 import { bulkPatch, hasOtp, targetText, turnOnWarning, type BulkChange, type BulkTarget } from "./bulk";
 import { approvalOptions, subjectOptions, type ApprovalChoice, type Subject } from "./choices";
-import { VaultField, VaultMenu, VaultSegments } from "./parts";
+import { VaultField } from "./parts";
 import type { BatchOutcome, VaultActions, VaultItem, VaultSource } from "./types";
 
 const KEEP = "keep";
@@ -32,9 +34,9 @@ export function BulkDialog({ target, actions, onRunning, onCancel, onFinished }:
       <HubModalHeader title={t("vault.bulk")} {...(isRunning ? {} : { onClose: onCancel })} />
       <div class="vt-lead"><p>{targetText(target)}</p><p class="vt-hint">{t("vault.bulk.target.hint")}</p></div>
       <hr class="vt-line" />
-      <VaultField title={t("vault.row.enabled")}><VaultSegments label={t("vault.row.enabled")} options={[keep, { value: "on", title: t("vault.bulk.enabled.on") }, { value: "off", title: t("vault.bulk.enabled.off") }]} value={enabled} onChange={(next) => setChange({ ...chosen, enabled: next })} /></VaultField>
-      <VaultField title={t("vault.subject.label")}><VaultMenu<"keep" | Subject> label={t("vault.subject.label")} options={[keep, ...subjectOptions()]} value={subject} onChange={(next) => setChange({ ...chosen, subject: next })} /></VaultField>
-      <VaultField title={t("vault.approval.label")} hint={approval !== KEEP && hasOtp(target) ? t("vault.bulk.approval.otpNote") : undefined}><VaultMenu<"keep" | ApprovalChoice> label={t("vault.approval.label")} options={[keep, ...approvalOptions()]} value={approval} onChange={(next) => setChange({ ...chosen, approval: next })} /></VaultField>
+      <VaultField title={t("vault.row.enabled")}><HubSegments size="large" label={t("vault.row.enabled")} options={[keep, { value: "on", title: t("vault.bulk.enabled.on") }, { value: "off", title: t("vault.bulk.enabled.off") }]} value={enabled} onChange={(next) => setChange({ ...chosen, enabled: next })} /></VaultField>
+      <VaultField title={t("vault.subject.label")}><HubMenuPicker<"keep" | Subject> isFitted label={t("vault.subject.label")} options={[keep, ...subjectOptions()]} value={subject} onChange={(next) => setChange({ ...chosen, subject: next })} /></VaultField>
+      <VaultField title={t("vault.approval.label")} hint={approval !== KEEP && hasOtp(target) ? t("vault.bulk.approval.otpNote") : undefined}><HubMenuPicker<"keep" | ApprovalChoice> isFitted label={t("vault.approval.label")} options={[keep, ...approvalOptions()]} value={approval} onChange={(next) => setChange({ ...chosen, approval: next })} /></VaultField>
       {warning && <HubInlineStatus tone="warning" message={warning} />}
       <footer class="vt-buttons">
         <HubButton title={t("common.cancel")} role="secondary" isEnabled={!isRunning} onPress={onCancel} />

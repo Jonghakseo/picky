@@ -77,7 +77,7 @@ export interface HubRadioProps {
 export function HubRadio({ title, detail, isOn, look = "framed", onChoose, children }: HubRadioProps): JSX.Element {
   return (
     <div class={`hb-radio hb-radio-${look}`}>
-      <button type="button" role="radio" class="hb-focus" aria-checked={isOn} tabIndex={isOn ? 0 : -1} onClick={onChoose}>
+      <button type="button" role="radio" class="hb-focus" aria-checked={isOn} tabIndex={isOn ? 0 : -1} onClick={() => !isOn && onChoose()}>
         {look === "plain" ? <i /> : <Icon name={isOn ? "largecircle.fill.circle" : "circle"} size={13} />}
         <span><span class="hb-radio-title">{title}</span><span class="hb-radio-detail">{detail}</span></span>
       </button>

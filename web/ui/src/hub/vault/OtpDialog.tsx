@@ -7,10 +7,12 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { HubButton, HubTextLink } from "../components/buttons";
+import { HubDropArea } from "../components/drop";
+import { HubSegments } from "../components/toggles";
 import { HubTextField } from "../components/fields";
 import { HubModalHeader } from "../components/modal";
 import { HubInlineStatus } from "../components/states";
-import { DropZone, SummaryBox, SummaryRow, VaultField, VaultSegments } from "./parts";
+import { SummaryBox, SummaryRow, VaultField } from "./parts";
 import type { FailureCode, OtpHelper, OtpKey, OtpRead, VaultActions, VaultItem } from "./types";
 import { failureText, otpIssueText, secondsLeft } from "./words";
 
@@ -124,13 +126,13 @@ export function OtpDialog({ item, otp, onClose, onBack }: { item: VaultItem; otp
         <>
           {otp.handOver && <HandOver item={item} otp={otp} />}
           <h3 class="vt-title">{t("vault.otp.manual.title")}</h3>
-          <VaultSegments label={t("vault.otp.source.label")} options={[{ value: "image", title: t("vault.otp.source.image") }, { value: "key", title: t("vault.otp.source.key") }]} value={tab} onChange={(next) => { setTab(next); setProblem(undefined); }} />
+          <HubSegments size="large" label={t("vault.otp.source.label")} options={[{ value: "image", title: t("vault.otp.source.image") }, { value: "key", title: t("vault.otp.source.key") }]} value={tab} onChange={(next) => { setTab(next); setProblem(undefined); }} />
           {tab === "image" ? (
-            <DropZone icon="qrcode.viewfinder" title={t("vault.otp.image.title")} detail={t("vault.otp.image.detail")} onDrop={(file) => void otp.dropped(file).then(settle)}>
+            <HubDropArea icon="qrcode.viewfinder" title={t("vault.otp.image.title")} detail={t("vault.otp.image.detail")} onFile={(file) => void otp.dropped(file).then(settle)}>
               <HubButton title={t("vault.otp.image.choose")} role="secondary" onPress={() => void otp.chooseImage().then(settle)} />
               <HubButton title={t("vault.otp.image.paste")} role="secondary" onPress={paste} />
               {otp.findOnScreen && <HubButton title={t("vault.otp.image.screen")} role="secondary" isBusy={busy === "screen"} onPress={() => void find()} />}
-            </DropZone>
+            </HubDropArea>
           ) : (
             <div class="vt-key">
               <VaultField title={t("vault.otp.key.title")} hint={t("vault.otp.key.hint")}><HubTextField label={t("vault.otp.key.title")} value={text} placeholder="JBSWY3DPEHPK3PXP" isMonospaced isInvalid={problem !== undefined} onInput={setText} /></VaultField>

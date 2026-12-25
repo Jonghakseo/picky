@@ -4,12 +4,13 @@ import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { HubButton, HubGlyphButton, Spinner, type HubButtonProps } from "../components/buttons";
+import { HubVirtualRows } from "../components/virtual-rows";
+import { HubSegments } from "../components/toggles";
 import { useHub } from "../components/environment";
-import { HubTextField } from "../components/fields";
+import { HubFramedField } from "../components/fields";
 import { HubColumn, HubInlineStatus, HubPageHeader } from "../components/states";
 import { DIALOG_WIDTH } from "../constants";
 import type { HubPageProps } from "../shell/registry";
-import { VirtualRows } from "../statistics/VirtualRows";
 import { AddDialog } from "./AddDialog";
 import { bulkNote, bulkTarget, removalNote } from "./bulk";
 import { BulkDialog, RemoveGroupDialog } from "./BulkDialog";
@@ -17,7 +18,6 @@ import { createVaultChanges } from "./changes";
 import { DetailDialog } from "./DetailDialog";
 import { ImportDialog } from "./ImportDialog";
 import { matching, missingNote, sections, sourceKey, sourceTitle, tabTitle, VAULT_TABS, type SourceGroup, type VaultTab } from "./list";
-import { VaultSegments } from "./parts";
 import { GroupRow, ItemRow } from "./Rows";
 import type { FailureCode, ImportOutcome, VaultActions, VaultData, VaultItem, VaultSource } from "./types";
 import { failureText, importedTitle } from "./words";
@@ -137,8 +137,8 @@ export function VaultPage({ data, current, actions, now = Date.now }: VaultPageP
   const list = (): JSX.Element => (
     <>
       <Toolbar
-        tabs={<VaultSegments label={t("vault.tabs.label")} options={VAULT_TABS.map((value) => ({ value, title: tabTitle(value, items) }))} value={tab} onChange={setTab} />}
-        search={<><Icon name="magnifyingglass" size={13} /><HubTextField label={t("vault.search.label")} placeholder={t("vault.search.placeholder")} value={query} onInput={setQuery} /></>}
+        tabs={<HubSegments size="large" label={t("vault.tabs.label")} options={VAULT_TABS.map((value) => ({ value, title: tabTitle(value, items) }))} value={tab} onChange={setTab} />}
+        search={<HubFramedField icon="magnifyingglass" label={t("vault.search.label")} placeholder={t("vault.search.placeholder")} value={query} onInput={setQuery} />}
         buttons={<>
           {/* It waits for a removal, which takes what the list shows as off. */}
           <HubButton title={t("vault.bulk")} role="secondary" icon="slider.horizontal.3" isEnabled={removing.size === 0 && matching(items, tab, query).length > 0} onPress={bulkEdit} />
@@ -148,13 +148,13 @@ export function VaultPage({ data, current, actions, now = Date.now }: VaultPageP
       />
       {entries.length === 0 ? <div class="hb-card vt-none">{query.trim() === "" ? t("vault.list.empty.tab") : t("vault.list.empty.search")}</div> : (
         <div class="hb-card vt-list">
-          <VirtualRows keys={entries.map(({ key }) => key)} estimate={60} scroller=".hb-page">
+          <HubVirtualRows keys={entries.map(({ key }) => key)} estimate={60}>
             {(index) => {
               const entry = entries[index]!;
               if ("group" in entry) return <GroupRow group={entry.group} isOpen={open.has(entry.group.key)} isRemoving={removing.has(entry.group.key)} onToggle={() => toggle(entry.group.key)} onImportAgain={importLogins} onRemove={() => removeGroup(entry.group.source)} />;
               return <ItemRow item={entry.item} isInGroup={entry.isInGroup} missing={missingNote(entry.item.id, data)} now={now()} onOpen={() => openItem(entry.item)} onChange={(patch) => change(entry.item.id, patch)} />;
             }}
-          </VirtualRows>
+          </HubVirtualRows>
         </div>
       )}
       <p class="vt-hint vt-footnote">{t("vault.footnote")}</p>

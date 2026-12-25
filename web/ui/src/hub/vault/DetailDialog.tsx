@@ -2,14 +2,15 @@
  * One item opened (`PickyHubVaultDetailDialog`). Who may use it and how changes at once, as in the list; the value and the settings
  * have a Save of their own. The value is never here: the shell shows it, copies it, or takes a new one.
  */
-import type { ComponentChildren, JSX } from "preact";
+import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { t } from "../../i18n";
-import { onRadioGroupKeyDown } from "../../use-dialog";
 import { HubButton, HubGlyphButton, HubTextLink, Spinner } from "../components/buttons";
+import { HubHiddenField } from "../components/fields";
+import { HubMenuPicker } from "../components/menus";
 import { HubDialogBody, HubModalHeader } from "../components/modal";
 import { HubInlineStatus } from "../components/states";
-import { HubSwitch } from "../components/toggles";
+import { HubRadio, HubRadioGroup, HubSegments, HubSwitch } from "../components/toggles";
 import { problemOf, type FormProblem } from "./AddDialog";
 import type { VaultChanges } from "./changes";
 import { approvalOf, approvalOptions, approvalPatch, isAsk, isNotify, notifyOptions, silenceOptions, subjectOptions, type ApprovalChoice } from "./choices";
@@ -17,7 +18,7 @@ import { editPatch, FormIssue, formOf } from "./form";
 import { NameField, NoteField, TargetFields } from "./FormFields";
 import { attachText, destinationText, requestsText } from "./list";
 import { CodeRow, OtpDialog } from "./OtpDialog";
-import { Badge, SummaryBox, SummaryRow, VaultMenu, VaultSecret, VaultSegments } from "./parts";
+import { Badge, SummaryBox, SummaryRow } from "./parts";
 import type { FailureCode, OtpKey, VaultActions, VaultData, VaultItem, VaultItemPatch, VaultUse } from "./types";
 import { failureText, grantText, logRow, logTime } from "./words";
 
@@ -58,7 +59,7 @@ function ValueRow({ item, isMissing, actions: { value }, onSay }: { item: VaultI
   if (draft !== undefined) return (
     <div class="vt-replace">
       <span class="vt-hint">{label}</span>
-      <VaultSecret label={isLogin ? t("vault.detail.password.new") : t("vault.detail.token.new")} value={draft} placeholder={isLogin ? t("vault.field.password.placeholder") : t("vault.field.token.placeholder")} onInput={setDraft} />
+      <HubHiddenField label={isLogin ? t("vault.detail.password.new") : t("vault.detail.token.new")} value={draft} placeholder={isLogin ? t("vault.field.password.placeholder") : t("vault.field.token.placeholder")} onInput={setDraft} />
       <footer class="vt-buttons"><HubButton title={t("common.cancel")} role="secondary" onPress={() => setDraft(undefined)} /><HubButton title={t("vault.detail.token.save")} isEnabled={draft.trim() !== ""} onPress={() => void save()} /></footer>
     </div>
   );
@@ -92,15 +93,6 @@ function OtpRow({ item, isMissing, otp, onAdd, onSay }: { item: Extract<VaultIte
 
 // MARK: Who may use it
 
-function ApprovalRadio({ title, detail, isSelected, onSelect, children }: { title: string; detail: string; isSelected: boolean; onSelect: () => void; children?: ComponentChildren }): JSX.Element {
-  return (
-    <div class="vt-radio">
-      <button type="button" role="radio" class="hb-focus" aria-checked={isSelected} tabIndex={isSelected ? 0 : -1} onClick={() => !isSelected && onSelect()}><i /><span><strong>{title}</strong><span>{detail}</span></span></button>
-      {isSelected && children && <div class="vt-radio-more">{children}</div>}
-    </div>
-  );
-}
-
 function AgentUse({ item, onChange }: { item: VaultItem; onChange: (patch: VaultItemPatch) => void }): JSX.Element {
   const approval = approvalOf(item);
   const choose = (choice: ApprovalChoice): void => onChange(approvalPatch(choice));
@@ -110,20 +102,20 @@ function AgentUse({ item, onChange }: { item: VaultItem; onChange: (patch: Vault
       <div class="vt-switch-row"><h3 class="vt-title">{t("vault.agentUse.title")}</h3><HubSwitch label={t("vault.agentUse.title")} size="small" isOn={item.enabled} onChange={(enabled) => onChange({ enabled })} /></div>
       {!item.enabled ? <p class="vt-hint">{t("vault.agentUse.off")}</p> : (
         <>
-          <div class="vt-use-row"><span>{t("vault.subject.label")}</span><VaultSegments label={t("vault.subject.label")} options={subjectOptions()} value={item.subject} onChange={(subject) => onChange({ subject })} /></div>
+          <div class="vt-use-row"><span>{t("vault.subject.label")}</span><HubSegments size="large" label={t("vault.subject.label")} options={subjectOptions()} value={item.subject} onChange={(subject) => onChange({ subject })} /></div>
           <div class="vt-use-row vt-top">
             <span>{t("vault.approval.label")}</span>
-            <div class="vt-radios" role="radiogroup" aria-label={t("vault.approval.label")} onKeyDown={onRadioGroupKeyDown}>
-              <ApprovalRadio title={t("vault.approval.direct")} detail={t("vault.approval.direct.detail")} isSelected={approval === "direct"} onSelect={() => choose("direct")} />
-              <ApprovalRadio title={t("vault.approval.notify.title")} detail={t("vault.approval.notify.detail")} isSelected={isNotify(approval)} onSelect={() => choose(`notify:${item.notifySeconds}`)}>
-                <VaultMenu label={t("vault.approval.notify.title")} options={notifyOptions(item.notifySeconds)} value={approval} onChange={choose} />
-              </ApprovalRadio>
-              <ApprovalRadio title={t("vault.approval.ask")} detail={t("vault.approval.ask.detail")} isSelected={isAsk(approval)} onSelect={() => choose("ask")}>
-                {t("vault.approval.ask.noAnswer")}<VaultMenu label={t("vault.approval.ask.noAnswer")} options={silenceOptions(item.askTimeoutSeconds)} value={approval} onChange={choose} />
-              </ApprovalRadio>
-            </div>
+            <HubRadioGroup label={t("vault.approval.label")} class="vt-radios">
+              <HubRadio look="plain" title={t("vault.approval.direct")} detail={t("vault.approval.direct.detail")} isOn={approval === "direct"} onChoose={() => choose("direct")} />
+              <HubRadio look="plain" title={t("vault.approval.notify.title")} detail={t("vault.approval.notify.detail")} isOn={isNotify(approval)} onChoose={() => choose(`notify:${item.notifySeconds}`)}>
+                <HubMenuPicker isFitted label={t("vault.approval.notify.title")} options={notifyOptions(item.notifySeconds)} value={approval} onChange={choose} />
+              </HubRadio>
+              <HubRadio look="plain" title={t("vault.approval.ask")} detail={t("vault.approval.ask.detail")} isOn={isAsk(approval)} onChoose={() => choose("ask")}>
+                {t("vault.approval.ask.noAnswer")}<HubMenuPicker isFitted label={t("vault.approval.ask.noAnswer")} options={silenceOptions(item.askTimeoutSeconds)} value={approval} onChange={choose} />
+              </HubRadio>
+            </HubRadioGroup>
           </div>
-          {otp && <div class="vt-use-row"><span>{t("vault.otp.approval.label")}</span><VaultMenu label={t("vault.otp.approval.label")} options={approvalOptions(approvalOf(otp))} value={approvalOf(otp)} onChange={(choice) => onChange({ otp: approvalPatch(choice) })} /><span class="vt-hint">{t("vault.otp.approval.hint")}</span></div>}
+          {otp && <div class="vt-use-row"><span>{t("vault.otp.approval.label")}</span><HubMenuPicker isFitted label={t("vault.otp.approval.label")} options={approvalOptions(approvalOf(otp))} value={approvalOf(otp)} onChange={(choice) => onChange({ otp: approvalPatch(choice) })} /><span class="vt-hint">{t("vault.otp.approval.hint")}</span></div>}
         </>
       )}
     </section>

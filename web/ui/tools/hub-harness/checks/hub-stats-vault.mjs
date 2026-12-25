@@ -184,13 +184,13 @@ function vault(check) {
 
   // parity: P11-278, P12-070
   check("vault: the toolbar breaks into rows before a title does", VAULT, async (page) => {
-    const tops = () => page.evaluate("['.vt-toolbar > .vt-segments', '.vt-toolbar-buttons', '.vt-search'].map((selector) => Math.round(box(selector).y + box(selector).height / 2))");
+    const tops = () => page.evaluate("['.vt-toolbar > .hb-segments', '.vt-toolbar-buttons', '.vt-search'].map((selector) => Math.round(box(selector).y + box(selector).height / 2))");
     const [tabs, buttons, search] = await tops();
     assert.ok(Math.abs(tabs - buttons) < 2 && Math.abs(tabs - search) < 2);
-    assert.deepEqual(await page.evaluate("[box('.vt-search').width, box('.vt-segments .hb-segment').height, css('.vt-segments [aria-checked=true]', 'font-weight'), $('.vt-segments .hb-segments').getAttribute('role')]"), [200, 26, "600", "radiogroup"]);
-    await page.press("$('.vt-segments .hb-segment')");
+    assert.deepEqual(await page.evaluate("[box('.vt-search').width, box('.hb-segments .hb-segment').height, css('.hb-segments [aria-checked=true]', 'font-weight'), $('.vt-toolbar > .hb-segments').getAttribute('role')]"), [200, 26, "600", "radiogroup"]);
+    await page.press("$('.hb-segments .hb-segment')");
     await page.key("ArrowRight", { keyCode: 39 });
-    assert.equal(await page.evaluate("$('.vt-segments [aria-checked=true]').textContent"), "On 7");
+    assert.equal(await page.evaluate("$('.hb-segments [aria-checked=true]').textContent"), "On 7");
     await page.size(760, 760);
     await page.settle();
     const narrow = await tops();
@@ -311,10 +311,10 @@ function vault(check) {
   check("vault: who may use an item and how is saved as it is chosen", VAULT, async (page) => {
     await open(page, "AWS console");
     assert.equal(await page.evaluate("$('.hb-modal-header p').textContent"), "Web login \u00b7 Stored in this Mac's Keychain");
-    const radios = "[...document.querySelectorAll('.vt-radio')].map((node) => [node.querySelector('[role=radio]').ariaChecked, Boolean(node.querySelector('[role=combobox]'))])";
+    const radios = "[...document.querySelectorAll('.hb-radio')].map((node) => [node.querySelector('[role=radio]').ariaChecked, Boolean(node.querySelector('[role=combobox]'))])";
     assert.deepEqual(await page.evaluate(radios), [["false", false], ["false", false], ["true", true]]);
-    await page.pick("$('.vt-radio-more [role=combobox]')", "Deny after 30 seconds");
-    await page.press("document.querySelectorAll('.vt-radio > button')[1]");
+    await page.pick("$('.hb-radio-more [role=combobox]')", "Deny after 30 seconds");
+    await page.press("document.querySelectorAll('.hb-radio > button')[1]");
     await page.settle();
     assert.deepEqual(await page.evaluate(radios), [["false", false], ["true", true], ["false", false]]);
     await page.pick(labelled("Before entering OTP"), "Use without asking");
@@ -432,13 +432,13 @@ function vault(check) {
   check("vault: an OTP key comes from a picture, the clipboard or a field, and stays with the shell", VAULT, async (page) => {
     await open(page, "Admin");
     await page.press(inDialog("Add OTP"));
-    const drag = (name) => run(page, `(() => { const data = new DataTransfer(); data.items.add(new File(['x'], 'qr.png', { type: 'image/png' })); $('.vt-drop').dispatchEvent(new DragEvent('${name}', { bubbles: true, cancelable: true, dataTransfer: data })); })()`);
+    const drag = (name) => run(page, `(() => { const data = new DataTransfer(); data.items.add(new File(['x'], 'qr.png', { type: 'image/png' })); $('.hb-drop').dispatchEvent(new DragEvent('${name}', { bubbles: true, cancelable: true, dataTransfer: data })); })()`);
     await drag("dragenter");
-    assert.equal(await page.evaluate("$('.vt-drop').dataset.over"), "true");
+    assert.equal(await page.evaluate("$('.hb-drop').dataset.over"), "true");
     await run(page, "vaultAnswers.read = { from: 'image', issue: 'noQR' }");
     await drag("drop");
     await page.settle();
-    assert.deepEqual(await page.evaluate("[asked('otp.dropped').length, $('.vt-drop').dataset.over ?? null, $('.hb-dialog .hb-inline').textContent]"), [1, null, "Couldn't find a QR code in the image."]);
+    assert.deepEqual(await page.evaluate("[asked('otp.dropped').length, $('.hb-drop').dataset.over ?? null, $('.hb-dialog .hb-inline').textContent]"), [1, null, "Couldn't find a QR code in the image."]);
     await page.press(inDialog("Choose file"));
     assert.equal(await page.evaluate("asked('otp.chooseImage').length"), 1);
     await run(page, "vaultAnswers.read = undefined; document.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true }))");
@@ -460,8 +460,8 @@ function vault(check) {
   check("vault: an import takes a dropped or a chosen file", { ...VAULT, items: "none" }, async (page) => {
     await page.press(byText("Import"));
     await page.until("the dialog is up", "document.querySelector('.hb-dialog')");
-    await run(page, "(() => { const data = new DataTransfer(); data.items.add(new File(['url'], 'a.csv')); $('.vt-drop').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data })); })()");
-    assert.deepEqual(await page.evaluate("[asked('imports.dropped').length, $('.vt-drop')]"), [1, null]);
+    await run(page, "(() => { const data = new DataTransfer(); data.items.add(new File(['url'], 'a.csv')); $('.hb-drop').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data })); })()");
+    assert.deepEqual(await page.evaluate("[asked('imports.dropped').length, $('.hb-drop')]"), [1, null]);
     await run(page, "changeVault({ importing: { kind: 'unreadable' } })");
     assert.ok(await says(page, "Picky can't read this file.", ".hb-dialog"));
     await page.press(inDialog("Choose another file"));
@@ -496,7 +496,7 @@ function vault(check) {
 
   // parity: P11-283, P12-131
   check("vault: after an import the page says where the logins went", GROUPED, async (page) => {
-    await page.press("$('.vt-segments .hb-segment', 1)");
+    await page.press("$('.hb-segments .hb-segment', 1)");
     await page.press(byText("Import"));
     await run(page, "changeVault({ importing: { kind: 'writing', done: 12, total: 300 } })");
     assert.equal(await page.evaluate("$('[role=progressbar]').getAttribute('aria-valuetext')"), "12 / 300");
@@ -505,14 +505,14 @@ function vault(check) {
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.vt-result strong, .vt-result p')].map((node) => node.textContent)"), ["Imported: 3", "All of them are switched off. Turn on only the ones Picky and Pickles may use.", "Passwords updated: 2", "Not imported: 1", "The file could not be moved to the Trash. Delete it yourself."]);
     await page.press(inDialog("Done"));
     await gone(page);
-    assert.deepEqual(await page.evaluate("[$('.vt-segments [aria-checked=true]').textContent, $('.vt-imported p').textContent.includes('Imported from a file')]"), ["All 14", true]);
+    assert.deepEqual(await page.evaluate("[$('.hb-segments [aria-checked=true]').textContent, $('.vt-imported p').textContent.includes('Imported from a file')]"), ["All 14", true]);
     await page.press(labelled("Dismiss", ".vt-imported"));
     assert.equal(await page.evaluate("$('.vt-imported')"), null);
   });
 
   // parity: P11-284, P12-134, P12-136
   check("vault: bulk edit cannot be closed while it runs, and reports what was left", GROUPED, async (page) => {
-    await page.press("$('.vt-segments .hb-segment', 2)");
+    await page.press("$('.hb-segments .hb-segment', 2)");
     await page.press(byText("Bulk edit"));
     await page.settle();
     assert.deepEqual(await page.evaluate(`[$('.hb-dialog').offsetWidth, $('.vt-lead p').textContent, ${inDialog("Change 6")}.disabled]`), [460, "Applies to the items that are off (6). Includes the ones inside closed groups (5).", true]);

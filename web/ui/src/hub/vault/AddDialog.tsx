@@ -3,13 +3,15 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import { t } from "../../i18n";
 import { HubButton } from "../components/buttons";
+import { HubHiddenField } from "../components/fields";
+import { HubMenuPicker } from "../components/menus";
 import { HubDialogBody, HubModalHeader } from "../components/modal";
 import { HubInlineStatus } from "../components/states";
-import { HubSwitch } from "../components/toggles";
+import { HubSegments, HubSwitch } from "../components/toggles";
 import { approvalOptions, subjectOptions } from "./choices";
 import { EMPTY_FORM, FormIssue, isFilled, newItem, type FormField, type FormValues } from "./form";
 import { NameField, NoteField, TargetFields } from "./FormFields";
-import { VaultField, VaultMenu, VaultSecret, VaultSegments } from "./parts";
+import { VaultField } from "./parts";
 import type { VaultActions } from "./types";
 import { failureText } from "./words";
 
@@ -43,20 +45,20 @@ export function AddDialog({ actions, onClose }: { actions: VaultActions; onClose
   return (
     <HubDialogBody>
       <HubModalHeader title={t("vault.add.title")} onClose={onClose} />
-      <VaultSegments label={t("vault.kind.label")} options={[{ value: "login", title: t("vault.kind.login") }, { value: "token", title: t("vault.kind.token") }]} value={values.kind} onChange={(kind) => change({ kind })} />
+      <HubSegments size="large" label={t("vault.kind.label")} options={[{ value: "login", title: t("vault.kind.login") }, { value: "token", title: t("vault.kind.token") }]} value={values.kind} onChange={(kind) => change({ kind })} />
       <NameField {...fields} />
       {isLogin && <TargetFields {...fields} />}
       <VaultField title={isLogin ? t("vault.field.password") : t("vault.field.token")}>
-        {isLogin ? <VaultSecret key="password" label={t("vault.field.password")} value={values.password} placeholder={t("vault.field.password.placeholder")} onInput={(password) => change({ password })} />
-          : <VaultSecret key="token" label={t("vault.field.token")} value={values.token} placeholder={t("vault.field.token.placeholder")} onInput={(token) => change({ token })} />}
+        {isLogin ? <HubHiddenField key="password" label={t("vault.field.password")} value={values.password} placeholder={t("vault.field.password.placeholder")} onInput={(password) => change({ password })} />
+          : <HubHiddenField key="token" label={t("vault.field.token")} value={values.token} placeholder={t("vault.field.token.placeholder")} onInput={(token) => change({ token })} />}
       </VaultField>
       {!isLogin && <TargetFields {...fields} />}
       <hr class="vt-line" />
       <div class="vt-agents">
         <div class="vt-switch-row"><div><strong>{t("vault.agentUse.title")}</strong><p class="vt-hint">{t("vault.add.agentUse.hint")}</p></div><HubSwitch label={t("vault.agentUse.title")} size="small" isOn={values.enabled} onChange={(enabled) => change({ enabled })} /></div>
         <div class="vt-menus">
-          <VaultMenu label={t("vault.subject.label")} options={subjectOptions()} value={values.subject} onChange={(subject) => change({ subject })} />
-          <VaultMenu label={t("vault.approval.label")} options={approvalOptions()} value={values.approval} onChange={(approval) => change({ approval })} />
+          <HubMenuPicker isFitted label={t("vault.subject.label")} options={subjectOptions()} value={values.subject} onChange={(subject) => change({ subject })} />
+          <HubMenuPicker isFitted label={t("vault.approval.label")} options={approvalOptions()} value={values.approval} onChange={(approval) => change({ approval })} />
         </div>
         <NoteField {...fields} />
       </div>

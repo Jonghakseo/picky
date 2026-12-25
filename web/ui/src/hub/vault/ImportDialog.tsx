@@ -8,11 +8,13 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { HubButton, Spinner } from "../components/buttons";
+import { HubDropArea } from "../components/drop";
+import { HubMenuPicker } from "../components/menus";
 import { HubDialogBody, HubModalHeader } from "../components/modal";
 import { HubInlineStatus } from "../components/states";
 import { HubCheckbox } from "../components/toggles";
 import { approvalOptions, DEFAULT_APPROVAL, newItemApproval, subjectOptions, type ApprovalChoice, type Subject } from "./choices";
-import { DropZone, SummaryBox, SummaryRow, VaultField, VaultMenu } from "./parts";
+import { SummaryBox, SummaryRow, VaultField } from "./parts";
 import type { ImportOutcome, ImportReview, ImportState, VaultActions, VaultSource } from "./types";
 import { importedTitle, importTitle, skipText } from "./words";
 
@@ -58,8 +60,8 @@ function Review({ review, actions, onCancel }: { review: ImportReview; actions: 
       {added > 0 && (
         <VaultField title={t("vault.import.review.settings")} hint={t("vault.import.review.settings.hint")}>
           <div class="vt-menus">
-            <VaultMenu label={t("vault.subject.label")} options={subjectOptions()} value={subject} onChange={(next) => setSettings({ subject: next, approval })} />
-            <VaultMenu label={t("vault.approval.label")} options={approvalOptions()} value={approval} onChange={(next) => setSettings({ subject, approval: next })} />
+            <HubMenuPicker isFitted label={t("vault.subject.label")} options={subjectOptions()} value={subject} onChange={(next) => setSettings({ subject: next, approval })} />
+            <HubMenuPicker isFitted label={t("vault.approval.label")} options={approvalOptions()} value={approval} onChange={(next) => setSettings({ subject, approval: next })} />
           </div>
         </VaultField>
       )}
@@ -103,7 +105,7 @@ export function ImportDialog({ current, actions, onImported, onClose }: { curren
       case "choose": return (
         <>
           <p class="vt-body">{t("vault.import.file.guide")}</p>
-          <DropZone icon="doc.badge.arrow.up" title={t("vault.import.file.drop.title")} detail={t("vault.import.file.drop.detail")} onDrop={(file) => { if (file) actions.dropped(file); }}><HubButton title={t("vault.import.file.choose")} role="secondary" onPress={actions.chooseFile} /></DropZone>
+          <HubDropArea icon="doc.badge.arrow.up" title={t("vault.import.file.drop.title")} detail={t("vault.import.file.drop.detail")} onFile={(file) => { if (file) actions.dropped(file); }}><HubButton title={t("vault.import.file.choose")} role="secondary" onPress={actions.chooseFile} /></HubDropArea>
           <footer class="vt-buttons">{cancel}</footer>
         </>
       );

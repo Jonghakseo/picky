@@ -329,6 +329,33 @@
         "alignments" : [
           "left",
           "center",
+          "right"
+        ],
+        "headers" : [
+          "a",
+          "b",
+          "c"
+        ],
+        "kind" : "table",
+        "rows" : [
+          [
+            "1",
+            "2",
+            ""
+          ],
+          [
+            "1",
+            "2",
+            "3 | 4 | **5**"
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "alignments" : [
+          "left",
+          "center",
           "left"
         ],
         "headers" : [

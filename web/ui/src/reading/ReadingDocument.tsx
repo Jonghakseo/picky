@@ -13,7 +13,7 @@ import { columnWidths, gapAbove, READING_STYLES, type ReadingBlock, type Reading
 import "./reading.css";
 
 export type { ReadingBlock, ReadingPreset } from "./styles";
-export const readingBlocks = (markdown: string): ReadingBlock[] => macBlocks(markdown);
+export const readingBlocks = (markdown: string): readonly ReadingBlock[] => macBlocks(markdown);
 
 export interface ReadingDocumentProps {
   /** Markdown, or blocks a page put together. Drawn again only when these, by value, change: a selection outlives other updates. */
@@ -87,7 +87,7 @@ function drawBlock(block: Exclude<ReadingBlock, { kind: "bullet" }>, style: Read
       return <Heading key={key} class={style.isRounded ? "rd-rounded" : undefined} style={{ ...above, "--rd-size": `${style.headings[at]}px`, fontWeight: block.level === 1 ? first : others }}>{inline(block.text)}</Heading>;
     }
     case "mermaid":
-      if (style.isReport) return <div key={key} class="rd-diagram" style={above}><MermaidBlock source={block.text} fallback={<Code text={block.text} />} /></div>;
+      if (style.isReport) return <div key={key} class="rd-diagram" data-source={block.text} style={above}><MermaidBlock source={block.text} fallback={<Code text={block.text} />} /></div>;
       return <Code key={key} text={block.text} above={above} />;
     case "code": return <Code key={key} text={block.text} above={above} />;
     case "table": return <Table key={key} rows={[block.headers, ...block.rows]} style={style} inline={inline} above={above} />;

@@ -96,7 +96,6 @@ describe("the blocks of a message", () => {
 describe("a CommonMark table", () => {
   const table = (text: string): Tokens.Table => lexDocument(text).find((token) => token.type === "table") as Tokens.Table;
 
-  // parity: P07-215
   it("joins the cells past the last column to it, and keeps an escaped pipe in its cell", () => {
     const { rows } = table("| a | b |\n|---|---|\n| 1 | 2 | **3** | 4 |\n| x \\| y | z |\n| 5 |");
     expect(rows.map((row) => row.map((cell) => cell.text))).toEqual([["1", "2 | **3** | 4"], ["x | y", "z"], ["5", ""]]);

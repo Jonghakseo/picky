@@ -1,14 +1,51 @@
+import { Lexer } from "marked";
 import { expect, it, vi } from "vitest";
 import * as inline from "./inline";
+import { macBlocks } from "./mac-blocks";
 import { renderMarkdown } from "./markdown-render";
+import { remembered } from "./remembered";
 
 vi.mock("./inline", async (original) => {
   const real = await original<typeof inline>();
   return { ...real, lexDocument: vi.fn(real.lexDocument) };
 });
 
+const { lexLine } = inline;
+
 // parity: P07-217
-it("reads the last 256 texts once, however often they are drawn", () => {
+it("keeps the blocks of the last 256 messages and reports, and the last 1,024 lines", () => {
+  const [texts, lines] = [Array.from({ length: 256 }, (_, index) => `# Report ${index}`), Array.from({ length: 1_024 }, (_, index) => `line **${index}**`)];
+  const [blocks, tokens] = [texts.map(macBlocks), lines.map(lexLine)];
+  expect(texts.every((text, index) => macBlocks(text) === blocks[index])).toBe(true);
+  expect(lines.every((line, index) => lexLine(line) === tokens[index])).toBe(true);
+  // One more, and the one used longest ago is read again.
+  macBlocks("another");
+  lexLine("another");
+  expect([macBlocks(texts[0]!) === blocks[0], macBlocks(texts[255]!) === blocks[255]]).toEqual([false, true]);
+  expect([lexLine(lines[0]!) === tokens[0], lexLine(lines[1_023]!) === tokens[1_023]]).toEqual([false, true]);
+});
+
+// parity: P07-217
+it("reads nothing again when a message or a report is drawn again", () => {
+  const read = vi.spyOn(Lexer.prototype, "inlineTokens");
+  const text = "## Drawn **twice**\n\n- one `x`\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |";
+  for (const form of ["macMessage", "macDocument"] as const) void renderMarkdown({ text, form });
+  const first = read.mock.calls.length;
+  expect(first).toBeGreaterThan(0);
+  for (const form of ["macMessage", "macDocument"] as const) void renderMarkdown({ text, form });
+  expect(read.mock.calls.length).toBe(first);
+  read.mockRestore();
+});
+
+it("forgets by length as well, and does not keep a text longer than all of it", () => {
+  const make = vi.fn((text: string) => ({ text }));
+  const read = remembered(10, 6, make);
+  for (const text of ["abc", "def", "abc", "g", "def", "abcdefgh", "abcdefgh"]) read(text);
+  // "g" pushed "def" out, which had not been used since; the last one is read each time.
+  expect(make.mock.calls.map(([text]) => text)).toEqual(["abc", "def", "g", "def", "abcdefgh", "abcdefgh"]);
+});
+
+it("reads the last 256 previews once, however often they are drawn", () => {
   const texts = Array.from({ length: 256 }, (_, index) => `# Report ${index}\n\nSome **text**.`);
   const draw = (): void => texts.forEach((text) => void renderMarkdown({ text, class: "md md--report" }));
   draw();

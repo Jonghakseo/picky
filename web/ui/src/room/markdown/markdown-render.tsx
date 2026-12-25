@@ -86,7 +86,7 @@ interface RenderContext {
 }
 
 /** The Mac's blocks: neighboring bullets are one list, and a bubble shows a quote as the text the agent wrote. */
-function renderMacBlocks(blocks: MacBlock[], form: MarkdownForm, context: RenderContext): ComponentChildren[] {
+function renderMacBlocks(blocks: readonly MacBlock[], form: MarkdownForm, context: RenderContext): ComponentChildren[] {
   const inline = (text: string): ComponentChildren[] => renderInline(lexLine(text), context);
   const elements: ComponentChildren[] = [];
   let bullets: JSX.Element[] | undefined;

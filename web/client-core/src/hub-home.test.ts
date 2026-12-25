@@ -35,6 +35,9 @@ async function started(options: Parameters<typeof startCore>[1] = {}) {
   host.add({ id: "p1", title: "Fix it", status: "running", notifyMacOSOnCompletion: true });
   const page = startCore(host, options);
   await listed(page);
+  // The client asks for the conversation as it connects, and the Host's answer is an empty one: a conversation that a test
+  // broadcasts must come after it. Once the Host has the question its answer is on the way, before anything sent later.
+  await until("the Host was asked for the conversation", () => host.commandsOf("listMainMessages").length > 0);
   for (const topic of ["meetings", "mailbox", "handedPickles", "cronJobs"] as const) page.client.subscribe(topic, () => {});
   return { host, page };
 }

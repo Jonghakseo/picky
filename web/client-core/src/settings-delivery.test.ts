@@ -23,6 +23,10 @@ async function away(host: FakeHost, page: Parameters<typeof status>[0], act: () 
   host.dropClients();
   await until("the Host is away", () => status(page) !== "connected");
   await act();
+  // An attempt that read the Host's file before `act` wrote it must not be the one that gets through. With a real Host it cannot:
+  // another run has another pid, and the old one's file counts as missing. Two refusals later every attempt has read the new file.
+  const refused = host.connections.length;
+  await until("the attempts that were under way have failed", () => host.connections.length >= refused + 2);
   delete host.refuseWith;
   await listed(page);
 }

@@ -241,7 +241,8 @@ describe("git processes of a repository query", () => {
     const pids = hung.pids();
 
     await host.shutdown(5_000);
-    expect(pids.every((pid) => !isAlive(pid))).toBe(true);
+    // A killed process keeps its pid until the system reaps it, which can be just after the shutdown on Linux.
+    await until(() => pids.every((pid) => !isAlive(pid)), "git to end", 10_000);
     expect(answer.failed).toBe(true);
 
     const late = ask(host, repository.root, { kind: "probe" });

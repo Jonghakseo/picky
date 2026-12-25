@@ -117,7 +117,7 @@
 .hb-button-secondary[data-hover]:enabled, .hb-pill[data-hover]:enabled { background: var(--picky-hub-color-action-tint); border-color: var(--picky-hub-color-action); }
 .hb-button-danger[data-hover]:enabled { background: var(--picky-hub-color-danger-tint); }
 :is(.hb-button, .hb-link, .hb-glyph-button, .hb-circle-button, .hb-group-badge, .hb-chip, .hb-day-button):active:enabled { opacity: 0.8; transform: translateY(1px); }
-:is(.hb-button, .hb-link, .hb-glyph-button, .hb-circle-button, .hb-chip):disabled { opacity: var(--picky-hub-control-disabled-opacity); }
+:is(.hb-button, .hb-link, .hb-glyph-button, .hb-circle-button, .hb-chip):disabled, .hb-button[aria-busy]:enabled { opacity: var(--picky-hub-control-disabled-opacity); transform: none; }
 .hb-link { flex: none; min-height: var(--picky-hub-control-minimum-height); padding: 0 var(--ds-space-1); border-radius: var(--picky-hub-radius-control); font-size: var(--picky-hub-size-body-small); font-weight: 500; color: var(--picky-hub-color-link); }
 .hb-link-quiet { color: var(--picky-hub-color-text-secondary); }
 .hb-link[data-hover]:enabled { text-decoration: underline; }

@@ -73,6 +73,7 @@ export interface InspectedFile {
   bytes: number;
   /** Absent for a text, and for a recording nothing here can open. */
   durationMs?: number;
+  /** Absent for a text. */
   recordedAt?: string;
 }
 
@@ -82,12 +83,15 @@ type OnMeeting<Extra = unknown> = { meetingId: string } & Extra;
 export interface MeetingSideCommands {
   /** A typed turn of a conversation. Refused with `notLive` where nobody would answer: it is paused, not ready, or on another computer. */
   "meeting.say": { args: OnMeeting<{ text: string }>; result: Done };
-  /** The system's dialog, for a recording or a transcript. Empty when the user closed it. Refused with `noShell`. */
+  /** The system's dialog, for recordings and transcripts. Empty when the user closed it. Refused with `noShell`. */
   "meeting.chooseFiles": { args: Record<string, never>; result: { paths: string[] } };
   /** `path` is a file the user chose. */
   "meeting.inspectFile": { args: { path: string }; result: InspectedFile };
-  /** Moves the card here from another display, or opens it. The Hub, which has no dock, leaves `display` out: the one it was on last, or any. */
-  "meetingDesk.openCard": { args: OnMeeting<{ display?: string }>; result: Done };
+  /**
+   * `display` is a dock's own: it opens the card there, or moves it there from another display. The Hub gives `opensOn` instead, where the
+   * card opens while none is open; an open one stays on its display, also for another meeting. With neither the first dock takes it.
+   */
+  "meetingDesk.openCard": { args: OnMeeting<{ display?: string; opensOn?: string }>; result: Done };
   "meetingDesk.closeCard": { args: Record<string, never>; result: Done };
   "meetingDesk.note": { args: OnMeeting<{ as: "openedFailures" | "declined" | "dismissed" }>; result: Done };
   /** The Hub showed the finished notes of a conversation. */
@@ -99,5 +103,7 @@ export interface MeetingSideCommands {
   /** At the end it starts over. */
   "meetingPlayback.play": { args: Record<string, never>; result: Done };
   "meetingPlayback.pause": { args: Record<string, never>; result: Done };
+  /** The page has left the recording: its files close, and it starts at the beginning when it is opened again. */
+  "meetingPlayback.stop": { args: Record<string, never>; result: Done };
   "meetingPlayback.seek": { args: { ms: number }; result: Done };
 }

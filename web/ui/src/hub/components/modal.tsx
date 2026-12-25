@@ -10,22 +10,26 @@ import { HubButton, HubGlyphButton, type HubButtonProps } from "./buttons";
 import { HubTextField, isComposingKey } from "./fields";
 import { DIALOG_WIDTH } from "../constants";
 
-/** A ref for the control the focus starts on; without one it is the header's close button, then the dialog's first. */
+/**
+ * A ref for the control the focus starts on. Without one it is the header's close button; else the dialog itself where it has a default
+ * button, so that Return is that button's from the start and not another control's; else the dialog's first control.
+ */
 export const initialFocus = (node: HTMLElement | null): void => node?.setAttribute("data-initial-focus", "");
 const closeFocus = (node: HTMLElement | null): void => node?.setAttribute("data-close-focus", "");
 
 const movesLittle = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Return presses the dialog's main button, unless the focused control has its own use for the key. */
+/** Return presses the dialog's default button, unless the focused control has its own use for the key: a chosen radio and a check box have none. */
 function pressesDefault(target: EventTarget | null): boolean {
-  return !(target instanceof HTMLElement && target.closest("button, a, [role='button']"));
+  const control = target instanceof HTMLElement ? target.closest("button, a, [role='button']") : null;
+  return !control || control.matches("[role='checkbox'], [role='radio'][aria-checked='true']");
 }
 
 function Dialog({ presented, isLeaving, host }: { presented: Presented; isLeaving: boolean; host: ModalHost }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const root = box.current!;
-    (root.querySelector<HTMLElement>("[data-initial-focus]") ?? root.querySelector<HTMLElement>("[data-close-focus]") ?? focusableIn(root)[0] ?? root).focus({ preventScroll: true });
+    (root.querySelector<HTMLElement>("[data-initial-focus]") ?? root.querySelector<HTMLElement>("[data-close-focus]") ?? (root.querySelector("[data-default]") ? root : focusableIn(root)[0]) ?? root).focus({ preventScroll: true });
   }, []);
   // With the dialog, not a frame after it: an Esc that follows the click at once is the dialog's too.
   useLayoutEffect(() => {

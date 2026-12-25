@@ -4,13 +4,26 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { t } from "@ui/i18n";
 import { MeetingsPage } from "@ui/hub/meetings/MeetingsPage";
 import type { BriefingPostState, MeetingFailure, MeetingsActions, MeetingsData, RememberedTalk } from "@ui/hub/meetings/types";
+import { isDockVisible } from "@ui/hub/model/dock-control";
 import type { HubPageProps } from "@ui/hub/shell/registry";
 import type { CommandArgs, CommandName, MeetingChanges } from "../../../../client-core/src/page/protocol";
 import type { HubHost, HubPageModule } from "../host";
 import { changeSetting, copyText, sayFailure, useWhole, valueOf } from "../shared/home";
+import { dockVisibility } from "../sidebar";
 import { meetingPlayback } from "../shared/meeting-playback";
 import { personaSeeds } from "../shared/persona-seeds";
 import { useTopic } from "../topics";
+
+/**
+ * The display a meeting's card opens on while none is open (`PickyMeetingCardAnchor.openingDisplay`): the one the Hub is on, where the pointer just pressed,
+ * if its dock shows, else the first with a dock that shows. Undefined while no dock does.
+ */
+function cardDisplay({ shell, settings }: HubHost): string | undefined {
+  const visibility = dockVisibility(settings.peek());
+  const shown = shell.displays.peek().map(({ id }) => id).filter((id) => isDockVisible(visibility, id)).sort((one, other) => Number(one) - Number(other));
+  const own = shell.display.peek();
+  return own !== undefined && shown.includes(own) ? own : shown[0];
+}
 
 type Selected = { id: string | undefined; set: (id: string | undefined) => void };
 
@@ -24,7 +37,10 @@ function actionsOf(host: HubHost, select: Selected["set"], isLive: (sessionId: s
     // One that fails leaves the meeting unread, and the next look at it asks again.
     markNotesRead: (meetingId) => void source.command("meeting.markNotesRead", { meetingId }),
     conversationNotesSeen: (meetingId) => void source.command("meetingDesk.notesSeen", { meetingId }),
-    openMeetingCard: (meetingId) => void source.command("meetingDesk.openCard", { meetingId }),
+    openMeetingCard: (meetingId) => {
+      const opensOn = cardDisplay(host);
+      void source.command("meetingDesk.openCard", { meetingId, ...(opensOn === undefined ? {} : { opensOn }) });
+    },
     liveElapsedMs: elapsedMs,
     search: async (query) => (await valueOf(source.command("meeting.search", { query }))).hits,
     transcript: async (meetingId, runId) => (await valueOf(source.command("meeting.transcript", { meetingId, ...(runId === undefined ? {} : { runId }) }))).segments,
@@ -98,6 +114,10 @@ function actionsOf(host: HubHost, select: Selected["set"], isLive: (sessionId: s
       return outcome.ok ? outcome.value.path ?? undefined : undefined;
     },
     folders: {
+      exist: async (cwds) => {
+        const outcome = await source.command("folders.exist", { cwds });
+        return outcome.ok ? outcome.value.exist : {};
+      },
       pin: (cwd) => quietly("folders.pin", { cwd }), unpin: (cwd) => quietly("folders.unpin", { cwd }), reorder: (cwds) => quietly("folders.reorderPinned", { cwds }),
       removeRecent: (cwd) => quietly("folders.removeRecent", { cwd }), forgetFrequent: (cwd) => quietly("folders.forgetFrequent", { cwd }),
     },

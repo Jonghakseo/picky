@@ -11,7 +11,8 @@ import type { HitShapes } from "../../../web/desktop/src/page/shell";
 import { displayChange, displaysOf, pagePoint, type DisplayInfo, type Point } from "./geometry";
 import { KeyboardLease, type LeasingWindow } from "./keyboard-lease";
 import type { Log } from "./log";
-import { PageWindow, refusePermissionsOf, type PageAddress, type PageMessages } from "./page-windows";
+import type { PageMessages } from "./page-messages";
+import { PageWindow, refusePermissionsOf, type PageAddress } from "./page-windows";
 import type { Foreground, PointerEvents, PointerHook } from "./pointer";
 import { asArgument } from "./preload/channels";
 

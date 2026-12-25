@@ -303,8 +303,9 @@ export default (check) => {
     assert.match(await panel(page), /^Wed, Dec 23 2:00–3:00 PMDesign reviewRepeatsMinji, SamRecord when it starts/);
     await page.press("$('.hc-switch [role=switch]')");
     assert.deepEqual(await page.evaluate("[asked('calendar.setAutoRecord'), $('.hc-switch [role=switch]').getAttribute('aria-checked')]"), [[["Design review", false]], "false"]);
+    // parity: P11-142
     await page.press(button("Stop Making It a Meeting"));
-    assert.deepEqual(await page.evaluate("[asked('calendar.setSeriesExcluded'), $('.hb-dialog').offsetWidth]"), [[], 390]);
+    assert.deepEqual(await page.evaluate("[asked('calendar.setSeriesExcluded'), $('.hb-dialog').offsetWidth, $('.hb-dialog h2').textContent, [...document.querySelectorAll('.hb-dialog footer button')].map((node) => [node.textContent, node.className.match(/hb-button-(\\w+)/)[1]])]"), [[], 390, "Stop making this recurring event a meeting?", [["Cancel", "secondary"], ["Stop", "primary"]]]);
     await page.press(button("Stop", "$('.hb-dialog')"));
     assert.deepEqual(await page.evaluate("asked('calendar.setSeriesExcluded')"), [["meeting:Design review", "google:weekly", true, "Design review"]]);
     await page.until("the dialog has left", "!document.querySelector('.hb-dialog')");

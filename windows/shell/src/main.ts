@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { release } from "node:os";
 import { join } from "node:path";
-import { app, crashReporter, Menu, nativeImage, nativeTheme, screen, type Tray } from "electron";
+import { app, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, screen, shell, type BrowserWindow, type Tray } from "electron";
 import type { AppSettings } from "@src/features/app-settings/catalog.generated";
 import { AppWindows } from "./app-windows";
 import { CorePage } from "./core-page";
@@ -19,7 +19,8 @@ import { helperPointerHook } from "./native/pointer-helper";
 import { foreground, startPointerHook } from "./native/pointer-standin";
 import { setTitleBarColor } from "./native/win32";
 import { NoticeCenter } from "./notice-center";
-import { newAppPage, PageMessages, refusePermissions } from "./page-windows";
+import { PageMessages } from "./page-messages";
+import { newAppPage, refusePermissions } from "./page-windows";
 import { coreEnvironment, runtimeAt, userFolders } from "./paths";
 import { answerCall } from "./shell-port";
 import { endWith } from "./quit";
@@ -60,7 +61,7 @@ function run(): void {
   log("start", { version: app.getVersion(), electron: process.versions.electron, windows: release(), arch: process.arch, pid: process.pid });
   refusePermissions();
   const state = new StateFile(folders.state, log);
-  const messages = new PageMessages(state, log);
+  const messages = new PageMessages(state, log, { ipc: ipcMain, openExternal: (url) => shell.openExternal(url) });
   const page = new CorePage(log);
   const settings = (): AppSettings | undefined => page.state("settings")?.app?.values as AppSettings | undefined;
   const isDockVisible = (display: string): boolean => settings()?.hudDockVisibilityByDisplayID[display] ?? settings()?.hudDockVisible ?? true;
@@ -108,8 +109,8 @@ function run(): void {
     log,
   });
   const language = (): Language => languageOf(settings());
-  const dialogs = new Dialogs({
-    language,
+  const dialogs = new Dialogs<BrowserWindow>({
+    language, show: (owner, options) => dialog.showOpenDialog(owner, options),
     withOwner: (ask) => {
       const window = windows.focused();
       return window ? ask(window) : hud.withWindow(pointerDisplay(), ask);

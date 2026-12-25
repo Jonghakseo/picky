@@ -1,7 +1,7 @@
 /** What the selected meeting's buttons do: commands with something after them, and the dialogs they open. */
 import { signal } from "@preact/signals";
 import type { JSX } from "preact";
-import { useEffect, useLayoutEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t } from "../../i18n";
 import { confirm } from "../components/modal";
 import { MEETING_DIALOG_WIDTH } from "./constants";
@@ -24,6 +24,12 @@ export function useSelectedMeeting(page: PageState, meeting: MeetingSummary): Se
   const notes = detail?.notes;
   const folders = useMemo(() => signal(data.folders), []);
   useLayoutEffect(() => { folders.value = data.folders; }, [data.folders]);
+
+  const [isHandOffOpening, setHandOffOpening] = useState(false);
+  /** A second press can come before the first one is drawn. */
+  const isAsking = useRef(false);
+  const isGone = useRef(false);
+  useEffect(() => () => { isGone.current = true; }, []);
 
   const [isCalendarConnected, setCalendarConnected] = useState<boolean>();
   const readsCalendar = isActive && tab === "info" && meeting.source !== "virtual";
@@ -85,10 +91,19 @@ export function useSelectedMeeting(page: PageState, meeting: MeetingSummary): Se
       navigator.send({ type: "showConversation" });
       return true;
     },
-    handOff(only) {
-      if (!detail?.actions.some(canHandOff)) return;
+    isHandOffOpening,
+    async handOff(only) {
+      if (isAsking.current || !detail?.actions.some(canHandOff)) return;
       const items = detail.actions;
-      const Sheet = (): JSX.Element => <HandOffSheet items={items} only={only} folders={folders.value} actions={actions} onCancel={close} onConfirm={(numbers, folder) => { close(); void attempt(undefined, () => actions.handOff(id, numbers, folder)); }} />;
+      // It opens on the first folder that is still there.
+      isAsking.current = true;
+      setHandOffOpening(true);
+      const exist = folders.value ? await actions.folders.exist(Object.values(folders.value).flat()) : {};
+      // Another meeting was chosen meanwhile.
+      isAsking.current = false;
+      if (isGone.current) return;
+      setHandOffOpening(false);
+      const Sheet = (): JSX.Element => <HandOffSheet items={items} only={only} folders={folders.value} exist={exist} actions={actions} onCancel={close} onConfirm={(numbers, folder) => { close(); void attempt(undefined, () => actions.handOff(id, numbers, folder)); }} />;
       show(MEETING_DIALOG_WIDTH.handOff, t("meeting.handoff.title"), () => <Sheet />);
     },
     editTime(start) {

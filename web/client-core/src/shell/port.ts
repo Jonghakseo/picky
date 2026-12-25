@@ -56,6 +56,8 @@ export interface ShellPort {
   chooseFolder(options: { startIn?: string; use?: FolderUse }): Promise<string | null>;
   /** The system's dialog for one file, offering files with these extensions. Null when the user closed it. */
   chooseFile(options: { extensions: string[]; startIn?: string }): Promise<string | null>;
+  /** The same dialog for several files at once, which says what they are chosen for. Empty when the user closed it, or when one is open already. */
+  chooseFiles(options: { extensions: string[]; use: "meetingImport" }): Promise<string[]>;
   readClipboardText(): Promise<string>;
   writeClipboardText(text: string): Promise<void>;
   /** The system's warning sound: what was asked for cannot be done here. */

@@ -37,7 +37,6 @@ export default (check) => {
     await page.until("a scroll closes it", "!$('.hb-popover')");
   });
 
-  // parity: P11-083
   check("parts: a menu is as wide as its words, and its submenu opens beside the row", PARTS, async (page) => {
     await page.press("$('#menu-button')");
     const [menu, wide] = await page.evaluate("[box('.hb-menu'), Math.max(...[...document.querySelectorAll('.hb-menu-row')].map((node) => node.scrollWidth))]");
@@ -68,7 +67,6 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[$('.hb-menu'), focused(), asked('press')]"), [null, "menu-button", []]);
   });
 
-  // parity: P11-041
   check("parts: a right click opens the menu at the pointer, and inside the window", PARTS, async (page) => {
     const right = async (at) => {
       for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, ...at, button: "right", clickCount: 1 });
@@ -151,7 +149,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[$('#points').offsetHeight, $('#points').value.length, asked('press')]"), [96 + 16, 8, []]);
   });
 
-  // parity: P11-141
+  // parity: P11-144
   check("parts: a month opens on its day, turns, and leaves out what cannot be picked", PARTS, async (page) => {
     await page.press("$('.hb-day-button')");
     const at = () => page.evaluate("document.activeElement.getAttribute('aria-label')");

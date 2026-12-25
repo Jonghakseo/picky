@@ -29,7 +29,7 @@ it("a meeting setting shows at once, and goes back with an error when the Host r
   expect(source.sent.map(({ args }) => args)).toEqual([{ briefingLeadMinutes: 30 }, { detectCalls: false }]);
 });
 
-// parity: P17-197
+// parity: P17-197, P11-116
 it("the player is there once the chosen meeting's own recording is open, and not for another's", async () => {
   const source = new RecordedSource({});
   let chosen: string | undefined = "a";
@@ -44,7 +44,7 @@ it("the player is there once the chosen meeting's own recording is open, and not
   port.play();
   port.seek(5_000);
   port.stop();
-  expect(source.sent).toEqual([{ name: "meetingPlayback.load", args: { meetingId: "a" } }, { name: "meetingPlayback.play", args: {} }, { name: "meetingPlayback.seek", args: { ms: 5_000 } }, { name: "meetingPlayback.pause", args: {} }]);
+  expect(source.sent).toEqual([{ name: "meetingPlayback.load", args: { meetingId: "a" } }, { name: "meetingPlayback.play", args: {} }, { name: "meetingPlayback.seek", args: { ms: 5_000 } }, { name: "meetingPlayback.stop", args: {} }]);
   chosen = "b";
   source.set("meetingPlayback", { ...open, isPlaying: true });
   expect(port.state.value.isReady).toBe(false);

@@ -71,7 +71,9 @@ export interface SelectedMeeting {
   leftTranscript: () => void;
   setSpeakerCount: (count: number) => void;
   ask: (question: string) => Promise<boolean>;
-  handOff: (only?: number) => void;
+  handOff: (only?: number) => void | Promise<void>;
+  /** The sheet waits to hear which folders are still there. */
+  isHandOffOpening: boolean;
   editTime: (start?: number) => void;
   editAttendees: () => void;
   editLocation: () => void;

@@ -4,7 +4,7 @@ import type { ShellPort } from "../../../web/client-core/src/shell/port";
 import { isExternalUrl, openInItsApp, requireFile } from "./links";
 import { permissionPort } from "./permissions";
 
-export const systemPort: Omit<ShellPort, "openWindow" | "showNotice" | "withdrawNotice" | "chooseFolder" | "chooseFile"> = {
+export const systemPort: Omit<ShellPort, "openWindow" | "showNotice" | "withdrawNotice" | "chooseFolder" | "chooseFile" | "chooseFiles"> = {
   openUrl: async (url) => {
     if (!isExternalUrl(url)) throw new Error("Only http and https addresses are opened.");
     await shell.openExternal(url);

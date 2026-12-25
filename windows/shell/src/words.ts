@@ -11,6 +11,8 @@ export const WORDS = {
   folderTitle: { key: "hud.folderPicker.title", en: "Choose a Working Folder", ko: "작업 폴더 선택" },
   newPickle: { key: "hud.folderPicker.start", en: "Start", ko: "시작" },
   continuePickle: { key: "hud.workingFolder.panel.prompt", en: "Continue", ko: "이어가기" },
+  importTitle: { key: "hub.meetings.import.panel.title", en: "Import File", ko: "파일 가져오기" },
+  importPrompt: { key: "hub.meetings.import.panel.prompt", en: "Import", ko: "가져오기" },
   quit: { key: "common.quit", en: "Quit", ko: "종료" },
   restart: { key: "common.restart", en: "Restart", ko: "재시작" },
 } as const;

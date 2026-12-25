@@ -5,6 +5,7 @@ import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, Spinner } from "../../components/buttons";
 import { HubTextArea } from "../../components/fields";
+import { HubMiddleCut } from "../../components/fit";
 import { HubMarkdown } from "../../markdown/HubMarkdown";
 import { useMeetings, useSelected } from "../context";
 import { canReadAgain, canRemove, hasUserText, isTooLong, materialFailure, materialMeta, symbolOf } from "../model/materials";
@@ -47,7 +48,7 @@ function Row({ material }: { material: MeetingMaterial }): JSX.Element {
     <>
       <Icon name={symbolOf(material)} size={13} />
       <span class="hm-material-text">
-        <span class="hm-material-title">{material.title}</span>
+        <HubMiddleCut lines={2} class="hm-material-title" text={material.title} />
         <span class="hm-material-meta">{materialMeta(material, Date.now())}</span>
         {state === "failed" && <span class="hm-material-failure"><Icon name="exclamationmark.triangle.fill" size={10} />{materialFailure(material)}</span>}
       </span>

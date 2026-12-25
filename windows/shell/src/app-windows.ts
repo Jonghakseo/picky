@@ -14,7 +14,8 @@ import { colorRef } from "../../../web/desktop/src/page/window-colors";
 import { firstWindowFrame, HISTORY_WINDOW, REPORT_WINDOW, reportWindowFrame } from "../../../web/ui/src/hud-panels/model/window-frame";
 import { centered, displaysOf, restoredFrame, type Rect, type Size } from "./geometry";
 import type { Log } from "./log";
-import type { PageAddress, PageMessages, PageWindow, PageWindowOptions } from "./page-windows";
+import type { PageMessages } from "./page-messages";
+import type { PageAddress, PageWindow, PageWindowOptions } from "./page-windows";
 import { asArgument } from "./preload/channels";
 import type { StateFile } from "./state-file";
 

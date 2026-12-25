@@ -1,46 +1,57 @@
 /** The system's file and folder dialogs, one at a time. A second request brings the open one to the front (P05-164). */
-import { dialog, type BrowserWindow, type OpenDialogOptions } from "electron";
+import type { OpenDialogOptions } from "electron";
 import type { ShellPort } from "../../../web/client-core/src/shell/port";
 import { words, type Language } from "./words";
 
-export interface DialogsOptions {
+export interface DialogsOptions<Owner> {
   language(): Language;
+  /** The system's dialog on top of `owner` (Electron's `dialog.showOpenDialog`). */
+  show(owner: Owner, options: OpenDialogOptions): Promise<{ filePaths: string[] }>;
   /** Runs `ask` with the window the dialog belongs to in front; undefined when there is none. */
-  withOwner(ask: (owner: BrowserWindow) => Promise<string | null>): Promise<string | null | undefined>;
+  withOwner(ask: (owner: Owner) => Promise<string[]>): Promise<string[] | undefined>;
 }
 
-export class Dialogs implements Pick<ShellPort, "chooseFolder" | "chooseFile"> {
-  private owner?: BrowserWindow;
+const only = (extensions: string[]): OpenDialogOptions["filters"] => [{ name: extensions.map((extension) => `*.${extension}`).join(", "), extensions }];
+
+export class Dialogs<Owner extends { focus(): void }> implements Pick<ShellPort, "chooseFolder" | "chooseFile" | "chooseFiles"> {
+  private owner?: Owner;
   private isOpen = false;
 
-  constructor(private readonly options: DialogsOptions) {}
+  constructor(private readonly options: DialogsOptions<Owner>) {}
 
-  chooseFolder: ShellPort["chooseFolder"] = ({ startIn, use }) => {
+  chooseFolder: ShellPort["chooseFolder"] = async ({ startIn, use }) => {
     const say = words(this.options.language());
-    return this.ask({
+    const [folder] = await this.ask({
       title: say("folderTitle"),
       ...(use ? { buttonLabel: say(use) } : {}),
       ...(startIn ? { defaultPath: startIn } : {}),
       properties: ["openDirectory", "createDirectory"],
     });
+    return folder ?? null;
   };
 
-  chooseFile: ShellPort["chooseFile"] = ({ extensions, startIn }) =>
-    this.ask({ properties: ["openFile"], ...(startIn ? { defaultPath: startIn } : {}), filters: [{ name: extensions.map((extension) => `*.${extension}`).join(", "), extensions }] });
+  chooseFile: ShellPort["chooseFile"] = async ({ extensions, startIn }) =>
+    (await this.ask({ properties: ["openFile"], ...(startIn ? { defaultPath: startIn } : {}), filters: only(extensions) }))[0] ?? null;
 
-  private async ask(options: OpenDialogOptions): Promise<string | null> {
+  /** Recordings and transcripts for the Hub's meetings (`presentImportPanel`). */
+  chooseFiles: ShellPort["chooseFiles"] = ({ extensions }) => {
+    const say = words(this.options.language());
+    return this.ask({ title: say("importTitle"), buttonLabel: say("importPrompt"), properties: ["openFile", "multiSelections"], filters: only(extensions) });
+  };
+
+  private async ask(options: OpenDialogOptions): Promise<string[]> {
     if (this.isOpen) {
       // Windows hands the focus of a window that waits for its dialog on to the dialog.
       this.owner?.focus();
-      return null;
+      return [];
     }
     this.isOpen = true;
     try {
       const chosen = await this.options.withOwner(async (owner) => {
         this.owner = owner;
-        return (await dialog.showOpenDialog(owner, options)).filePaths[0] ?? null;
+        return (await this.options.show(owner, options)).filePaths;
       });
-      return chosen ?? null;
+      return chosen ?? [];
     } finally {
       this.isOpen = false;
       this.owner = undefined;

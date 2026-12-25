@@ -444,7 +444,7 @@ describe("a saved recording", () => {
     return { world, player: world.side.playback, calls: world.ports.calls };
   };
 
-  // parity: P11-117, P17-196, P17-197
+  // parity: P17-196, P17-197
   it("is one recording as long as its longer track, there once it is open, and nothing when nothing opens", async () => {
     const world = new MeetingWorld();
     world.ports.lengths = { "/a/mic.m4a": 60_000, "/a/system.m4a": 62_000 };
@@ -458,7 +458,7 @@ describe("a saved recording", () => {
     expect(world.side.playback.view.isReady).toBe(false);
   });
 
-  // parity: P17-198, P17-199, P11-117
+  // parity: P17-198, P17-199
   it("plays, pauses, and seeks inside itself, and starts over from its end", async () => {
     const { world, player, calls } = await opened();
     player.play();
@@ -519,7 +519,6 @@ describe("a call in another app", () => {
   });
 });
 
-// parity: P11-049
 it("a file to import is described by the recording itself, else by the earlier of the file's dates", async () => {
   const folder = await mkdtemp(join(tmpdir(), "picky-import-"));
   const [talk, note] = [join(folder, "talk.m4a"), join(folder, "note.txt")];
@@ -531,5 +530,9 @@ it("a file to import is described by the recording itself, else by the earlier o
   world.ports.recordedAt = "2019-01-01T00:00:00.000Z";
   expect((await world.side.inspect(talk)).recordedAt).toBe("2019-01-01T00:00:00.000Z");
   expect(await world.side.inspect(note)).toEqual({ path: note, name: "note.txt", bytes: 5 });
+  // Nothing here can open it: its date still finds the event it belongs to.
+  world.ports.lengths = {};
+  world.ports.recordedAt = undefined;
+  expect(await world.side.inspect(talk)).toEqual({ path: talk, name: "talk.m4a", bytes: 5, recordedAt: "2020-05-01T00:00:00.000Z" });
   await rm(folder, { recursive: true });
 });

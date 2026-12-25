@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { mergeMemo } from "@src/domain/meeting-memo";
 import { setLocale } from "../../i18n";
 import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
-import { actionReason, canHandOff, canRemoveAction, confirmTitle, folderNames, folderSections, initialFolder, initiallyChecked, ownerTag, reordered, trailingOf } from "./model/actions";
+import { actionReason, canHandOff, canRemoveAction, confirmTitle, existingFolders, folderNames, folderSections, initialFolder, initiallyChecked, ownerTag, reordered, trailingOf } from "./model/actions";
 import { documentsPreview, documentsStartOpen, memoChange, previewLine } from "./model/documents";
 import { changesVoice, documentSaved, foldChosen, isRewriting, materialsChanged, meetingSelected, namingFailed, NO_FOLLOW_UP, offeredDocument, settled, summarizedAgain, transcriptLeft, voiceNamed } from "./model/follow-up";
 import { canReadAgain, canRemove, hasUserText, isTooLong, materialFailure, materialMeta, sourceOf, symbolOf, unreadCount } from "./model/materials";
@@ -95,8 +95,11 @@ describe("the offer to write the notes again", () => {
 describe("materials", () => {
   // parity: P11-100
   it("are named by their link's host", () => {
-    const names = ["https://www.notion.so/a", "https://orbit.slack.com/a", "https://github.com/a/b/pull/1", "https://a.atlassian.net/browse/P-1", "https://a.atlassian.net/wiki/spaces/P", "https://docs.google.com/d", "https://www.example.co.kr/a", "https://notnotion.so/a"].map((url) => sourceOf(material({ url }))?.name);
-    expect(names).toEqual(["Notion", "Slack", "GitHub", "Jira", "Confluence", "Google Docs", "example.co.kr", "notnotion.so"]);
+    const names = ["https://www.notion.so/a", "https://orbit.slack.com/a", "https://github.com/a/b/pull/1", "https://a.atlassian.net/browse/P-1", "https://a.atlassian.net/wiki/spaces/P", "https://docs.google.com/d", "https://www.example.co.kr/a", "https://notnotion.so/a", "https://team.notion.site/a", "https://linear.app/a", "https://drive.google.com/a", "https://www.figma.com/a"].map((url) => Object.values(sourceOf(material({ url }))!));
+    expect(names).toEqual([
+      ["Notion", "doc.text"], ["Slack", "bubble.left.and.bubble.right"], ["GitHub", "chevron.left.forwardslash.chevron.right"], ["Jira", "checklist"], ["Confluence", "doc.text"], ["Google Docs", "doc.text"], ["example.co.kr", "globe"], ["notnotion.so", "globe"],
+      ["Notion", "doc.text"], ["Linear", "checklist"], ["Google Drive", "folder"], ["Figma", "square.on.circle"],
+    ]);
     const { url: _, ...text } = material({ origin: "added", textBy: "user" });
     expect([symbolOf(material({ url: "https://www.notion.so/a", state: "reading" })), symbolOf(material({ url: "https://www.notion.so/a" })), symbolOf(text), sourceOf(text)]).toEqual(["link", "doc.text", "text.alignleft", undefined]);
   });
@@ -109,12 +112,15 @@ describe("materials", () => {
       .toEqual([`Notion \u00b7 Link in Memo \u00b7 Read ${time}`, `Notion \u00b7 Link in Memo \u00b7 Read Nov 4 ${time}`, `Notion \u00b7 Your text \u00b7 Added ${time}`, "Notion \u00b7 Link in Context"]);
   });
 
-  // parity: P11-101, P11-104
+  // parity: P11-104
   it("offer what their origin and author allow", () => {
     expect((["memo", "context", "added", "briefing"] as const).map((origin) => canRemove(material({ origin })))).toEqual([false, false, true, true]);
     expect([canReadAgain(material()), canReadAgain(material({ state: "failed" })), canReadAgain(material({ state: "reading" })), canReadAgain(material({ textBy: "user" }))]).toEqual([true, true, false, false]);
     expect([hasUserText(material({ textBy: "user" })), hasUserText(material())]).toEqual([true, false]);
-    expect(new Set((["noTool", "noAccess", "notFound", "timedOut", "failed"] as const).map((failure) => materialFailure(material({ failure })))).size).toBe(5);
+    // parity: P11-101
+    expect((["noTool", "noAccess", "notFound", "timedOut", "failed"] as const).map((failure) => materialFailure(material({ failure })))).toEqual([
+      "Couldn't read it. No connected tool opens this kind of link.", "Couldn't read it. It needs a sign-in or a permission.", "Couldn't read it. Nothing is at this link.", "Couldn't read it. It took too long.", "Couldn't read it.",
+    ]);
   });
 
   // parity: P11-087, P11-105
@@ -151,6 +157,9 @@ describe("action items", () => {
     expect(folderSections({ pinned: ["a"], frequent: many, recent: many })).toEqual({ pinned: ["a"], frequent: ["b", "c", "d"], recent: ["e", "f", "g"] });
     expect(folderSections({ pinned: [], frequent: [], recent: many }).recent).toHaveLength(5);
     expect([initialFolder({ pinned: ["p"], frequent: ["f"], recent: ["r"] }), initialFolder({ pinned: [], frequent: ["f"], recent: ["r"] }), initialFolder(undefined)]).toEqual(["p", "r", undefined]);
+    // Folders that are gone leave their places to others.
+    const left = existingFolders({ pinned: ["p", "a"], frequent: many, recent: many }, { p: false, a: true, c: false, e: false, f: true });
+    expect([folderSections(left), initialFolder(left), initialFolder(existingFolders({ pinned: ["p"], frequent: ["f"], recent: ["r"] }, { p: false, r: false })), initialFolder({ pinned: ["unknown", "a"], frequent: [], recent: [] }, { a: true })]).toEqual([{ pinned: ["a"], frequent: ["b", "d", "f"], recent: ["g", "h", "i"] }, "a", undefined, "a"]);
     expect([reordered(["a", "b", "c"], "a", "c"), reordered(["a", "b", "c"], "c", "a"), reordered(["a"], "a", "z")]).toEqual([["b", "c", "a"], ["c", "a", "b"], ["a"]]);
     expect([folderNames("/Users/me/work/shop"), folderNames("C:\\Users\\me\\shop\\")]).toEqual([{ name: "shop", parent: "~/work" }, { name: "shop", parent: "~" }]);
   });

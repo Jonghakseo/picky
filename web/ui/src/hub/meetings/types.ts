@@ -23,7 +23,7 @@ export interface RememberedTalk {
   mode: MeetingTalkMode;
 }
 
-/** A folder list of the dock. Only folders that exist. */
+/** The folder lists of the dock, also with folders that are gone since (`folders.exist` tells). */
 export interface HandOffFolders {
   pinned: readonly string[];
   frequent: readonly string[];
@@ -103,6 +103,7 @@ export interface PlaybackPort {
   play: () => void;
   pause: () => void;
   seek: (ms: number) => void;
+  /** The tab is left: silence, and the beginning when it is opened again. */
   stop: () => void;
 }
 
@@ -167,5 +168,5 @@ export interface MeetingsActions {
   copyText: (text: string) => void;
   openLink: (url: string) => void;
   chooseFolder: () => Promise<string | undefined>;
-  folders: { pin: (folder: string) => void; unpin: (folder: string) => void; reorder: (folders: string[]) => void; removeRecent: (folder: string) => void; forgetFrequent: (folder: string) => void };
+  folders: { /** False for a folder that is gone. One it does not name is unknown and still offered. */ exist: (folders: string[]) => Promise<Readonly<Record<string, boolean>>>; pin: (folder: string) => void; unpin: (folder: string) => void; reorder: (folders: string[]) => void; removeRecent: (folder: string) => void; forgetFrequent: (folder: string) => void };
 }

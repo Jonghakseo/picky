@@ -148,7 +148,7 @@ export function TranscriptTab(): JSX.Element {
       {isRewriting && meeting.status === "summarizing" && <RewritingLine />}
       {notice && <p class="hm-speaker-notice"><Icon name="info.circle" size={11} />{t(notice)}</p>}
       <div class="hm-lines" ref={lines} data-stacked={isCompact || isVirtual(meeting) || undefined} style={{ "--hm-clock": JSON.stringify(clockSample(longest)), "--hm-find-least": px(hubTokens.meetingTranscript.narrowestFindField) }}>
-        {loaded.state === "loading" && <p class="hm-working" role="status"><Spinner size={14} />{t("hub.meetings.transcript.loading")}</p>}
+        {loaded.state === "loading" && <p class="hm-working hb-tone-tertiary" role="status"><Spinner size={14} />{t("hub.meetings.transcript.loading")}</p>}
         {loaded.state === "failed" && <HubInlineStatus tone="error" message={t("hub.meetings.transcript.loadFailed")} action={{ title: t("hub.meetings.transcript.retry"), onPress: retry }} />}
         {/* Lines that are all unclear are lines: the switch above has them. */}
         {loaded.state === "loaded" && all.length === 0 && <p class="hm-empty-note">{t("hub.meetings.transcript.none")}</p>}

@@ -85,7 +85,7 @@ export function changeMeeting(id: string, part: Partial<MeetingSummary>, full: P
 }
 
 /** What the next command answers: a refusal, or a wait until `release`. */
-export const host: { refusal?: string; isHolding: boolean; release: () => void; files: string[]; calendar: "listed" | "notConnected" | "failed" } = { isHolding: false, release: () => undefined, files: [], calendar: "listed" };
+export const host: { refusal?: string; isHolding: boolean; release: () => void; files: string[]; /** Folders that were deleted. */ gone: string[]; calendar: "listed" | "notConnected" | "failed"; /** The lines of every transcript, in place of its own. */ lines?: MeetingSegment[] } = { isHolding: false, release: () => undefined, files: [], gone: [], calendar: "listed" };
 async function answer(run?: () => void): Promise<void> {
   if (host.isHolding) await new Promise<void>((resolve) => { host.release = resolve; });
   if (host.refusal) throw { code: host.refusal, message: "raw words of the Host" };
@@ -108,7 +108,7 @@ export const meetingsActions = recorded<MeetingsActions>({
   },
   markNotesRead: (id) => changeMeeting(id, { notesUnread: false }), conversationNotesSeen: () => undefined,
   search: async (query) => { await answer(); return lines.filter(({ text }) => text.toLowerCase().includes(query.toLowerCase())).map((segment) => ({ meetingId: "price", meetingTitle: price.title, runId: "run-0", segment })); },
-  transcript: async (id) => { await answer(); return id === "price" ? lines : id === "talk" ? [{ startMs: 2_000, endMs: 9_000, voice: 1, text: "What is your evidence?" }, { startMs: 11_000, endMs: 19_000, speaker: "me", text: "Eight of ten put integrations first." }] : []; },
+  transcript: async (id) => { await answer(); return host.lines ?? (id === "price" ? lines : id === "talk" ? [{ startMs: 2_000, endMs: 9_000, voice: 1, text: "What is your evidence?" }, { startMs: 11_000, endMs: 19_000, speaker: "me", text: "Eight of ten put integrations first." }] : []); },
   calendarEvents: async (from) => {
     if (host.calendar === "failed") throw { code: "timedOut" };
     if (host.calendar === "notConnected") return { state: "notConnected", events: [] };
@@ -137,7 +137,7 @@ export const meetingsActions = recorded<MeetingsActions>({
   savePersona: (input, id) => answer(() => { const { personas } = meetings.value; const next = { ...persona(id ?? `p${personas.length}`, input.name, input.description), ...input } as MeetingPersona; change({ personas: id ? personas.map((one) => (one.id === id ? next : one)) : [...personas, next] }); }),
   deletePersona: (id) => answer(() => change({ personas: meetings.value.personas.filter((one) => one.id !== id) })), remember: (remembered) => change({ remembered }), ask: () => answer(),
   openMeetingCard: () => undefined, openPickle: () => undefined, canOpenPickle: (session) => session !== "s-gone", copyText: () => undefined, openLink: () => undefined, chooseFolder: async () => "/Users/me/elsewhere",
-  folders: { pin: (folder) => change({ folders: { ...meetings.value.folders!, pinned: [...meetings.value.folders!.pinned, folder] } }), unpin: (folder) => change({ folders: { ...meetings.value.folders!, pinned: meetings.value.folders!.pinned.filter((one) => one !== folder) } }), reorder: (pinned) => change({ folders: { ...meetings.value.folders!, pinned } }), removeRecent: () => undefined, forgetFrequent: () => undefined },
+  folders: { exist: async (folders) => { if (host.isHolding) await answer(); return Object.fromEntries(folders.map((folder) => [folder, !host.gone.includes(folder)])); }, pin: (folder) => change({ folders: { ...meetings.value.folders!, pinned: [...meetings.value.folders!.pinned, folder] } }), unpin: (folder) => change({ folders: { ...meetings.value.folders!, pinned: meetings.value.folders!.pinned.filter((one) => one !== folder) } }), reorder: (pinned) => change({ folders: { ...meetings.value.folders!, pinned } }), removeRecent: () => undefined, forgetFrequent: () => undefined },
 });
 
 const player = signal<PlaybackState>({ isReady: false, isPlaying: false, positionMs: 0, durationMs: 0 });
@@ -145,6 +145,6 @@ const tick = (part: Partial<PlaybackState>): void => { player.value = { ...playe
 /** Makes no sound: what the page asks for shows at once. */
 export const playback: PlaybackPort = {
   state: player,
-  ...recorded<Omit<PlaybackPort, "state">>({ load: (paths) => tick({ isReady: paths.length > 0, isPlaying: false, positionMs: 0, durationMs: paths.length > 0 ? LENGTH : 0 }), play: () => tick({ isPlaying: true }), pause: () => tick({ isPlaying: false }), seek: (positionMs) => tick({ positionMs }), stop: () => tick({ isPlaying: false }) }, "player."),
+  ...recorded<Omit<PlaybackPort, "state">>({ load: (paths) => tick({ isReady: paths.length > 0, isPlaying: false, positionMs: 0, durationMs: paths.length > 0 ? LENGTH : 0 }), play: () => tick({ isPlaying: true }), pause: () => tick({ isPlaying: false }), seek: (positionMs) => tick({ positionMs }), stop: () => tick({ isReady: false, isPlaying: false, positionMs: 0, durationMs: 0 }) }, "player."),
 };
 export { player };

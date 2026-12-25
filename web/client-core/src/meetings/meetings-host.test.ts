@@ -1,5 +1,6 @@
 /** Meetings through the whole of client-core on a scripted Host (PickyMeetingStoreTests, PickyMeetingHUDControllerTests). */
 import { describe, expect, it } from "vitest";
+import { IMPORT_EXTENSIONS, TEXT_IMPORT_EXTENSIONS } from "@src/host/meeting-folders";
 import type { InProcessPage } from "../bridge/in-process";
 import { fakeHost, listed, run, settled, startCore, state } from "../testing/core-page";
 import { until, type FakeHost } from "../testing/fake-host";
@@ -24,7 +25,7 @@ const desk = (page: InProcessPage) => state(page, "meetingDesk");
 const capabilities = (host: FakeHost) => host.commandsOf("registerAppCapabilities").at(-1)!.capabilities as string[];
 
 describe("the worker", () => {
-  // parity: P17-176, P23-257
+  // parity: P17-176, P23-257, P11-080
   it("is offered to the Host only with a helper that records, so that no request comes before it can be done", async () => {
     const { host, page } = await started();
     expect([capabilities(host).includes("meetingWorker"), state(page, "meetingLive").canRecord]).toEqual([false, false]);
@@ -56,8 +57,43 @@ describe("the worker", () => {
   });
 });
 
+describe("files to import", () => {
+  it("are chosen together, from everything the Host can import and nothing else", async () => {
+    const { page, shell } = await started();
+    shell.files = ["C:\\talk.m4a", "C:\\notes.srt"];
+    expect(await run(page, "meeting.chooseFiles", {})).toEqual({ paths: ["C:\\talk.m4a", "C:\\notes.srt"] });
+    const [name, { extensions, use }] = shell.calls.at(-1) as [string, { extensions: string[]; use: string }];
+    expect([name, use, [...extensions].sort()]).toEqual(["chooseFiles", "meetingImport", [...IMPORT_EXTENSIONS, ...TEXT_IMPORT_EXTENSIONS].sort()]);
+    shell.files = [];
+    expect(await run(page, "meeting.chooseFiles", {})).toEqual({ paths: [] });
+  });
+});
+
+describe("a saved recording", () => {
+  // parity: P11-120
+  it("falls silent when its transcript is left, and starts at the beginning when it is opened again", async () => {
+    const { host, page } = await started();
+    const { native, ports } = new MeetingWorld();
+    ports.lengths = { "/a/mic.m4a": 60_000 };
+    page.core.nativeEvents.attach(native);
+    await until("it is the worker", () => capabilities(host).includes("meetingWorker") && page.client.state("connection")?.status === "connected");
+    host.answer = (command, reply) => {
+      if (command.type === "getMeeting") reply({ type: "meetingCommandResult", commandId: command.id, meeting: { ...meeting("a"), audio: [{ role: "mic", path: "/a/mic.m4a", bytes: 1 }], folder: "/a", actions: [], runs: [], materials: [] } });
+      return undefined;
+    };
+    await run(page, "meetingPlayback.load", { meetingId: "a" });
+    await run(page, "meetingPlayback.seek", { ms: 12_000 });
+    await run(page, "meetingPlayback.play", {});
+    expect(state(page, "meetingPlayback")).toMatchObject({ isPlaying: true, positionMs: 12_000 });
+    await run(page, "meetingPlayback.stop", {});
+    expect([state(page, "meetingPlayback").isPlaying, ports.calls.at(-1)]).toEqual([false, "close files"]);
+    await run(page, "meetingPlayback.load", { meetingId: "a" });
+    expect(state(page, "meetingPlayback")).toMatchObject({ meetingId: "a", isReady: true, isPlaying: false, positionMs: 0 });
+  });
+});
+
 describe("the desk", () => {
-  // parity: P17-126, P17-127
+  // parity: P17-126, P17-127, P11-017
   it("remembers which meetings it saw at work, for every page, and not across the Host's own past", async () => {
     const { host, page } = await started();
     list(host, meeting("old"), meeting("a", { status: "recording" }), meeting("again", { status: "summarizing", hasNotes: true }));
@@ -77,7 +113,7 @@ describe("the desk", () => {
     expect(desk(page)).toMatchObject({ continued: [], observed: ["t"] });
   });
 
-  // parity: P17-134, P08-129
+  // parity: P17-134, P08-129, P11-068
   it("has one card, which moves to the display that asks, and closes with its meeting", async () => {
     const { host, page } = await started();
     list(host, meeting("a"), meeting("b"));
@@ -87,6 +123,14 @@ describe("the desk", () => {
     expect(desk(page).card).toEqual({ meetingId: "a", display: "right" });
     await run(page, "meetingDesk.openCard", { meetingId: "b" });
     expect(desk(page).card).toEqual({ meetingId: "b", display: "right" });
+    // The Hub's button leaves an open card on its display, also for another meeting. Only a dock takes it to itself.
+    await run(page, "meetingDesk.openCard", { meetingId: "b", opensOn: "hub" });
+    expect(desk(page).card).toEqual({ meetingId: "b", display: "right" });
+    await run(page, "meetingDesk.openCard", { meetingId: "a", opensOn: "hub" });
+    expect(desk(page).card).toEqual({ meetingId: "a", display: "right" });
+    await run(page, "meetingDesk.closeCard", {});
+    await run(page, "meetingDesk.openCard", { meetingId: "b", opensOn: "hub" });
+    expect(desk(page).card).toEqual({ meetingId: "b", display: "hub" });
     list(host, meeting("a"), meeting("b", { status: "failed" }));
     await until("it closed", () => desk(page).card === null);
   });

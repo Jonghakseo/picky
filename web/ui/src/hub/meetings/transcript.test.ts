@@ -44,7 +44,6 @@ describe("lines", () => {
     expect([unclearCount(lines), listedSegments(lines, false).length, listedSegments(lines, true)]).toEqual([1, 2, lines]);
   });
 
-  // parity: P11-123
   it("are found by the time a link names", () => {
     expect([lineAt(LINES, 5_000), lineAt(LINES, 12_000), lineAt(LINES, 0)]).toEqual([1, 1, undefined]);
     expect([longestPosition(3_000, LINES), longestPosition(50_000, LINES), longestPosition(undefined, [])]).toEqual([24_000, 50_000, 0]);
@@ -109,7 +108,7 @@ describe("the dialogs of the Info tab", () => {
 describe("importing", () => {
   const file = (part = {}) => ({ path: "/tmp/a.m4a", name: "a.m4a", bytes: 42_000_000, durationMs: 2_640_000, recordedAt: iso(at(-1, 17, 2)), ...part });
 
-  // parity: P11-044, P11-046
+  // parity: P11-046
   it("takes audio, video and text transcripts", () => {
     expect(["a.m4a", "a.mp3", "a.wav", "a.flac", "a.mp4", "a.MOV", "a.txt", "a.md", "a.SRT", "a.vtt", "C:\\x\\a.webm"].every(isImportable)).toBe(true);
     expect(["a.pdf", "a", "a.png", "a.docx", "/a.mp3/x"].some(isImportable)).toBe(false);

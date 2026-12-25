@@ -1,0 +1,4 @@
+{
+  "$comment": "The recognizer of this computer among the transcribers of a meeting. On the Mac the name is in the code (PickyHubMeetingsPresentation.transcriberName), not in Localizable.xcstrings; Windows has its own (../windows/strings.json).",
+  "hub.meetings.transcriber.apple": { "ko": "Apple", "en": "Apple" }
+}

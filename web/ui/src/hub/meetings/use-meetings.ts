@@ -8,7 +8,7 @@ import { SEARCH_PAUSE_MS } from "./constants";
 import type { BusyKey, DetailTab, MeetingsContext, Search, TranscriptFocus } from "./context";
 import { errorMessage } from "./model/failure";
 import { documentSaved, materialsChanged, meetingSelected, NO_FOLLOW_UP, settled, type FollowUp } from "./model/follow-up";
-import { briefingOf, sections } from "./model/list";
+import { briefingOf, hasUnreadNotes, sections } from "./model/list";
 import type { MeetingDetail, MeetingsActions, MeetingsData, MeetingSummary, PlaybackPort } from "./types";
 
 export interface Notice {
@@ -105,7 +105,7 @@ export function useMeetingsPage({ isActive, isCompact, navigator, modals, data, 
     if (meetings && !selected) select(sections(meetings, Date.now())[0]?.meetings[0]?.id);
   }, [isActive, request, meetings]);
 
-  const unread = isActive && selected?.notesUnread ? selected.id : undefined;
+  const unread = isActive && selected && hasUnreadNotes(selected) ? selected.id : undefined;
   useEffect(() => { if (unread !== undefined) actions.markNotesRead(unread); }, [unread]);
   // Notes written again keep their read state, so the dock is told apart from it.
   const conversation = isActive && selected?.source === "virtual" && selected.status === "ready" ? selected.id : undefined;

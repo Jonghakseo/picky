@@ -46,7 +46,7 @@ const cronJobs = (jobs: object[], part: object = {}) => ({ type: "cronJobsSnapsh
 const result = (part: object) => ({ type: "meetingCommandResult", ...part });
 
 describe("the meetings topic", () => {
-  // parity: P11-014, P11-056, P11-174, P23-280, P17-162, P17-163
+  // parity: P11-014, P11-174, P23-280, P17-162, P17-163
   it("tells an empty list from one that has not come, and follows the Host's list, settings, and personas", async () => {
     const { host, page } = await started();
     expect(host.commandsOf("registerAppCapabilities")[0]!.capabilities).toContain("meetings");
@@ -54,6 +54,10 @@ describe("the meetings topic", () => {
     host.broadcast(listOf(2, [meeting("a"), meeting("b", { notesUnread: true })], { personas: [{ id: "p", name: "Devil" }] }));
     await until("it came", () => state(page, "meetings").loaded);
     expect(state(page, "meetings")).toMatchObject({ meetings: { items: [{ id: "a" }, { id: "b" }], more: 0 }, unreadNotes: 1, settings: SETTINGS, personas: [{ name: "Devil" }] });
+    // Notes that are written again are not there to be read, whatever the Host still marks.
+    host.broadcast(listOf(3, [meeting("a", { status: "summarizing", notesUnread: true }), meeting("b", { status: "failed", notesUnread: true })]));
+    await until("they are being written", () => state(page, "meetings").meetings.items[0]?.status === "summarizing");
+    expect(state(page, "meetings").unreadNotes).toBe(0);
     host.broadcast(listOf(1, []));
     await settled(page);
     expect(state(page, "meetings").meetings.items).toHaveLength(2);

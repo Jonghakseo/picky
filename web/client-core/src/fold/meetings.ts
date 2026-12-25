@@ -34,7 +34,7 @@ export class Meetings {
   constructor(private readonly handlers: MeetingsHandlers) {}
 
   state(): MeetingsState {
-    return { loaded: this.loaded, meetings: this.list.page(), unreadNotes: this.list.all.filter(({ notesUnread }) => notesUnread).length, settings: this.settings, personas: this.personas };
+    return { loaded: this.loaded, meetings: this.list.page(), unreadNotes: this.list.all.filter(({ status, notesUnread }) => status === "ready" && notesUnread).length, settings: this.settings, personas: this.personas };
   }
 
   /** Every one, in the Host's order. */

@@ -33,11 +33,11 @@ export function HubFitRow({ class: className, children }: { class?: string; chil
 
 const PATH_END = 22;
 
-/** A path, a command or an error: both of its ends say the most. The tooltip has all of it. */
-export function HubMiddleCut({ text, lines = 1, class: className }: { text: string; /** More than one is measured, because CSS cuts only at the end. */ lines?: number; class?: string }): JSX.Element {
+/** A path, a command or an error: both of its ends say the most. The tooltip has all of it unless `tip` says something else. */
+export function HubMiddleCut({ text, lines = 1, tip = text, class: className }: { text: string; /** More than one is measured, because CSS cuts only at the end. */ lines?: number; tip?: string; class?: string }): JSX.Element {
   if (lines > 1) return <LinesCut text={text} lines={lines} class={className} />;
   const at = Math.max(0, text.length - PATH_END);
-  return <code class={classes("hb-middle hb-selectable", className)} title={text}><span>{text.slice(0, at)}</span><span>{text.slice(at)}</span></code>;
+  return <code class={classes("hb-middle hb-selectable", className)} title={tip}><span>{text.slice(0, at)}</span><span>{text.slice(at)}</span></code>;
 }
 
 function LinesCut({ text, lines, class: className }: { text: string; lines: number; class?: string | undefined }): JSX.Element {

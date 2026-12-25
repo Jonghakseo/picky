@@ -24,11 +24,14 @@ export interface HubButtonProps extends Pressable {
   minWidth?: number;
   /** Return presses it from anywhere in its dialog, unless the focused control takes the key. */
   isDefault?: boolean;
+  /** A dialog follows when it is no longer busy: it keeps the focus meanwhile, so that the dialog can give it back. */
+  keepsFocus?: boolean;
 }
 
-export function HubButton({ title, role = "primary", icon, minWidth, isDefault, isBusy = false, isEnabled = true, label, id, buttonRef, onPress }: HubButtonProps): JSX.Element {
+export function HubButton({ title, role = "primary", icon, minWidth, isDefault, keepsFocus = false, isBusy = false, isEnabled = true, label, id, buttonRef, onPress }: HubButtonProps): JSX.Element {
+  const isWaiting = isBusy && keepsFocus;
   return (
-    <button type="button" class={`hb-button hb-button-${role} hb-focus`} id={id} ref={buttonRef} disabled={isBusy || !isEnabled} aria-busy={isBusy || undefined} aria-label={label} style={minWidth ? { minWidth: px(minWidth) } : undefined} onClick={onPress} {...(isDefault ? { "data-default": "" } : {})}>
+    <button type="button" class={`hb-button hb-button-${role} hb-focus`} id={id} ref={buttonRef} disabled={(isBusy && !isWaiting) || !isEnabled} aria-disabled={isWaiting || undefined} aria-busy={isBusy || undefined} aria-label={label} style={minWidth ? { minWidth: px(minWidth) } : undefined} onClick={isWaiting ? undefined : onPress} {...(isDefault ? { "data-default": "" } : {})}>
       {isBusy ? <Spinner size={12} /> : icon && <Icon name={icon} size={14} />}
       <span>{title}</span>
     </button>

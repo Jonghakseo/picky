@@ -209,8 +209,8 @@ try {
       await pause(80);
       same(await page.evaluate("document.querySelector('.slash-panel')"), null);
       await page.evaluate("globalThis.__asked[1].resolve('cart.ts')");
-      await page.until("the list and its word", "document.querySelector('.slash-panel') && document.querySelector('.mw mark')?.textContent === '@car'");
-      const places = await page.evaluate("(() => { const mark = document.querySelector('.mw').getBoundingClientRect(); const field = document.querySelector('.composer-editor:not(.mw)').getBoundingClientRect(); const font = (name) => getComputedStyle(document.querySelector(name)).font; return [mark.x - field.x, mark.y - field.y, font('.mw') === font('.composer-editor:not(.mw)')]; })()");
+      await page.until("the list and its word", "document.querySelector('.slash-panel') && document.querySelector('.composer-match mark')?.textContent === '@car'");
+      const places = await page.evaluate("(() => { const mark = document.querySelector('.composer-match').getBoundingClientRect(); const field = document.querySelector('.composer-editor').getBoundingClientRect(); const font = (name) => getComputedStyle(document.querySelector(name)).font; return [mark.x - field.x, mark.y - field.y, font('.composer-match') === font('.composer-editor')]; })()");
       same(places, [0, 0, true]);
       await page.move(await page.centre(".slash-row:last-child"));
       await pause(120);

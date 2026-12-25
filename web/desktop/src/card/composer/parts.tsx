@@ -28,7 +28,7 @@ interface Match { before: string; word: string; box: { left: number; top: number
 
 /**
  * A text field cannot color a part of its text, so the word the open list is about is drawn once more over itself. Nothing shows while a
- * syllable is being composed.
+ * syllable is being composed. It has the field's text metrics under a class of its own: whoever looks for the field must not find this.
  */
 export function MatchedWord({ card }: { card: RefObject<HTMLElement | null> }): JSX.Element | null {
   const [match, setMatch] = useState<Match | undefined>(undefined);
@@ -57,7 +57,7 @@ export function MatchedWord({ card }: { card: RefObject<HTMLElement | null> }): 
   }, []);
   if (!match) return null;
   const { left, top, width, height } = match.box;
-  return <div class="composer-editor mw" aria-hidden="true" style={{ left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }}><div style={{ transform: `translateY(${-match.scroll}px)` }}>{match.before}<mark>{match.word}</mark></div></div>;
+  return <div class="composer-match" aria-hidden="true" style={{ left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }}><div style={{ transform: `translateY(${-match.scroll}px)` }}>{match.before}<mark>{match.word}</mark></div></div>;
 }
 
 /** `ComposerLabelPolicy.sendHelpText`. */

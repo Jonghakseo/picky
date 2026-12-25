@@ -133,7 +133,8 @@
 .rf-chip:not(.is-resolved) > b { color: var(--ds-color-text-secondary); }
 .rf-chip > button { display: grid; place-items: center; width: 14px; height: 14px; color: var(--ds-color-text-tertiary); }
 
-/* The word a suggestion list is about, over the same word in the field. */
-.hud-card .composer-editor.mw { position: absolute; z-index: 1; box-sizing: border-box; min-height: 0; max-height: none; overflow: hidden; background: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
-.mw mark { background: none; color: var(--ds-color-accent-text); }
+/* The word a suggestion list is about, over the same word in the field: the field's inset, font and line (.composer-editor in room.css). */
+.hud-card .composer-match { position: absolute; z-index: 1; box-sizing: border-box; overflow: hidden; padding-top: 2px; font: var(--hud-type-body-compact); line-height: 18px; background: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
+.hud-card .composer.is-bash .composer-match { font-family: var(--hud-font-family-mono); }
+.composer-match mark { background: none; color: var(--ds-color-accent-text); }
 .hud-card .composer { position: relative; }

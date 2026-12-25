@@ -225,7 +225,7 @@ try {
       same(answers.some(({ requestId }) => requestId === "s"), true);
     }],
     ["an answer that was not taken can be sent again, and an answered question stays as a record", async (page) => {
-      // parity: P01-163, P01-165, P01-167, P01-168
+      // parity: P01-163, P01-165, P01-167, P01-168, P21-165
       await open(page, "waiting");
       const confirm = request({ id: "c", method: "confirm", title: "Deploy?" });
       await change(page, asking(confirm));
@@ -556,6 +556,11 @@ try {
       await phase("failed");
       await page.click(".recovery-action");
       same(await sent(page, "pickle.duplicate"), [{ sessionId: "one" }]);
+      // parity: P21-115
+      await page.evaluate("__picky.source.answer = (name) => (name === 'pickle.duplicate' ? { ok: false, error: { code: 'workingDirectoryMissing', message: 'Working folder does not exist: /gone', uncertain: false } } : undefined)");
+      await page.click(".recovery-action");
+      await page.until("it says what is missing", "document.querySelector('.composer-failure, [role=alert]')?.textContent.includes('Working folder not found')");
+      await accept(page);
       await phase("restarted");
       await page.click(".recovery-dismiss");
       await page.until("it is gone", "document.querySelector('.recovery-banner') === null");

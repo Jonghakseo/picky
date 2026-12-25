@@ -560,7 +560,8 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     setMenuOpen(false);
     const result = await actions.command({ type: "session.duplicate", sessionId: roomId });
     if (!result.ok) {
-      setFailure(t(result.error.code === "macOffline" ? "remote.room.composer.macOffline" : "hud.actionFailure.duplicate"));
+      const { code, reason } = result.error;
+      setFailure(t(code === "macOffline" ? "remote.room.composer.macOffline" : reason === "workingDirectoryMissing" ? "hud.workingFolder.missing.title" : "hud.actionFailure.duplicate"));
       actions.feedback?.("error");
       return;
     }

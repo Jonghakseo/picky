@@ -258,6 +258,24 @@ try {
       same(await sent(page, "dock.moveSession"), [{ sessionId: "four", placement: { kind: "before", anchorId: "one" } }]);
       same(await sent(page, "ui.openCard"), []);
     }],
+    ["a dropped row stays while the Host answers, and a refusal puts it back without a word", async (page) => {
+      // parity: P21-128
+      const order = (): Promise<string> => page.evaluate("[...document.querySelectorAll('.dock-list [data-entry]')].map((entry) => entry.dataset.entry).join(' ')");
+      await open(page);
+      await hoverDock(page);
+      const before = await order();
+      await page.evaluate("__picky.source.answer = (name) => (name === 'dock.moveSession' ? new Promise((resolve) => { window.answerMove = resolve; }) : undefined)");
+      const from = await page.centre(row("four"));
+      const to = { x: from.x, y: (await page.box(row("one"))).y - 6 };
+      await page.drag(from, to);
+      await page.mouse("mouseReleased", to);
+      await page.until("the Host was asked", "window.answerMove !== undefined");
+      await pause(400);
+      ok((await order()).startsWith("session:four "), "it stays where it was dropped");
+      await page.evaluate("window.answerMove({ ok: false, error: { code: 'unknownSession', message: 'no', uncertain: false } })");
+      await page.until("it is back", `[...document.querySelectorAll('.dock-list [data-entry]')].map((entry) => entry.dataset.entry).join(' ') === ${JSON.stringify("ORDER")}`.replace("ORDER", before));
+      same(await page.evaluate("document.querySelector('.hud-toast, .hud-dialog') === null"), true);
+    }],
     ["dropping a row on a folded group joins it; back where it was sends nothing", async (page) => {
       // parity: P04-088, P04-089, P04-100, P05-131, P05-135
       await open(page);

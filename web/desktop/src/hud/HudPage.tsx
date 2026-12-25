@@ -197,7 +197,8 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     await change("dock.removeGroup", { groupId });
   };
   const moveSession = (sessionId: string, destination: Parameters<typeof placeSession>[2]): void => {
-    moves.hold((held) => placeSession(held, sessionId, destination), change("dock.moveSession", { sessionId, ...destination }));
+    // Refused or unanswered, the row goes back where it was, which says enough.
+    moves.hold((held) => placeSession(held, sessionId, destination), source.command("dock.moveSession", { sessionId, ...destination }));
   };
 
   /* Around the dock --------------------------------------------------------------------------------------------------------- */
@@ -387,7 +388,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
               setGroupColor: (groupId, colorRaw) => void change("dock.setGroupColor", { groupId, colorRaw }),
               removeGroup,
               moveSession,
-              moveGroup: (groupId, placement) => moves.hold((held) => placeGroup(held, groupId, placement), change("dock.moveGroup", { groupId, placement })),
+              moveGroup: (groupId, placement) => moves.hold((held) => placeGroup(held, groupId, placement), source.command("dock.moveGroup", { groupId, placement })),
               setPreset: (next) => display.update({ preset: next }),
               setPinned: (next) => display.update({ pinned: next }),
               minimize: () => { setMinimized(true); setPopup(undefined); if (shown !== undefined) showCard(undefined, shown); },

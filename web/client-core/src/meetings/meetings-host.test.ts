@@ -69,6 +69,29 @@ describe("files to import", () => {
   });
 });
 
+describe("a saved recording", () => {
+  // parity: P11-120
+  it("falls silent when its transcript is left, and starts at the beginning when it is opened again", async () => {
+    const { host, page } = await started();
+    const { native, ports } = new MeetingWorld();
+    ports.lengths = { "/a/mic.m4a": 60_000 };
+    page.core.nativeEvents.attach(native);
+    await until("it is the worker", () => capabilities(host).includes("meetingWorker") && page.client.state("connection")?.status === "connected");
+    host.answer = (command, reply) => {
+      if (command.type === "getMeeting") reply({ type: "meetingCommandResult", commandId: command.id, meeting: { ...meeting("a"), audio: [{ role: "mic", path: "/a/mic.m4a", bytes: 1 }], folder: "/a", actions: [], runs: [], materials: [] } });
+      return undefined;
+    };
+    await run(page, "meetingPlayback.load", { meetingId: "a" });
+    await run(page, "meetingPlayback.seek", { ms: 12_000 });
+    await run(page, "meetingPlayback.play", {});
+    expect(state(page, "meetingPlayback")).toMatchObject({ isPlaying: true, positionMs: 12_000 });
+    await run(page, "meetingPlayback.stop", {});
+    expect([state(page, "meetingPlayback").isPlaying, ports.calls.at(-1)]).toEqual([false, "close files"]);
+    await run(page, "meetingPlayback.load", { meetingId: "a" });
+    expect(state(page, "meetingPlayback")).toMatchObject({ meetingId: "a", isReady: true, isPlaying: false, positionMs: 0 });
+  });
+});
+
 describe("the desk", () => {
   // parity: P17-126, P17-127, P11-017
   it("remembers which meetings it saw at work, for every page, and not across the Host's own past", async () => {

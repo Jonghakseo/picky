@@ -44,7 +44,6 @@ describe("lines", () => {
     expect([unclearCount(lines), listedSegments(lines, false).length, listedSegments(lines, true)]).toEqual([1, 2, lines]);
   });
 
-  // parity: P11-123
   it("are found by the time a link names", () => {
     expect([lineAt(LINES, 5_000), lineAt(LINES, 12_000), lineAt(LINES, 0)]).toEqual([1, 1, undefined]);
     expect([longestPosition(3_000, LINES), longestPosition(50_000, LINES), longestPosition(undefined, [])]).toEqual([24_000, 50_000, 0]);

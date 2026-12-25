@@ -5,6 +5,7 @@ import { memo } from "../../../memo";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubTextField } from "../../components/fields";
+import { HubMiddleCut } from "../../components/fit";
 import { HubPopover } from "../../components/popover";
 import { SCROLL_TO_LINE_MS } from "../constants";
 import { clock, meetingLink } from "../model/format";
@@ -42,7 +43,7 @@ function VoiceMenu({ current, choices, rewritesNotes, onPick }: VoiceMenuProps):
   const own = current?.me ? undefined : current?.name;
   const [typed, setTyped] = useState(own !== undefined && !choices.includes(own) ? own : "");
   const row = (title: string, isCurrent: boolean, onPress: () => void, isQuiet = false): JSX.Element => (
-    <button key={title} type="button" class="hm-voice hb-focus" data-quiet={isQuiet || undefined} onClick={onPress}><span>{title}</span>{isCurrent && <Icon name="checkmark" size={11} label={t("hub.meetings.speaker.name.current")} />}</button>
+    <button key={title} type="button" class="hm-voice hb-focus" data-quiet={isQuiet || undefined} onClick={onPress}><HubMiddleCut class="hm-name" text={title} />{isCurrent && <Icon name="checkmark" size={11} label={t("hub.meetings.speaker.name.current")} />}</button>
   );
   return (
     <>

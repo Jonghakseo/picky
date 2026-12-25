@@ -444,7 +444,7 @@ describe("a saved recording", () => {
     return { world, player: world.side.playback, calls: world.ports.calls };
   };
 
-  // parity: P11-117, P17-196, P17-197
+  // parity: P17-196, P17-197
   it("is one recording as long as its longer track, there once it is open, and nothing when nothing opens", async () => {
     const world = new MeetingWorld();
     world.ports.lengths = { "/a/mic.m4a": 60_000, "/a/system.m4a": 62_000 };
@@ -458,7 +458,7 @@ describe("a saved recording", () => {
     expect(world.side.playback.view.isReady).toBe(false);
   });
 
-  // parity: P17-198, P17-199, P11-117
+  // parity: P17-198, P17-199
   it("plays, pauses, and seeks inside itself, and starts over from its end", async () => {
     const { world, player, calls } = await opened();
     player.play();

@@ -13,7 +13,7 @@ export function meetingPlayback(source: PageSource, selected: () => string | und
   const port: PlaybackPort = {
     state,
     load: () => { const meetingId = selected(); if (meetingId !== undefined) send("meetingPlayback.load", { meetingId }); },
-    play: () => send("meetingPlayback.play", {}), pause: () => send("meetingPlayback.pause", {}), stop: () => send("meetingPlayback.pause", {}),
+    play: () => send("meetingPlayback.play", {}), pause: () => send("meetingPlayback.pause", {}), stop: () => send("meetingPlayback.stop", {}),
     seek: (ms) => send("meetingPlayback.seek", { ms }),
   };
   return { port, follow: () => source.subscribe("meetingPlayback", ({ meetingId, ...held }) => { state.value = meetingId !== null && meetingId === selected() ? held : NOT_OPEN; }) };

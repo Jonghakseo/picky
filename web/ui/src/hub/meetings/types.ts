@@ -103,6 +103,7 @@ export interface PlaybackPort {
   play: () => void;
   pause: () => void;
   seek: (ms: number) => void;
+  /** The tab is left: silence, and the beginning when it is opened again. */
   stop: () => void;
 }
 

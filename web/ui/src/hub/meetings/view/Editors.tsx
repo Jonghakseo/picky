@@ -5,6 +5,7 @@ import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, Spinner } from "../../components/buttons";
 import { HubTextField, isComposingKey } from "../../components/fields";
+import { HubMiddleCut } from "../../components/fit";
 import { initialFocus } from "../../components/modal";
 import { HubDayPicker } from "../../components/month";
 import { HubPopover } from "../../components/popover";
@@ -83,7 +84,7 @@ export function AttendeeEditor({ attendees: initial, isFromCalendar, onCancel, o
       <div class="hm-chips" onClick={(event) => { if (event.target === event.currentTarget) input.current!.focus(); }}>
         {attendees.map((attendee, index) => {
           const label = attendeeLabel(attendee);
-          return <span key={index} class="hm-chip-person" title={attendee.email === label ? undefined : attendee.email}><span>{label}</span><button type="button" class="hb-focus" aria-label={t("hub.meetings.attendees.editor.remove", label)} onClick={() => { setAttendees(attendees.filter((_, at) => at !== index)); input.current!.focus(); }}><Icon name="xmark" size={9} /></button></span>;
+          return <span key={index} class="hm-chip-person" title={attendee.email === label ? undefined : attendee.email}><HubMiddleCut class="hm-name" text={label} tip={attendee.email ?? label} /><button type="button" class="hb-focus" aria-label={t("hub.meetings.attendees.editor.remove", label)} onClick={() => { setAttendees(attendees.filter((_, at) => at !== index)); input.current!.focus(); }}><Icon name="xmark" size={9} /></button></span>;
         })}
         <input
           ref={(node) => { input.current = node; initialFocus(node); }} type="text" autocomplete="off" spellcheck={false} aria-label={title} data-alone={attendees.length === 0 || undefined} placeholder={t(attendees.length === 0 ? "hub.meetings.attendees.editor.placeholder" : "hub.meetings.attendees.editor.add")} value={typed}

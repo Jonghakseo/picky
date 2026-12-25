@@ -100,5 +100,7 @@ export interface MeetingSideCommands {
   /** At the end it starts over. */
   "meetingPlayback.play": { args: Record<string, never>; result: Done };
   "meetingPlayback.pause": { args: Record<string, never>; result: Done };
+  /** The page has left the recording: its files close, and it starts at the beginning when it is opened again. */
+  "meetingPlayback.stop": { args: Record<string, never>; result: Done };
   "meetingPlayback.seek": { args: { ms: number }; result: Done };
 }

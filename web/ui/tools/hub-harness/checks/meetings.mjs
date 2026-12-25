@@ -29,6 +29,21 @@ const refuse = (page, code) => page.evaluate(`meetingHost.refusal = ${code ? JSO
 const dialogText = (page) => page.evaluate("document.querySelector('.hb-dialog')?.textContent");
 /** A color of the Hub's table, as the page computes it. */
 const hue = (name) => `(() => { const probe = document.createElement("i"); probe.style.color = "var(--picky-hub-color-${name})"; $(".hb").append(probe); const { color } = getComputedStyle(probe); probe.remove(); return color; })()`;
+/** Presses a link button and answers for how long, in milliseconds, its symbol was a check before it was a link again. */
+async function lastsAsCheck(page, target) {
+  await page.evaluate(`(() => {
+    const button = ${target};
+    globalThis.copied = {};
+    new MutationObserver(() => {
+      const icon = button.querySelector("svg");
+      if (isSymbol(icon, "checkmark")) copied.from ??= performance.now();
+      else if (copied.from !== undefined && isSymbol(icon, "link")) copied.to ??= performance.now();
+    }).observe(button, { subtree: true, childList: true, attributes: true });
+  })()`);
+  await page.press(target);
+  await page.until("the symbol is a link again", "copied.to !== undefined");
+  return await page.evaluate("copied.to - copied.from");
+}
 async function open(page, text = PRICE, tab) {
   await page.press(listed(text));
   if (tab) await page.press(find(".hm-tab", tab));
@@ -120,7 +135,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate(`[${TITLE}, $('.hm-tab[aria-current]').textContent]`), ["Weekly sync", "Notes"]);
   });
 
-  // parity: P11-013, P11-014, P11-123
+  // parity: P11-013, P11-014
   check("meetings: a link waits for the list, opens its moment, or says that the meeting is gone", MEETINGS, async (page) => {
     await page.evaluate("globalThis.held = meetings.value.meetings; changeMeetings({ meetings: undefined }); harness.open('picky://meeting/price?t=32:00')");
     await page.settle();
@@ -613,14 +628,20 @@ export default (check) => {
     assert.deepEqual(await page.evaluate(`[editor.value, ${button("Save changes")}.disabled]`), ["all new", false]);
   });
 
-  // parity: P11-101, P11-102, P11-103, P11-104, P11-105, P11-106, P11-107
+  // parity: P11-104, P11-107
   check("meetings: materials are read, opened, added, written and removed", MEETINGS, async (page) => {
     await open(page);
     await page.press("$('.hm-documents-row')");
     const row = (index) => `document.querySelectorAll('.hm-material')[${index}]`;
-    assert.deepEqual(await page.evaluate(`[${row(2)}.querySelector('.hm-material-reading').textContent, ${row(1)}.querySelector('.hm-material-failure').textContent, ${row(1)}.querySelector('.hm-material-links').textContent]`), ["Reading", "Couldn't read it. It needs a sign-in or a permission.", "Paste ContentRead AgainRemove"]);
+    // parity: P11-101
+    assert.deepEqual(await page.evaluate(`[${row(2)}.querySelector('.hm-material-reading').textContent, Boolean(${row(2)}.querySelector('.hm-material-reading .hb-spinner')), ${row(1)}.querySelector('.hm-material-failure').textContent, getComputedStyle(${row(1)}.querySelector('.hm-material-failure')).color === ${hue("warning")}, ${row(1)}.querySelector('.hm-material-links').textContent]`), ["Reading", true, "Couldn't read it. It needs a sign-in or a permission.", true, "Paste ContentRead AgainRemove"]);
+    assert.ok(await page.evaluate(`${row(1)}.querySelector('.hm-material-links').getBoundingClientRect().y >= ${row(1)}.querySelector('.hm-material-failure').getBoundingClientRect().bottom`));
+    // parity: P11-102
+    assert.equal(await page.evaluate(`${row(0)}.querySelector('.hm-material-detail')`), null);
     await page.press(`${row(0)}.querySelector('button')`);
-    assert.deepEqual(await page.evaluate(`[${row(0)}.querySelector('.hm-label').textContent, ${row(0)}.querySelector('.hm-material-links').textContent]`), ["Picky's summary", "Open OriginalRead Again"]);
+    assert.deepEqual(await page.evaluate(`[${row(0)}.querySelector('.hm-label').textContent, ${row(0)}.querySelector('.hb-md .hb-md-item').textContent.includes('Eight of ten put integrations before price'), ${row(0)}.querySelector('.hm-material-links').textContent]`), ["Picky's summary", true, "Open OriginalRead Again"]);
+    assert.ok(await page.evaluate(`${row(0)}.querySelector('.hm-material-links').getBoundingClientRect().y >= ${row(0)}.querySelector('.hb-md').getBoundingClientRect().bottom`));
+    // parity: P11-103
     await page.press(`${row(0)}.querySelector('.hm-material-links button')`);
     assert.deepEqual(await asked(page, "openLink"), [["https://www.notion.so/team/pricing"]]);
     await page.press(find(".hm-small-link", "Paste Content"));
@@ -632,9 +653,20 @@ export default (check) => {
     await refuse(page);
     await page.press(button("Save changes"));
     await page.until("the row is open", `${row(1)}.querySelector('.hm-material-detail')`);
+    // parity: P11-106
+    assert.equal(await page.evaluate(`${row(1)}.querySelector('.hm-material-detail .hb-md').textContent.trim()`), "what the document says");
     assert.deepEqual([await page.evaluate(`${row(1)}.querySelector('.hm-material-links').textContent`), await has(page, "The materials changed. Apply them to the notes?")], ["EditOpen OriginalRemove", true]);
     await page.press(`${documentOf("materials")}.querySelector('header .hm-small-link')`);
     const add = find(".hm-material-form button", "Add");
+    // parity: P11-105
+    const lines = "(() => { const box = $('.hm-material-form textarea'); const { lineHeight, paddingTop, paddingBottom, borderTopWidth, borderBottomWidth } = getComputedStyle(box); return Math.round((box.offsetHeight - [paddingTop, paddingBottom, borderTopWidth, borderBottomWidth].reduce((sum, one) => sum + parseFloat(one), 0)) / parseFloat(lineHeight) * 100) / 100; })()";
+    assert.equal(await page.evaluate(lines), 2);
+    await page.type("one\ntwo\nthree\nfour");
+    assert.equal(await page.evaluate(lines), 4);
+    await page.type("\nmore".repeat(20));
+    assert.equal(await page.evaluate(lines), 10);
+    await page.evaluate("document.activeElement.select()");
+    await page.key("Backspace", { keyCode: 8 });
     assert.deepEqual(await page.evaluate(`[document.activeElement.getAttribute('aria-label'), ${add}.disabled]`), ["Paste a link or text", true]);
     await page.type("x".repeat(8_001));
     assert.deepEqual([await page.evaluate(`${add}.disabled`), await has(page, "A material keeps up to 8,000 characters.")], [true, true]);
@@ -642,19 +674,43 @@ export default (check) => {
     assert.equal(await page.evaluate("$('.hm-material-form')"), null);
     await page.press(`${documentOf("materials")}.querySelector('header .hm-small-link')`);
     await page.type("https://example.com/a");
+    await refuse(page, "disconnected");
+    await page.press(add);
+    await shows(page, "Not connected to Picky.");
+    assert.deepEqual(await page.evaluate("[$('.hm-material-form textarea').value, document.querySelectorAll('.hm-material').length]"), ["https://example.com/a", 3]);
+    await refuse(page);
     await page.press(add);
     await page.until("the link is a row", "document.querySelectorAll('.hm-material').length === 4");
     await page.press("[...document.querySelectorAll('.hm-material-links button')].filter((node) => node.textContent === 'Remove')[0]");
     await page.settle();
-    assert.deepEqual([await asked(page, "addMaterial"), await asked(page, "removeMaterial")], [[["price", "https://example.com/a"]], [["price", "m2"]]]);
+    assert.deepEqual([await asked(page, "addMaterial"), await asked(page, "removeMaterial")], [[["price", "https://example.com/a"], ["price", "https://example.com/a"]], [["price", "m2"]]]);
   });
 
-  // parity: P11-108, P11-109, P11-111, P11-112, P11-113, P11-122, P11-125
+  // parity: P11-099
+  check("meetings: a material's row has its symbol, both ends of a long title, and its state on the right", MEETINGS, async (page) => {
+    await open(page);
+    const long = `https://www.notion.so/team/${"quarterly-planning-".repeat(12)}decisions-final`;
+    await change(page, "price", "{}", `{ materials: [material('m1', { title: ${JSON.stringify(long)} }), material('m2', { state: 'reading', title: 'short' })] }`);
+    await page.press("$('.hm-documents-row')");
+    const title = "$('.hm-material-title')";
+    await page.until("the title is cut", `${title}.textContent.includes("\u2026")`);
+    const [shown, tip, lines, meta, order, symbols, state] = await page.evaluate(`[${title}.textContent, ${title}.title, ${title}.offsetHeight / parseFloat(getComputedStyle(${title}).lineHeight), $('.hm-material-meta').textContent, [...$('.hm-material-face').children].map((node) => Math.round(node.getBoundingClientRect().x)),
+      [isSymbol($('.hm-material-face > svg'), 'doc.text'), isSymbol($('.hm-material-face > svg:last-child'), 'chevron.right')], box('.hm-material-reading', 0).right === $('.hm-material-face', 1).getBoundingClientRect().right]`);
+    const [head, tail] = shown.split("\u2026");
+    assert.ok(long.startsWith(head) && long.endsWith(tail) && Math.abs(head.length - tail.length) <= 1 && shown.length < long.length, shown);
+    assert.deepEqual([tip, Math.round(lines * 100) / 100, symbols, state], [long, 2, [true, true], true]);
+    assert.match(meta, /^Notion \u00b7 Link in Memo \u00b7 Read \d{1,2}:\d\d [AP]M$/);
+    assert.deepEqual(order, [...order].sort((one, other) => one - other));
+  });
+
+  // parity: P11-109, P11-112, P11-125
   check("meetings: the lines of a transcript", MEETINGS, async (page) => {
     await open(page);
     await page.evaluate("meetingHost.isHolding = true");
     await page.press(find(".hm-tab", "Transcript"));
     await shows(page, "Loading the transcript");
+    // parity: P11-108
+    assert.deepEqual(await page.evaluate(`[Boolean($('.hm-lines .hm-working .hb-spinner')), css('.hm-lines .hm-working', 'color') === ${hue("text-tertiary")}]`), [true, true]);
     await refuse(page, "timedOut");
     await page.evaluate("meetingHost.release(); meetingHost.isHolding = false");
     await shows(page, "Couldn't load the transcript.");
@@ -663,45 +719,107 @@ export default (check) => {
     await page.until("the lines are there", "document.querySelector('.hm-line')");
     assert.deepEqual(await page.evaluate("[$('.hm-line-time').textContent, box('.hm-speaker').width, css('.hm-line', 'content-visibility'), $('.hm-line-tag').textContent, $('.hm-speaker-notice').textContent.startsWith('Click a speaker')]"), ["0:00:04", 64, "auto", "Action \u00b7 Find the refunds in the failed payment log", true]);
     assert.deepEqual(await page.evaluate("[$('.hm-speaker', 0).querySelector('svg'), Boolean($('.hm-speaker', 1).querySelector('svg')), new Set([...document.querySelectorAll('.hm-line-text')].map((node) => Math.round(node.getBoundingClientRect().x))).size]"), [null, true, 1]);
+    // parity: P11-122
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hm-line')].map((node) => [Boolean(node.querySelector('.hm-line-tag')), getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)'])"), [true, true, false, false, false, false, true, false].map((isTagged) => [isTagged, isTagged]));
+    assert.ok(await page.evaluate("(() => { const probe = document.createElement('i'); probe.style.background = 'var(--picky-hub-color-action-tint)'; $('.hb').append(probe); const same = getComputedStyle(probe).backgroundColor === css('.hm-line', 'background-color'); probe.remove(); return same && box('.hm-line-tag').y >= box('.hm-line-text').bottom; })()"));
+    // parity: P11-124
+    assert.deepEqual(await page.evaluate(`[$('.hm-speaker').textContent, css('.hm-speaker', 'color') === ${hue("action")}, $('.hm-speaker', 1).textContent, css('.hm-speaker', 'color', 1) === ${hue("text-secondary")}]`), ["Me", true, "Speaker 2", true]);
+    // parity: P11-113
+    assert.ok(await page.evaluate("(() => { const range = document.createRange(); range.selectNodeContents($('.hm-line-text > span')); getSelection().removeAllRanges(); getSelection().addRange(range); return css('.hm-line-text > span', 'user-select') === 'text' && getSelection().toString() === \"Hello, let's start with the price of the yearly plan.\"; })()"));
+    // parity: P11-108
     await open(page, "Stand-up", "Transcript");
-    assert.deepEqual([await has(page, "No transcript yet."), (await asked(page, "transcript")).some(([id]) => id === "live")], [true, false]);
+    assert.ok(await has(page, "No transcript yet."));
+    await change(page, "live", "{ status: 'paused', updatedAt: new Date().toISOString() }");
+    assert.ok(await has(page, "No transcript yet."));
+    await open(page, "Design review", "Transcript");
+    assert.deepEqual([await has(page, "No transcript yet."), (await asked(page, "transcript")).some(([id]) => id !== "price")], [true, false]);
+    // parity: P11-111
+    await page.evaluate("meetingHost.lines = [{ startMs: 0, endMs: 1000, speaker: 'me', text: 'Hi' }, { startMs: 2000, endMs: 3000, speaker: 'them', text: 'Hello' }]");
+    await open(page, "Kick-off", "Transcript");
+    await page.until("the lines are there", "document.querySelector('.hm-line')");
+    assert.deepEqual(await page.evaluate("[0, 1].map((index) => [$('.hm-speaker', index).textContent, box('.hm-speaker', index).width, box('.hm-line-time', index).right < box('.hm-speaker', index).x, box('.hm-speaker', index).right < box('.hm-line-text', index).x])"), [["Me", 36, true, true], ["Them", 36, true, true]]);
+    await page.evaluate("meetingHost.lines = undefined");
     await open(page, "Can we raise", "Transcript");
     await page.until("the lines are there", "document.querySelector('.hm-line')");
     assert.deepEqual(await page.evaluate("[box('.hm-line-text').y > box('.hm-speaker').y, box('.hm-line-text').x === box('.hm-line-time').x, $('.hm-speaker').tagName]"), [true, true, "SPAN"]);
   });
 
-  // parity: P11-114, P11-115, P11-116, P11-118, P11-119, P11-120, P11-121
+  check("meetings: in a narrow window time and speaker stand above the words", MEETINGS, async (page) => {
+    await open(page, PRICE, "Transcript");
+    await page.until("the lines are there", "document.querySelector('.hm-line')");
+    // parity: P11-111
+    assert.deepEqual(await page.evaluate("[box('.hm-line-text').y >= box('.hm-speaker').bottom, box('.hm-line-text').x === box('.hm-line-time').x, box('.hm-speaker').x > box('.hm-line-time').right]"), [true, true, true]);
+  }, NARROW);
+
+  // parity: P11-114
   check("meetings: finding, playing and linking a line", MEETINGS, async (page) => {
     await open(page, PRICE, "Transcript");
     await page.until("the lines are there", "document.querySelector('.hm-line')");
     await page.press("$('.hm-find input')");
     await page.type("PRICE");
     assert.deepEqual(await page.evaluate("[$('.hm-matches').textContent, document.querySelectorAll('.hm-line mark').length, document.querySelectorAll('.hm-scrubber b').length, box('.hm-find .hb-framed').width <= 260, document.querySelectorAll('.hm-line').length]"), ["Matches: 3", 3, 3, true, 8]);
+    // parity: P11-115
+    assert.deepEqual(await page.evaluate("[$('.hm-unclear').textContent, box('.hm-unclear').x >= box('.hm-find .hb-framed').right, Math.abs(box('.hm-unclear').y + box('.hm-unclear').height / 2 - box('.hm-find .hb-framed').y - box('.hm-find .hb-framed').height / 2) < 1]"), ["Show unclear lines1", true, true]);
     await page.press("$('.hm-unclear [role=switch]')");
     await page.settle();
-    assert.deepEqual(await page.evaluate("[document.querySelectorAll('.hm-line').length, $('.hm-line[data-suspect] svg[aria-label]').getAttribute('aria-label'), css('.hm-line[data-suspect] .hm-line-text', 'color') === css('.hm-matches', 'color')]"), [9, "This line may not be accurate", true]);
+    assert.deepEqual(await page.evaluate("[document.querySelectorAll('.hm-line').length, $('.hm-line[data-suspect] svg[aria-label]').getAttribute('aria-label'), css('.hm-line[data-suspect] .hm-line-text', 'color')]"), [9, "This line may not be accurate", await page.evaluate(hue("text-tertiary"))]);
     assert.deepEqual(await asked(page, "player.load"), [[["/m/price/system.m4a", "/m/price/mic.m4a"]]]);
+    // parity: P11-116
     await page.press("$('.hm-line-time', 1)");
     await page.settle();
     assert.deepEqual(await page.evaluate("[$('.hm-player time').textContent, $('.hm-play').getAttribute('aria-label'), box('.hm-play').width]"), ["0:04:12 / 1:08:05", "Pause", 26]);
+    // parity: P11-118
     const bar = await page.box(".hm-scrubber");
+    await page.click({ x: bar.x + bar.width / 4, y: bar.y + 13 });
+    assert.ok(Math.abs(await page.evaluate("player.value.positionMs") - 1_021_250) <= 4_085_000 / bar.width);
     await page.drag({ x: bar.x + 10, y: bar.y + 13 }, { x: bar.x + bar.width / 2, y: bar.y + 13 });
     assert.ok(Math.abs(await page.evaluate("player.value.positionMs") - 2_042_500) < 20_000);
     await page.evaluate("globalThis.before = player.value.positionMs; $('.hm-scrubber').focus()");
     await page.key("ArrowLeft", { keyCode: 37 });
     assert.equal(await page.evaluate("before - player.value.positionMs"), 10_000);
+    for (let step = 0; step < 3; step += 1) await page.key("ArrowRight", { keyCode: 39 });
+    assert.equal(await page.evaluate("player.value.positionMs - before"), 20_000);
+    // parity: P11-121
     const width = await page.evaluate("box('.hm-line-text').width");
     await page.mouse("mouseMoved", await page.centre(".hm-line-text"));
     await page.settle();
     assert.deepEqual(await page.evaluate("[css('.hm-line-link', 'opacity'), css('.hm-line-link', 'opacity', 1), box('.hm-line-text').width]"), ["1", "0", width]);
-    await page.press("$('.hm-line-link')");
+    const lasted = await lastsAsCheck(page, "$('.hm-line-link')");
+    assert.ok(lasted >= 1_490 && lasted < 2_500, String(lasted));
     assert.deepEqual(await asked(page, "copyText"), [["picky://meeting/price?t=00:04"]]);
+    // parity: P11-120
+    await page.press("$('.hm-line-time', 1)");
     await page.press(find(".hm-tab", "Notes"));
-    assert.equal((await asked(page, "player.stop")).length, 1);
-    await change(page, "price", "{ textOnly: true }");
+    assert.deepEqual([(await asked(page, "player.stop")).length, await page.evaluate("player.value.isPlaying")], [1, false]);
     await page.press(find(".hm-tab", "Transcript"));
+    await page.until("the player is back at the beginning", "document.querySelector('.hm-player time')?.textContent === '0:00:00 / 1:08:05'");
+    await open(page, "Kick-off");
+    assert.equal((await asked(page, "player.stop")).length, 2);
+  });
+
+  check("meetings: there is a player only over open files, and a time plays only then", MEETINGS, async (page) => {
+    const look = "[Boolean($('.hm-player')), document.querySelectorAll('.hm-line').length, $('.hm-line-time').tagName]";
+    await open(page, PRICE, "Transcript");
+    await page.until("the lines are there", "document.querySelector('.hm-line')");
+    await page.evaluate("globalThis.opened = player.value; player.value = { ...opened, isReady: false }");
     await page.settle();
-    assert.deepEqual(await page.evaluate("[$('.hm-player'), $('.hm-line-time')?.tagName ?? 'SPAN']"), [null, "SPAN"]);
+    // parity: P11-119
+    assert.deepEqual(await page.evaluate(look), [false, 8, "SPAN"]);
+    await page.press("$('.hm-line-time', 1)");
+    assert.deepEqual(await asked(page, "player.play"), []);
+    await page.evaluate("player.value = opened");
+    await page.settle();
+    assert.deepEqual(await page.evaluate(look), [true, 8, "BUTTON"]);
+    await page.press("$('.hm-line-time', 1)");
+    await page.settle();
+    assert.deepEqual([await asked(page, "player.seek"), (await asked(page, "player.play")).length, await page.evaluate("$('.hm-play').getAttribute('aria-label')")], [[[252_000]], 1, "Pause"]);
+    // parity: P11-116
+    await change(page, "price", "{ textOnly: true }");
+    assert.deepEqual(await page.evaluate(look), [false, 8, "SPAN"]);
+    await change(page, "price", "{ textOnly: undefined }");
+    assert.equal(await page.evaluate("Boolean($('.hm-player'))"), true);
+    await change(page, "price", "{ bytes: 0 }", "{ audio: [] }");
+    assert.deepEqual(await page.evaluate(look), [false, 8, "SPAN"]);
   });
 
   // parity: P11-115
@@ -715,6 +833,13 @@ export default (check) => {
   check("meetings: a voice gets a name, and the notes follow when the transcript is left", MEETINGS, async (page) => {
     await open(page, PRICE, "Transcript");
     await page.until("the lines are there", "document.querySelector('.hm-line')");
+    // Who said an address is told by its end.
+    const long = "someone.with.a.very.long.name@engineering.example.com";
+    await change(page, "price", `{ attendees: [...meetings.value.meetings.find(({ id }) => id === 'price').attendees, { name: ${JSON.stringify(long)}, email: ${JSON.stringify(long)} }] }`);
+    await page.press("$('.hm-speaker', 1)");
+    assert.deepEqual(await page.evaluate(`((name) => [name.textContent, name.title, name.firstChild.scrollWidth > name.firstChild.clientWidth, name.lastChild.textContent.endsWith("@engineering.example.com".slice(-22)), name.lastChild.scrollWidth <= name.lastChild.clientWidth, name.getBoundingClientRect().right <= box('.hm-voices').right])([...document.querySelectorAll('.hm-voice .hm-name')].at(-1))`), [long, long, true, true, true, true]);
+    await escape(page);
+    await change(page, "price", `{ attendees: meetings.value.meetings.find(({ id }) => id === 'price').attendees.slice(0, 3) }`);
     await page.press("$('.hm-speaker', 1)");
     assert.deepEqual(await page.evaluate("[box('.hm-voices').width, [...document.querySelectorAll('.hm-voice')].map((node) => node.textContent)]"), [240, ["Me", "Maya", "Harsha"]]);
     await refuse(page, "disconnected");
@@ -849,7 +974,7 @@ export default (check) => {
     assert.ok(await page.evaluate("(() => { const day = new Date(); day.setDate(day.getDate() - 2); day.setHours(9, 30, 0, 0); return asked('edit')[0][1].startedAt === day.toISOString(); })()"));
   });
 
-  // parity: P11-149, P11-150, P11-151, P11-152
+  // parity: P11-149, P11-152
   check("meetings: attendees as chips, and the place on one line", MEETINGS, async (page) => {
     await open(page, PRICE, "Info");
     const chips = "[...document.querySelectorAll('.hm-chip-person')].map((node) => node.textContent)";
@@ -861,6 +986,14 @@ export default (check) => {
     await enter(page);
     assert.deepEqual(await page.evaluate(`[${chips}, Boolean($('.hb-dialog'))]`), [["Me", "Maya", "Harsha", "Lee"], true]);
     await page.press("$('[aria-label=\"Remove Harsha\"]')");
+    // A pasted line break ends a name, as Return does; a long address keeps its end, and is whole in the tooltip.
+    await page.evaluate("(() => { const data = new DataTransfer(); data.setData('text/plain', 'Ann\\r\\nsomeone.with.a.very.long.name@engineering.example.com'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })); })()");
+    await page.settle();
+    assert.deepEqual([(await page.evaluate(chips)).slice(-2), await page.evaluate("document.activeElement.value")], [["Ann", "someone.with.a.very.long.name@engineering.example.com"], ""]);
+    // parity: P11-150
+    assert.deepEqual(await page.evaluate("((name) => [name.title, name.firstChild.scrollWidth > name.firstChild.clientWidth, name.lastChild.textContent, name.lastChild.scrollWidth <= name.lastChild.clientWidth, name.parentElement.offsetWidth])([...document.querySelectorAll('.hm-chip-person .hm-name')].at(-1))"), ["someone.with.a.very.long.name@engineering.example.com", true, "engineering.example.com".slice(-22), true, 260]);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.hm-chip-person')].find((node) => node.textContent === 'Maya').querySelector('.hm-name').title"), "maya@example.com");
+    for (const name of ["Ann", "someone.with.a.very.long.name@engineering.example.com"]) await page.press(`$('[aria-label="Remove ${name}"]')`);
     await page.type("Bobby");
     await page.press(inDialog("Save"));
     await gone(page);

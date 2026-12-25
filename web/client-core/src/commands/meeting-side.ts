@@ -57,5 +57,6 @@ export const MEETING_SIDE_ROWS: Rows<Extract<CommandName, "meeting.say" | "meeti
   },
   "meetingPlayback.play": { args: Nothing, run: async (_args, { meetings }) => { meetings.playback.play(); return null; } },
   "meetingPlayback.pause": { args: Nothing, run: async (_args, { meetings }) => { await meetings.playback.pause(); return null; } },
+  "meetingPlayback.stop": { args: Nothing, run: async (_args, { meetings }) => { meetings.playback.close(); return null; } },
   "meetingPlayback.seek": { args: z.object({ ms: z.number().finite() }), run: async ({ ms }, { meetings }) => { meetings.playback.seek(ms); return null; } },
 };

@@ -35,6 +35,7 @@ export interface HudShell {
  */
 export interface HudBridge {
   readonly display: string;
+  readonly home: string;
   onPointer(listener: (point: Point | undefined) => void): () => void;
   setHitShapes(shapes: HitShapes): void;
   /** The card that is open, and whether the dock is minimized: a Pickle that finishes in sight needs no notice. */
@@ -70,7 +71,7 @@ declare global {
 }
 
 /** What takes the keyboard on the HUD: a card, a menu, a popover, a question. The dock alone leaves it to the app in front. */
-const TAKES_KEYBOARD = "[data-card], [role=menu], [role=dialog], [role=alertdialog]";
+const TAKES_KEYBOARD = "[data-card], [role=menu], [role=dialog], [role=alertdialog], dialog[open]";
 
 /** Tells the window what of the page it has to act on. */
 function report({ document, MutationObserver }: Window & typeof globalThis, bridge: HudBridge): void {
@@ -83,13 +84,14 @@ function report({ document, MutationObserver }: Window & typeof globalThis, brid
     if (wants !== wanted) bridge.setKeyboard(wants);
     wanted = wants;
   };
-  new MutationObserver(read).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-card", "role"] });
+  new MutationObserver(read).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-card", "role", "open"] });
   // Another app has it meanwhile, and the user comes back.
   document.addEventListener("pointerdown", () => { if (wanted) bridge.setKeyboard(true); }, { capture: true, passive: true });
 }
 
 export class BrowserShell implements HudShell {
   readonly display;
+  readonly home;
   readonly workArea;
   hitShapes: HitShapes = { revision: 0, rects: [] };
   private readonly bridge;
@@ -97,6 +99,7 @@ export class BrowserShell implements HudShell {
   constructor(private readonly page: Window) {
     this.bridge = page.pickyHud;
     this.display = this.bridge?.display ?? "browser";
+    this.home = this.bridge?.home;
     if (this.bridge) {
       report(page as Window & typeof globalThis, this.bridge);
       // main.tsx marks a tab, which has no desktop behind it, once this returned.

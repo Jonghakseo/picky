@@ -276,7 +276,7 @@ function phaseOf(meeting: MeetingSummary, { detail, live, briefingBody, isContin
       };
     }
     case "planned": {
-      const startsAt = (detail?.event ?? meeting.event)?.start;
+      const startsAt = meeting.event?.start;
       return startsAt === undefined ? undefined : { kind: "upcoming", startsAt, minutes: Math.max(0, Math.ceil((Date.parse(startsAt) - now) / MINUTE)), briefing: "off", ...(briefingBody === undefined ? {} : { briefingBody }), canRecordNow: canRecordNow(meeting, now), autoRecord: meeting.autoRecord };
     }
     case "failed": return undefined;

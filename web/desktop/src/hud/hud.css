@@ -76,6 +76,9 @@ h1.hdr-title { margin: 0; }
 .hud-icon-button { display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; color: var(--ds-color-text-secondary); opacity: 0.35; }
 .hud-folder[data-hover] .hud-icon-button,
 .hud-icon-button:focus-visible { opacity: 1; }
+.hud-folder-handle { cursor: grab; touch-action: none; }
+.hud-folder-handle:active { cursor: grabbing; }
+.hud-folder.is-moving { opacity: 0.5; }
 .hud-icon-button[data-hover] { background: var(--ds-color-surface4); }
 .hud-text-button { margin-top: 8px; padding: 4px 6px; border-radius: 6px; font: var(--hud-type-supporting-medium); color: var(--ds-color-accent-text); }
 .hud-text-button[data-hover] { background: var(--ds-color-surface2); }

@@ -258,6 +258,20 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   useEffect(() => () => { controls.current = undefined; }, []);
 
   const ready = mounts && !vm.loading;
+  // A redraw can take the field that had the keyboard away: the next letter still goes to the composer. A click beside it means that.
+  useEffect(() => {
+    let isLetGo = false;
+    const pressed = (): void => { isLetGo = true; };
+    const focused = (): void => { isLetGo = false; };
+    const typed = (event: KeyboardEvent): void => {
+      if (isLetGo || document.activeElement !== document.body || [...event.key].length !== 1 || event.key === " " || event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
+      composerOf(node.current)?.focus({ preventScroll: true });
+    };
+    window.addEventListener("pointerdown", pressed, true);
+    window.addEventListener("focusin", focused);
+    window.addEventListener("keydown", typed);
+    return () => { window.removeEventListener("pointerdown", pressed, true); window.removeEventListener("focusin", focused); window.removeEventListener("keydown", typed); };
+  }, []);
   // The composer takes the keyboard once, when the card opened; a later redraw does not take it again.
   useLayoutEffect(() => { if (mounts) composerOf(node.current)?.focus({ preventScroll: true }); }, [mounts]);
   const settled = useSettled(ready);
@@ -302,6 +316,15 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
         const target = event.target as Element;
         if (target.closest(".history-pill.is-action")) keepPlace(node.current);
         else if (roomClick(target)) event.stopPropagation();
+      }}
+      // Text wins over a picture beside it, as Office copies both: the room would take the picture.
+      onPasteCapture={(event) => { if (event.clipboardData?.getData("text/plain").trim()) event.stopPropagation(); }}
+      onWheel={(event) => {
+        // Most mice have no sideways wheel.
+        const chips = (event.target as Element).closest(".composer-attachments");
+        if (!chips || chips.scrollWidth <= chips.clientWidth || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+        event.preventDefault();
+        chips.scrollLeft += event.deltaY;
       }}
       onCompositionStart={() => { isComposing.current = true; }} onCompositionEnd={() => { isComposing.current = false; setTimeout(takeDraft); }}
       onKeyDown={(event) => { if (questionKey(event)) event.preventDefault(); }}

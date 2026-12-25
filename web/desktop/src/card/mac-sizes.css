@@ -32,7 +32,16 @@
 .hud-card .presence-dots i:nth-child(2) { animation-delay: 0.3s; }
 .hud-card .presence-dots i:nth-child(3) { animation-delay: 0.6s; }
 @keyframes hud-presence-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .hud-card .presence .presence-dots i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .hud-card .presence:not(.presence--waiting) .presence-dots i { animation: none; opacity: 0.8; } }
+.hud-card .presence--waiting .presence-dots i { opacity: 0.45; }
+
+/* PickyMarkdownBlockSpacing.gap: what follows a heading is near it, and what follows a box keeps the box's distance. */
+.hud-card .md > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 4px; }
+.hud-card .md > :is(.md-code, .md-mermaid, .md-table, .md-table-scroll) + :not(h1, h2, h3, h4, h5, h6) { margin-top: 8px; }
+.hud-card .md > :is(h1, h2, h3, h4, h5, h6) { margin-bottom: 0; }
+
+/* PickyTurnCardView: a request and what came of it are two blocks, 20 apart. */
+.hud-card .msgs > .bubble-unit:has(> .row--user):not(.pending-send *) + :not(.bubble-unit:has(> .row--user), .steer, .scheduled-row, .pending-send, .date-divider) { margin-top: 12px; }
 
 /* PickyMarkdownRhythm, PickyMarkdownInlineTextView, PickyBubbleMarkdownTableView */
 .hud-card .md code { font-size: calc(1em * var(--picky-hud-markdown-rhythm-inline-code-ratio)); }
@@ -81,7 +90,12 @@
 .hud-card :is(.settings-row, .send-timing-row) { min-height: 28px; padding-block: 4px; }
 .hud-card .model-search { min-height: 28px; padding-block: 5px; }
 .hud-card .slash-row { min-height: 24px; padding: 4px 6px; }
-.hud-card .composer-attachments { height: 24px; }
+/* It floats 4 above the composer, four rows high at most, and moves nothing. */
+.hud-card .room-composer { position: relative; }
+.hud-card .slash-panel { position: absolute; right: 12px; bottom: calc(100% - 8px); left: 12px; z-index: 3; max-height: 107px; box-sizing: border-box; margin: 0; }
+.hud-card .composer-attachments { flex: none; height: 24px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.hud-card .attachment-chip { flex: none; }
+.hud-card .attachment-name { max-width: 140px; }
 .hud-card .stop-alert-action { min-height: 32px; }
 
 /* The name being edited, over the title it replaces (PickyConversationHeaderView.titleContent). */

@@ -59,6 +59,8 @@ export interface NewPickleProps {
   isCheckout: (cwd: string) => Promise<boolean>;
   onPin: (cwd: string, pinned: boolean) => void;
   onForget: (cwd: string, list: "recent" | "frequent") => void;
+  /** The pinned folders in their new order. */
+  onReorder: (cwds: string[]) => void;
   onCreateGroup: (name: string, memberIds: string[], colorRaw: number) => void;
   onClose: () => void;
 }
@@ -72,8 +74,9 @@ export function NewPicklePopover(props: NewPickleProps): JSX.Element {
   );
 }
 
-function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFolder, isCheckout, onPin, onForget, onNewGroup }: NewPickleProps & { onNewGroup: () => void }): JSX.Element {
-  const sections = folderSections(folders);
+function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFolder, isCheckout, onPin, onForget, onReorder, onNewGroup }: NewPickleProps & { onNewGroup: () => void }): JSX.Element {
+  const [moving, setMoving] = useState<{ cwd: string; order: string[] } | undefined>(undefined);
+  const sections = folderSections(moving ? { ...folders, pinned: moving.order } : folders);
   const titles = { pinned: "dock.recentFolders.pinned.title", frequent: "dock.recentFolders.frequent.title", recent: "dock.recentFolders.recent.title" } as const;
   const shown = (["pinned", "frequent", "recent"] as const).filter((section) => sections[section].length > 0);
   const listed = shown.flatMap((section) => sections[section]);
@@ -94,7 +97,7 @@ function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFol
             const { name, parent } = folderName(cwd);
             const pinned = section === "pinned";
             return (
-              <div key={cwd} class="hud-folder" title={cwd}>
+              <div key={cwd} class={`hud-folder${moving?.cwd === cwd ? " is-moving" : ""}`} data-pinned={pinned ? cwd : undefined} title={cwd}>
                 <button type="button" class="hud-folder-start" aria-label={t("dock.startPickleIn", name)} onClick={() => onStart(cwd)}>
                   <FolderIcon size={15} />
                   <span><span class="hud-folder-name">{name}</span><span class="hud-folder-parent">{parent}</span></span>
@@ -102,6 +105,7 @@ function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFol
                 {checkouts.has(cwd) ? <button type="button" class="hud-icon-button" data-worktree title={t("dock.recentFolders.startInWorktree")} aria-label={t("dock.recentFolders.startInWorktree")} aria-description={t("dock.recentFolders.startInWorktree.hint")} onClick={() => onStart(cwd, { newWorktree: true })}><Icon name="arrow.triangle.branch" size={12} /></button> : null}
                 {canEditFolders ? (
                   <>
+                    {pinned && sections.pinned.length > 1 ? <FolderHandle cwd={cwd} order={sections.pinned} onMove={(order) => setMoving({ cwd, order })} onEnd={(order) => { setMoving(undefined); if (order) onReorder(order); }} /> : null}
                     <button type="button" class="hud-icon-button" title={t(pinned ? "dock.recentFolders.unpin" : "dock.recentFolders.pin")} aria-label={t(pinned ? "dock.recentFolders.unpin" : "dock.recentFolders.pin")} onClick={() => onPin(cwd, !pinned)}>
                       {pinned ? <PinSlashIcon size={13} /> : <PinIcon size={13} />}
                     </button>
@@ -118,6 +122,37 @@ function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFol
       <button type="button" class="hud-text-button" onClick={onChooseFolder}>{t("dock.recentFolders.chooseFolder")}</button>
       {canCreateGroup ? <button type="button" class="hud-text-button" onClick={onNewGroup}>{t("dock.recentFolders.newGroup")}</button> : null}
     </>
+  );
+}
+
+/** Drags a pinned folder over the others: rows change places as it passes them, and the order is sent once. The arrow keys do the same. */
+function FolderHandle({ cwd, order, onMove, onEnd }: { cwd: string; order: readonly string[]; onMove: (order: string[]) => void; onEnd: (order?: string[]) => void }): JSX.Element {
+  const latest = useRef<{ from: string; order: string[] } | undefined>(undefined);
+  const placed = (index: number): string[] => { const rest = (latest.current?.order ?? order).filter((held) => held !== cwd); rest.splice(index, 0, cwd); return rest; };
+  const end = (isKept: boolean): void => {
+    const held = latest.current;
+    latest.current = undefined;
+    if (held) onEnd(isKept && held.order.join("\n") !== held.from ? held.order : undefined);
+  };
+  return (
+    <button
+      type="button" class="hud-icon-button hud-folder-handle" title={t("dock.recentFolders.reorder")} aria-label={t("dock.recentFolders.reorder")}
+      onPointerDown={(event) => { if (event.button === 0) { event.currentTarget.setPointerCapture(event.pointerId); latest.current = { from: order.join("\n"), order: [...order] }; } }}
+      onPointerMove={(event) => {
+        if (!latest.current) return;
+        const over = [...event.currentTarget.closest("section")!.querySelectorAll<HTMLElement>("[data-pinned]")].findIndex((row) => { const { top, bottom } = row.getBoundingClientRect(); return event.clientY >= top && event.clientY < bottom; });
+        if (over < 0 || over === latest.current.order.indexOf(cwd)) return;
+        latest.current.order = placed(over);
+        onMove(latest.current.order);
+      }}
+      onPointerUp={() => end(true)} onPointerCancel={() => end(false)}
+      onKeyDown={(event) => {
+        const to = order.indexOf(cwd) + (event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0);
+        if (to === order.indexOf(cwd) || to < 0 || to >= order.length) return;
+        event.preventDefault();
+        onEnd(placed(to));
+      }}
+    ><Icon name="line.3.horizontal" size={11} /></button>
   );
 }
 

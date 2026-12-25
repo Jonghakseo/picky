@@ -275,7 +275,7 @@ try {
       await page.until("and goes after 6 s", "document.querySelector('.hud-toast') === null", 2_000);
     }],
     ["the free corner resizes the card in steps of 8 and a double click undoes it", async (page) => {
-      // parity: P05-171, P05-172, P05-174, P05-175, P05-176
+      // parity: P04-125, P05-171, P05-172, P05-174, P05-175, P05-176
       await open(page, "one");
       const before = await page.box("[data-card]");
       const corner = await page.centre(".hud-card-resize");

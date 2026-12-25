@@ -21,8 +21,11 @@ export interface CardFiles {
   dispose(): void;
 }
 
-/** One pixel that tells one file from another, so that the picture it stands for can be found again. */
-const standIn = (path: string): string => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><desc>${path.replace(/[<&]/g, "_")}</desc></svg>`)}`;
+/**
+ * Nothing to see, and it tells one file from another, so that the picture it stands for can be found again. It has no size or shape of its
+ * own: a picture whose size is known then keeps that place while it loads.
+ */
+const standIn = (path: string): string => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg"><desc>${path.replace(/[<&]/g, "_")}</desc></svg>`)}`;
 /** No picture, for good: the room then says that the image is gone. */
 const GONE = "data:,";
 

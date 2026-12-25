@@ -466,7 +466,7 @@ try {
       await page.until("the dock is back, lower", `document.querySelector('.dock')?.getBoundingClientRect().y > ${rail.y + 40}`);
     }],
     ["double-clicking the handle lays the dock along the bottom edge, where cells hover into the name row", async (page) => {
-      // parity: P04-019, P04-107, P04-108, P04-110, P05-092, P05-113, P05-114
+      // parity: P04-019, P04-107, P04-108, P04-110, P04-121, P05-092, P05-113, P05-114
       await open(page);
       await page.evaluate("__picky.store.update({ position: { side: 'right', anchorPercent: 60 } })");
       const handle = await page.centre(".dock-handle");

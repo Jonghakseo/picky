@@ -14,6 +14,7 @@
     "check:card": "tsx tools/card-check.ts",
     "check:room": "tsx tools/room-check.ts",
     "check:panels": "tsx tools/panels-check.ts",
+    "check:parts": "tsx tools/parts-check.ts",
     "check:e2e": "tsx tools/e2e-check.ts",
     "check:hub": "node tools/check-all.mjs hub",
     "compare:dock": "node tools/compare-dock.mjs"

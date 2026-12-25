@@ -365,7 +365,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
           key={shown} desk={desk} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} controls={cardControls} showsKeys={showsNumbers}
           armed={armed?.sessionId === shown ? armed : undefined} onArm={(sticky) => void change("ui.toggleArmed", { sessionId: shown, sticky })}
           onRename={(title) => void change("session.rename", { sessionId: shown, title })}
-          host={{ source, archive, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: openUrl }}
+          host={{ source, archive, abort, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: openUrl }}
           onResize={(next, ended) => { if (next || ended) display.update({ cardSize: next }); }}
         />
       ) : null}
@@ -445,6 +445,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
           onStart={(cwd, more) => { close(); void startPickle(cwd, open.group, more); }} isCheckout={isCheckout}
           onChooseFolder={() => { close(); void chooseFolder().then((cwd) => { if (cwd !== undefined) void startPickle(cwd, open.group); }); }}
           onPin={(cwd, pin) => void change(pin ? "folders.pin" : "folders.unpin", { cwd })}
+          onReorder={(cwds) => void change("folders.reorderPinned", { cwds })}
           onForget={(cwd, list) => void change(list === "recent" ? "folders.removeRecent" : "folders.forgetFrequent", { cwd })}
           onCreateGroup={(name, memberIds, colorRaw) => void change("dock.createGroup", { groupId: crypto.randomUUID(), name, memberIds, colorRaw })}
         />

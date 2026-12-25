@@ -81,6 +81,8 @@ export interface CardHost {
   editToken(itemId: string): string | undefined;
   /** Asks first when background work runs. Resolves with false when the user kept the Pickle. */
   archive(sessionId: string): Promise<CommandOutcome | "kept">;
+  /** Says itself why the work did not stop. */
+  abort(sessionId: string, scope: "response" | "all"): Promise<void>;
   close(): void;
   open(sessionId: string): void;
   openExternal(url: string): void;
@@ -143,6 +145,11 @@ export function cardActions(host: CardHost): CardActions {
   };
   return {
     command: async (command) => {
+      if (command.type === "session.abort") {
+        await host.abort(command.sessionId, command.scope ?? "all");
+        // The room would say that a message was not sent.
+        return { ok: true };
+      }
       if (command.type === "session.archive") {
         if (!command.archived) return answer(await source.command("session.restore", { sessionId: command.sessionId }));
         const outcome = await host.archive(command.sessionId);

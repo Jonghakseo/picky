@@ -50,7 +50,44 @@ describe("while the Host is away", () => {
     expect(sent(host, "updateCoreSettings")).toHaveLength(1);
   });
 
-  // parity: P19-200
+  // parity: P19-199
+  it("a change whose connection goes before the answer is sent again, and a newer one of the same setting wins", async () => {
+    const { host, page, values, change } = await connected({ commandTimeoutMs: 5_000 });
+    let isDeaf = true;
+    host.answer = (command: SentCommand) => (isDeaf && /^(update|change)\w*Settings$/.test(command.type) ? "handled" : undefined);
+    const [first, app1] = [change(["mainAgent.model"], "b/first"), change(["appearance"], "light")];
+    await until("both are on their way", () => sent(host, "updateCoreSettings").length === 1 && sent(host, "changeAppSettings").length === 1);
+    const second = change(["mainAgent.model"], "b/second");
+    await until("so is the newer one", () => sent(host, "updateCoreSettings").length === 2);
+    await away(host, page, async () => {
+      expect([await first, await app1, await second]).toEqual([{ ok: true, value: null }, { ok: true, value: null }, { ok: true, value: null }]);
+      expect(values()).toMatchObject({ "mainAgent.model": "b/second", appearance: "light" });
+      isDeaf = false;
+    });
+    host.broadcast(core(1));
+    host.broadcast(app(1));
+    await until("both were sent again", () => sent(host, "updateCoreSettings").length === 3 && sent(host, "changeAppSettings").length === 2);
+    expect([sent(host, "updateCoreSettings").at(-1), sent(host, "changeAppSettings").at(-1)]).toEqual([{ "mainAgent.model": "b/second" }, [{ path: ["appearance"], value: "light" }]]);
+  });
+
+  // parity: P19-199
+  it("a change is lost when Picky quits before the Host is back", async () => {
+    const { host, page, change } = await connected();
+    host.refuseWith = 503;
+    host.dropClients();
+    await until("the Host is away", () => status(page) !== "connected");
+    expect(await change(["mainAgent.model"], "b/lost")).toEqual({ ok: true, value: null });
+    await page.core.stop();
+    delete host.refuseWith;
+    const next = startCore(host);
+    await listed(next);
+    host.broadcast(core(1));
+    await until("the settings are there", () => state(next, "settings").core !== null);
+    await settled(next);
+    expect([state(next, "settings").values["mainAgent.model"], sent(host, "updateCoreSettings")]).toEqual(["a/one", []]);
+  });
+
+  // Not as on the Mac (contracts/windows-parity/differences.jsonl): P19-200
   it("a change that the Host then refuses goes without a word, and the Host's value is back", async () => {
     const { host, page, values, change } = await connected();
     await away(host, page, async () => { await change(["pickleAgent.model"], "x/refused"); });
@@ -72,6 +109,46 @@ describe("while the Host is away", () => {
     const page = startCore(host);
     expect(await page.client.command("settings.change", { changes: [{ path: ["mainAgent.model"], value: "x/y" }] })).toMatchObject({ ok: false, error: { code: "notConnected" } });
   });
+});
+
+// parity: P20-088
+it("a switch that is turned and turned back at once ends as it was left", async () => {
+  const { host, page, values, change } = await connected();
+  const answers: Array<() => void> = [];
+  let revision = 5;
+  host.answer = (command: SentCommand, reply) => {
+    if (command.type !== "changeAppSettings") return undefined;
+    const [{ value }] = command.changes as [{ value: boolean }];
+    answers.push(() => { host.broadcast(app(revision += 1, { ttsEnabled: value })); reply({ type: "ack", commandId: command.id }); });
+    return "handled";
+  };
+  const [off, on] = [change(["ttsEnabled"], false), change(["ttsEnabled"], true)];
+  await until("both were sent", () => answers.length === 2);
+  expect(sent(host, "changeAppSettings")).toEqual([[{ path: ["ttsEnabled"], value: false }], [{ path: ["ttsEnabled"], value: true }]]);
+  for (const answer of answers) answer();
+  expect([await off, await on]).toEqual([{ ok: true, value: null }, { ok: true, value: null }]);
+  await settled(page);
+  expect(values().ttsEnabled).toBe(true);
+});
+
+// parity: P11-293
+it("a changed Pi folder waits for a restart, until it is changed back or another run of the Host has read it", async () => {
+  const { host, page } = await connected();
+  const waits = () => state(page, "settings").requiresRestart ?? false;
+  const says = async (revision: number, piCodingAgentDir: string): Promise<boolean> => {
+    host.broadcast(app(revision, { piCodingAgentDir, piBinaryPath: `/bin/pi-${revision}`, appearance: "light" }));
+    await until("the settings arrived", () => state(page, "settings").app?.revision === revision);
+    return waits();
+  };
+  expect(waits()).toBe(false);
+  // Pi's program, or the folder it uses anyway, asks for nothing.
+  expect([await says(6, ""), await says(7, "~/.pi/agent"), await says(8, "~/elsewhere"), await says(9, "")]).toEqual([false, false, true, false]);
+  expect(await says(10, "~/elsewhere")).toBe(true);
+  // The same run after a break has still not read it.
+  await away(host, page, async () => {});
+  expect(await says(1, "~/elsewhere")).toBe(true);
+  await away(host, page, async () => { await host.publish({ hostRunId: "run-2" }); });
+  expect(await says(2, "~/elsewhere")).toBe(false);
 });
 
 // parity: P19-201
@@ -102,7 +179,30 @@ it("a value of a newer Host leaves the last known one on screen, and is not writ
   expect(sent(host, "updateCoreSettings")).toEqual([{ "mainAgent.model": "b/new" }]);
 });
 
-// parity: P19-203
+// parity: P19-202
+it("a value of a newer Host in the first list reads as the default, as the Mac's own copy does", async () => {
+  const host = await fakeHost();
+  const page = startCore(host);
+  await listed(page);
+  host.broadcast(core(1, { "mainAgent.thinkingLevel": "colossal", "pickleAgent.thinkingLevel": "colossal", "mainAgent.model": "a/one" }));
+  await until("it arrived", () => state(page, "settings").core !== null);
+  expect(state(page, "settings").values).toMatchObject({ "mainAgent.thinkingLevel": "off", "pickleAgent.thinkingLevel": "automatic", "mainAgent.model": "a/one" });
+});
+
+// Not as on the Mac (contracts/windows-parity/differences.jsonl): P19-203
+it("a quit does not wait longer than five seconds for a Host that does not answer", async () => {
+  const { host, page, change } = await connected({ commandTimeoutMs: 60_000 });
+  host.answer = (command: SentCommand) => (command.type === "changeAppSettings" ? "handled" : undefined);
+  void change(["appearance"], "light");
+  await until("it was sent", () => sent(host, "changeAppSettings").length === 1);
+  const from = performance.now();
+  await page.core.stop();
+  const waited = performance.now() - from;
+  expect(waited).toBeGreaterThan(4_900);
+  expect(waited).toBeLessThan(15_000);
+}, 30_000);
+
+// Not as on the Mac (contracts/windows-parity/differences.jsonl): P19-203
 it("a change made just before a quit still reaches the Host", async () => {
   const { host, page, change } = await connected({ commandTimeoutMs: 5_000 });
   host.answer = (command: SentCommand, reply) => {

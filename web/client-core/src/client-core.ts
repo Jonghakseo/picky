@@ -211,7 +211,7 @@ export class ClientCore {
       decisions: () => this.main.state().decisions,
       session: (sessionId) => this.sessions.get(sessionId),
     });
-    this.settings = new Settings(options.systemLanguages);
+    this.settings = new Settings(options.systemLanguages, options.supportDir, options.environment);
     const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, archiveUndoMs, permissionPollMs, ...hostTiming } = options.timing ?? {};
     this.presenter = options.presenter;
     if (options.shell) {
@@ -755,6 +755,7 @@ export class ClientCore {
     this.hub.touch("connection");
     this.voice.connectionChanged(live);
     if (live) {
+      this.settings.connected(endpoint?.hostRunId);
       this.sendQuietly({ type: "listMainMessages" });
       this.sendQuietly({ type: "getCoreSettings" });
       this.boards.connected();

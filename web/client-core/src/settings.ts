@@ -6,10 +6,12 @@ import { LITERAL_DEFAULTS, type AppSettings } from "@src/features/app-settings/c
 import type { AppSettingsSnapshotEvent } from "@src/host/app-settings-protocol";
 import { mainAgentDisplayName } from "@src/domain/main-agent-name";
 import { systemPreferredLanguages } from "@src/platform/system-language";
+import { defaultCoreSettings } from "@src/features/core-settings/defaults";
 import { knownCoreValues } from "./core-values";
 import { HeldSettings, type SettingsOwner } from "./held-settings";
 import type { HostFrame } from "./host/host-client";
 import type { SettingsState } from "./page/protocol";
+import { RestartRequirement } from "./restart-requirement";
 import { ThemeImages } from "./theme-images";
 
 export type Language = "ko" | "en";
@@ -36,25 +38,35 @@ export class Settings {
   /** Pages load them from here. */
   readonly themeImages = new ThemeImages();
 
-  constructor(private readonly systemLanguages: () => readonly string[] = systemPreferredLanguages) {}
+  private readonly restart: RestartRequirement;
+  private hostRunId?: string;
+
+  constructor(private readonly systemLanguages: () => readonly string[] = systemPreferredLanguages, private readonly supportDir = "", environment: NodeJS.ProcessEnv = process.env) {
+    this.restart = new RestartRequirement(environment);
+  }
+
+  connected(hostRunId: string | undefined): void {
+    this.hostRunId = hostRunId;
+  }
 
   state(): SettingsState {
     const core = this.core && { ...this.core, values: this.held.apply("core", this.core.values) };
     const app = this.app && { ...this.app, values: this.held.apply("app", this.app.values) };
-    return { core, app, values: { ...app?.values, ...core?.values }, themeImages: this.themeImages.state() };
+    return { core, app, values: { ...app?.values, ...core?.values }, themeImages: this.themeImages.state(), ...(app && this.restart.isRequired(app.values as AppSettings) ? { requiresRestart: true } : {}) };
   }
 
   /** Takes a settings frame; returns false for any other. */
   receive(frame: HostFrame): boolean {
     if (frame.type === "coreSettingsSnapshot") {
       if (this.isOlder("core", frame.revision)) return true;
-      this.core = { revision: frame.revision as number, values: knownCoreValues(frame.settings as Record<string, unknown>, this.core?.values ?? {}), unsetKeys: frame.unsetKeys as string[] };
+      this.core = { revision: frame.revision as number, values: knownCoreValues(frame.settings as Record<string, unknown>, this.core?.values ?? defaultCoreSettings(this.supportDir)), unsetKeys: frame.unsetKeys as string[] };
       return true;
     }
     if (frame.type !== "appSettingsSnapshot") return false;
     if (this.isOlder("app", frame.revision)) return true;
     const { revision, file, settings, secrets } = frame as HostFrame & AppSettingsSnapshotEvent;
     this.app = { revision, file, values: settings, secrets };
+    this.restart.hostSaid(settings, this.hostRunId);
     this.themeImages.follow(settings.uiTheme);
     return true;
   }

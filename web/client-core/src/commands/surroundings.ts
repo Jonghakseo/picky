@@ -14,6 +14,8 @@ import { DisplayId } from "./voice";
 
 /** `gh` runs on the network behind these. */
 const GITHUB_TIMEOUT_MS = 120_000;
+/** What npm and an installer make of Pi on Windows. */
+const PROGRAMS = ["exe", "cmd", "bat"];
 const MAX_DISPLAY_BYTES = 64 * 1024;
 
 const FilePath = z.string().min(1).max(4_096);
@@ -145,6 +147,7 @@ export const SURROUNDINGS_ROWS: Rows<Exclude<Extract<CommandName, `file.${string
     args: z.object({ startIn: Folder.refine(isAbsolute, "the folder must be an absolute path").optional(), use: z.enum(["newPickle", "continuePickle"]).optional() }),
     run: async (args, context) => ({ path: await shellOf(context).chooseFolder(args) }),
   },
+  "shell.chooseProgram": { args: Nothing, run: async (_args, context) => ({ path: await shellOf(context).chooseFile({ extensions: PROGRAMS }) }) },
   "shell.readClipboard": { args: Nothing, run: async (_args, context) => ({ text: await shellOf(context).readClipboardText() }) },
   "shell.writeClipboard": { args: z.object({ text: z.string().max(MAX_TEXT_CHARS) }), run: ({ text }, context) => done(shellOf(context).writeClipboardText(text)) },
 };

@@ -102,6 +102,11 @@ export function buildBackgroundLaunchEnvironment(input: BackgroundLaunchInput): 
   return env;
 }
 
+/** Pi's own folder: the setting's, else the environment's, else the one in the user's home. */
+export function piAgentDir({ piCodingAgentDir }: Pick<AppLaunchSettings, "piCodingAgentDir">, env: NodeJS.ProcessEnv, homeDir: string, platform: NodeJS.Platform = process.platform): string {
+  return normalizedPath(piCodingAgentDir, homeDir, platform) ?? normalizedPath(env.PI_CODING_AGENT_DIR, homeDir, platform) ?? pathFor(platform).join(homeDir, ".pi", "agent");
+}
+
 /** Pi, as `PickyPiInstallation.resolve` finds it, and its `bin` first on `PATH` (`baseLaunchEnvironment`). */
 function applyPi(env: NodeJS.ProcessEnv, settings: AppLaunchSettings, homeDir: string, platform: NodeJS.Platform, isExecutable: (file: string) => boolean): void {
   const { join } = pathFor(platform);
@@ -110,7 +115,7 @@ function applyPi(env: NodeJS.ProcessEnv, settings: AppLaunchSettings, homeDir: s
   const configuredBinary = normalizedPath(settings.piBinaryPath, homeDir, platform);
   const configuredAgentDir = normalizedPath(settings.piCodingAgentDir, homeDir, platform);
   const environmentAgentDir = normalizedPath(env.PI_CODING_AGENT_DIR, homeDir, platform);
-  const agentDir = configuredAgentDir ?? environmentAgentDir ?? join(homeDir, ".pi", "agent");
+  const agentDir = piAgentDir(settings, env, homeDir, platform);
   const binary = configuredBinary !== undefined
     ? executableAt(configuredBinary)
     : [configuredAgentDir, environmentAgentDir].map((dir) => (dir ? executableAt(join(dir, "bin", "pi")) : undefined)).find((found) => found !== undefined)

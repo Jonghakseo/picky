@@ -1,6 +1,6 @@
 /** Every change of a setting goes to its owner here, at once or when the Host is back (`PickyCoreSettingsMirror.sendPendingEdits`). */
-import type { SettingsOwner } from "./held-settings";
-import { HostCommandError, HostNotConnectedError } from "./host/errors";
+import { HeldSettings, type SettingsOwner } from "./held-settings";
+import { HostCommandError } from "./host/errors";
 import type { HostClient, HostCommand } from "./host/host-client";
 import { errorMessage, type Log } from "./log";
 import type { SettingChange } from "./page/protocol";
@@ -19,19 +19,26 @@ const command = (owner: SettingsOwner, changes: readonly SettingChange[]): HostC
 
 export class SettingsDelivery {
   private readonly sending = new Set<SettingsOwner>();
+  /** Changes the owner did not answer yet: the newest of each setting. */
+  private readonly unanswered = new HeldSettings();
 
   constructor(private readonly options: SettingsDeliveryOptions) {}
 
-  /** Done when the owner has it, or when it waits for the Host. Rejects when the owner refused, or nobody ever said what the settings are. */
+  /** Done when the owner has it, or when it waits for the Host, also because the connection went before the answer: setting it twice does no harm. Rejects when the owner refused, or nobody ever said what the settings are. */
   async change(owner: SettingsOwner, changes: readonly SettingChange[]): Promise<void> {
     const { host, settings, onChanged } = this.options;
     settings.held.forget(owner, changes);
+    this.unanswered.hold(owner, changes);
     try {
       await host.send(command(owner, changes));
     } catch (error) {
-      if (!(error instanceof HostNotConnectedError) || settings.state()[owner] === null) throw error;
-      settings.held.hold(owner, changes);
+      if (error instanceof HostCommandError || settings.state()[owner] === null) throw error;
+      // One that was changed again meanwhile is not the user's wish any more.
+      const newest = this.unanswered.list(owner);
+      settings.held.hold(owner, changes.filter((change) => newest.includes(change)));
       onChanged();
+    } finally {
+      this.unanswered.settle(owner, changes);
     }
   }
 

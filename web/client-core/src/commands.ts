@@ -163,6 +163,8 @@ const ROWS: Rows<CommandName> = {
   "session.archive": {
     args: OnSession.extend({ mode: z.enum(["continue", "stopThenArchive"]).optional() }),
     run: async ({ sessionId, mode }, context) => {
+      // The newer choice: a restore that is still on its way no longer keeps it in the dock.
+      if (context.restoring.delete(sessionId)) showMembership(context, sessionId);
       try {
         return await sendToSession(context, { type: "setPickleArchived", sessionId, archived: true, ...(mode ? { archiveMode: mode } : {}) });
       } catch (error) {
@@ -175,10 +177,14 @@ const ROWS: Rows<CommandName> = {
     run: async ({ sessionId }, context) => {
       const restored = sendToSession(context, { type: "setPickleArchived", sessionId, archived: false });
       context.restoring.set(sessionId, restored);
+      showMembership(context, sessionId);
       try {
         return await restored;
       } finally {
-        if (context.restoring.get(sessionId) === restored) context.restoring.delete(sessionId);
+        if (context.restoring.get(sessionId) === restored) {
+          context.restoring.delete(sessionId);
+          showMembership(context, sessionId);
+        }
       }
     },
   },
@@ -530,6 +536,12 @@ const ROWS: Rows<CommandName> = {
   },
 };
 
+/** Whether the Pickle is in the dock or the archive changed without a word of the Host. */
+function showMembership(context: CommandContext, sessionId: string): void {
+  context.touch("dock");
+  context.touch(`session/${sessionId}`);
+}
+
 function draftOrRefuse(context: CommandContext, draftId: string): DraftState {
   if (draftId !== MAIN_DRAFT_ID && !context.isExpected(draftId)) sessionOrRefuse(context, draftId);
   return context.drafts.get(draftId);
@@ -619,6 +631,8 @@ async function sendCreation(context: CommandContext, command: HostCommand & { se
     await context.host.send(command, { timeoutMs: context.sessionCommandMs });
   } catch (error) {
     if (!(error instanceof HostNoAnswerError)) context.dropExpected(command.sessionId);
+    // The answer was lost, and the Pickle is there: it was created.
+    else if (context.sessions.get(command.sessionId)) return;
     throw error;
   }
 }

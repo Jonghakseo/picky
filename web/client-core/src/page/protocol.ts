@@ -142,7 +142,7 @@ export interface ConnectionState {
    * sessions may be missing and nothing was removed.
    */
   sessions: "pending" | "partial" | "complete";
-  /** Sessions were listed at least once since client-core started: an empty dock is now really empty. */
+  /** Sessions were listed at least once since client-core started, or the Host is connected and has not listed them for four seconds. */
   everLoaded: boolean;
   /**
    * The Host this client starts itself, for the status panel. Absent when it only attaches to one. `running` says that the process

@@ -61,6 +61,8 @@ import { VoiceSide, type VoiceSideOptions } from "./voice/voice-side";
 const STALL_RECONNECT_INTERVAL_MS = 30_000;
 /** A quit waits this long for changes of the settings that are on their way to the Host. */
 const SETTINGS_SAVE_WAIT_MS = 5_000;
+/** `initialSnapshotWatchdogNanoseconds`: a list that is late does not hide the dock for longer (P21-097). */
+const LOADING_MS = 4_000;
 /** How long a presenter has to say that it took a notice. */
 const NOTICE_ACKNOWLEDGE_MS = 10_000;
 
@@ -91,7 +93,7 @@ export interface ClientCoreOptions {
    */
   environment?: NodeJS.ProcessEnv;
   /**
-   * Hand an empty dock layout and folder list to a Host that has none, without which it refuses every change. The Host takes
+   * Hand the dock layout this client last saw, or an empty one, and an empty folder list to a Host that has none, without which it refuses every change. The Host takes
    * only the first copy it is offered, so this is off unless the embedder knows that no Picky.app has a real one to hand over: the
    * Windows shell, the demo, and tests on their own Host.
    */
@@ -100,7 +102,7 @@ export interface ClientCoreOptions {
   hostService?: HostService;
   /** The `picky` command of the user's terminals, for the one client that may install it. */
   shellCommand?: ShellCommand;
-  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number; archiveUndoMs?: number; permissionPollMs?: number };
+  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number; archiveUndoMs?: number; permissionPollMs?: number; loadingMs?: number };
   log?: Log;
 }
 
@@ -167,6 +169,10 @@ export class ClientCore {
   /** The ones asked for before this connection: its complete list has them, or they never were. */
   private expectedBefore: string[] = [];
   private readonly sessionWaiters = new Set<() => void>();
+  /** Restores the Host was asked for and has not answered. */
+  private readonly restoring = new Map<string, Promise<unknown>>();
+  private readonly loadingMs: number;
+  private loadingTimer?: NodeJS.Timeout;
   private readonly context: CommandContext;
   private connection: ConnectionState = { status: "stopped", sessions: "pending", everLoaded: false, host: null };
   private readonly settings: Settings;
@@ -203,7 +209,8 @@ export class ClientCore {
       session: (sessionId) => this.sessions.get(sessionId),
     });
     this.settings = new Settings(options.systemLanguages);
-    const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, archiveUndoMs, permissionPollMs, ...hostTiming } = options.timing ?? {};
+    const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, archiveUndoMs, permissionPollMs, loadingMs = LOADING_MS, ...hostTiming } = options.timing ?? {};
+    this.loadingMs = loadingMs;
     this.presenter = options.presenter;
     if (options.shell) {
       this.desktop = new Desktop({
@@ -254,7 +261,7 @@ export class ClientCore {
       onListed: (outcome) => this.sessionsListed(outcome),
       onStalled: (sessionId) => this.sessionStalled(sessionId),
     }, this.log, recoveryDeadlineMs);
-    this.dock = new Dock(this.sessions, (sessionId) => this.isUnread(sessionId), (sessionId) => this.hubHome.cron.runsOf(sessionId));
+    this.dock = this.makeDock();
     this.host = new HostClient({
       supportDir: options.supportDir,
       registration: () => registrationFor({ presenter: this.presenter !== undefined, shell: options.shell !== undefined, voice: this.hasNative, vault: this.showsVault, recorder: this.meetings.canRecord }),
@@ -313,6 +320,7 @@ export class ClientCore {
   /** Ends the Host connection and every page. The Host and its Pickles go on. */
   async stop(): Promise<void> {
     await this.context.settings.saved(SETTINGS_SAVE_WAIT_MS);
+    clearTimeout(this.loadingTimer);
     this.host.stop();
     this.notices.stop();
     this.boards.stop();
@@ -397,6 +405,15 @@ export class ClientCore {
   private left(topic: Topic): void {
     this.hubRecords.left(topic);
     if (topic.startsWith("session/")) this.presenceLines.forget(topic.slice("session/".length));
+  }
+
+  private makeDock(): Dock {
+    return new Dock(this.sessions, {
+      isUnread: (sessionId) => this.isUnread(sessionId),
+      cronRunsOf: (sessionId) => this.hubHome.cron.runsOf(sessionId),
+      isRestoring: (sessionId) => this.restoring.has(sessionId),
+      copies: this.stores.dockCopies,
+    });
   }
 
   private makeHubRecords(): HubRecords {
@@ -552,7 +569,7 @@ export class ClientCore {
       isExpected: (sessionId) => this.expected.has(sessionId),
       dropExpected: (sessionId) => this.dropExpected(sessionId),
       waitForSession: (sessionId, timeoutMs, active) => this.waitForSession(sessionId, timeoutMs, active),
-      restoring: new Map(),
+      restoring: this.restoring,
       touch: (topic) => this.hub.touch(topic),
       log: this.log,
       extensions: this.extensions,
@@ -671,6 +688,8 @@ export class ClientCore {
     const rewindUndo = this.rewindUndo.get(sessionId);
     const resourcesRevision = this.slashCommands.revision(sessionId);
     const readThrough = this.stores.positions.get(sessionId);
+    // On its way back it is the Pickle of the dock already.
+    if (this.restoring.has(sessionId)) view.meta.archived = false;
     return { availability: "ready", session: { ...view, resourcesRevision, ...(readThrough ? { readThrough } : {}), ...(rewindUndo ? { rewindUndo } : {}) } };
   }
 
@@ -717,6 +736,7 @@ export class ClientCore {
     };
     this.hub.touch("connection");
     this.voice.connectionChanged(live);
+    if (!live) clearTimeout(this.loadingTimer);
     if (live) {
       this.sendQuietly({ type: "listMainMessages" });
       this.sendQuietly({ type: "getCoreSettings" });
@@ -746,6 +766,15 @@ export class ClientCore {
     // Another run of the Host may have other plugins.
     this.slashCommands.invalidateAll();
     this.dock.setLive(true);
+    clearTimeout(this.loadingTimer);
+    this.loadingTimer = setTimeout(() => this.endLoading(), this.loadingMs);
+  }
+
+  private endLoading(): void {
+    if (this.connection.everLoaded) return;
+    this.log("sessions are late, showing the dock without them");
+    this.connection = { ...this.connection, everLoaded: true };
+    this.hub.touch("connection");
   }
 
   private hubHomeChanged(topic: HubHomeTopic): void {
@@ -854,7 +883,7 @@ export class ClientCore {
     const wanted = this.dock.unseeded();
     if (wanted.layout && !this.seeded.layout) {
       this.seeded.layout = true;
-      this.sendQuietly({ type: "seedDockLayout", layout: { entries: [] }, appendOrder: this.dock.creationOrder() });
+      this.sendQuietly({ type: "seedDockLayout", ...this.dock.seed() });
     }
     if (wanted.folders && !this.seeded.folders) {
       this.seeded.folders = true;
@@ -917,6 +946,7 @@ export class ClientCore {
   }
 
   private sessionsListed(outcome: "partial" | "complete"): void {
+    clearTimeout(this.loadingTimer);
     this.connection = { ...this.connection, sessions: outcome, everLoaded: true };
     this.hub.touch("connection");
     this.hub.touchAll("session/");

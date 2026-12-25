@@ -90,7 +90,7 @@ export interface CommandContext {
   /** Pickles whose restore was sent and not answered. */
   restoring: Map<string, Promise<unknown>>;
   /** State this client owns changed: the next flush sends it. */
-  touch(topic: "main" | "ui" | "github" | "inbox" | "vault" | "presentation" | `display/${string}` | `session/${string}`): void;
+  touch(topic: "main" | "dock" | "ui" | "github" | "inbox" | "vault" | "presentation" | `display/${string}` | `session/${string}`): void;
   log: Log;
   /** Plugins, integrations, memory, and remote access. */
   extensions: Extensions;

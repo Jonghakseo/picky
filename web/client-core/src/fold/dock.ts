@@ -1,17 +1,30 @@
 /** The dock topic: the Host's layout and folder lists, and one summary row per active Pickle. */
 import { sectionValue } from "@src/domain/session-projection-reducer";
 import { cycleSessionIds } from "@src/gateway/dock-order";
-import type { DockLayout } from "@src/host/dock-layout-policy";
+import { DockLayoutSchema, type DockLayout } from "@src/host/dock-layout-policy";
 import { DockLayoutSnapshotEventSchema } from "@src/host/dock-layout-protocol";
 import { PickleFoldersSnapshotEventSchema } from "@src/host/pickle-folders-protocol";
 import type { HostFrame } from "../host/host-client";
 import type { ArchivedRow, CronRun, DockEntry, DockRow, DockState, PickleFolders } from "../page/protocol";
+import type { RecordStore } from "../stores";
 import { shortText } from "../topics/newest";
 import { metaOf, type HeldSession, type Sessions } from "./sessions";
 
 const EMPTY_LAYOUT: DockLayout = { entries: [] };
 const NO_FOLDERS: PickleFolders = { pinned: [], recent: [], frequent: [] };
 const MAX_SUMMARY_CHARS = 300;
+/** A row says "3 minutes ago": its time moves in these steps, or every word a Pickle writes would draw the dock again (`gitRefreshBucketSeconds`). */
+const UPDATED_STEP_MS = 20_000;
+const LAYOUT_COPY = "layout";
+
+export interface DockParts {
+  isUnread(sessionId: string): boolean;
+  cronRunsOf?(sessionId: string): CronRun[] | undefined;
+  /** Its restore is on its way: it is in the dock from the click on, and archived again only when that failed (P22-087). */
+  isRestoring?(sessionId: string): boolean;
+  /** Where the Host's layout as last seen outlives this process. */
+  copies?: RecordStore;
+}
 
 interface Kept<T> {
   revision: number;
@@ -27,13 +40,21 @@ export class Dock {
   private archivedKey = "";
   private archivedVersion = 0;
 
-  constructor(private readonly sessions: Sessions, private readonly isUnread: (sessionId: string) => boolean, private readonly cronRunsOf: (sessionId: string) => CronRun[] | undefined = () => undefined) {}
+  /** The user's layout until the Host sends one, and what a Host that lost it gets back (`PickyDockLayoutHostCoordinator.seedCopy`). */
+  private copy: DockLayout | undefined;
+
+  constructor(private readonly sessions: Sessions, private readonly parts: DockParts) {
+    this.copy = DockLayoutSchema.safeParse(parts.copies?.get(LAYOUT_COPY)).data;
+  }
 
   /** Takes the Host's own dock frames; returns false for any other. */
   receive(frame: HostFrame): boolean {
     if (frame.type === "dockLayoutSnapshot") {
       const parsed = DockLayoutSnapshotEventSchema.safeParse(frame);
-      if (parsed.success) this.layout = newer(this.live ? this.layout : undefined, { ...parsed.data, value: parsed.data.layout });
+      if (parsed.success) {
+        this.layout = newer(this.live ? this.layout : undefined, { ...parsed.data, value: parsed.data.layout });
+        if (this.layout.seeded) this.keepCopy(this.layout.value);
+      }
     } else if (frame.type === "pickleFoldersSnapshot") {
       const parsed = PickleFoldersSnapshotEventSchema.safeParse(frame);
       if (parsed.success) {
@@ -58,19 +79,21 @@ export class Dock {
     return { layout: this.layout?.seeded === false, folders: this.folders?.seeded === false };
   }
 
-  /** Every session, oldest first: the order in which the Host is told about the ones its layout lacks. */
-  creationOrder(): string[] {
-    return this.known().sort(byCreation).map(({ id }) => id);
+  /** For a Host that holds no layout: the user's own, and every session that one lacks, oldest first. */
+  seed(): { layout: DockLayout; appendOrder: string[] } {
+    const layout = this.copy ?? EMPTY_LAYOUT;
+    const placed = new Set(layout.entries.flatMap((entry) => (entry.kind === "session" ? [entry.id] : entry.group.memberSessionIDs)));
+    return { layout, appendOrder: this.known().sort(byCreation).map(({ id }) => id).filter((id) => !placed.has(id)) };
   }
 
   /** Active Pickles top to bottom, group members included. */
   order(): string[] {
-    return cycleSessionIds(this.layout?.value ?? EMPTY_LAYOUT, this.activeIds());
+    return cycleSessionIds(this.shown(), this.activeIds());
   }
 
   /** With the archived ones. */
   memberCount(groupId: string): number {
-    const entry = this.layout?.value.entries.find((candidate) => candidate.kind === "group" && candidate.group.id === groupId);
+    const entry = this.shown().entries.find((candidate) => candidate.kind === "group" && candidate.group.id === groupId);
     return entry?.kind === "group" ? entry.group.memberSessionIDs.length : 0;
   }
 
@@ -99,7 +122,7 @@ export class Dock {
       this.archivedVersion += 1;
     }
     return {
-      entries: dockEntries(this.layout?.value ?? EMPTY_LAYOUT, active),
+      entries: dockEntries(this.shown(), active),
       rows,
       canEdit: this.live && this.layout?.seeded === true,
       archived: { count: archived.length, version: this.archivedVersion },
@@ -108,18 +131,32 @@ export class Dock {
     };
   }
 
+  private shown(): DockLayout {
+    return (this.layout?.seeded ? undefined : this.copy) ?? this.layout?.value ?? EMPTY_LAYOUT;
+  }
+
+  private keepCopy(layout: DockLayout): void {
+    if (JSON.stringify(layout) === JSON.stringify(this.copy)) return;
+    this.copy = layout;
+    this.parts.copies?.set(LAYOUT_COPY, layout);
+  }
+
+  private isArchived({ id, archived }: { id: string; archived?: boolean | undefined }): boolean {
+    return archived === true && this.parts.isRestoring?.(id) !== true;
+  }
+
   private known() {
     return [...this.sessions.entries().values()].flatMap((session) => metaOf(session) ?? []);
   }
 
   private activeIds(): string[] {
-    return this.known().filter((meta) => meta.archived !== true).sort(byCreation).map(({ id }) => id);
+    return this.known().filter((meta) => !this.isArchived(meta)).sort(byCreation).map(({ id }) => id);
   }
 
   /** Most recently archived first; then those without a time, newest first. */
   private archived(): ArchivedRow[] {
     return this.known()
-      .filter((meta) => meta.archived === true)
+      .filter((meta) => this.isArchived(meta))
       .sort((left, right) => descending(left.archivedAt ?? "", right.archivedAt ?? "") || -byCreation(left, right))
       .map(({ id, title, titleOrigin, status, cwd, createdAt, archivedAt }) => ({
         id, title, status, createdAt,
@@ -131,9 +168,9 @@ export class Dock {
 
   private row(sessionId: string): DockRow {
     const session = this.sessions.get(sessionId)!;
-    const unread = this.isUnread(sessionId);
+    const unread = this.parts.isUnread(sessionId);
     const held = this.rows.get(sessionId);
-    const cronRuns = this.cronRunsOf(sessionId);
+    const cronRuns = this.parts.cronRunsOf?.(sessionId);
     if (held && held.session === session && held.unread === unread && held.cronRuns === cronRuns) return held.row;
     const row = { ...dockRow(session, unread), ...(cronRuns ? { cronRuns } : {}) };
     this.rows.set(sessionId, { session, unread, cronRuns, row });
@@ -194,7 +231,7 @@ function dockRow(session: HeldSession, unread: boolean): DockRow {
     title: meta.title,
     status: meta.status,
     createdAt: meta.createdAt,
-    updatedAt: meta.updatedAt,
+    updatedAt: steppedTime(meta.updatedAt),
     unread,
     pinned: meta.pinned === true,
     pendingQuestion: isBlockingQuestion(sectionValue(sections.extensionUiRequest)?.method),
@@ -202,6 +239,11 @@ function dockRow(session: HeldSession, unread: boolean): DockRow {
     backgroundAttention: work?.attentionCount ?? 0,
     ...(Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)) as Partial<DockRow>),
   };
+}
+
+function steppedTime(at: string): string {
+  const time = Date.parse(at);
+  return Number.isNaN(time) ? at : new Date(Math.floor(time / UPDATED_STEP_MS) * UPDATED_STEP_MS).toISOString();
 }
 
 /** `notify`, `setStatus`, and the like are shown and forgotten; these wait for the user. */

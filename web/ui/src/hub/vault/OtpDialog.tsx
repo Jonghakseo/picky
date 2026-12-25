@@ -3,7 +3,7 @@
  * typed key. The page is told whom the key is for and how its codes are made.
  */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { HubButton, HubTextLink } from "../components/buttons";
@@ -75,7 +75,8 @@ export function OtpDialog({ item, otp, onClose, onBack }: { item: VaultItem; otp
   const onPaste = useRef(paste);
   onPaste.current = paste;
   const takesPaste = !read && tab === "image";
-  useEffect(() => {
+  // With the drawing, not a frame after it: a paste that follows the click at once is taken too.
+  useLayoutEffect(() => {
     if (!takesPaste) return;
     const pasted = (event: ClipboardEvent): void => {
       event.preventDefault();

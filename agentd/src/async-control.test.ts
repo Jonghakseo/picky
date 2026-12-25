@@ -20,6 +20,11 @@ import { hasQuiescentReleasedAsyncOwner } from "./domain/session-supervisor-proj
 const roots: string[] = [];
 afterEach(async () => { vi.restoreAllMocks(); await Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true }))); });
 const capabilities = { registration: true, snapshot: true, cancel: true, detail: true, closeAdmission: true, suppressDelivery: true };
+/**
+ * The bridge's production bound. The fixture's provider reads the store before it replies and the reply is taken in behind
+ * queued saves, so a short bound turns a busy disk into `blocked_delivery`. Only a provider that never replies gets a short one.
+ */
+const CONTROL_REPLY_TIMEOUT_MS = 5_000;
 type Control = Extract<AsyncTaskHostMessage, { type: "control-request" }>;
 async function fixture(options: { missing?: boolean; fail?: "suppressDelivery" | "cancel"; unresolved?: boolean; noReply?: "closeAdmission" | "suppressDelivery" } = {}) {
   const root = await mkdtemp(join(tmpdir(), "picky-w5a-")); roots.push(root);
@@ -28,7 +33,7 @@ async function fixture(options: { missing?: boolean; fail?: "suppressDelivery" |
   const handle = new MockRuntimeSession("session-1");
   let bridge!: AsyncTaskHostBridge;
   const runtime: AgentRuntime = { create: new MockRuntime().create, prewarm: async (input) => {
-    bridge = new AsyncTaskHostBridge(bus, input.sessionId!, input.asyncTaskHost!, () => {}, 40);
+    bridge = new AsyncTaskHostBridge(bus, input.sessionId!, input.asyncTaskHost!, () => {}, options.noReply ? 40 : CONTROL_REPLY_TIMEOUT_MS);
     await bridge.bind("pi-1", options.missing ? ["bash", "bash_stop", "subagent"] : ["bash", "bash_stop"]);
     return Object.assign(handle, { asyncTasks: bridge });
   } };

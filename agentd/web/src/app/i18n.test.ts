@@ -1,7 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { addStrings, createTranslator, formatString, resolveLocale, setLocale, t, type StringTables } from "./i18n";
@@ -38,13 +36,9 @@ describe("built PWA activity labels", () => {
   let tables: StringTables;
 
   beforeAll(() => {
-    const output = mkdtempSync(join(tmpdir(), "picky-web-i18n-"));
-    try {
-      execFileSync(process.execPath, [fileURLToPath(new URL("../../build.mjs", import.meta.url)), "--out", output]);
-      tables = JSON.parse(readFileSync(new URL("../../.generated/strings.json", import.meta.url), "utf8"));
-    } finally {
-      rmSync(output, { recursive: true, force: true });
-    }
+    // Only the tables: a whole build also bundles, minifies and compresses the app, which these labels do not depend on.
+    execFileSync(process.execPath, [fileURLToPath(new URL("../../build.mjs", import.meta.url)), "--strings-only"]);
+    tables = JSON.parse(readFileSync(new URL("../../.generated/strings.json", import.meta.url), "utf8"));
   });
 
   it.each([

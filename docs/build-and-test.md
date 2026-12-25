@@ -16,6 +16,8 @@ cd agentd && pnpm run build
 
 Local pre-push runs `check:web-taps`, `check:web-keyboard` and `check:web-flows` together on one demo build for web, gateway, remote or shared input changes, and when no range is known. Install `/Applications/Google Chrome.app` or set `PICKY_CHROME_PATH` to the executable; a missing browser fails the check. Rerun one with e.g. `pnpm --dir agentd run check:web-flows` (builds its own demo).
 
+`.github/workflows/full-checks.yml` runs every check on each push to main and on demand (`workflow_dispatch`), on GitHub-hosted runners without secrets. It calls the modes of `scripts/pre-push-checks.sh`: `--portable-checks` on Ubuntu, `--macos-checks` and `--swift-tests` on `xcode-27`. A new guard goes into that script, not into the workflow; an agentd test that runs only on macOS goes into the file list of `--macos-checks`. The pre-push hook still runs everything locally too.
+
 SwiftTerm 1.19.0 and later run a SwiftPM build-tool plugin, `SwiftTermBuildInfoPlugin`, that generates one Swift file holding SwiftTerm's git version. We trust it: every scripted `xcodebuild` that builds `Picky.xcodeproj` passes `-skipPackagePluginValidation` (without it the build stops at `Validate plug-in`; `scripts/tests/test_xcodebuild_plugin_trust.py` checks scripts and docs), and in the Xcode app you trust the plugin once when Xcode asks.
 
 Use targeted tests while iterating, for example:

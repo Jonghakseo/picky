@@ -8,7 +8,7 @@ Picky의 대부분의 Swift 테스트는 오프스크린 렌더 또는 임시 �
 
 | 범위 | 실행 위치 | 대상 |
 | --- | --- | --- |
-| 일반 테스트와 오프스크린 계약 | 로컬 또는 일반 CI | 저장, 라우팅, 렌더 출력, 접근성 값 |
+| 일반 테스트와 오프스크린 계약 | 로컬 pre-push와 GitHub `full-checks.yml`(main push, 수동 실행) | 저장, 라우팅, 렌더 출력, 접근성 값 |
 | WindowServer UI-effect 게이트 (기본) | 이 Mac의 일회용 Tart VM, `scripts/vm-ui-gate/run.sh` | 실제 활성화, key-window 순서, Finder에서 Hub로의 포커스 지연 |
 | WindowServer UI-effect 게이트 (요청 시) | GitHub-hosted `xcode-27` VM, `isolated-ui-tests.yml` | 같은 계약. 성능 보정(`hub-focus-perf-calibrate`)도 여기서만 한다 |
 

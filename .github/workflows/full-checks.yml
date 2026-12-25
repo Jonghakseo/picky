@@ -1,0 +1,123 @@
+name: Full checks
+
+# Every check of the repository, on each push to main (merged pull requests and
+# direct pushes) and on demand. The jobs call the modes of
+# scripts/pre-push-checks.sh, so a guard added there runs here too.
+#
+# The repository is public: this workflow uses no secrets, only GitHub-hosted
+# runners, and a read-only token. Keep it that way. WindowServer UI contracts
+# are not part of it (isolated-ui-tests.yml, docs/test-desktop-isolation.md).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per ref. A running check always finishes: merges often land less than
+# one run apart, and cancelling would leave main without a finished run. Only
+# the newest waiting run is kept.
+concurrency:
+  group: full-checks-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  portable:
+    name: Guards, agentd and web (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          # The design token guard rebuilds its baseline from an old commit.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: agentd/package.json
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run portable checks
+        run: |
+          PICKY_CHROME_PATH="$(command -v google-chrome)"
+          export PICKY_CHROME_PATH
+          ./scripts/pre-push-checks.sh --portable-checks
+
+  macos:
+    name: Swift suite and macOS-only checks
+    # The image carries the pinned Xcode; see isolated-ui-tests.yml.
+    runs-on: xcode-27
+    # An uncached test build took 19 minutes on this runner (2026-11-06).
+    timeout-minutes: 120
+    env:
+      PICKY_DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      SWIFTLINT_VERSION: "0.65.1"
+      SWIFTLINT_SHA256: c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: agentd/package.json
+
+      - name: Prepare toolchain
+        run: |
+          set -euo pipefail
+          . scripts/lib/pinned-toolchain.sh
+          DEVELOPER_DIR="${PICKY_DEVELOPER_DIR}" picky_require_exact_pinned_xcode "full-checks"
+          # Xcode 27 images ship without the Metal toolchain the app's shaders compile with.
+          DEVELOPER_DIR="${PICKY_DEVELOPER_DIR}" xcodebuild -downloadComponent MetalToolchain
+          # The Swift test host does not inherit this PATH; ~/Library/pnpm is the first
+          # place it looks for node (docs/build-and-test.md).
+          mkdir -p "$HOME/Library/pnpm"
+          ln -sf "$(command -v node)" "$HOME/Library/pnpm/node"
+          # A pinned SwiftLint: a new release must not fail main by itself.
+          curl -fsSL -o "$RUNNER_TEMP/swiftlint.zip" \
+            "https://github.com/realm/SwiftLint/releases/download/${SWIFTLINT_VERSION}/portable_swiftlint.zip"
+          echo "${SWIFTLINT_SHA256}  $RUNNER_TEMP/swiftlint.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" swiftlint -d "$RUNNER_TEMP/swiftlint"
+          echo "$RUNNER_TEMP/swiftlint" >> "$GITHUB_PATH"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run macOS-only checks
+        run: ./scripts/pre-push-checks.sh --macos-checks
+
+      - name: Run offscreen Swift suite
+        # A lint or helper failure must not hide the Swift result.
+        if: ${{ !cancelled() }}
+        run: ./scripts/pre-push-checks.sh --swift-tests
+
+      - name: Upload Swift test evidence
+        if: ${{ failure() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: picky-swift-tests-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            build/perf/hub-focus/*.log
+            ~/Library/Caches/Picky/AgentDD/Logs/Test/

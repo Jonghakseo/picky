@@ -283,6 +283,11 @@ os.execvp(arguments[command], arguments[command:])
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("Waiting for another Xcode run", result.stdout)
 
+    def test_portable_checks_need_no_xcode(self):
+        result = self.run_runner("--portable-checks", PICKY_DEVELOPER_DIR=str(self.directory / "missing"))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.xcode_calls(), [])
+
     def test_locked_section_cannot_be_started_without_the_lock(self):
         result = self.run_runner("--locked-swift-test", PICKY_DERIVED_DATA_LOCK_HELD="")
         self.assertEqual(result.returncode, 64, result.stdout)

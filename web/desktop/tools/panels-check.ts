@@ -58,8 +58,7 @@ try {
       // parity: P01-132, P01-133, P01-134, P01-135, P01-137, P08-001, P07-171
       await open(page);
       await unfold(page);
-      same(await texts(page, ".activity-title"), ["Completed in 10m"]);
-      same(await page.evaluate("document.querySelector('.activity-title').dataset.count"), " \u00b7 14 tool calls");
+      same(await texts(page, ".activity-title"), ["Completed in 10m \u00b7 14 tool calls"]);
       same((await texts(page, ".ac-row")).slice(0, 3), ["cart.ts src", "Run the tests Failed", "cart.ts src"]);
       same(await texts(page, ".ac-more"), ["Show 2 More"]);
       await press(page, ".ac-more");
@@ -94,16 +93,16 @@ try {
     ["a reply opens as a report beside the card; its button stays in sight, and Esc closes the report before the card", async (page) => {
       // parity: P01-016, P01-017, P05-065, P05-196, P05-197, P07-162, P07-163
       await open(page);
-      same(await page.evaluate("document.querySelector('.open-report').dataset.side"), "left");
-      await press(page, ".open-report");
+      same(await page.evaluate("document.querySelector('.by-button.is-report').dataset.side"), "left");
+      await press(page, ".by-button.is-report");
       await page.until("the report", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('합계 보고서')");
       ok((await texts(page, ".pn-header-title"))[0]!.endsWith("response"), "named by its time");
-      await page.until("its button stays in sight", "document.querySelector('.open-report').classList.contains('is-shown-beside')");
+      await page.until("its button stays in sight", "document.querySelector('.by-button.is-report').classList.contains('is-shown-beside')");
       await page.evaluate("document.querySelector('.composer-editor').focus()");
       await page.key("Escape", { keyCode: 27 });
       await page.until("the report is gone", "document.querySelector('.hud-side-panel') === null");
       same([await sent(page, "session.abort"), await page.evaluate("document.querySelector('[data-card]') !== null")], [[], true]);
-      await press(page, ".open-report");
+      await press(page, ".by-button.is-report");
       await page.until("open again", has(".hud-side-panel"));
       await press(page, ".hud-card-close");
       await page.until("it goes with its card", "document.querySelector('.hud-side-panel') === null");
@@ -119,7 +118,7 @@ try {
         await pause(200);
       }
       const reportOf = async (part: string): Promise<string> => {
-        await page.evaluate(`[...document.querySelectorAll('.bubble-unit')].find((node) => node.textContent.includes(${JSON.stringify(part)})).querySelector('.bubble-action:last-child').click()`);
+        await page.evaluate(`[...document.querySelectorAll('.bubble-unit')].find((node) => node.textContent.includes(${JSON.stringify(part)})).querySelector('.by-button.is-report').click()`);
         await page.until(`the report of ${part}`, has(".hud-side-panel .pn-report"));
         await pause(80);
         const [body] = await texts(page, ".hud-side-panel .pn-report");
@@ -138,7 +137,7 @@ try {
     ["without room beside the card a report opens in a window that says why, with a tab for each", async (page) => {
       // parity: P07-158, P05-198, P07-185, P20-079
       await open(page, { "shell.openWindow": NO_SHELL }, { area: { width: 900, height: 760 } });
-      await press(page, ".open-report");
+      await press(page, ".by-button.is-report");
       await page.until("the window", has('[data-window="report"] .pn-report'));
       same(await page.evaluate("document.querySelector('.hud-side-panel') === null && document.querySelector('.hud-window-toast') !== null"), true);
       const before = await box(page, ".hud-window");
@@ -152,13 +151,13 @@ try {
       same((await page.evaluate("__picky.store.state.value.windows")), { report: moved });
       await page.key("w", { code: "KeyW", keyCode: 87, modifiers: CTRL });
       await page.until("Ctrl+W closes the window and not the card", "document.querySelector('.hud-window') === null && document.querySelector('[data-card]')");
-      await press(page, ".open-report");
+      await press(page, ".by-button.is-report");
       await page.until("open again", has(".hud-window"));
       same(await box(page, ".hud-window"), moved);
     }],
     ["with a shell reports and tool histories open in windows of their own, and what is beside the card moves there", async (page) => {
       await open(page);
-      await press(page, ".open-report");
+      await press(page, ".by-button.is-report");
       await page.until("the report", has(".hud-side-panel .pn-report"));
       await page.evaluate("[...document.querySelectorAll('.pn-header .pn-tool')].at(-2).click()");
       await page.until("it left the card", "document.querySelector('.hud-side-panel') === null");
@@ -172,8 +171,8 @@ try {
       same([history.kind, typeof history.start], ["toolHistory", "string"]);
       same(await page.evaluate("document.querySelector('.hud-window')"), null);
       await page.size(900, 760);
-      await page.until("no room beside it", "document.querySelector('.open-report').dataset.side === 'none'");
-      await press(page, ".open-report");
+      await page.until("no room beside it", "document.querySelector('.by-button.is-report').dataset.side === 'none'");
+      await press(page, ".by-button.is-report");
       await page.until("a third", "__picky.source.sent.filter(({ name }) => name === 'shell.openWindow').length === 3");
       same(((await sent(page, "shell.openWindow")) as Array<{ window: object }>)[2]!.window, { ...report!.window, noRoom: true });
     }],
@@ -216,6 +215,8 @@ try {
       await page.click(".cx-pull");
       await page.until("the popover", has(".gh-popover"));
       same((await box(page, ".gh-popover")).width, 320);
+      // Asked once the popover is painted, so the user sees it a moment before the Host hears of it.
+      await page.until("the Host reads it", "__picky.source.sent.some(({ name }) => name === 'github.openDetail')");
       same(await sent(page, "github.openDetail"), [{ sessionId: "one", repo: "acme/shop", number: 482 }]);
       await setGithub(page, { title: "A new title" }, { unread: false });
       await page.until("it follows the Host", "document.querySelector('.gh-name').textContent === 'A new title' && document.querySelector('.gh-chip-dot') === null");
@@ -923,7 +924,7 @@ try {
     ["everything around the card takes the mouse and lights up under the pointer; nothing else does", async (page) => {
       // parity: P05-020, P05-206
       await open(page);
-      await press(page, ".open-report");
+      await press(page, ".by-button.is-report");
       await page.until("the report", has(".hud-side-panel .pn-tool"));
       const panel = await box(page, ".hud-side-panel");
       await page.until("its box was told to the shell", `__picky.shell.hitShapes.rects.some(({ x, y, width, radius }) => x === ${panel.x} && y === ${panel.y} && width === ${panel.width} && radius === 14)`);

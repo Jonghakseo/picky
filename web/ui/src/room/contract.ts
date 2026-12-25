@@ -8,7 +8,9 @@
  *
  * Changing this file changes both sides: keep it small and additive.
  */
-import type { PickyAgentSession } from "@src/protocol";
+import type { ComponentChildren, ComponentType } from "preact";
+import type { PickyAgentSession, PickyExtensionUiRequest, PickySessionMessage } from "@src/protocol";
+import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type {
   RemoteAutoRetry,
   RemoteCommand,
@@ -21,6 +23,13 @@ import type {
   RemoteRoom,
   RemoteUploadResponse,
 } from "@src/remote/protocol";
+import type { SendTimingMenuProps } from "./composer/SendTimingMenu";
+import type { SettingsSheetProps } from "./composer/SettingsSheet";
+import type { QueueEdit } from "./MessageList";
+import type { Presence } from "./policy/presence";
+import type { ReferenceLink } from "./policy/reference-link";
+import type { ToolHistoryRange } from "./policy/tool-history-scope";
+import type { ToolHistoryRequest } from "./ToolHistorySheet";
 
 /**
  * `RemoteAutoRetry` as the phone holds it. `retryAt` is when Pi sends the request again, in ms on this phone's clock:
@@ -51,6 +60,11 @@ export interface RoomViewModel {
    * "preparing" instead of "thinking". Missing where they are not known; the gateway does not relay them to the phone.
    */
   streaming?: { writing: boolean; preparingTool: boolean };
+  /**
+   * The working line as somebody else decided it, for the moment the room draws: the room then derives none of its own. `null` is no line.
+   * The desktop's client-core holds each wording for a while, as the Mac does.
+   */
+  presence?: (now: number) => Presence | null;
   /**
    * "mac" reads messages and reports as the Mac app does (markdown/Markdown.tsx `macMessage`): numbered lists stay text, a quote stays
    * the text that was written, and a wide table turns into cards. Missing is the phone's reading: CommonMark, drawn in full.
@@ -125,6 +139,12 @@ export interface RoomActions {
   openFile(path: string): void;
   /** Closes the preview beside the room (`filePreviewOpen`). */
   closeFilePreview?(): void;
+  /** Opens a message as a report somewhere else than in the room's own sheet. */
+  openReport?(message: PickySessionMessage): void;
+  /** Shows a turn's tool calls, or what the current request did, somewhere else than in the room's own sheet. */
+  openToolHistory?(request: ToolHistoryRequest): void;
+  /** Opens the page where an AI account is connected: the error that asks for one then has a button. Missing on the phone, which says where. */
+  connectAccount?(): void;
   /** Opens an http(s) link outside the app. */
   openExternal(url: string): void;
   /** Navigates back to the room list. */
@@ -162,6 +182,76 @@ export interface RoomActions {
 export interface RoomViewProps {
   vm: RoomViewModel;
   actions: RoomActions;
+  /** What a desktop card draws instead of the phone's parts, or beside them. */
+  slots?: RoomSlots;
+  /** What the page around the room can ask of it while it is there. */
+  handle?: { current: RoomHandle | null };
+}
+
+export interface RoomHandle {
+  /** Starts the edit of a message that waits, as its own row does. */
+  editQueued(edit: QueueEdit): void;
+  focusComposer(): void;
+  /** Replaces what is typed. */
+  setDraft(text: string): void;
+  reply(reply: PickyReplyReference): void;
+  openRewind(): void;
+  /** Scrolls the question that waits into the middle and gives it the keyboard; false when it is not in the conversation yet. */
+  showQuestion(): boolean;
+}
+
+/** With slots the room is a desktop card: a pointer over a suggestion does not pick it, and rows carry `data-message-id`. */
+export interface RoomSlots {
+  /** In place of the line under the header. `null` leaves it out. */
+  contextLine: ComponentChildren;
+  /** Between the plan and the conversation. */
+  liveStep?: ComponentChildren;
+  /** Over the conversation's lower end, in place of "New messages". */
+  jumpButton?: ComponentChildren;
+  /** Right above the composer. */
+  aboveComposer?: ComponentChildren;
+  /** Stable for as long as the room is open: a new object draws every row again. */
+  rows: RoomRowSlots;
+  /** How far down a reader at the end follows what arrives; missing follows to the end. */
+  followTo?(scroll: HTMLElement): number;
+  composer: ComposerSlots;
+}
+
+export interface RoomRowSlots {
+  /** A turn's summary with what opens under it. */
+  Activity: ComponentType<{ message: PickySessionMessage; label: string; range: ToolHistoryRange }>;
+  /** Beside a bubble, in place of the time and the strip of actions a press opens. */
+  Aside: ComponentType<BubbleAsideProps>;
+  /** The lines under a message that name the inbox item it is about, and pasted `picky://` links. `grouped`: there is nothing else. */
+  References: ComponentType<{ message: PickySessionMessage; links: readonly ReferenceLink[]; grouped: boolean }>;
+  /** Beside the buttons of a question that waits. */
+  QuestionNote: ComponentType<{ request: PickyExtensionUiRequest }>;
+  /** Messages that wait are listed elsewhere: only a steer has a row. */
+  hidesWaiting: boolean;
+}
+
+export interface BubbleAsideProps {
+  message: PickySessionMessage;
+  side: "user" | "agent";
+  time: string | null;
+  onReply?: (() => void) | undefined;
+  /** Always there: whether the message has one to offer is the part's to decide. */
+  onOpenAsReport(): void;
+}
+
+export interface ComposerSlots {
+  /** First in the composer's box. */
+  top?: ComponentChildren;
+  /** Something besides the text goes with the message, so it can be sent without words. */
+  hasContent?: boolean;
+  /** Beside the settings chip. */
+  settingsNote?: ComponentChildren;
+  /** What the send button says under the pointer. */
+  sendHelp?(state: { bashMode: "none" | "visible" | "private"; kind: "steer" | "followUp" | null; hasDraft: boolean; isCompacting: boolean }): string;
+  Settings?: ComponentType<SettingsSheetProps>;
+  SendTiming?: ComponentType<SendTimingMenuProps>;
+  /** Grows when the Pickle's commands and completions may have changed: they are asked for again. */
+  resourcesRevision?: number;
 }
 
 /**

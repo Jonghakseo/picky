@@ -75,14 +75,15 @@ export function reduceDraft(draft: TimeDraft, event: DraftEvent): TimeDraft {
   }
 }
 
-const lastDay = (now: number): number => addDays(startOfDay(now), maxReminderDays);
-export const isSelectableDay = (day: number, now: number): boolean => day >= startOfDay(now) && day <= lastDay(now);
+/** `days`: how far ahead. The composer's timed messages go farther than a reminder. */
+const lastDay = (now: number, days: number): number => addDays(startOfDay(now), days);
+export const isSelectableDay = (day: number, now: number, days: number = maxReminderDays): boolean => day >= startOfDay(now) && day <= lastDay(now, days);
 export const listedDays = (now: number): number[] => Array.from({ length: LISTED_DAYS }, (_, index) => addDays(startOfDay(now), index));
 /** Every quarter of an hour of the day that is still ahead. */
 export const timeSlots = (day: number, now: number): number[] => Array.from({ length: (24 * 60) / SLOT_MINUTES }, (_, index) => new Date(day).setHours(0, index * SLOT_MINUTES, 0, 0)).filter((at) => isSameDay(at, day) && at > now);
-export function canShowMonth({ month }: TimeDraft, by: number, now: number): boolean {
+export function canShowMonth({ month }: TimeDraft, by: number, now: number, days: number = maxReminderDays): boolean {
   const target = reduceDraft({ month } as TimeDraft, { type: "month", by }).month;
-  return target >= monthOf(now) && target <= monthOf(lastDay(now));
+  return target >= monthOf(now) && target <= monthOf(lastDay(now, days));
 }
 
 export interface MonthDay {
@@ -91,12 +92,12 @@ export interface MonthDay {
   isSelectable: boolean;
 }
 /** Six whole weeks, so the grid keeps its height. */
-export function monthDays({ month }: TimeDraft, now: number): MonthDay[] {
+export function monthDays({ month }: TimeDraft, now: number, days: number = maxReminderDays): MonthDay[] {
   const first = addDays(month, -new Date(month).getDay());
   return Array.from({ length: 42 }, (_, index) => {
     const day = addDays(first, index);
     const isInMonth = monthOf(day) === month;
-    return { day, isInMonth, isSelectable: isInMonth && isSelectableDay(day, now) };
+    return { day, isInMonth, isSelectable: isInMonth && isSelectableDay(day, now, days) };
   });
 }
 

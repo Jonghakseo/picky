@@ -67,6 +67,7 @@
   "hud.composer.settings.notifyMacOS": { "ko": "Windows 알림 보내기", "en": "Send a Windows notification" },
   "hud.dictation.openSettings": { "ko": "Windows 설정 열기", "en": "Open Windows Settings" },
   "hud.menu.notifyMacOSOnCompletion": { "ko": "완료 시 Windows 알림", "en": "Notify in Windows when complete" },
+  "hud.reference.missing.help": { "ko": "이 PC에서 찾지 못한 링크예요. 링크는 그대로 보내져요.", "en": "This link isn't on this PC. It's sent as written." },
   "hud.report.outline.help": { "ko": "보고서 목차 표시 또는 숨기기 (Ctrl+Shift+O)", "en": "Show or hide report outline (Ctrl+Shift+O)" },
   "hud.report.revealInFinder": { "ko": "파일 탐색기에서 보기", "en": "Show in File Explorer" },
   "hud.report.search.help": { "ko": "이 보고서 검색 (Ctrl+F)", "en": "Search this report (Ctrl+F)" },

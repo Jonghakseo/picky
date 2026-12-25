@@ -5,7 +5,7 @@
   .hdr-back, .hdr-icon, .ctx
 )::before,
 .hud-card :is(
-  .history-pill.is-action, .md-mermaid-toggle, .bubble-expand, .open-report, .steer-links button, .queue-row-links button, .q-collapse,
+  .history-pill.is-action, .md-mermaid-toggle, .bubble-expand, .steer-links button, .queue-row-links button, .q-collapse,
   .q-link, .e-chip, .toolbar-icon, .settings-chip, .send-main, .send-chevron, .voice-cancel, .attachment-remove, .sheet-close, .notify-expand,
   .xmsg-head, .compact-done-head, .compact-done-report, .context-summary, .context-chip, .recovery-dismiss, .bubble-action,
   .github-activity-line, .report-copy
@@ -26,6 +26,11 @@
 .hud-card .activity-head { min-height: 22px; }
 .hud-card :is(.bg-work-bar, .bg-work-row, .bg-work-group, .bg-work-note) { min-height: 28px; }
 
+/* Its list: 27% of the card, between 76 and 180; on a low card it lies over the conversation instead. */
+.hud-card .bg-work { position: relative; }
+.hud-card .bg-work-list { max-height: clamp(76px, calc(var(--card-height) * 0.27 - 55px), 180px); overflow-y: auto; }
+.hud-card.is-low .bg-work-list { position: absolute; right: 0; bottom: 100%; left: 0; z-index: 3; width: min(380px, 100%); max-height: 180px; box-sizing: border-box; padding: var(--ds-space-2); border-radius: var(--ds-radius-control); background: var(--ds-color-surface1); box-shadow: 0 0 0 0.5px var(--ds-color-border-subtle), 0 6px 20px rgb(0 0 0 / 0.18); }
+
 /* PickyConversationPresenceRow: a 28 row, its dots fading one after the other. Waiting for the user is still. */
 .hud-card .presence { padding-block: 0; }
 .hud-card .presence:not(.presence--waiting) .presence-dots i { animation: hud-presence-dot var(--picky-hud-presence-typing-indicator-cycle) ease-in-out infinite; }
@@ -41,7 +46,7 @@
 .hud-card .md > :is(h1, h2, h3, h4, h5, h6) { margin-bottom: 0; }
 
 /* PickyTurnCardView: a request and what came of it are two blocks, 20 apart. */
-.hud-card .msgs > .bubble-unit:has(> .row--user):not(.pending-send *) + :not(.bubble-unit:has(> .row--user), .steer, .scheduled-row, .pending-send, .date-divider) { margin-top: 12px; }
+.hud-card .msg:has(> .bubble-unit > .row--user) + .msg:not(:has(> .bubble-unit > .row--user)) > :first-child, .hud-card .msg:has(> .bubble-unit > .row--user) + .presence { margin-top: 12px; }
 
 /* PickyMarkdownRhythm, PickyMarkdownInlineTextView, PickyBubbleMarkdownTableView */
 .hud-card .md code { font-size: calc(1em * var(--picky-hud-markdown-rhythm-inline-code-ratio)); }
@@ -49,6 +54,12 @@
 .hud-card :is(.md a, .md-file-link) { text-decoration: underline; }
 .hud-card :is(.md th, .md td) { height: 28px; box-sizing: border-box; padding: 6px 8px; }
 
+/* PickyConversationBubbleLayout.quantized: resizing the card wraps the text anew every 8 points, not at each one. */
+.hud-card { --by-gutter: calc(var(--hud-size-meta) * 5.4); }
+.hud-card .bubble { max-width: round(down, min(96%, calc(100% - var(--by-gutter) - var(--ds-space-1))), 8px); }
+
+/* PickyComposerBackground: where typing would land is a step lighter, under any border; not in a window without the keyboard. */
+.hud:not(.is-inactive) .hud-card .composer:has(.composer-editor:focus) { background: var(--ds-color-surface3); }
 /* PickyComposerBackground: a shell command is typed in the shell's font. */
 .hud-card .composer.is-bash .composer-editor { font-family: var(--hud-font-family-mono); }
 

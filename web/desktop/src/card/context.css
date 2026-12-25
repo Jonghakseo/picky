@@ -1,13 +1,8 @@
-/* PickyConversationContextLineView.swift. The shared room's own line stays in the page, unseen: its button opens the work panel where no
- * shell has a review window. */
-.hud-card .context-line { display: none; }
-.hud-card.has-context .room-header { margin-bottom: 24px; }
+/* PickyConversationContextLineView.swift */
 
 .cx-line {
-  position: absolute;
-  right: 0;
-  left: 0;
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--ds-space-1);
   height: 24px;

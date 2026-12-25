@@ -27,9 +27,11 @@ export interface ErrorBubbleProps {
    * Picky on the Mac, so the bubble says where instead of offering a button.
    */
   connectAccountOnMac?: boolean;
+  /** Where an account can be connected: the button then stands in for the sentence. */
+  onConnectAccount?: (() => void) | undefined;
 }
 
-export function ErrorBubble({ message, recovery, onRecover, connectAccountOnMac }: ErrorBubbleProps): JSX.Element {
+export function ErrorBubble({ message, recovery, onRecover, connectAccountOnMac, onConnectAccount }: ErrorBubbleProps): JSX.Element {
   const title = errorTitle(message.text);
   const detail = localizedPresentationText(message) ?? message.errorMessage;
   return (
@@ -41,7 +43,8 @@ export function ErrorBubble({ message, recovery, onRecover, connectAccountOnMac 
       {title ? <div class="e-title">{title}</div> : null}
       {detail ? <div class="e-message">{detail}</div> : null}
       {message.errorContext ? <div class="e-context">{message.errorContext}</div> : null}
-      {connectAccountOnMac ? <div class="e-context">{t("remote.room.error.connectAccountOnMac")}</div> : null}
+      {connectAccountOnMac && !onConnectAccount ? <div class="e-context">{t("remote.room.error.connectAccountOnMac")}</div> : null}
+      {connectAccountOnMac && onConnectAccount ? <button class="e-chip" type="button" onClick={onConnectAccount}>{t("hud.error.connectAccount")}</button> : null}
       {recovery ? (
         <button class="e-chip" type="button" onClick={() => onRecover(recovery)}>
           <Refresh />

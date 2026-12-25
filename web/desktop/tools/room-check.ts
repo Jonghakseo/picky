@@ -146,10 +146,13 @@ try {
       // parity: P01-020, P01-021, P01-037, P02-151, P03-088
       await open(page, "working");
       await accept(page);
-      await page.evaluate("(() => { navigator.clipboard.writeText = async (text) => { globalThis.__copied = text; }; })()");
-      const press = (side: string, name: string): Promise<void> => page.evaluate(`[...document.querySelectorAll('.bubble-actions--${side} .bubble-action')].find((node) => node.innerText === ${JSON.stringify(name)}).click()`);
+      const press = async (side: string, name: string): Promise<void> => {
+        await page.evaluate(`(() => { const node = document.querySelector('.bubble--${side} .md'); const { x, y } = node.getBoundingClientRect(); node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x + 5, clientY: y + 5 })); })()`);
+        await page.until("the menu", "document.querySelector('.hud-menu-item')");
+        await page.evaluate(`[...document.querySelectorAll('.hud-menu-item')].find((node) => node.innerText.trim() === ${JSON.stringify(name)}).click()`);
+      };
       await press("agent", "Copy Text");
-      await page.until("the source was copied", "globalThis.__copied?.includes('**12,000원**')");
+      ok(((await sent(page, "shell.writeClipboard")) as Array<{ text: string }>)[0]!.text.includes("**12,000원**"), "the source was copied");
       await press("agent", "Reply");
       await page.until("the quote is in the composer", "document.querySelector('.composer-reply-text')?.textContent.includes('1번째 답이에요')");
       await press("user", "Edit in Composer");
@@ -284,9 +287,8 @@ try {
       const list = (...items: object[]): object => ({ older: 0, items });
       const queue = { steers: list({ id: "s1", text: "steer", displayText: "use euros", enqueuedAt: at }, { id: "s2", text: "look", enqueuedAt: at, attachedImagesCount: 1 }), followUps: list({ id: "f1", text: "then ship", enqueuedAt: at }), scheduled: list({ id: "t1", text: "remind me", dueAt: "2026-12-20T03:05:05Z", createdAt: at }), held: list({ id: "h1", kind: "followUp", text: "was waiting", enqueuedAt: at, heldAt: at }) };
       await change(page, { queue });
-      await page.until("the rows", "document.querySelectorAll('.steer').length === 3 && document.querySelectorAll('.scheduled-row').length === 2");
+      await page.until("the rows", "document.querySelectorAll('.steer').length === 2 && document.querySelectorAll('.scheduled-row').length === 0");
       same((await text(page, ".steer-links")).slice(0, 2), ["Edit · Cancel send", "Cancel send"]);
-      same(await page.evaluate("[...document.querySelectorAll('.msgs > :is(.steer, .scheduled-row)')].map((node) => node.offsetHeight > 0)"), [true, true, false, false, false]);
       await page.until("the list opened by itself", "document.querySelectorAll('.sm-text').length === 3");
       same(await text(page, ".sm-text"), ["was waiting", "then ship", "remind me"]);
       same(await page.evaluate("parseFloat(getComputedStyle(document.querySelector('.steer .row')).opacity)"), 0.6);
@@ -425,7 +427,7 @@ try {
         tools: { older: 0, items: [call("t1", "read", "2026-12-20T01:01:00Z", { argsPreview: '{"path":"/Users/me/shop/cart.ts"}', durationMs: 20 }), call("t2", "bash", "2026-12-20T01:02:00Z", { argsPreview: '{"command":"pnpm test","title":"Run the tests"}', status: "failed", durationMs: 4200 }), call("t3", "bash", "2026-12-20T02:01:00Z", { argsPreview: '{"command":"ls","title":"Look around"}', status: "running" })] },
       });
       await page.until("the turn's line", "document.querySelector('.activity-title')");
-      same(await text(page, ".activity-title"), ["Completed in 10m"]);
+      same(await text(page, ".activity-title"), ["Completed in 10m \u00b7 2 tool calls"]);
       await page.click(".activity-head");
       await page.until("its two calls", "document.querySelectorAll('.ac-row').length === 2");
       same(await text(page, ".ac-row"), ["cart.ts", "Run the tests Failed"]);
@@ -536,9 +538,9 @@ try {
       await page.click(".composer-editor");
       await page.type("later");
       await page.click(".send-chevron");
-      await page.until("the menu", "document.querySelector('.send-timing-menu')");
-      same((await text(page, ".send-timing-row-title")).slice(0, 4), ["After this reply", "In 15 min", "In 1 h", "Tomorrow at 10:00 AM"]);
-      await page.evaluate("document.querySelectorAll('.send-timing-row')[1].click()");
+      await page.until("the menu", "document.querySelector('.tm')");
+      same((await text(page, ".tm .st-row > span")).slice(0, 4), ["After this reply", "In 15 min", "In 1 h", "Tomorrow at 10:00 AM"]);
+      await page.evaluate("document.querySelectorAll('.tm .st-row')[1].click()");
       const [first] = (await sent(page, "session.schedule")) as Array<{ text: string; delayMs: number }>;
       same([first?.text, first?.delayMs], ["later", 15 * 60_000]);
     }],
@@ -568,8 +570,8 @@ try {
     ["an empty conversation is blank, a loading one says so, and a missing Pickle is named", async (page) => {
       // parity: P03-080
       await open(page, "working");
-      await change(page, { messages: { older: 0, items: [] }, meta: { status: "completed" } });
-      await page.until("nothing is drawn", "document.querySelector('.msgs').children.length === 0");
+      await change(page, { messages: { older: 0, items: [] }, meta: { status: "completed" }, presence: { writing: false, preparingTool: false, retry: null, line: null } });
+      await page.until("nothing is drawn", "document.querySelector('.msgs').innerText.trim() === ''");
       await page.evaluate("__picky.source.set('session/one', { availability: 'loading' })");
       await page.until("loading", "document.querySelector('.room-state')?.textContent.length > 0");
       await page.evaluate("__picky.source.set('session/one', { availability: 'missing' })");
@@ -603,8 +605,8 @@ try {
       const long = "긴 답이에요. ".repeat(30);
       await change(page, { meta: { status: "completed" }, messages: { older: 0, items: [{ id: "u", kind: "user_text", text: "질문", createdAt: "2026-12-20T03:00:00Z", originatedBy: "user" }, { id: "s", kind: "agent_text", text: "짧은 답", createdAt: "2026-12-20T03:00:30Z" }, { id: "l", kind: "agent_text", text: long, createdAt: "2026-12-20T03:01:00Z" }] } });
       await page.until("both replies", "document.querySelectorAll('.bubble--agent').length === 2");
-      same(await page.evaluate("[...document.querySelectorAll('.bubble--agent')].map((node) => node.querySelector('.open-report') !== null)"), [false, true]);
-      const seen = "getComputedStyle(document.querySelectorAll('.row--agent')[1].querySelector('.sendtime')).opacity";
+      same(await page.evaluate("[...document.querySelectorAll('.row--agent')].map((node) => node.querySelector('.by-button.is-report') !== null)"), [false, true]);
+      const seen = "getComputedStyle(document.querySelectorAll('.row--agent')[1].querySelector('.by-time')).opacity";
       const height = "document.querySelector('.room-scroll').scrollHeight";
       const before = await page.evaluate(height);
       await page.move({ x: 5, y: 5 });
@@ -612,9 +614,9 @@ try {
       const box = await page.evaluate("(() => { const { x, y } = document.querySelectorAll('.bubble--agent')[1].getBoundingClientRect(); return { x: x + 20, y: y + 12 }; })()") as { x: number; y: number };
       await page.move(box);
       await page.until("shown", `${seen} === '1'`);
-      ok(/^\d{1,2}:\d\d (AM|PM)$/.test((await text(page, ".row--agent .sendtime"))[1]!), "a short time");
+      ok(/^\d{1,2}:\d\d (AM|PM)$/.test((await text(page, ".row--agent time"))[1]!), "a short time");
       same(await page.evaluate(height), before);
-      await page.click(".open-report");
+      await page.click(".by-button.is-report");
       await page.until("the report", "document.querySelector('.hud-side-panel .pn-report')?.textContent.includes('긴 답이에요')");
     }],
     ["new text follows at the end, waits when the reader is elsewhere, and redraws only its own bubble", async (page) => {

@@ -39,7 +39,7 @@ describe("messages that wait", () => {
     expect(groups[2]).toMatchObject({ title: "hud.scheduled.relative.minutes", rows: [{ kind: "cron", meta: "daily" }, { kind: "timed" }] });
   });
 
-  // parity: P03-157, P02-205, P02-204
+  // parity: P03-119, P03-157, P02-205, P02-204
   it("are one line, which names what is held first and opens by itself only for more of it", () => {
     const summary = (...kinds: Array<"held" | "timed" | "cron">) => scheduledSummary([{ id: "g", title: "soon", rows: kinds.map((kind, index) => ({ id: `${index}`, kind, text: "", isActionable: true })) }]);
     expect(summary("held", "timed")).toMatchObject({ symbol: "pause.circle", next: "hud.scheduled.summary.alsoScheduled" });
@@ -47,7 +47,7 @@ describe("messages that wait", () => {
     expect([summary("timed")?.symbol, summary("cron")?.symbol, summary("cron", "timed")?.text]).toEqual(["calendar.badge.clock", "clock", "hud.scheduled.summary.withRuns"]);
     expect(scheduledSummary([])).toBeUndefined();
     expect([opensForHeld(0, 1), opensForHeld(2, 2), opensForHeld(2, 1)]).toEqual([true, false, false]);
-    expect([panelMaxHeight(600, false), panelMaxHeight(600, true), panelMaxHeight(300, true)]).toEqual([240, 150, 120]);
+    expect([panelMaxHeight(600), panelMaxHeight(360)]).toEqual([240, 144]);
   });
 });
 

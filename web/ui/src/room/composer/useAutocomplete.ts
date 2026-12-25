@@ -33,6 +33,8 @@ export interface AutocompleteInput {
   /** Sending is paused (offline, Mac away): nothing to ask. */
   disabled: boolean;
   query: RoomActions["query"];
+  /** Another one: the Pickle's providers may have changed. */
+  revision?: number | undefined;
 }
 
 export interface AutocompleteController {
@@ -81,7 +83,7 @@ export function useAutocomplete(input: AutocompleteInput): AutocompleteControlle
     setCapabilities(null);
     setHeld(null);
     if (!disabled) loadCapabilities();
-  }, [loadCapabilities, disabled]);
+  }, [loadCapabilities, disabled, input.revision]);
 
   const ask = useCallback(
     (force: boolean): void => {

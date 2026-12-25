@@ -22,6 +22,8 @@ interface LayerProps {
   class?: string;
   width?: number;
   onClose: () => void;
+  /** Esc inside: true when it went back a step instead of closing. */
+  onEscape?: () => boolean;
   children: ComponentChildren;
 }
 
@@ -51,11 +53,13 @@ function OnTop({ children }: { children: ComponentChildren }): null {
   return null;
 }
 
-export function Layer({ at, side, role, label, class: className, width, onClose, children }: LayerProps): JSX.Element {
+export function Layer({ at, side, role, label, class: className, width, onClose, onEscape, children }: LayerProps): JSX.Element {
   const node = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | undefined>(undefined);
   const close = useRef(onClose);
   close.current = onClose;
+  const escape = useRef(onEscape);
+  escape.current = onEscape;
 
   useLayoutEffect(() => {
     const element = node.current;
@@ -90,7 +94,7 @@ export function Layer({ at, side, role, label, class: className, width, onClose,
       if (event.key !== "Escape" || event.isComposing || event.defaultPrevented || open.at(-1) !== own) return;
       event.preventDefault();
       event.stopPropagation();
-      close.current();
+      if (escape.current?.() !== true) close.current();
     };
     document.addEventListener("pointerdown", pressed, true);
     document.addEventListener("keydown", key, true);
@@ -124,7 +128,7 @@ export function Layer({ at, side, role, label, class: className, width, onClose,
 
 export type MenuItem =
   | "separator"
-  | { label: string; onSelect: () => void; checked?: boolean; disabled?: boolean; danger?: boolean; swatch?: string }
+  | { label: string; onSelect: () => void; checked?: boolean; disabled?: boolean; danger?: boolean; swatch?: string; /** The list opens with this one in the middle. */ isNear?: boolean }
   | { label: string; submenu: MenuItem[] };
 
 export function Menu({ items, at, side, label, onClose }: { items: MenuItem[]; at: Anchor; side?: DockSide; label: string; onClose: () => void }): JSX.Element {
@@ -146,6 +150,7 @@ function MenuItems({ items, onClose }: { items: MenuItem[]; onClose: () => void 
     const at = buttons.indexOf(document.activeElement as HTMLElement);
     buttons[(at + step + buttons.length) % buttons.length]?.focus();
   };
+  useLayoutEffect(() => list.current?.querySelector("[data-autofocus]")?.scrollIntoView({ block: "center" }), []);
   const checks = items.some((item) => item !== "separator" && "checked" in item);
   return (
     <div ref={list} class={`hud-menu-items${checks ? " has-checks" : ""}`} onKeyDown={move}>
@@ -155,7 +160,7 @@ function MenuItems({ items, onClose }: { items: MenuItem[]; onClose: () => void 
         return (
           <button
             key={item.label} type="button" role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={item.checked}
-            class={`hud-menu-item${item.danger ? " is-danger" : ""}`} disabled={item.disabled === true}
+            class={`hud-menu-item${item.danger ? " is-danger" : ""}`} disabled={item.disabled === true} data-autofocus={item.isNear || undefined}
             onClick={() => { onClose(); item.onSelect(); }}
           >
             {checks ? <span class="hud-menu-check">{item.checked ? <Checkmark size={11} /> : null}</span> : null}

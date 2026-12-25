@@ -184,7 +184,7 @@
   transition: background var(--picky-hud-motion-dock-row-hover-duration) var(--picky-hud-motion-dock-row-hover-easing);
 }
 
-.dock-row[data-hover] {
+.dock-row:is([data-hover], .has-menu) {
   background: var(--ds-color-dock-row-hover);
 }
 
@@ -817,7 +817,7 @@
 }
 
 .is-horizontal .dock-row-flash { inset: 3px; }
-.is-horizontal .dock-row[data-hover]::before,
+.is-horizontal .dock-row:is([data-hover], .has-menu)::before,
 .is-horizontal .dock-header[data-hover]::before { background: var(--ds-color-dock-row-hover); }
 .is-horizontal .dock-header.is-collapsed:not([data-hover], .is-selected, .is-drop-target)::before { background: color-mix(in srgb, var(--group-accent) 8%, transparent); }
 .is-horizontal .dock-row.is-open::before,

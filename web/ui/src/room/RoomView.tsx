@@ -70,7 +70,7 @@ const NEAR_BOTTOM = 80;
 /** The end counts as read within this distance (`PickyConversationScrollPolicy.bottomPinThreshold`). */
 const READ_END_SLACK = 28;
 
-export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
+export function RoomView({ vm, actions, slots, handle }: RoomViewProps): JSX.Element {
   const scroll = useRef<HTMLDivElement | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [hasNew, setHasNew] = useState(false);
@@ -332,10 +332,11 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
 
   // Stable, so the transcript's rows keep their memo; the work panel and the sheet take the same place, one at a time.
   const openToolHistory = useCallback((request: ToolHistoryRequest) => {
+    if (actions.openToolHistory) return actions.openToolHistory(request);
     closePreview.current?.();
     setWorkOpen(false);
     setToolHistory(request);
-  }, []);
+  }, [actions]);
 
   // The archive toggle outlives renders (it holds the in-flight request), while `send` is rebuilt with `actions`.
   const latestSend = useRef(send);
@@ -416,7 +417,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       return;
     }
     if (atBottom) {
-      node.scrollTop = node.scrollHeight;
+      node.scrollTop = slots?.followTo?.(node) ?? node.scrollHeight;
       setHasNew(false);
     } else {
       setHasNew(true);
@@ -607,18 +608,29 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const pinnedTitle = waiting ? questionTitle(waiting) : (waitingChoice?.question ?? waitingChoice?.title ?? "");
   const questionOffscreen = useOffscreenQuestion(pinnedId, scroll, signature);
 
-  function openQuestion(): void {
+  function openQuestion(): boolean {
     const bubble = questionElement(scroll.current, pinnedId);
-    if (!bubble) return;
+    if (!bubble) return false;
     bubble.scrollIntoView({ behavior: "smooth", block: "center" });
     // A delegation card takes the focus itself: focusing its primary button
     // would let a stray Enter create a Pickle.
-    if (waitingChoice) {
+    if (waitingChoice || slots) {
       bubble.focus({ preventScroll: true });
-      return;
+      return true;
     }
     const control = bubble.querySelector<HTMLElement>(".q-opt, .q-field, .q-chip-btn, .q-btn.is-primary");
     control?.focus({ preventScroll: true });
+    return true;
+  }
+  if (handle) {
+    handle.current = {
+      editQueued: onEditQueued,
+      focusComposer: () => root.current?.querySelector<HTMLElement>(".composer-editor")?.focus({ preventScroll: true }),
+      setDraft: onDraft,
+      reply: onReply,
+      openRewind: () => setRewindOpen(true),
+      showQuestion: openQuestion,
+    };
   }
 
   const restoreBar = showsRestoreBar(vm.room);
@@ -646,8 +658,9 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         onMenu={() => setMenuOpen(true)}
         onContext={usage ? () => setUsageOpen(true) : undefined}
       />
-      {line ? <ContextLine line={line} onOpen={openWork} /> : null}
+      {slots ? slots.contextLine : line ? <ContextLine line={line} onOpen={openWork} /> : null}
       {progress ? <TodoProgress progress={progress} running={status === "running"} /> : null}
+      {slots?.liveStep}
       <div
         class="room-scroll"
         ref={scroll}
@@ -683,13 +696,15 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
             onReply={onReply}
             autoRetry={vm.autoRetry}
             streaming={vm.streaming}
+            presence={vm.presence}
+            slots={slots?.rows}
             onOpenToolHistory={vm.toolHistory && !isMain ? openToolHistory : undefined}
           />
           </MarkdownFormContext.Provider>
         )}
       </div>
       <div class="room-foot">
-        {hasNew ? (
+        {slots ? slots.jumpButton : hasNew ? (
           <button class="new-messages" type="button" onClick={toBottom}>
             <ArrowDown />
             <span>{t("remote.room.newMessages")}</span>
@@ -714,7 +729,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
             onDismiss={() => setRewindUndo(null)}
           />
         ) : null}
-        {questionOffscreen && pinnedId ? (
+        {questionOffscreen && pinnedId && !slots ? (
           <div class="q-pin">
             <QuestionCircle class="q-head-icon" />
             <span class="q-pin-text">
@@ -726,6 +741,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
             </button>
           </div>
         ) : null}
+        {slots?.aboveComposer}
         {restoreBar ? (
           <div class="restore-bar">
             <span class="restore-bar-text">{t("hud.session.error.archived")}</span>
@@ -758,6 +774,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           send={send}
           onSendStart={onSendStart}
           onSendEnd={onSendEnd}
+          slots={slots?.composer}
         />
         )}
       </div>
@@ -803,6 +820,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           actions={actions}
           onDismiss={() => setRewindOpen(false)}
           onRestoreText={onRewindRestoreText}
+          keyboard={slots !== undefined}
           onRewound={(notice) => setRewindUndo({ notice, tail: rewindUndoTail(latestMessages.current, notice.removedIds) })}
         />
       ) : null}

@@ -50,7 +50,8 @@ type Question =
   | { kind: "rename" | "removeGroup"; groupId: string }
   | { kind: "archiveWork"; sessionId: string; answer: (mode: "continue" | "stopThenArchive" | undefined) => void }
   | { kind: "stopWork"; sessionId: string }
-  | { kind: "failure"; error: ArchiveError }
+  /** `stopOf`: a stop that failed. It is no news once that Pickle stopped by itself. */
+  | { kind: "failure"; error: ArchiveError; stopOf?: string }
   | { kind: "unopened"; path: string; isGone: boolean }
   /** Another Picky's work ends with its Host. */
   | { kind: "stopOtherHost" };
@@ -195,12 +196,15 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   }, []);
   const abort = async (sessionId: string, scope: "response" | "all"): Promise<void> => {
     const outcome = await source.command("session.abort", { sessionId, scope });
-    if (!outcome.ok) setQuestion({ kind: "failure", error: archiveError(outcome.error, { kind: "stop" }) });
+    if (!outcome.ok) setQuestion({ kind: "failure", error: archiveError(outcome.error, { kind: "stop" }), stopOf: sessionId });
   };
   const stop = (sessionId: string): void => {
     if (rows[sessionId]?.backgroundWork) setQuestion({ kind: "stopWork", sessionId });
     else void abort(sessionId, "all");
   };
+  const failedStop = question?.kind === "failure" ? question.stopOf : undefined;
+  const isStopOver = failedStop !== undefined && ["completed", "failed", "cancelled"].includes(rows[failedStop]?.status ?? "cancelled");
+  useEffect(() => { if (isStopOver) setQuestion(undefined); }, [isStopOver]);
   const removeGroup = (groupId: string): void => {
     const group = groupWithId(layout, groupId);
     if (group?.memberIds.some((id) => rows[id])) setQuestion({ kind: "removeGroup", groupId });
@@ -237,8 +241,8 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     if (!/^picky:/i.test(url)) return shell.openExternal(url);
     void source.command("shell.openLink", { url }).then((outcome) => { if (!outcome.ok) say(outcome.error, t("hud.markdownLink.cannotOpen")); });
   };
-  const chooseFolder = async (): Promise<string | undefined> => {
-    const outcome = await source.command("shell.chooseFolder", {});
+  const chooseFolder = async (use?: "newPickle"): Promise<string | undefined> => {
+    const outcome = await source.command("shell.chooseFolder", use ? { use } : {});
     if (!outcome.ok) say(outcome.error, t("desktop.window.failed"));
     return outcome.ok ? (outcome.value.path ?? undefined) : undefined;
   };
@@ -329,6 +333,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     layout, rows, metrics, side: position.side, available: availableRailLength(area, position), flashing, pinned, showsNumbers, now, locale,
     canEdit: dock?.canEdit === true,
     ...(shown === undefined ? {} : { openId: shown }),
+    ...(popup?.kind === "row" ? { menuId: popup.id } : {}),
     ...(armed ? { armed } : {}),
     worktrees: making,
     managed: managedOf(topics.github.value.value),
@@ -395,7 +400,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const button = minimizedButtonOrigin(position.side, metrics, size);
   const status = connectionText(source, connection?.status);
   return (
-    <ThemeImages.Provider value={images}><div ref={root} class="hud" data-dock-size={dockSizeKey(preset)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
+    <ThemeImages.Provider value={images}><div ref={root} class={`hud${focused ? "" : " is-inactive"}`} data-dock-size={dockSizeKey(preset)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
       {cardBox && shown !== undefined ? (
         <ConversationCard
           key={shown} desk={desk} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} controls={cardControls} showsKeys={showsNumbers}
@@ -443,7 +448,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       {popup ? renderPopup(popup) : null}
       {question ? <Fragment key={questionKeyOf(question)}>{renderQuestion(question)}</Fragment> : null}
       {meetings.card && !minimized && connection?.everLoaded ? (
-        <MeetingPanel key={meetings.card.id} meeting={meetings.card} firstFolder={firstFolder} chrome={cardBox ? unionOf(shellBox ?? frame, cardBox) : (shellBox ?? frame)} area={area} side={position.side} place={{ home: shell.home }} requests={meetings.requests} pickFolder={chooseFolder} onHover={setOnMeeting} onClose={meetings.close} />
+        <MeetingPanel key={meetings.card.id} meeting={meetings.card} firstFolder={firstFolder} chrome={cardBox ? unionOf(shellBox ?? frame, cardBox) : (shellBox ?? frame)} area={area} side={position.side} place={{ home: shell.home }} requests={meetings.requests} pickFolder={() => chooseFolder()} onHover={setOnMeeting} onClose={meetings.close} />
       ) : null}
       {windows.list.map((window) => {
         const group = groupOf(window.sessionId);
@@ -482,7 +487,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
           rows={ids.map((id) => rows[id]!)} groupColors={layout.entries.flatMap((entry) => (entry.kind === "group" ? [entry.group.colorRaw] : []))} onClose={close}
           meeting={{ ...meetings.record, press: () => { close(); meetings.record.press(); } }}
           onStart={(cwd, more) => { close(); void startPickle(cwd, open.group, more); }} isCheckout={isCheckout}
-          onChooseFolder={() => { close(); void chooseFolder().then((cwd) => { if (cwd !== undefined) void startPickle(cwd, open.group); }); }}
+          onChooseFolder={() => { close(); void chooseFolder("newPickle").then((cwd) => { if (cwd !== undefined) void startPickle(cwd, open.group); }); }}
           onPin={(cwd, pin) => void change(pin ? "folders.pin" : "folders.unpin", { cwd })}
           onReorder={(cwds) => void change("folders.reorderPinned", { cwds })}
           onForget={(cwd, list) => void change(list === "recent" ? "folders.removeRecent" : "folders.forgetFrequent", { cwd })}

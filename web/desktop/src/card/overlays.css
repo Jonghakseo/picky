@@ -1,9 +1,9 @@
-/* What lies over the shared room in the desktop card. */
+/* What the desktop card puts into the shared room. */
 
 /* PickyActivitySummaryView, PickyActivityCallListView */
 .hud-card .activity { flex-direction: column; align-items: stretch; }
 .hud-card .activity-head { align-self: flex-start; }
-.hud-card .activity-title::after { content: attr(data-count); color: var(--ds-color-text-tertiary); }
+.ac-count { color: var(--ds-color-text-tertiary); }
 .hud-card .activity-head svg { transition: transform var(--ds-duration-fast) ease-out; }
 .hud-card .activity-head[aria-expanded="true"] svg { transform: rotate(90deg); }
 .ac-list { display: flex; flex-direction: column; padding-left: var(--ds-space-3); animation: hud-card-fade var(--ds-duration-fast) ease-out; }
@@ -25,15 +25,13 @@
 .ac-counts b { font: var(--hud-type-status-monospaced-medium); color: var(--ds-color-text-primary); }
 @keyframes hud-card-fade { from { opacity: 0; } }
 
-/* The report button of the bubble that is beside the card */
-.hud-card .open-report.is-shown-beside { opacity: 1; background: var(--ds-color-accent-subtle); color: var(--ds-color-accent-text); }
 .hud-side-panel { position: absolute; z-index: 5; border-radius: 14px; box-shadow: var(--picky-hud-shadow-card); pointer-events: auto; }
 
-/* PickyConversationListView.jumpToLatestButton. The room's own button stays unseen. */
-.hud-card .new-messages { display: none; }
+/* PickyConversationListView.jumpToLatestButton, over the end of the conversation */
 .hud-card-latest {
   position: absolute;
   right: 8px;
+  bottom: calc(100% + 8px);
   z-index: 1;
   display: flex;
   align-items: center;
@@ -44,14 +42,10 @@
   box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
   font: var(--hud-type-status-semibold);
   color: var(--ds-color-accent-text);
-  transform: translateY(-100%);
 }
 
-/* PickyScheduledMessagesBarView. The room lists the same messages at the end of the conversation; its rows stay unseen, because their
- * edit button is the way into the composer. A follow-up has one button more than a steer, which stays a bubble. */
-.hud-card .msgs > :is(.scheduled-row, .steer:has(.steer-links > button:nth-of-type(3))) { display: none; }
-.hud-card .room-composer { margin-top: var(--above-composer, 0px); }
-.hud-card-above { position: absolute; right: var(--ds-space-3); left: var(--ds-space-3); z-index: 2; }
+/* PickyScheduledMessagesBarView */
+.hud-card-above { position: relative; z-index: 2; padding: 0 var(--ds-space-3); }
 .sm { position: relative; padding-bottom: var(--ds-space-1); }
 .sm svg { display: block; flex: none; }
 .sm-line { display: flex; align-items: center; gap: var(--ds-space-1); width: 100%; min-height: 28px; padding: 0 var(--ds-space-2); border-radius: var(--ds-radius-small, 6px); font: var(--hud-type-status-semibold); color: var(--ds-color-text-secondary); text-align: start; white-space: nowrap; }
@@ -97,3 +91,49 @@
 .ab-armed > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ab-path { font: var(--hud-type-status-monospaced-medium); color: var(--ds-color-text-secondary); user-select: text; }
 @media (prefers-reduced-motion: reduce) { .ac-list, .sm-panel { animation: none; } .hud-card .activity-head svg { transition: none; } }
+
+/* PickyConversationLiveStepView.waitingForInput */
+.ab-input { display: flex; flex: none; align-items: center; gap: var(--ds-space-1); min-height: 28px; padding: 0 var(--ds-space-3); font: var(--hud-type-status-semibold); color: var(--ds-color-warning-text); }
+.ab-input > button { margin-left: auto; padding: 3px var(--ds-space-2); border-radius: var(--ds-radius-compact); font: inherit; color: var(--ds-color-accent-text); }
+.ab-input > button[data-hover] { background: var(--ds-color-surface3); }
+.hud-card .q-bubble:focus { outline: none; }
+.q-deadline { display: inline-flex; flex: 1 1 0; align-items: center; gap: var(--ds-space-1); min-width: 0; font: var(--hud-type-meta); font-variant-numeric: tabular-nums; color: var(--ds-color-text-tertiary); white-space: nowrap; }
+
+/* PickyBubbleTimestamp: the stack of a bubble's end, its room kept while nothing shows. */
+.msg { display: contents; }
+.by { display: flex; flex: 0 0 var(--by-gutter); flex-direction: column; justify-content: flex-end; gap: 3px; align-items: flex-start; }
+.by.is-user { align-items: flex-end; }
+.by-time { display: grid; padding-bottom: 1px; font: var(--hud-type-meta); font-variant-numeric: tabular-nums; color: var(--ds-color-text-tertiary); white-space: nowrap; }
+.by-time > * { grid-area: 1 / 1; font-style: normal; }
+.by-time > i { visibility: hidden; }
+.is-user > .by-time { justify-items: end; }
+.by-button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--ds-radius-compact); background: color-mix(in srgb, var(--ds-color-surface1) 78%, transparent); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ds-color-border-subtle) 55%, transparent); color: var(--ds-color-text-secondary); }
+.by-button[data-hover] { color: var(--ds-color-text-primary); }
+.by > :is(.by-button, .by-time) { opacity: 0; }
+.bubble-unit:is([data-hover], :focus-within) .by > :is(.by-button, .by-time), .by > .is-shown-beside { opacity: 1; }
+.by-button.is-shown-beside { background: var(--ds-color-accent-subtle); color: var(--ds-color-accent-text); }
+/* PickyOpenAsReportHoverIcon: 4 inside the corner of a message without a time. */
+.hud-card .row:has(> .by-corner) { position: relative; width: fit-content; max-width: 100%; }
+.by-corner { position: absolute; top: 4px; right: 4px; }
+.by-corner > .by-button { width: 20px; height: 20px; border-radius: 5px; background: color-mix(in srgb, var(--ds-color-surface1) 95%, transparent); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ds-color-accent-text) 28%, transparent); color: var(--ds-color-accent-text); opacity: 0; transition: opacity 0.12s ease-out; }
+.bubble-unit:is([data-hover], :focus-within) .by-corner > .by-button, .by-corner > .is-shown-beside { opacity: 1; }
+/* A message on its way is dimmed and has no clock; it keeps the room its reply button will take. */
+.hud-card .pending-send .sendtime { flex: 0 0 var(--by-gutter); min-height: calc(25px + 1.2em); }
+.hud-card .pending-send .sendtime > svg { display: none; }
+
+/* PickyMessageReferenceLineView, PickyComposerReferenceChipView */
+.rf-line[data-hover] .inbox-reference-title { text-decoration: underline; }
+.rf-line[data-hover] { color: var(--ds-color-text-secondary); }
+.rf-line.is-loading, .rf-chip.is-loading { opacity: 0.55; }
+.rf-line.is-notFound { color: var(--ds-color-text-secondary); }
+.rf-chip { display: inline-flex; flex: none; align-items: center; gap: 5px; padding: 3px 2px 3px 4px; border-radius: 999px; background: color-mix(in srgb, var(--ds-color-surface2) 75%, transparent); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ds-color-border-subtle) 55%, transparent); font: var(--hud-type-status); color: var(--ds-color-text-primary); white-space: nowrap; }
+.rf-chip > i { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; background: var(--ds-color-surface4); color: var(--ds-color-text-secondary); }
+.rf-chip > b { max-width: 160px; overflow: hidden; font: inherit; text-overflow: ellipsis; }
+.rf-chip > em { font-style: normal; font-variant-numeric: tabular-nums; color: var(--ds-color-text-tertiary); }
+.rf-chip:not(.is-resolved) > b { color: var(--ds-color-text-secondary); }
+.rf-chip > button { display: grid; place-items: center; width: 14px; height: 14px; color: var(--ds-color-text-tertiary); }
+
+/* The word a suggestion list is about, over the same word in the field. */
+.hud-card .composer-editor.mw { position: absolute; z-index: 1; box-sizing: border-box; min-height: 0; max-height: none; overflow: hidden; background: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
+.mw mark { background: none; color: var(--ds-color-accent-text); }
+.hud-card .composer { position: relative; }

@@ -2,6 +2,7 @@
  * What the conversation room asks for, as client-core commands. The room speaks the phone gateway's command names
  * (web/ui/src/room/contract.ts); this is the one place that translates them.
  */
+import type { PickySessionMessage } from "@src/protocol";
 import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "@src/remote/protocol";
 import type { RoomActions, RoomCommandResult } from "@ui/room/contract";
 import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, DraftState } from "../../../client-core/src/page/protocol";
@@ -96,12 +97,23 @@ export interface CardHost {
   /** The Pickle's folder is gone: the message was not sent. */
   onFolderMissing(): void;
   positions: { get(sessionId: string): string | undefined; set(sessionId: string, messageId: string): void };
+  openReport(message: PickySessionMessage): void;
+  openToolHistory(): void;
+  connectAccount(): void;
+  /** `/tree` picks a message to go back to. */
+  openRewind(): void;
+  /** What goes along with the next message, in the order it was added. */
+  attachments(): readonly string[];
+  /** It left. */
+  onSent(): void;
 }
 
 /** Typing is stored once it pauses this long (`PickyComposerDraft`: 0.5 s), and when the card goes away. */
 const DRAFT_PAUSE_MS = 500;
 
 export interface CardActions extends RoomActions {
+  /** Keeps with the draft what goes along with the next message. */
+  keepAttachments(attachments: readonly string[]): void;
   /** Stores what was typed last. Called when the card goes away. */
   flushDraft(): void;
   /**
@@ -119,11 +131,11 @@ export function cardActions(host: CardHost): CardActions {
   /** Revision of this page's own last save, which the topic may not show yet. */
   let savedRevision = -1;
   let saving: Promise<void> = Promise.resolve();
-  const save = async (text: string): Promise<void> => {
+  const save = async (text: string, attachments?: readonly string[]): Promise<void> => {
     // The second try takes the revision another window made: the text typed last stays.
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const editorRevision = Math.max(savedRevision, host.draft()?.editorRevision ?? 0);
-      const outcome = await source.command("draft.set", { draftId: sessionId, editorRevision, text });
+      const outcome = await source.command("draft.set", { draftId: sessionId, editorRevision, text, ...(attachments ? { attachments: [...attachments] } : {}) });
       if (outcome.ok) {
         savedRevision = outcome.value.editorRevision;
         return;
@@ -159,9 +171,15 @@ export function cardActions(host: CardHost): CardActions {
         const cwd = host.cwd();
         return cwd ? answer(await source.command("repository.remote", { cwd, action: command.action })) : UNSUPPORTED;
       }
+      if (command.type === "session.send" && command.text.trim() === "/tree") {
+        host.openRewind();
+        return { ok: true };
+      }
       const page = withEditToken(pageCommand(command), host.editToken);
       if (!page) return UNSUPPORTED;
-      const outcome = await source.command(page.name, page.args);
+      const attachments = page.name === "session.send" || page.name === "session.schedule" ? [...host.attachments()] : [];
+      const outcome = await source.command(page.name, attachments.length > 0 ? ({ ...page.args, attachments } as typeof page.args) : page.args);
+      if (outcome.ok && attachments.length > 0) host.onSent();
       if (!outcome.ok && outcome.error.code === "workingDirectoryMissing") host.onFolderMissing();
       // The message that left is in the draft by now, and the topic says whether there is a way back.
       if (outcome.ok && command.type === "session.rewind") {
@@ -183,6 +201,9 @@ export function cardActions(host: CardHost): CardActions {
     fileUrl: (path) => host.files.imageAddress(path),
     openFile: (path) => void host.files.open(path).then((result) => { if (!result.ok) host.onUnopened(path, result.error); }),
     openExternal: (url) => host.openExternal(url),
+    openReport: (message) => host.openReport(message),
+    openToolHistory: () => host.openToolHistory(),
+    connectAccount: () => host.connectAccount(),
     back: () => host.close(),
     openRoom: (id) => host.open(id),
     loadReadPosition: () => host.positions.get(sessionId),
@@ -194,6 +215,7 @@ export function cardActions(host: CardHost): CardActions {
       clearTimeout(pause);
       pause = setTimeout(flushDraft, DRAFT_PAUSE_MS);
     },
+    keepAttachments: (attachments) => { const text = unsaved; saving = saving.then(() => save(text ?? host.draft()?.text ?? "", attachments)); },
     flushDraft,
     draftFromElsewhere: (shown) => {
       const draft = host.draft();

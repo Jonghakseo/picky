@@ -70,6 +70,8 @@ export interface DockModel {
   available: number;
   openId?: string;
   armed?: { sessionId: string; sticky: boolean };
+  /** The row whose menu is open: it stays lit. */
+  menuId?: string;
   /** Pickles that just completed while this page watched. */
   flashing: ReadonlySet<string>;
   /** Whether the Host takes layout changes now. */

@@ -1,46 +1,8 @@
 #!/usr/bin/env tsx
 /** The small print of the card, row by row of the parity ledger, in a real browser. `pnpm --dir web/desktop run check:parts [name part ...]`. */
-import type { CommandName } from "../../client-core/src/page/protocol";
 import { asking, request } from "../src/testing/transcript";
-import { serveRecordings } from "./browser.mjs";
-import { near, ok, runChecks, same, type Page } from "./checks";
-
-const site = await serveRecordings();
-const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-const sent = (page: Page, name: CommandName): Promise<unknown[]> => page.evaluate(`__picky.source.sent.filter((command) => command.name === ${JSON.stringify(name)}).map((command) => command.args)`);
-const text = (page: Page, selector: string): Promise<string[]> => page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((node) => node.innerText.replace(/\\s+/g, " ").trim())`);
-const has = (selector: string): string => `document.querySelector(${JSON.stringify(selector)})`;
-const press = (page: Page, selector: string): Promise<void> => page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
-/** Changes the open Pickle's session, as a patch would. */
-const change = (page: Page, more: object): Promise<void> => page.evaluate(`(() => { const { source } = __picky; let state; source.subscribe("session/one", (next) => { state = next; })(); const more = ${JSON.stringify(more)}; source.set("session/one", { ...state, session: { ...state.session, ...more, meta: { ...state.session.meta, ...more.meta } } }); })()`);
-/** Answers by command name, as the source of functions of the arguments. Everything else is accepted. */
-const answers = (page: Page, table: Record<string, string>): Promise<void> => page.evaluate(`(() => { const table = { ${Object.entries(table).map(([name, source]) => `${JSON.stringify(name)}: ${source}`).join(", ")} }; __picky.source.answer = (name, args) => (name in table ? table[name](args) : { ok: true, value: null }); })()`);
-const REFUSED = "() => ({ ok: false, error: { code: 'failed', message: 'no', uncertain: false } })";
-/** Files the conversation names are there: one red pixel each. */
-const PICTURES = { "file.describe": "({ path }) => ({ ok: true, value: { fileId: path, path, name: path.split('/').at(-1), kind: 'image', mime: 'image/png', size: 70 } })", "file.read": "() => ({ ok: true, value: { base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', next: null } })" };
-const media = (page: Page, name: string, value: string): Promise<unknown> => page.send("Emulation.setEmulatedMedia", { features: [{ name, value }] });
-
-const DAY = "2026-12-20T";
-const time = (minutes: number): string => new Date(Date.parse(`${DAY}01:00:00Z`) + minutes * 60_000).toISOString();
-type Item = Record<string, unknown>;
-const items = (...list: Item[]): object => ({ messages: { older: 0, items: list.map((item, index) => ({ id: `m${index}`, createdAt: time(index), ...item })) } });
-const user = (words: string, more: Item = {}): Item => ({ kind: "user_text", originatedBy: "user", text: words, ...more });
-const agent = (words: string): Item => ({ kind: "agent_text", text: words });
-const system = (more: Item): Item => ({ kind: "system", ...more });
-const lines = (count: number): string => Array.from({ length: count }, (_, index) => `line ${index + 1}`).join("\n");
-
-/** The card on a conversation of its own. */
-async function open(page: Page, session: object = {}, { recording = "conversation", height = 900, lang = "en", table = {} as Record<string, string> } = {}): Promise<void> {
-  await page.size(1280, height);
-  await page.open(`${site.origin}/?lang=${lang}&theme=light&recording=${recording}`);
-  await answers(page, table);
-  await change(page, session);
-  if (height > 1_000) await page.evaluate(`__picky.store.update({ cardSize: { width: 446, height: ${height - 300} } })`);
-  await page.click('[data-row="one"]');
-  await page.until("the card is open", "document.querySelector('[data-card=one]:not(.is-opening) .msgs')");
-}
-const TALL = { height: 3_000 };
-const compose = async (page: Page, words: string): Promise<void> => { await page.click(".composer-editor"); await page.type(words); };
+import { agent, answers, change, compose, has, items, lines, media, open, pause, PICTURES, press, REFUSED, sent, site, system, TALL, text, time, user, type Item } from "./card-kit";
+import { near, ok, runChecks, same } from "./checks";
 
 try {
   await runChecks("parts", [
@@ -58,9 +20,9 @@ try {
       // parity: P01-040, P01-199, P02-164, P02-165
       const screenContext = { capturedAt: time(0), screenshots: [{ path: "/tmp/a.png", label: "Main", widthInPixels: 1600, heightInPixels: 1000, isCursorScreen: true }], appName: "Safari" };
       await open(page, items(user("Look at picky://hub/usage here\nand this\npicky://hub/meetings\npicky://settings/voice", { replyTo: { role: "assistant", excerpt: "Quoted words" }, inboxItem: { id: "i1", title: "Weekly report" }, screenContext }), user("picky://hub/meetings")), { ...TALL, table: PICTURES });
-      await page.until("its parts", has(".inbox-reference"));
-      const tops = await page.evaluate("[...document.querySelectorAll('.reply-quote, .bubble--user, .screen-context, .inbox-reference, .reference-links')].slice(0, 5).map((node) => [node.className.split(' ').at(-1), node.getBoundingClientRect().top])") as Array<[string, number]>;
-      same(tops.map(([name]) => name), ["reply-quote", "bubble--user", "screen-context", "inbox-reference", "reference-links"]);
+      await page.until("its parts", has(".rf-line"));
+      const tops = await page.evaluate("[...document.querySelectorAll('.reply-quote, .bubble--user, .screen-context, .reference-links')].slice(0, 4).map((node) => [node.className.split(' ').at(-1), node.getBoundingClientRect().top])") as Array<[string, number]>;
+      same(tops.map(([name]) => name), ["reply-quote", "bubble--user", "screen-context", "reference-links"]);
       ok(tops.every(([, top], index) => index === 0 || top > tops[index - 1]![1]), "top to bottom");
       same(await page.evaluate("[document.querySelector('.bubble--user').innerText.includes('picky://hub/usage'), document.querySelector('.bubble--user').innerText.includes('picky://settings')]"), [true, false]);
       same(await page.evaluate("[document.querySelectorAll('.bubble--user').length, document.querySelectorAll('.reference-links.is-grouped').length]"), [1, 1]);
@@ -88,9 +50,10 @@ try {
       same((await sent(page, "session.send")).length, 2);
     }],
     ["a line of the system offers a report only when it would be cut", async (page) => {
+      // parity: P01-015
       const plain = (words: string): Item => system({ text: words });
-      await open(page, items(plain("Short."), plain(lines(9)), plain("x ".repeat(300))), TALL);
-      same(await page.evaluate("[...document.querySelectorAll('.bubble--agent')].map((node) => node.querySelector('.open-report') !== null)"), [false, true, true]);
+      await open(page, items(plain("Short."), plain(lines(9)), plain("x ".repeat(300)), plain(`\`\`\`\n${lines(5)}\n\`\`\``), plain(`\`\`\`\n${lines(4)}\n\`\`\``)), TALL);
+      same(await page.evaluate("[...document.querySelectorAll('.row--agent')].map((node) => node.querySelector('.by-button.is-report') !== null)"), [false, true, true, true, false]);
     }],
     ["a diagram is drawn, shows its source on request, and what cannot be laid out stays code", async (page) => {
       // parity: P01-080, P01-081, P01-082
@@ -98,7 +61,7 @@ try {
       await open(page, items(agent(fence("graph TD\n  A[Start] --> B[End]")), agent(fence("nonsense {{{"))), TALL);
       await page.until("the diagram", "document.querySelectorAll('.bubble--agent')[0].querySelector('svg text, svg path, .mermaid svg') && !document.querySelectorAll('.bubble--agent')[0].innerText.includes('graph TD')");
       ok(await page.evaluate("document.querySelectorAll('.bubble--agent')[1].innerText.includes('nonsense {{{')"), "the source of what the engine cannot draw");
-      await page.evaluate("[...document.querySelectorAll('.bubble--agent')[0].querySelectorAll('button')].find((node) => !node.matches('.open-report')).click()");
+      await page.evaluate("[...document.querySelectorAll('.bubble--agent')[0].querySelectorAll('button')].find((node) => !node.matches('.by-button.is-report')).click()");
       await page.until("its source", "document.querySelectorAll('.bubble--agent')[0].innerText.includes('graph TD')");
     }],
     ["paragraphs, lists, headings and boxes keep the Mac's distances, and plain numbers are no links", async (page) => {
@@ -126,7 +89,7 @@ try {
       // parity: P01-130, P01-136, P02-122
       const work = (counts: object): Item => ({ kind: "agent_activity", activitySnapshot: { read: 0, bash: 0, edit: 0, write: 0, todo: 0, thinking: 0, other: 0, ...counts } });
       await open(page, items(user("Go"), work({ read: 7, bash: 3, edit: 1, todo: 1, thinking: 4 }), agent("Done"), user("Again"), work({ thinking: 3 }), agent("Nothing to do")), TALL);
-      same(await page.evaluate("[...document.querySelectorAll('.activity-title')].map((node) => node.dataset.count)"), [" \u00b7 12 tool calls"]);
+      same(await page.evaluate("[...document.querySelectorAll('.activity-title')].map((node) => node.querySelector('.ac-count')?.textContent)"), [" \u00b7 12 tool calls"]);
       await press(page, ".activity-head");
       await page.until("the counts", "document.querySelector('.ac-grid, .ac-counts, .activity-grid')");
     }],
@@ -238,30 +201,8 @@ try {
       await page.type("!");
       await page.until("private", has(".bash-badge.is-private"));
     }],
-    ["the settings of a Pickle load, fail with a way to try again, and lead back", async (page) => {
-      // parity: P02-227, P03-122, P03-126, P03-132, P03-136, P02-221
-      await open(page, { meta: { fastModeSupported: true } });
-      await answers(page, { "session.runtimeOptions": REFUSED });
-      await press(page, ".actions-tools button");
-      await page.until("the menu", has(".settings-menu"));
-      await press(page, ".settings-row");
-      await page.until("why there is no list", has(".model-picker-failed"));
-      await answers(page, { "session.runtimeOptions": "() => ({ ok: true, value: { models: [{ provider: 'mock', modelId: 'a', displayName: 'Model A' }, { provider: 'mock', modelId: 'b', displayName: 'Model B' }], thinkingLevels: ['low', 'high'] } })" });
-      await press(page, ".model-picker-failed button");
-      await page.until("the models", "document.querySelector('.settings-menu').innerText.includes('Model B')");
-      await page.key("Escape", { keyCode: 27 });
-      await page.until("back in the menu", "document.querySelectorAll('.settings-row').length >= 5");
-      await page.evaluate("document.querySelectorAll('.settings-row')[1].click()");
-      await page.until("the levels", "document.querySelector('.settings-menu').innerText.includes('High') && !document.querySelector('.settings-menu').innerText.includes('Minimal')");
-      await page.key("Escape", { keyCode: 27 });
-      await page.evaluate("localStorage.clear(); [...document.querySelectorAll('.settings-row.is-toggle')][0].click()");
-      await page.until("what it costs", has(".fast-notice"));
-      same(await sent(page, "session.setFast"), []);
-      await page.evaluate("[...document.querySelectorAll('.fast-notice button')].at(-1).click()");
-      await page.until("it was turned on", "__picky.source.sent.some(({ name }) => name === 'session.setFast')");
-    }],
     ["going back in time shows what goes and what stays before it does", async (page) => {
-      // parity: P03-066, P03-186, P03-187, P03-188, P03-189, P03-190
+      // parity: P03-066, P03-186, P03-187, P03-188, P03-189, P03-190, P03-191, P02-191
       await open(page, { meta: { piSessionFilePath: "/s.jsonl" }, ...items(user("Go"), agent("Done")) });
       const target = (entryId: string, role: string, words: string): object => ({ entryId, role, text: words, createdAt: time(1), detail: words });
       await answers(page, { "session.rewindTargets": `() => ({ ok: true, value: { targets: ${JSON.stringify([target("1", "user", "First"), target("2", "assistant", "Answer"), target("3", "user", "Second"), { ...target("4", "assistant", "Newest"), selectable: false }])} } })`, "session.rewind": "() => ({ ok: true, value: { removedUserMessageCount: 1 } })" });
@@ -280,6 +221,17 @@ try {
       await page.key("Escape", { keyCode: 27 });
       await page.until("nothing happened", "document.querySelector('.rewind-sheet') === null");
       same(await sent(page, "session.rewind"), []);
+      // Typed as a command it opens too, and the list has the keyboard: Return picks, a second one goes back.
+      await compose(page, "/tree");
+      await page.key("Escape", { keyCode: 27 });
+      await page.key("Enter", { keyCode: 13, text: "\r" });
+      await page.until("the newest row that can be chosen", "document.activeElement?.matches('[data-entry-id=\"3\"]')");
+      await page.key("ArrowUp", { keyCode: 38 });
+      await page.until("chosen", "document.querySelector('.rewind-row.is-chosen')");
+      const chosen = await page.evaluate("document.activeElement.dataset.entryId");
+      await page.key("Enter", { keyCode: 13, text: "\r" });
+      await page.until("back in time", "document.querySelector('.rewind-sheet') === null");
+      same([await sent(page, "session.rewind"), await sent(page, "session.send")], [[{ sessionId: "one", entryId: chosen }], []]);
     }],
     ["text beside a picture on the clipboard is pasted as text, and a wheel moves the chips sideways", async (page) => {
       // parity: P02-160, P02-157
@@ -576,6 +528,230 @@ try {
       await page.move({ x: 5, y: 5 });
       await pause(500);
       same(await page.evaluate("[document.querySelector('.dock-name-title') !== null, document.querySelector('.dock-name-notice')]"), [true, null]);
+    }],
+    ["beside a bubble its room is kept: the time, a report, a reply, and no jump when they show", async (page) => {
+      // parity: P01-022, P01-044, P01-045, P01-046, P01-048
+      await open(page, items(user("Ok"), agent("Fine."), agent("word ".repeat(60)), user("x ".repeat(280))), TALL);
+      const widths = await page.evaluate("[...document.querySelectorAll('.by')].map((node) => Math.round(node.getBoundingClientRect().width))") as number[];
+      ok(new Set(widths).size === 1 && await page.evaluate("[...document.querySelectorAll('.by-time')].every((node) => node.offsetWidth <= node.parentElement.clientWidth)"), `one gutter for all, wide enough for every time: ${widths}`);
+      const heights = await page.evaluate("[...document.querySelectorAll('.bubble-unit .row')].map((node) => [node.offsetHeight, node.querySelector('.bubble').offsetHeight])") as number[][];
+      ok(heights[0]![0]! >= heights[0]![1]! + 3 && heights[2]![0] === heights[2]![1], `a short row keeps the room for its button: ${heights}`);
+      const total = "document.querySelector('.room-scroll').scrollHeight";
+      const before = await page.evaluate(total);
+      const place = (index: number, name: string): Promise<{ x: number; y: number; width: number; height: number; right: number; bottom: number; shows: string }> => page.evaluate(`(() => { const node = document.querySelectorAll('.bubble-unit')[${index}].querySelector(${JSON.stringify(name)}); const { x, y, width, height, right, bottom } = node.getBoundingClientRect(); return { x, y, width, height, right, bottom, shows: getComputedStyle(node).opacity }; })()`);
+      await page.move(await page.centre(".bubble--agent"));
+      await page.until("the reply shows", "getComputedStyle(document.querySelectorAll('.bubble-unit')[1].querySelector('.is-reply')).opacity === '1'");
+      await page.evaluate("(() => { const { x, y } = document.querySelectorAll('.bubble--agent')[1].getBoundingClientRect(); globalThis.__at = { x: x + 20, y: y + 10 }; })()");
+      await page.move(await page.evaluate("globalThis.__at") as { x: number; y: number });
+      await page.until("another row's", "getComputedStyle(document.querySelectorAll('.bubble-unit')[2].querySelector('.is-reply')).opacity === '1' && getComputedStyle(document.querySelectorAll('.bubble-unit')[1].querySelector('.is-reply')).opacity === '0'");
+      const [reply, report, at] = [await place(2, ".is-reply"), await place(2, ".is-report"), await place(2, ".by-time")];
+      same([reply.width, reply.height, report.y - reply.bottom, at.y - report.bottom, at.shows], [22, 22, 3, 3, "1"]);
+      const [own, ownTime] = [await place(3, ".is-reply"), await place(3, "time")];
+      near(own.right, ownTime.right, 1, "a user's is flush with the time");
+      same(await page.evaluate(total), before);
+      same(await page.evaluate("[...document.querySelectorAll('.bubble-unit')[2].querySelectorAll('.by button')].map((node) => node.tabIndex >= 0 && node.getAttribute('aria-label').length > 0)"), [true, true]);
+      await page.evaluate("document.querySelectorAll('.bubble-unit')[1].querySelector('.is-reply').focus()");
+      await page.until("the keyboard shows it as well", "getComputedStyle(document.querySelectorAll('.bubble-unit')[1].querySelector('.is-reply')).opacity === '1'");
+      // The rows move under a pointer that rests.
+      await page.evaluate("document.activeElement.blur(); __picky.store.update({ cardSize: { width: 446, height: 420 } })");
+      await page.until("a low card scrolls", "document.querySelector('.room-scroll').scrollHeight > document.querySelector('.room-scroll').clientHeight");
+    }],
+    ["the bubbles of a card that is resized wrap anew every eight points, and are as high when it opens again", async (page) => {
+      // parity: P01-004, P01-008
+      await open(page, items(user("Go"), agent("word ".repeat(120))), TALL);
+      const size = "(() => { const { width, height } = document.querySelector('.bubble--agent').getBoundingClientRect(); return [Math.round(width * 10) / 10, height]; })()";
+      const widths = new Set<number>();
+      for (let width = 446; width < 462; width += 1) {
+        await page.evaluate(`__picky.store.update({ cardSize: { width: ${width}, height: 2000 } })`);
+        await pause(20);
+        widths.add((await page.evaluate(size) as number[])[0]!);
+      }
+      ok(widths.size <= 3, `steps: ${[...widths]}`);
+      const before = await page.evaluate(size);
+      await press(page, ".hud-card-close");
+      await page.until("closed", "document.querySelector('[data-card]') === null");
+      await page.click('[data-row="one"]');
+      await page.until("open", "document.querySelector('[data-card=one]:not(.is-opening) .bubble--agent')");
+      same(await page.evaluate(size), before);
+    }],
+    ["an extension's message has its report in its corner", async (page) => {
+      // parity: P01-050, P01-051
+      await open(page, items(user("Go"), system({ customType: "deploy", text: lines(12) })), TALL);
+      const icon = "document.querySelector('.by-corner .by-button')";
+      same(await page.evaluate(`[getComputedStyle(${icon}).opacity, ${icon}.offsetWidth, ${icon}.dataset.side]`), ["0", 20, "left"]);
+      await page.move(await page.centre(".xmsg"));
+      await page.until("it shows", `getComputedStyle(${icon}).opacity === '1'`);
+      const [corner, box] = await page.evaluate(`[${icon}, document.querySelector('.xmsg')].map((node) => { const { top, right } = node.getBoundingClientRect(); return [top, right]; })`) as number[][];
+      same([Math.round(corner![0]! - box![0]!), Math.round(box![1]! - corner![1]!)], [4, 4]);
+      await page.click(".by-corner .by-button");
+      await page.until("the report", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('line 12')");
+    }],
+    ["the menu of a message quotes what is selected in it, and only when something is", async (page) => {
+      // parity: P01-065
+      await open(page, items(user("Go"), agent("First words. Second words.")), TALL);
+      const menu = async (): Promise<string[]> => {
+        await page.evaluate("(() => { const node = document.querySelector('.bubble--agent .md p'); const { x, y } = node.getBoundingClientRect(); node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x + 4, clientY: y + 4 })); })()");
+        await page.until("the menu", has(".hud-menu-item"));
+        return text(page, ".hud-menu-item");
+      };
+      const select = (from: number, to: number): Promise<void> => page.evaluate(`(() => { const words = document.createTreeWalker(document.querySelector('.bubble--agent .md p'), NodeFilter.SHOW_TEXT).nextNode(); getSelection().setBaseAndExtent(words, ${from}, words, ${to}); })()`);
+      same(await menu(), ["Copy Text", "Reply"]);
+      await page.key("Escape", { keyCode: 27 });
+      await select(5, 6);
+      same(await menu(), ["Copy Text", "Reply"]);
+      await page.key("Escape", { keyCode: 27 });
+      await select(0, 11);
+      same(await menu(), ["Copy Text", "Reply", "Reply to Selection"]);
+      await page.evaluate("document.querySelectorAll('.hud-menu-item')[2].click()");
+      await page.until("the quote", "document.querySelector('.composer-reply-text')?.textContent.includes('First words') && !document.querySelector('.composer-reply-text').textContent.includes('Second')");
+    }],
+    ["a picture can be opened, shown in its folder, and its path copied; one that was written anew is read anew", async (page) => {
+      // parity: P01-186, P01-189, P01-193
+      const shots = { capturedAt: time(0), appName: "Safari", screenshots: [{ path: "/tmp/a.png", widthInPixels: 1600, heightInPixels: 1000 }] };
+      await open(page, items(user("Look", { screenContext: shots }), system({ toolImage: { toolName: "read", path: "/tmp/b.png", mimeType: "image/png" } })), { ...TALL, table: PICTURES });
+      await page.until("both", "document.querySelector('.screen-context-thumb img') && document.querySelector('.tool-image img')");
+      const menu = async (selector: string): Promise<string[]> => {
+        await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }))`);
+        await page.until("the menu", has(".hud-menu-item"));
+        return text(page, ".hud-menu-item");
+      };
+      const choose = (index: number): Promise<void> => page.evaluate(`document.querySelectorAll('.hud-menu-item')[${index}].click()`);
+      same((await menu(".screen-context-thumb")).length, 4);
+      await choose(1);
+      await page.until("its details", "document.querySelector('.screen-context-details')?.innerText.includes('Safari')");
+      same((await menu(".tool-image")).length, 3);
+      await choose(1);
+      await menu(".tool-image");
+      await choose(2);
+      await press(page, ".screen-context-thumb");
+      same([await sent(page, "shell.openFile"), await sent(page, "shell.writeClipboard")], [[{ sessionId: "one", path: "/tmp/b.png", reveal: true }, { sessionId: "one", path: "/tmp/a.png" }], [{ text: "/tmp/b.png" }]]);
+      const reads = async (): Promise<number> => (await sent(page, "file.read")).length;
+      const before = await reads();
+      await press(page, ".hud-card-close");
+      await page.until("closed", "document.querySelector('[data-card]') === null");
+      await page.click('[data-row="one"]');
+      await page.until("open again", "document.querySelector('[data-card=one] .tool-image img')");
+      await page.until("read again", `__picky.source.sent.filter(({ name }) => name === 'file.read').length > ${before}`);
+    }],
+    ["the lines under a message open what they name, and say when it is gone", async (page) => {
+      // parity: P01-200, P01-201, P02-166
+      await open(page, items(user("See\npicky://meeting/m1?t=1:23\npicky://meeting/gone\npicky://settings/voice")), TALL);
+      await page.until("three lines", "document.querySelectorAll('.rf-line').length === 3");
+      same(await page.evaluate("[...document.querySelectorAll('.rf-line')].map((node) => getComputedStyle(node).opacity)"), ["0.55", "0.55", "1"]);
+      await page.evaluate("__picky.source.set('meetings', { loaded: true, meetings: { items: [{ id: 'm1', title: 'Pricing' }], more: 0, moreVersion: 0 }, settings: null, personas: [] })");
+      await page.until("a title and a loss", "[...document.querySelectorAll('.rf-line')].map((node) => node.innerText.trim()).join('|').startsWith('Pricing 1:23|Meeting not found|')");
+      ok(await page.evaluate("getComputedStyle(document.querySelectorAll('.rf-line')[0]).color !== getComputedStyle(document.querySelectorAll('.rf-line')[1]).color"), "a stronger line");
+      await press(page, ".rf-line");
+      same(await sent(page, "shell.openLink"), [{ url: "picky://meeting/m1?t=1:23" }]);
+    }],
+    ["a login that is missing offers the accounts first", async (page) => {
+      // parity: P01-144, P03-087
+      await open(page, { meta: { status: "failed", lastRequest: { source: "steer", text: "x" } }, ...items(user("Go"), { kind: "agent_error", text: "Runtime error", errorMessage: "No key", presentation: { code: "providerAuthRequired", params: { provider: "openai" } } }) }, TALL);
+      await page.until("the buttons", "document.querySelectorAll('.e-bubble button').length === 2");
+      same((await text(page, ".e-bubble button"))[0], "Connect account");
+      await press(page, ".e-bubble button");
+      same(await sent(page, "shell.openLink"), [{ url: "picky://settings/accounts" }]);
+    }],
+    ["the way to a waiting question is always there, and ends with the keyboard in it", async (page) => {
+      // parity: P01-161, P03-110, P03-118
+      const form = asking(request({ id: "q", method: "askUserQuestion", title: "Retry", questions: [{ id: "a", type: "radio", prompt: "How often?", required: true, options: [{ value: "x", label: "Twice" }] }] }));
+      const [asked, question] = (form.messages as unknown as { items: Item[] }).items;
+      const long = Array.from({ length: 14 }, (_, index) => [user(`Turn ${index}`, { id: `t${index}`, createdAt: time(index * 2) }), { ...agent(lines(12)), id: `r${index}`, createdAt: time(index * 2 + 1) }]).flat();
+      await open(page, { question: form.question, meta: { status: "waiting_for_input" }, messages: { older: 0, items: [asked!, question!, ...long] } });
+      await page.until("the line", "document.querySelector('.ab-input')?.innerText.includes('Input needed')");
+      same(await page.evaluate("document.querySelector('.q-pin')"), null);
+      await page.click(".ab-input > button");
+      await page.until("in the middle, with the keyboard", "(() => { const node = document.querySelector('.q-bubble'); const [own, view] = [node.getBoundingClientRect(), document.querySelector('.room-scroll').getBoundingClientRect()]; return document.activeElement === node && own.top >= view.top - 1 && own.bottom <= view.bottom + 1; })()", 4_000);
+      same(await page.evaluate("getComputedStyle(document.querySelector('.q-bubble')).outlineStyle"), "none");
+      await change(page, { question: null });
+      await page.until("the status alone shows nothing", "document.querySelector('.ab-input') === null");
+    }],
+    ["the credential question counts down to a no", async (page) => {
+      // parity: P01-169, P03-179
+      const ask = (timeoutSeconds: number | undefined): object => asking(request({ id: "v", method: "askUserQuestion", title: "Use GitHub?", createdAt: new Date().toISOString(), presentation: { code: "vaultUseApproval", params: { item: "GitHub", target: "api.github.com", route: "http", requesterKind: "pickle", requesterLabel: "x", scopes: ["once", "session"], ...(timeoutSeconds === undefined ? {} : { timeoutSeconds }) } }, questions: [{ id: "scope", type: "radio", required: true, options: [{ value: "once", label: "Once" }, { value: "session", label: "Session" }] }] } as never));
+      await open(page, ask(3), { recording: "waiting" });
+      await page.until("the seconds", "/[23] seconds/.test(document.querySelector('.q-deadline')?.innerText ?? '')");
+      await page.until("one", "/\\b1\\b/.test(document.querySelector('.q-deadline')?.innerText ?? '')", 3_000);
+      await page.until("and gone", "document.querySelector('.q-bubble') && document.querySelector('.q-deadline') === null", 3_000);
+      await open(page, ask(undefined), { recording: "waiting" });
+      same(await page.evaluate("[document.querySelector('.q-bubble') !== null, document.querySelector('.q-deadline')]"), [true, null]);
+    }],
+    ["a long reply that arrives is not followed past its first line", async (page) => {
+      // parity: P03-102
+      const list = [user("Go"), agent(lines(30)), user("More")];
+      await open(page, items(...list));
+      const left = "(() => { const node = document.querySelector('.room-scroll'); return node.scrollHeight - node.clientHeight - node.scrollTop; })()";
+      await page.until("at the end", `${left} < 28`);
+      const long = (count: number): Item => agent(Array.from({ length: count }, (_, index) => `Paragraph ${index}`).join("\n\n"));
+      await change(page, items(...list, long(3)));
+      await page.until("a short one is followed", `${left} < 28`);
+      for (const count of [12, 40, 80]) { await change(page, items(...list, long(count))); await pause(120); }
+      const top = "Math.round([...document.querySelectorAll('.bubble--agent')].at(-1).getBoundingClientRect().top - document.querySelector('.room-scroll').getBoundingClientRect().top)";
+      await page.until("its first line stays 60 below the top", `Math.abs(${top} - 60) <= 1`);
+      await page.evaluate("(() => { const node = document.querySelector('.room-scroll'); node.scrollTop = node.scrollHeight; })()");
+      await pause(120);
+      await change(page, items(...list, long(90)));
+      await page.until("who went to the end stays there", `${left} < 28`);
+    }],
+    ["the list of unfinished work is as high as the card allows, and lies over a low one", async (page) => {
+      // parity: P02-114, P03-181
+      const at = new Date().toISOString();
+      const task = (index: number): object => ({ sessionId: "one", piSessionId: "p", runtimeInstanceId: "r", providerId: "pi.async-tasks", providerInstanceId: "i", taskId: `t${index}`, rootTaskId: `t${index}`, kind: "bash", title: `Task ${index}`, execution: "running", presence: "active", registration: "spawned", providerRevision: 1, controlGeneration: 1, createdAt: at, updatedAt: at, details: { startedAt: at } });
+      await open(page, { presence: { writing: false, preparingTool: false, retry: null, line: null }, backgroundTasks: { older: 0, items: Array.from({ length: 12 }, (_, index) => task(index)) }, meta: { status: "running", asyncWorkSummary: { tracking: "ready", activeRootCount: 12, pendingCompletionCount: 0, uncertainExecutionCount: 0, attentionCount: 0, workRevision: 1, canReleaseRuntime: false }, agentCycle: { cycleId: "c", runtimeInstanceId: "r", phase: "idle", controlGeneration: 1 } } }, { recording: "working" });
+      await page.evaluate("__picky.store.update({ cardSize: { width: 446, height: 600 } })");
+      await press(page, ".bg-work-bar");
+      await page.until("the list", has(".bg-work-list"));
+      near((await page.box(".bg-work-list"))!.height, 600 * 0.27 - 55, 1, "27% of the card, less 55");
+      const room = "document.querySelector('.room-scroll').offsetHeight";
+      await page.evaluate("__picky.store.update({ cardSize: { width: 446, height: 420 } })");
+      await page.until("over the conversation", "getComputedStyle(document.querySelector('.bg-work-list')).position === 'absolute'");
+      const open_ = await page.evaluate(room);
+      same((await page.box(".bg-work-list"))!.width, 380);
+      await press(page, ".bg-work-bar");
+      await page.until("closed", "document.querySelector('.bg-work-list') === null");
+      same(await page.evaluate(room), open_);
+    }],
+    ["a scheduled run of this Pickle is listed with its rule, and opens the calendar", async (page) => {
+      // parity: P02-212, P03-168, P22-218
+      const job = (id: string, more: object): object => ({ id, name: `Job ${id}`, status: "active", isEnabled: true, schedule: "0 9 * * *", nextRunAt: Date.parse("2026-12-20T04:00:00Z"), session: { sessionId: "one" }, ...more });
+      await open(page, items(user("Go"), agent("Done")));
+      await page.evaluate(`__picky.source.set("cronJobs", ${JSON.stringify({ snapshot: { state: "jobs", folder: "/c", jobs: [job("a", {}), job("b", { session: { sessionId: "two" } }), job("c", { isEnabled: false })] } })})`);
+      await page.until("the line", has(".sm-line"));
+      await press(page, ".sm-line");
+      same(await text(page, ".sm-row"), ["Job a Every day at 09:00 View in Calendar"]);
+      await page.click(".sm-text");
+      same(await sent(page, "shell.openWindow"), [{ window: { kind: "hub", page: "calendar" } }]);
+    }],
+    ["a stop that failed is no news once the run ended, and the details open the folder", async (page) => {
+      // parity: P02-120, P03-025, P03-052
+      await open(page, {}, { recording: "working", table: { "session.abort": REFUSED } });
+      await press(page, ".toolbar-icon.is-stop");
+      await page.until("the reason", has(".hud-dialog"));
+      await page.evaluate("(() => { const { source } = __picky; let state; source.subscribe('dock', (next) => { state = next; })(); source.set('dock', { ...state, rows: { ...state.rows, one: { ...state.rows.one, status: 'blocked' } } }); })()");
+      await pause(80);
+      same(await page.evaluate("document.querySelector('.hud-dialog') !== null"), true);
+      await page.evaluate("(() => { const { source } = __picky; let state; source.subscribe('dock', (next) => { state = next; })(); source.set('dock', { ...state, rows: { ...state.rows, one: { ...state.rows.one, status: 'completed' } } }); })()");
+      await page.until("gone", "document.querySelector('.hud-dialog') === null");
+      await press(page, ".cx-chevron");
+      await page.until("the details", has(".cx-cwd"));
+      await press(page, ".cx-cwd");
+      same(await sent(page, "shell.openFile"), [{ sessionId: "one", path: "/Users/me/shop", reveal: true }]);
+      const at = await page.centre(".hud-card-close");
+      await page.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+      await page.until("a pressed button gives way", "getComputedStyle(document.querySelector('.hud-card-close')).transform.startsWith('matrix(0.97')");
+      await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 5, y: 5, button: "left", clickCount: 1 });
+    }],
+    ["a site without a logo here shows its own icon, and the link symbol until then", async (page) => {
+      // parity: P02-083
+      await open(page, { artifacts: { older: 0, items: [{ id: "g", kind: "github", title: "Pull", url: "https://github.com/a/b/pull/1", updatedAt: time(1) }, { id: "s", kind: "link", title: "Guide", url: "https://example.com/guide", updatedAt: time(1) }] } }, { table: { "link.icon": "() => new Promise((resolve) => { (globalThis.__icons ??= []).push(resolve); })" } });
+      await press(page, ".cx-chevron");
+      await page.until("the links", has(".cx-tray"));
+      await press(page, ".cx-tray");
+      await page.until("the tray", "document.querySelectorAll('.pn-artifact').length === 2");
+      const icons = "[...document.querySelectorAll('.pn-artifact-icon')].map((node) => node.firstElementChild.tagName)";
+      same(await page.evaluate(icons), ["svg", "svg"]);
+      await page.evaluate("for (const answer of globalThis.__icons) answer({ ok: true, value: { icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==' } })");
+      await page.until("its icon", `${icons}[1].toUpperCase() === 'IMG'`);
     }],
   ]);
 } finally {

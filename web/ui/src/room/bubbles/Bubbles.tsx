@@ -6,7 +6,7 @@
  * capture of either side lines up.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 
 import { memo } from "../../memo";
 
@@ -75,6 +75,7 @@ export interface UserBubbleProps extends LinkHandlers {
   /** Quotes the message in the composer to reply to it. */
   onReply?: (() => void) | undefined;
   onOpenAsReport?: (() => void) | undefined;
+  aside?: ComponentChildren;
 }
 
 /** A plain body: it folds when long and has no chip. Main-room messages and queued input use this. */
@@ -121,6 +122,7 @@ export const UserBubble = memo(function UserBubble({
   onOpenAsReport,
   onOpenExternal,
   onOpenFile,
+  aside,
 }: UserBubbleProps): JSX.Element {
   const [expanded, setExpanded] = useState(false);
   const [tapped, setTapped] = useState(false);
@@ -135,7 +137,7 @@ export const UserBubble = memo(function UserBubble({
             <Clock />
             <span class="sr-only">{t("common.sending")}</span>
           </div>
-        ) : (
+        ) : aside ?? (
           <div class="sendtime">{time ?? ""}</div>
         )}
         <div class={`bubble bubble--user${fromPiExtension ? " bubble--pi" : ""}`} onClick={() => setTapped((value) => !value)}>
@@ -163,7 +165,7 @@ export const UserBubble = memo(function UserBubble({
           ) : null}
         </div>
       </div>
-      <BubbleActions open={tapped} side="user" text={actionText ?? null} onReuseText={onReuseText} onReply={onReply} onOpenAsReport={onOpenAsReport} />
+      {aside ? null : <BubbleActions open={tapped} side="user" text={actionText ?? null} onReuseText={onReuseText} onReply={onReply} onOpenAsReport={onOpenAsReport} />}
     </div>
   );
 });
@@ -195,7 +197,7 @@ export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: Scre
             const src = fileUrl(shot.path);
             const box = knownImageBox(src, { width: shot.widthInPixels, height: shot.heightInPixels });
             return (
-            <div class="screen-context-cell" key={shot.path}>
+            <div class="screen-context-cell" key={shot.path} data-path={shot.path}>
               <button class={`screen-context-thumb${multi ? " is-multi" : ""}`} type="button" onClick={() => onOpen(shot.path)}>
                 {/* Lazy, with the screenshot's own size reserved, so a long room does not fetch every image at once. */}
                 <img
@@ -269,6 +271,8 @@ export interface AgentBubbleProps extends LinkHandlers {
   copyable?: boolean | undefined;
   /** Quotes the message in the composer to reply to it. */
   onReply?: (() => void) | undefined;
+  /** In place of the time, the report button and the strip of actions (`RoomRowSlots.Aside`). */
+  aside?: ComponentChildren;
 }
 
 /** Memoized like `UserBubble`. */
@@ -280,6 +284,7 @@ export const AgentBubble = memo(function AgentBubble({
   onReply,
   onOpenExternal,
   onOpenFile,
+  aside,
 }: AgentBubbleProps): JSX.Element {
   const [tapped, setTapped] = useState(false);
   return (
@@ -287,7 +292,7 @@ export const AgentBubble = memo(function AgentBubble({
       <div class={`row row--agent${tapped ? " row--tapped" : ""}`}>
         <div class="bubble bubble--agent" onClick={() => setTapped((value) => !value)}>
           <Markdown text={text} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
-          {onOpenAsReport ? (
+          {onOpenAsReport && !aside ? (
             <button
               class="open-report"
               type="button"
@@ -301,15 +306,17 @@ export const AgentBubble = memo(function AgentBubble({
             </button>
           ) : null}
         </div>
-        <div class="sendtime">{time ?? ""}</div>
+        {aside ?? <div class="sendtime">{time ?? ""}</div>}
       </div>
-      <BubbleActions
-        open={tapped}
-        side="agent"
-        text={copyable && text.trim().length > 0 ? text : null}
-        onReply={onReply}
-        shareText={copyable && text.trim().length > 0 ? text : null}
-      />
+      {aside ? null : (
+        <BubbleActions
+          open={tapped}
+          side="agent"
+          text={copyable && text.trim().length > 0 ? text : null}
+          onReply={onReply}
+          shareText={copyable && text.trim().length > 0 ? text : null}
+        />
+      )}
     </div>
   );
 });

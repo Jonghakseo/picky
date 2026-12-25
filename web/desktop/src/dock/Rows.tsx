@@ -87,7 +87,7 @@ export function PickleRow({ row, model, actions, number, expanded, floating = fa
   const badge = row.unread ? "is-unread" : needsResponse(row.status) ? `is-attention is-${row.status}` : undefined;
   const classes = [
     "dock-row", `status-${row.status}`,
-    open && "is-open", armed && "is-armed", floating && "is-floating", dragging && "is-placeholder",
+    open && "is-open", armed && "is-armed", floating && "is-floating", dragging && "is-placeholder", model.menuId === row.id && "has-menu",
     (row.unread || open || row.status !== "completed") && "is-strong",
   ].filter(Boolean).join(" ");
   const badgeInLane = metrics.dense || horizontal;
@@ -152,9 +152,11 @@ export interface GroupHeaderProps {
   expanded: boolean;
   /** The New popover of this group is open. */
   adding: boolean;
+  /** Being dragged. */
+  moving: boolean;
 }
 
-export function GroupHeader({ group, members, model, actions, selected, dropTarget, expanded, adding }: GroupHeaderProps): JSX.Element {
+export function GroupHeader({ group, members, model, actions, selected, dropTarget, expanded, adding, moving }: GroupHeaderProps): JSX.Element {
   const { metrics, side } = model;
   const horizontal = side === "top" || side === "bottom";
   const node = useRef<HTMLDivElement>(null);
@@ -163,7 +165,7 @@ export function GroupHeader({ group, members, model, actions, selected, dropTarg
   const collapsed = group.isCollapsed;
   const unread = groupUnreadCount(members);
   const running = groupRunningCount(members);
-  const showsActions = (hovered || adding) && !horizontal && expanded;
+  const showsActions = (hovered || adding) && !horizontal && expanded && !moving;
   const showsCount = !metrics.dense || (collapsed && !showsActions);
   const value = [
     t("group.folder.accessibility.value", members.length, unread),

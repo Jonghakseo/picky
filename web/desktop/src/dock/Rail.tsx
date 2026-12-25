@@ -260,7 +260,7 @@ function List({ model, actions, projection, drag, needsScroll, viewportLength, v
     const selected = group.isCollapsed && !drag && model.openId !== undefined && group.memberIds.includes(model.openId);
     return (
       <>
-        <GroupHeader group={group} members={members} model={model} actions={actions} selected={selected} dropTarget={dropTarget && group.isCollapsed} expanded={expanded} adding={addingTo === group.id} />
+        <GroupHeader group={group} members={members} model={model} actions={actions} selected={selected} dropTarget={dropTarget && group.isCollapsed} expanded={expanded} adding={addingTo === group.id} moving={drag?.kind === "group" && drag.id === group.id} />
         {group.isCollapsed ? null : shown.length === 0 ? <EmptyGroupRow group={group} model={model} actions={actions} dropTarget={dropTarget} /> : (
           <div class="dock-members">{shown.map(row)}</div>
         )}

@@ -30,6 +30,8 @@ export function preferenceStore(source: PageSource, settings: ReadonlySignal<Set
     value,
     set(next) {
       const before = value.peek();
+      // At a limit of the zoom the same choice comes again.
+      if (next.zoom === before.zoom && next.showsOutline === before.showsOutline) return;
       chosen.value = next;
       const order = (sent += 1);
       void source.command("settings.change", { changes: [

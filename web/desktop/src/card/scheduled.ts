@@ -6,6 +6,8 @@
 import type { PickyAgentSession } from "@src/protocol";
 import type { SymbolName } from "@ui/icon/Icon";
 import { t } from "@ui/i18n";
+import { cronRuleText } from "@ui/schedule-marks";
+import type { CronJobsSnapshot } from "../../../client-core/src/page/protocol";
 import { queueItemText } from "@ui/room/policy/composer";
 import { absoluteDetail, relativeTitle } from "@ui/room/policy/schedule";
 
@@ -20,6 +22,15 @@ export interface ScheduledRow {
 }
 export interface ScheduledGroup { id: string; title: string; detail?: string; rows: ScheduledRow[] }
 export interface CronRun { id: string; name: string; at: number; rule: string }
+
+/** The next runs of Cron jobs that write into this conversation. */
+export function cronRunsOf(snapshot: CronJobsSnapshot | null | undefined, { id, piSessionFilePath }: { id: string; piSessionFilePath?: string | undefined }, now: number): CronRun[] {
+  return (snapshot?.jobs ?? []).flatMap((job) => {
+    const { session, isEnabled, nextRunAt } = job;
+    const isOwn = session !== undefined && (session.sessionId === id || (session.sessionFile !== undefined && session.sessionFile === piSessionFilePath));
+    return isOwn && isEnabled && nextRunAt !== undefined && nextRunAt > now ? [{ id: job.id, name: job.name, at: nextRunAt, rule: cronRuleText({ ...(job.schedule === undefined ? {} : { schedule: job.schedule }), ...(job.once === undefined ? {} : { once: job.once }) }) }] : [];
+  });
+}
 
 type Waiting = Pick<PickyAgentSession, "heldInputs" | "queuedFollowUps" | "scheduledMessages">;
 
@@ -68,5 +79,5 @@ export function scheduledSummary(groups: readonly ScheduledGroup[]): ScheduledSu
 /** A stop holds messages: the list opens by itself, and again only when there are more of them. */
 export const opensForHeld = (before: number, now: number): boolean => now > before;
 
-/** The list's height: 40% of the card's, and less where the plan takes its room. */
-export const panelMaxHeight = (cardHeight: number, showsPlan: boolean): number => (showsPlan ? Math.min(150, cardHeight * 0.4) : cardHeight * 0.4);
+/** The list's height: 40% of the card's, which keeps it under the 150 the Mac allows on a low card. */
+export const panelMaxHeight = (cardHeight: number): number => cardHeight * 0.4;

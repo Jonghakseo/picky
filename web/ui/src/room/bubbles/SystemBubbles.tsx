@@ -8,7 +8,7 @@
  * click; here the whole header is the tap target.
  */
 import { useState } from "preact/hooks";
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 
 import type { PickySessionMessage } from "@src/protocol";
 import { ChevronDown, ChevronDownSmall, ChevronRight, ChevronUp, CheckCircle, NotifyError, NotifyInfo, NotifyWarning, Warning } from "../icons";
@@ -67,13 +67,14 @@ export function NotifyBubble({ message, onOpenExternal, onOpenFile }: NotifyBubb
 export interface ExtensionCustomMessageBubbleProps {
   presentation: ExtensionCustomMessagePresentation;
   onOpenAsReport?: (() => void) | undefined;
+  aside?: ComponentChildren;
 }
 
 /**
  * Pi's terminal keeps the `customType` label visible and folds the payload; so does this. A tap on
  * the bubble opens its copy and report actions, which the Mac keeps in the bubble's context menu.
  */
-export function ExtensionCustomMessageBubble({ presentation, onOpenAsReport }: ExtensionCustomMessageBubbleProps): JSX.Element {
+export function ExtensionCustomMessageBubble({ presentation, onOpenAsReport, aside }: ExtensionCustomMessageBubbleProps): JSX.Element {
   const [expanded, setExpanded] = useState(false);
   const [tapped, setTapped] = useState(false);
   const body = expanded ? presentation.fullText : presentation.previewLines.join("\n");
@@ -108,8 +109,9 @@ export function ExtensionCustomMessageBubble({ presentation, onOpenAsReport }: E
           )}
           <pre class="xmsg-body">{body}</pre>
         </div>
+        {aside}
       </div>
-      <BubbleActions open={tapped} side="agent" text={presentation.fullText} onOpenAsReport={onOpenAsReport} />
+      {aside ? null : <BubbleActions open={tapped} side="agent" text={presentation.fullText} onOpenAsReport={onOpenAsReport} />}
     </div>
   );
 }

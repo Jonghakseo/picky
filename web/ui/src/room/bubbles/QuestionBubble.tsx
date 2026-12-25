@@ -14,7 +14,7 @@
  */
 import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { JSX, TargetedEvent } from "preact";
+import type { ComponentChildren, JSX, TargetedEvent } from "preact";
 
 import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "@src/protocol";
 import { CheckCircle, Checkmark, ChevronDown, ChevronRight, MinusCircle, QuestionCircle } from "../icons";
@@ -60,6 +60,8 @@ export interface QuestionBubbleProps {
   /** Opens an http(s) link in the title, body or description. */
   onOpenExternal?: ((url: string) => void) | undefined;
   onOpenFile?: ((path: string) => void) | undefined;
+  /** Beside the buttons of a form. With it the bubble itself can take the keyboard. */
+  note?: ComponentChildren;
 }
 
 /** Question copy is a label: inline markdown only, so block syntax is dropped (`PickyQuestionMarkdown`). */
@@ -76,6 +78,7 @@ export function QuestionBubble({
   onAnswer,
   onOpenExternal,
   onOpenFile,
+  note,
 }: QuestionBubbleProps): JSX.Element {
   const [expanded, setExpanded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -177,6 +180,7 @@ export function QuestionBubble({
     <div
       class={`q-bubble${submitting ? " is-sending" : ""}`}
       data-question-id={request.id}
+      tabIndex={note ? -1 : undefined}
     >
       <div class="q-header">
         <QuestionCircle class="q-head-icon" />
@@ -335,6 +339,7 @@ export function QuestionBubble({
           )}
 
           <div class="q-foot">
+            {note}
             {!primaryEnabled ? <span class="q-foot-hint">{t("hud.question.required")}</span> : null}
             {stepped && stepIndex > 0 ? (
               <button class="q-btn is-secondary" type="button" disabled={disabled} onClick={() => setStep(stepIndex - 1)}>

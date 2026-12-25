@@ -7,7 +7,7 @@
  * its own what a message looks like.
  */
 import type { ComponentProps, JSX } from "preact";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type {
   PickyAgentSession,
@@ -42,7 +42,7 @@ import {
   ExtensionCustomMessageBubble,
   NotifyBubble,
 } from "./bubbles/SystemBubbles";
-import type { RoomActions, RoomAutoRetry, RoomViewModel } from "./contract";
+import type { RoomActions, RoomAutoRetry, RoomRowSlots, RoomViewModel } from "./contract";
 import { crossesDay, dateDividerTitle, parseTimestamp, showsLeadingDivider, timeOfDay } from "./format";
 import { locale, t } from "./i18n";
 import { ClockArrowCirclepath, Flag } from "./icons";
@@ -79,7 +79,7 @@ import { offersReport, openAsReportMarkdown, reportTitle } from "./policy/report
 import { absoluteDetail, relativeTitle } from "./policy/schedule";
 import { extensionCustomMessagePresentation } from "./policy/system-message";
 import type { PendingSend } from "./policy/pending-send";
-import { activityTurnRanges } from "./policy/tool-history-scope";
+import { activityTurnRanges, type ToolHistoryRange } from "./policy/tool-history-scope";
 import type { ToolHistoryRequest } from "./ToolHistorySheet";
 import { userBubbleContent } from "./policy/user-message";
 import { ReportSheet } from "./lazy-sheets";
@@ -131,6 +131,8 @@ export interface MessageListProps {
    * one): the activity summary folds out its count grid and the presence row shows its elapsed time on tap, as before.
    */
   onOpenToolHistory?: ((request: ToolHistoryRequest) => void) | undefined;
+  presence?: RoomViewModel["presence"];
+  slots?: RoomRowSlots | undefined;
 }
 
 /**
@@ -154,6 +156,7 @@ interface RowEnvironment {
   onReply?: ((reply: PickyReplyReference) => void) | undefined;
   /** Opens one activity block's tool history; the range comes from the messages the room draws. */
   openActivity?: ((messageId: string, label: string) => void) | undefined;
+  slots?: RoomRowSlots | undefined;
 }
 
 function SessionRows({
@@ -172,6 +175,8 @@ function SessionRows({
   readAnchorId,
   pendingSends,
   onOpenToolHistory,
+  presence: heldPresence,
+  slots,
 }: MessageListProps & { session: PickyAgentSession }): JSX.Element {
   const language = locale();
   // The store keeps `session.messages` as the same list until a message changes (store.ts `materializeSharing`).
@@ -180,9 +185,10 @@ function SessionRows({
   const pickleTitle = useRef(session.title);
   pickleTitle.current = session.title;
   const openReport = useCallback((message: PickySessionMessage) => {
+    if (actions.openReport) return actions.openReport(message);
     const markdown = openAsReportMarkdown(message);
     if (markdown !== null) setReport({ title: reportTitle(message, pickleTitle.current), markdown });
-  }, []);
+  }, [actions]);
   // One range per turn: the row's duration and the calls its tap opens (PickyToolHistoryScopePolicy.activityTurns).
   const activityRanges = useMemo(() => activityTurnRanges(messages), [messages]);
   const latestRanges = useRef(activityRanges);
@@ -195,8 +201,8 @@ function SessionRows({
     [onOpenToolHistory],
   );
   const env = useMemo<RowEnvironment>(
-    () => ({ sessionId, actions, send, openReport, onReuseText, onReply, openActivity }),
-    [sessionId, actions, send, openReport, onReuseText, onReply, openActivity],
+    () => ({ sessionId, actions, send, openReport, onReuseText, onReply, openActivity, slots }),
+    [sessionId, actions, send, openReport, onReuseText, onReply, openActivity, slots],
   );
   const pending = session.pendingExtensionUiRequest;
   const history = useHistoryWindow(sessionId, messages, pending, readAnchorId);
@@ -238,20 +244,22 @@ function SessionRows({
     if (kind === "hidden") continue;
     if (message.id === readAnchorId) rows.push(<div key="read-anchor" class="read-anchor" data-read-anchor="" aria-hidden="true" />);
     const activityLabel = kind === "activitySummary" ? activitySummaryLabel(activityRanges.get(message.id)) : undefined;
-    rows.push(
+    const row = (
       <MessageRow
         key={message.id}
         message={message}
         kind={kind}
         time={at === null ? null : timeOfDay(at, language)}
         activityLabel={activityLabel}
+        activityRange={slots && activityRanges.get(message.id)}
         // Only the rows that read these get them, so a new question or request redraws only those rows.
         pendingRequest={kind === "question" ? pending : undefined}
         recoverable={kind === "error" ? message.id === recoverableId : undefined}
         lastRequest={kind === "error" && message.id === recoverableId ? session.lastRequest : undefined}
         env={env}
-      />,
+      />
     );
+    rows.push(slots ? <div key={message.id} class="msg" data-message-id={message.id}>{row}</div> : row);
   }
 
   // Steers and follow-ups offer what the HUD offers for each. A steer is already
@@ -286,7 +294,7 @@ function SessionRows({
   }
   // What a stop held (HeldInputCoordinator): nothing sends them until the user picks one. The queue commands address them by id,
   // so sending, editing, and deleting work as for a queued follow-up; a send keeps the message's screen images.
-  for (const held of session.heldInputs ?? []) {
+  for (const held of (!slots?.hidesWaiting && session.heldInputs) || []) {
     const images = held.attachedImagesCount ?? 0;
     const note = images > 0
       ? `${t("hud.scheduled.group.held")} · ${images === 1 ? t("hud.scheduled.row.images.one", images) : t("hud.scheduled.row.images.other", images)}`
@@ -302,7 +310,7 @@ function SessionRows({
       />,
     );
   }
-  for (const item of session.queuedFollowUps ?? []) {
+  for (const item of (!slots?.hidesWaiting && session.queuedFollowUps) || []) {
     const text = queueItemText(item);
     const itemId = item.id;
     rows.push(
@@ -322,7 +330,7 @@ function SessionRows({
   // scheduled line: both are input that reaches this Pickle at a set time.
   const timed: Array<{ at: number; row: JSX.Element }> = [];
   const whenText = (at: number) => `${relativeTitle(now, at)} · ${absoluteDetail(at, now, language)}`;
-  for (const scheduled of session.scheduledMessages ?? []) {
+  for (const scheduled of (!slots?.hidesWaiting && session.scheduledMessages) || []) {
     const dueAt = parseTimestamp(scheduled.dueAt);
     timed.push({
       at: dueAt ?? Number.POSITIVE_INFINITY,
@@ -347,7 +355,7 @@ function SessionRows({
   // Stable sort keeps the daemon's message order within the same instant.
   for (const entry of timed.sort((left, right) => left.at - right.at)) rows.push(entry.row);
 
-  const presence = derivePresence(session, now, autoRetry, streaming);
+  const presence = heldPresence ? heldPresence(now) : derivePresence(session, now, autoRetry, streaming);
   if (presence) {
     rows.push(<PresenceRow key="presence" presence={presence} now={now} onOpen={onOpenToolHistory && presence.phase !== "waitingForInput" ? () => onOpenToolHistory({ kind: "currentTurn" }) : undefined} />);
   }
@@ -375,6 +383,7 @@ interface MessageRowProps {
   time: string | null;
   /** "19분 동안 완료": activity summaries only. */
   activityLabel?: string;
+  activityRange?: ToolHistoryRange | undefined;
   pendingRequest?: PickyExtensionUiRequest;
   /** An error row: it is the newest error of a failed Pickle, so it may offer recovery. */
   recoverable?: boolean | undefined;
@@ -392,6 +401,7 @@ export const MessageRow = memo(function MessageRow({
   kind,
   time,
   activityLabel,
+  activityRange,
   pendingRequest,
   recoverable,
   lastRequest,
@@ -400,12 +410,15 @@ export const MessageRow = memo(function MessageRow({
   const { sessionId, actions, send } = env;
   const links = { onOpenExternal: actions.openExternal, onOpenFile: actions.openFile };
   const report = () => env.openReport(message);
+  const { slots } = env;
+  const aside = (onReply?: () => void) => slots && <slots.Aside message={message} side="agent" time={time} onReply={onReply} onOpenAsReport={report} />;
   switch (kind) {
     case "userText":
       return <UserMessage message={message} time={time} env={env} />;
     case "agentText": {
       const text = messageBodyText(message);
-      return <AgentBubble text={text} time={time} onOpenAsReport={offersReport(message) ? report : undefined} onReply={replyAction(env.onReply, "assistant", text)} {...links} />;
+      const onReply = replyAction(env.onReply, "assistant", text);
+      return <AgentBubble text={text} time={time} onOpenAsReport={offersReport(message) ? report : undefined} onReply={onReply} {...links} aside={aside(onReply)} />;
     }
     case "question": {
       const copy = message.question;
@@ -423,6 +436,7 @@ export const MessageRow = memo(function MessageRow({
           {...(message.answerRows ? { answerRows: message.answerRows } : {})}
           {...(message.answerValues ? { answerValues: message.answerValues } : {})}
           cancelled={message.cancelledAt !== undefined}
+          note={active && slots ? <slots.QuestionNote request={request} /> : undefined}
           onAnswer={onAnswer}
           {...links}
         />
@@ -435,6 +449,7 @@ export const MessageRow = memo(function MessageRow({
         <ErrorBubble
           message={message}
           recovery={recoverable ? errorRecovery(message, lastRequest, t(CONTINUE_PROMPT_KEY)) : null}
+          onConnectAccount={actions.connectAccount}
           connectAccountOnMac={recoverable === true && message.presentation?.code === "providerAuthRequired"}
           onRecover={(choice: ErrorRecovery) => {
             void send({ type: "session.send", sessionId, text: choice.text, kind: "steer" });
@@ -442,6 +457,7 @@ export const MessageRow = memo(function MessageRow({
         />
       );
     case "activitySummary":
+      if (slots) return <slots.Activity message={message} label={activityLabel!} range={activityRange ?? {}} />;
       return (
         <ActivitySummary
           label={activityLabel ?? t("hud.activity.summary.completed")}
@@ -462,13 +478,13 @@ export const MessageRow = memo(function MessageRow({
       return <NotifyBubble message={message} {...links} />;
     case "extensionCustomMessage": {
       const presentation = extensionCustomMessagePresentation(message);
-      return presentation ? <ExtensionCustomMessageBubble presentation={presentation} onOpenAsReport={offersReport(message) ? report : undefined} /> : null;
+      return presentation ? <ExtensionCustomMessageBubble presentation={presentation} onOpenAsReport={offersReport(message) ? report : undefined} aside={aside()} /> : null;
     }
     case "systemText": {
       // The HUD draws a plain system line through the agent bubble surface.
       // A date divider would not: its label is `white-space: nowrap`.
       const text = messageBodyText(message);
-      return text.trim().length > 0 ? <AgentBubble text={text} time={time} onOpenAsReport={offersReport(message) ? report : undefined} {...links} /> : null;
+      return text.trim().length > 0 ? <AgentBubble text={text} time={time} onOpenAsReport={offersReport(message) ? report : undefined} {...links} aside={aside()} /> : null;
     }
   }
 });
@@ -485,10 +501,12 @@ interface UserMessageProps {
  * pull request hand-off draws its one-line reference instead of the model's instruction.
  */
 function UserMessage({ message, time, env }: UserMessageProps): JSX.Element {
-  const { actions } = env;
+  const { actions, slots } = env;
   const content = userBubbleContent(message);
   const { actionText } = content;
   const github = message.githubActivity;
+  const onReply = actionText !== null ? replyAction(env.onReply, "user", actionText) : undefined;
+  const report = () => env.openReport(message);
   return (
     <>
       {message.replyTo && !github ? <ReplyQuoteLine reply={message.replyTo} /> : null}
@@ -506,8 +524,9 @@ function UserMessage({ message, time, env }: UserMessageProps): JSX.Element {
           time={time}
           actionText={actionText}
           onReuseText={env.onReuseText && actionText !== null ? () => env.onReuseText?.(actionText) : undefined}
-          onReply={actionText !== null ? replyAction(env.onReply, "user", actionText) : undefined}
-          onOpenAsReport={offersReport(message) ? () => env.openReport(message) : undefined}
+          onReply={onReply}
+          onOpenAsReport={offersReport(message) ? report : undefined}
+          aside={slots && <slots.Aside message={message} side="user" time={time} onReply={onReply} onOpenAsReport={report} />}
           onOpenExternal={actions.openExternal}
           onOpenFile={actions.openFile}
         />
@@ -515,8 +534,14 @@ function UserMessage({ message, time, env }: UserMessageProps): JSX.Element {
       {message.screenContext ? (
         <ScreenContextThumbnails screenContext={message.screenContext} fileUrl={actions.fileUrl} onOpen={actions.openFile} />
       ) : null}
-      {message.inboxItem ? <MessageReferenceLine kind="inbox" reference={message.inboxItem} /> : null}
-      {github ? null : <MessageReferenceLinks links={content.references} grouped={content.onlyReferences} />}
+      {slots ? (
+        <slots.References message={message} links={github ? [] : content.references} grouped={content.onlyReferences} />
+      ) : (
+        <>
+          {message.inboxItem ? <MessageReferenceLine kind="inbox" reference={message.inboxItem} /> : null}
+          {github ? null : <MessageReferenceLinks links={content.references} grouped={content.onlyReferences} />}
+        </>
+      )}
     </>
   );
 }
@@ -541,7 +566,8 @@ function useHistoryWindow(
   readAnchorId: string | undefined,
 ): HistoryWindow {
   const anchor = useRef<{ sessionId: string; id: string | null } | null>(null);
-  const keepScroll = useRef<{ node: Element; fromBottom: number } | null>(null);
+  const keepScroll = useRef<HeldPlace | null>(null);
+  const letGo = useRef<(() => void) | undefined>(undefined);
   const [, redraw] = useState(0);
   if (anchor.current?.sessionId !== sessionId) anchor.current = { sessionId, id: null };
   const held = anchor.current.id;
@@ -568,20 +594,61 @@ function useHistoryWindow(
     const keep = keepScroll.current;
     if (!keep) return;
     keepScroll.current = null;
-    keep.node.scrollTop = keep.node.scrollHeight - keep.fromBottom;
+    letGo.current?.();
+    letGo.current = holdPlace(keep);
   });
+  useEffect(() => () => letGo.current?.(), [sessionId]);
 
   return {
     start: drawn.start,
     hiddenTurns: drawn.hiddenTurns,
     showsTopMarker: drawn.showsTopMarker,
     loadEarlier: (event: MouseEvent) => {
-      const node = (event.currentTarget as Element | null)?.closest(".room-scroll");
-      if (node) keepScroll.current = { node, fromBottom: node.scrollHeight - node.scrollTop };
+      const pill = event.currentTarget as Element;
+      const node = pill.closest(".room-scroll");
+      const row = node && [...node.querySelectorAll(".msgs > :not(.date-divider)")].find((other) => other !== pill && boxOf(other).bottom > node.getBoundingClientRect().top);
+      if (row) keepScroll.current = { node, row, top: boxOf(row).top };
       anchor.current = { sessionId, id: anchorIdAfterLoadingMore(messages, drawn.id) };
       redraw((count) => count + 1);
     },
   };
+}
+
+interface HeldPlace {
+  node: Element;
+  /** A row the reader had on screen, and where. */
+  row: Element;
+  top: number;
+}
+
+/** A row may be a box around others that has no size of its own. */
+const boxOf = (row: Element): DOMRect => (row.firstElementChild ?? row).getBoundingClientRect();
+
+/**
+ * Keeps a row where the reader had it while what came in above it finds its height: a wide table measures itself after it was drawn. The
+ * observer runs before the frame is painted, so nothing moves on screen. Ends when the reader or anything else scrolls.
+ */
+function holdPlace({ node, row, top }: HeldPlace): () => void {
+  let at = 0;
+  const keep = (): void => {
+    if (!row.isConnected) return end();
+    node.scrollTop += boxOf(row).top - top;
+    at = node.scrollTop;
+  };
+  const moved = (): void => {
+    if (Math.abs(node.scrollTop - at) > 1) end();
+  };
+  const observer = new ResizeObserver(keep);
+  const end = (): void => {
+    observer.disconnect();
+    node.removeEventListener("scroll", moved);
+  };
+  keep();
+  // The table's second drawing is next in line: with it done, nothing ever sees the row in another place.
+  queueMicrotask(keep);
+  observer.observe(node.firstElementChild!);
+  node.addEventListener("scroll", moved);
+  return end;
 }
 
 /**

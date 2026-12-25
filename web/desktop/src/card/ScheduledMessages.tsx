@@ -57,13 +57,13 @@ export function ScheduledMessages({ source, sessionId, groups, maxHeight, onEdit
                   <button type="button" class="is-danger" onClick={() => remove(row)}>{t("hud.scheduled.delete.action")}</button>
                 </div>
               ) : (
-                <div key={row.id} class={`sm-row${failure?.id === row.id ? " has-failed" : ""}`} data-scheduled={row.id}>
+                <div key={row.id} class={`sm-row${failure?.id === row.id ? " has-failed" : ""}`} data-scheduled={row.id} onClick={row.kind === "cron" ? openCalendar : undefined}>
                   {row.kind === "cron" ? <Icon name="clock" size={11} /> : null}
                   <span class="sm-text" title={row.text}>{row.text}</span>
                   {row.meta ? <span class="sm-meta">{row.meta}</span> : null}
                   {!row.isActionable ? null : (
                     <span class="sm-tools">
-                      {row.kind === "cron" ? <button type="button" onClick={openCalendar}><Icon name="calendar" size={11} />{t("hud.scheduled.row.openCalendar")}</button> : (
+                      {row.kind === "cron" ? <button type="button" onClick={(event) => { event.stopPropagation(); openCalendar(); }}><Icon name="calendar" size={11} />{t("hud.scheduled.row.openCalendar")}</button> : (
                         <>{tool("paperplane", t("hud.scheduled.row.sendNow"), () => sendNow(row))}{tool("pencil", t("hud.scheduled.row.edit"), () => onEdit(row))}{tool("trash", t("hud.scheduled.row.delete"), () => setDeleting(row.id))}</>
                       )}
                     </span>

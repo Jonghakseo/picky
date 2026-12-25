@@ -168,8 +168,8 @@ await runChecks("look", [
     await open(page, { recording: "panels" });
     await settings(page, { app: 1.2, report: 2.4 });
     await page.evaluate("__picky.source.answer = () => ({ ok: true, value: null })");
-    await page.until("the way to a report", "document.querySelector('.open-report')");
-    await page.evaluate("document.querySelector('.open-report').click()");
+    await page.until("the way to a report", "document.querySelector('.by-button.is-report')");
+    await page.evaluate("document.querySelector('.by-button.is-report').click()");
     await page.until("the report", "document.querySelector('.pn-report')");
     const zoom = (): Promise<string> => styleOf(page, ".pn-report", "--pn-zoom");
     same(await zoom(), "2.4");

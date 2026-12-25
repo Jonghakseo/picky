@@ -1,9 +1,9 @@
 /**
  * What the Mac's card puts between the conversation and the composer and the shared room has no place for: a folder that is gone, a
- * prompt cache that ran out, and what has not been sent yet. It lies over the room, in space that card.css keeps free.
+ * prompt cache that ran out, and the way to a question.
  */
-import type { ComponentChildren, JSX, RefObject } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { homeRelative, fileName, type PathPlace } from "@ui/hud-panels/model/paths";
 import { MiddleText } from "@ui/hud-panels/components/parts";
 import { Icon } from "@ui/icon/Icon";
@@ -15,22 +15,14 @@ import type { Anchor } from "../dock/model";
 import { Menu, type MenuItem } from "../hud/Popups";
 import { folderSections } from "../hud/NewPickle";
 import type { PageSource } from "../page/source";
-import { useRoomBox } from "./room-box";
 
-export function AboveComposer({ card, children }: { card: RefObject<HTMLElement | null>; children: ComponentChildren }): JSX.Element | null {
-  const box = useRoomBox(card, ".room-composer");
-  const node = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const strip = node.current;
-    if (!strip) return;
-    const reserve = (): void => card.current?.style.setProperty("--above-composer", `${strip.offsetHeight}px`);
-    reserve();
-    const observer = new ResizeObserver(reserve);
-    observer.observe(strip);
-    return () => { observer.disconnect(); card.current?.style.removeProperty("--above-composer"); };
-  }, [box === undefined]);
-  return box ? <div ref={node} class="hud-card-above" style={{ bottom: `${box.below}px` }}>{children}</div> : null;
-}
+/** How a reader gets to the question the Pickle waits with. */
+export const InputNeeded = ({ onGo }: { onGo: () => void }): JSX.Element => (
+  <div class="ab-input" role="status">
+    <Icon name="questionmark.circle.fill" size={12} /><span>{t("hud.liveStep.inputNeeded")}</span>
+    <button type="button" title={t("hud.liveStep.goToQuestion.help")} aria-description={t("hud.liveStep.goToQuestion.accessibilityHint")} onClick={onGo}>{t("hud.liveStep.goToQuestion")}</button>
+  </div>
+);
 
 /** The next words said or typed elsewhere come here (`hud.composer.steerTarget`). */
 export const ArmedNotice = ({ onCancel }: { onCancel: () => void }): JSX.Element => (
@@ -102,7 +94,7 @@ export function MissingFolderNotice({ source, sessionId, cwd, folders, place, on
     else setFailure(t("hud.workingFolder.recoverFailed", outcome.error.message));
   };
   const choose = async (): Promise<void> => {
-    const outcome = await source.command("shell.chooseFolder", {});
+    const outcome = await source.command("shell.chooseFolder", { use: "continuePickle" });
     if (!outcome.ok) setFailure(t("hud.workingFolder.recoverFailed", outcome.error.message));
     else if (outcome.value.path !== null) await recover(outcome.value.path);
   };

@@ -1,9 +1,9 @@
 /**
  * The line under the card's header and the details it opens: folder, repository, changes, pull request and links
- * (Picky/HUD/Conversation/PickyConversationContextLineView.swift). It stands in for the shared room's line, which opens a phone's
+ * (Picky/HUD/Conversation/PickyConversationContextLineView.swift). The room draws it in place of its own line, which opens a phone's
  * panel; what belongs in a window of its own (the review) is asked of the shell, and the room's panel stands in where there is none.
  */
-import type { JSX, RefObject } from "preact";
+import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { PickyArtifact } from "@src/protocol";
 import { ArtifactList } from "@ui/hud-panels/components/Lists";
@@ -24,10 +24,8 @@ import { PullRequestChip } from "./github/PullRequestChip";
 import { PullRequestPopover } from "./github/PullRequestPopover";
 import { allowsLink, chipOf, pullRequestId, stateWord, type Chip } from "./github/presentation";
 import type { PullRequest } from "./github/pull-request";
-import { useRoomBox } from "./room-box";
 
 export interface ContextLineProps {
-  card: RefObject<HTMLElement | null>;
   source: PageSource;
   sessionId: string;
   cwd: string | undefined;
@@ -61,8 +59,7 @@ const LOGOS: Readonly<Partial<Record<LinkBadge["kind"], MarkName>>> = {
 type Open = { kind: "details" | "pullRequest" | "tray"; at: Anchor };
 
 export function ContextLine(props: ContextLineProps): JSX.Element | null {
-  const { card, source, sessionId, cwd, artifacts, pull, unlinked, now, locale, openUrl } = props;
-  const box = useRoomBox(card, ".room-header");
+  const { source, sessionId, cwd, artifacts, pull, unlinked, now, locale, openUrl } = props;
   const links = trayArtifacts(artifacts);
   const git = useGit(source, cwd, { status: props.status, updatedAt: props.updatedAt, links: links.flatMap(({ url }) => (url ? [url] : [])) });
   const [open, setOpen] = useState<Open | undefined>(undefined);
@@ -79,7 +76,7 @@ export function ContextLine(props: ContextLineProps): JSX.Element | null {
     latest.current?.opened();
     return () => latest.current?.closed();
   }, [isPopoverOpen]);
-  if (!box || (!cwd && links.length === 0)) return null;
+  if (!cwd && links.length === 0) return null;
 
   const isRepository = git.state?.summary?.isGitRepo === true;
   const workspace = isRepository ? line?.workspace : cwd && fileName(cwd, props.place);
@@ -116,7 +113,7 @@ export function ContextLine(props: ContextLineProps): JSX.Element | null {
   };
 
   return (
-    <div class="cx-line" style={{ top: `${box.bottom}px` }}>
+    <div class="cx-line">
       <button type="button" class="cx-summary" title={`${summary}\n${t("hud.context.details.help")}`} aria-label={t("hud.context.details.accessibilityLabel")} aria-description={summary} aria-haspopup="dialog" aria-expanded={open?.kind === "details"} onClick={toggle("details")}>
         {isRepository ? null : <Icon name={cwd ? "folder" : "link"} size={11} />}
         {isRepository && line?.workspace && line.branch ? <><span class="cx-folder">{line.workspace}</span><span class="cx-dash">-</span><span class="cx-branch">{line.branch}</span></> : <span class="cx-folder">{summary}</span>}
@@ -216,18 +213,29 @@ function Details({ source, sessionId, cwd, git, artifacts, links, chip, shown, u
           <div class="cx-row is-links">
             {links.length > 0 ? <button type="button" class="cx-badge cx-tray" title={t("hud.artifactTray.help", links.length)} aria-label={t("hud.artifactTray.accessibilityLabel", links.length)} aria-haspopup="dialog" aria-expanded={tray !== undefined} onClick={(event) => (tray ? setTray(undefined) : void openTray(event.currentTarget.getBoundingClientRect()))}><Icon name="tray.full" size={9.5} />{links.length}</button> : null}
             {chip}
-            {badges.map((badge) => <button key={badge.id} type="button" class={`cx-badge${badge.text ? "" : " is-bare"}`} data-kind={badge.kind} title={t("hud.context.link.open.help", badge.title)} aria-label={t("hud.context.link.open.help", badge.title)} onClick={() => openUrl(badge.url)}>{LOGOS[badge.kind] ? <Mark name={LOGOS[badge.kind]!} size={11} /> : <Icon name="link" size={9.5} />}{badge.text}</button>)}
+            {badges.map((badge) => <button key={badge.id} type="button" class={`cx-badge${badge.text ? "" : " is-bare"}`} data-kind={badge.kind} title={t("hud.context.link.open.help", badge.title)} aria-label={t("hud.context.link.open.help", badge.title)} onClick={() => openUrl(badge.url)}>{LOGOS[badge.kind] ? <Mark name={LOGOS[badge.kind]!} size={11} /> : <SiteIcon source={source} url={badge.url} size={11} />}{badge.text}</button>)}
           </div>
           {unlinked.map((held) => <Unlinked key={pullRequestId(held)} source={source} sessionId={sessionId} pull={held} openUrl={openUrl} />)}
         </>
       ) : null}
       {tray ? (
         <Layer at={tray} side="top" role="dialog" label={t("hud.artifactTray.title")} class="cx-tray-layer" onClose={() => setTray(undefined)}>
-          <ArtifactList kind="links" artifacts={artifacts} place={place} exists={(path) => !missing?.has(path)} actions={{ copyText, openUrl, revealFile: async (path) => (await files.reveal(path)).ok }} />
+          <ArtifactList kind="links" artifacts={artifacts} place={place} exists={(path) => !missing?.has(path)} siteIcon={(url, size) => <SiteIcon source={source} url={url} size={size} />} actions={{ copyText, openUrl, revealFile: async (path) => (await files.reveal(path)).ok }} />
         </Layer>
       ) : null}
     </div>
   );
+}
+
+/** The link symbol until the site's own icon is here, and for good where it has none. */
+function SiteIcon({ source, url, size }: { source: PageSource; url: string; size: number }): JSX.Element {
+  const [icon, setIcon] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    let isOver = false;
+    void source.command("link.icon", { url }).then((outcome) => { if (!isOver && outcome.ok && outcome.value?.icon) setIcon(outcome.value.icon); });
+    return () => { isOver = true; };
+  }, [url]);
+  return icon === undefined ? <Icon name="link" size={size * 0.86} /> : <img class="cx-site" src={icon} alt="" width={size} height={size} onError={() => setIcon(undefined)} />;
 }
 
 function Unlinked({ source, sessionId, pull, openUrl }: { source: PageSource; sessionId: string; pull: ContextLineProps["unlinked"][number]; openUrl: (url: string) => void }): JSX.Element {

@@ -14,7 +14,7 @@ import type { PickyAgentSession, ThinkingLevel } from "@src/protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type { RemoteCommand, RemoteDictationAvailability } from "@src/remote/protocol";
 import { currentPlatform } from "picky:platform";
-import type { RoomActions } from "../contract";
+import type { ComposerSlots, RoomActions } from "../contract";
 import { ArrowshapeTurnUpLeft, ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
 import { CameraIcon, DocumentIcon } from "../../icons";
 import { useDialog } from "../../use-dialog";
@@ -87,6 +87,7 @@ export interface ComposerProps {
    */
   onSendStart?: (text: string, images: readonly PendingImage[]) => string;
   onSendEnd?: (id: string, ok: boolean) => void;
+  slots?: ComposerSlots | undefined;
 }
 
 /**
@@ -99,7 +100,7 @@ export function Composer(props: ComposerProps): JSX.Element {
 }
 
 function ComposerBody(props: ComposerProps): JSX.Element {
-  const { session, isMain, sessionId, draft, onDraft, actions, send } = props;
+  const { session, isMain, sessionId, draft, onDraft, actions, send, slots } = props;
   const [focused, setFocused] = useState(false);
   const [composing, setComposing] = useState(false);
   const chips = useAttachmentChips(actions.upload);
@@ -115,7 +116,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   const editor = useRef<HTMLTextAreaElement | null>(null);
   const [caret, setCaret] = useState<number | undefined>(undefined);
   const slashWord = isMain ? null : slashQuery(draft, caret ?? draft.length);
-  const slash = useSlashCommands(isMain ? null : sessionId, slashWord, focused, actions);
+  const slash = useSlashCommands(isMain ? null : sessionId, slashWord, focused, actions, slots?.resourcesRevision);
   const auto = useAutocomplete({
     sessionId: isMain ? null : sessionId,
     draft,
@@ -124,6 +125,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     slashActive: slashWord !== null,
     disabled: !props.online || !props.macConnected,
     query: actions.query,
+    revision: slots?.resourcesRevision,
   });
   const pointerKeyboard = useHardwareKeyboard();
   // The paperclip's choices (policy/attachment.ts): a menu on an Android phone, one picker on a computer and on iOS.
@@ -170,7 +172,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   const submitKind: SubmitKind = isMain ? "steer" : defaultSubmitKind(sendStatus);
   const afterReplyKind = isMain ? null : afterCurrentReplySubmitKind(sendStatus);
   const uploading = attachments.some((item) => !item.uploadId && !item.failed);
-  const canSend = draft.trim().length > 0 || attachments.some((item) => item.uploadId);
+  const hasContent = slots?.hasContent === true;
+  const canSend = draft.trim().length > 0 || hasContent || attachments.some((item) => item.uploadId);
   const sendEnabled = canSend && props.online && props.macConnected && !uploading && !sending;
 
   const dictation = useDictation({
@@ -302,7 +305,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
       const replyTo = props.replyTo ?? undefined;
       await submitter.run({
         take: () => {
-          if (text.length === 0 && uploadIds.length === 0) return null;
+          if (text.length === 0 && uploadIds.length === 0 && !hasContent) return null;
           const reply = replyTo ? { replyTo } : {};
           const command: RemoteCommand = isMain
             ? { type: "main.send", text, uploadIds: uploadIds.length > 0 ? uploadIds : undefined, ...reply }
@@ -341,7 +344,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
         },
       });
     },
-    [attachments, clear, draft, isMain, onDraft, props, send, sessionId, submitter, uploadIds],
+    [attachments, clear, draft, hasContent, isMain, onDraft, props, send, sessionId, submitter, uploadIds],
   );
 
   // A bubble's "답장" puts its quote above the field: the person writes the reply next.
@@ -423,6 +426,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     await send({ type: "session.abort", sessionId, scope });
   }
 
+  const Timing = slots?.SendTiming ?? SendTimingMenu;
+  const Settings = slots?.Settings ?? SettingsSheet;
   const placeholder = isMain
     ? t("remote.room.composer.placeholder.steer")
     : t(placeholderKey(sendStatus, session?.agentCycle?.phase === "compacting"));
@@ -444,11 +449,12 @@ function ComposerBody(props: ComposerProps): JSX.Element {
             id={slashListId}
             rows={rows}
             selectedIndex={hardwareKeyboard ? selectedSlash : -1}
-            onHover={setSlashIndex}
+            onHover={slots ? undefined : setSlashIndex}
             onAccept={acceptRow}
           />
         ) : null}
         <div class={`composer is-${border}`}>
+          {slots?.top}
           {props.replyTo && !props.edit ? <ReplyChip reply={props.replyTo} onClear={() => props.onReplyChange?.(null)} /> : null}
           <AttachmentChipList chips={chips} />
           <textarea
@@ -573,6 +579,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
               {isMain ? null : (
                 <div class="actions-tools">
                   <SettingsChip session={session} onOpen={openSettings} />
+                  {slots?.settingsNote}
                 </div>
               )}
               <div class="actions-primary">
@@ -591,6 +598,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
                     class="send-main"
                     type="button"
                     aria-label={t(submit_.labelKey)}
+                    title={slots?.sendHelp?.({ bashMode, kind: isMain ? null : submitKind, hasDraft: canSend, isCompacting: session?.agentCycle?.phase === "compacting" })}
                     disabled={!sendEnabled}
                     onClick={() => void submit(submitKind)}
                   >
@@ -617,7 +625,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
         </div>
       </div>
       {timingOpen ? (
-        <SendTimingMenu
+        <Timing
           onLoadFailed={() => setTimingOpen(false)}
           options={sendTimingOptions({
             now: Date.now(),
@@ -634,7 +642,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
             void submitter.run<RemoteCommand>({
               // Attachments ride along as file paths in the scheduled text, as on the Mac.
               take: () =>
-                text.length === 0 && uploadIds.length === 0
+                text.length === 0 && uploadIds.length === 0 && !hasContent
                   ? null
                   : { type: "session.schedule", sessionId, text, delayMs, ...(uploadIds.length > 0 ? { uploadIds } : {}), ...(props.replyTo ? { replyTo: props.replyTo } : {}) },
               send,
@@ -648,7 +656,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
         />
       ) : null}
       {settingsOpen ? (
-        <SettingsSheet
+        <Settings
           onLoadFailed={() => setSettingsOpen(false)}
           runtime={runtime}
           onRetryRuntime={retryRuntimeOptions}
@@ -683,22 +691,22 @@ function ComposerBody(props: ComposerProps): JSX.Element {
  * word starts), so a skill installed on the Mac shows up; the old list stays on screen meanwhile. A
  * failed fetch tries again the next time, not on every keystroke. `null` until a list is available.
  */
-function useSlashCommands(sessionId: string | null, query: string | null, focused: boolean, actions: RoomActions): SlashCommand[] | null {
-  const [held, setHeld] = useState<{ sessionId: string; commands: SlashCommand[]; fetchedAt: number } | null>(null);
+function useSlashCommands(sessionId: string | null, query: string | null, focused: boolean, actions: RoomActions, revision = 0): SlashCommand[] | null {
+  const [held, setHeld] = useState<{ sessionId: string; commands: SlashCommand[]; fetchedAt: number; revision: number } | null>(null);
   const inFlight = useRef<string | null>(null);
   const typing = query !== null;
   useEffect(() => {
     if (!sessionId || !typing || inFlight.current === sessionId) return;
-    if (held?.sessionId === sessionId && !isSlashListStale(held.fetchedAt, Date.now())) return;
+    if (held?.sessionId === sessionId && held.revision === revision && !isSlashListStale(held.fetchedAt, Date.now())) return;
     inFlight.current = sessionId;
     void actions.query({ type: "session.slashCommands", sessionId }).then((response) => {
       if (inFlight.current !== sessionId) return;
       inFlight.current = null;
-      if (response.ok) setHeld({ sessionId, commands: parseSlashCommands(response.data), fetchedAt: Date.now() });
+      if (response.ok) setHeld({ sessionId, commands: parseSlashCommands(response.data), fetchedAt: Date.now(), revision });
     });
     // `actions` is rebuilt every render by the shell.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, typing, held, focused]);
+  }, [sessionId, typing, held, focused, revision]);
   return held && held.sessionId === sessionId ? held.commands : null;
 }
 
@@ -747,7 +755,7 @@ function SlashPanel({
   /** Keyboard selection; -1 on a touch screen, where rows are only tapped. */
   selectedIndex: number;
   /** A pointer over a row moves the keyboard selection to it, as in the HUD. */
-  onHover: (index: number) => void;
+  onHover: ((index: number) => void) | undefined;
   onAccept: (index: number) => void;
 }): JSX.Element {
   const panel = useRef<HTMLDivElement | null>(null);
@@ -763,7 +771,7 @@ function SlashPanel({
           // The caret stays in the composer; rows are reached with the arrows.
           tabIndex={-1}
           onPointerEnter={(event: PointerEvent) => {
-            if (event.pointerType === "mouse") onHover(index);
+            if (event.pointerType === "mouse") onHover?.(index);
           }}
           class={`slash-row${index === selectedIndex ? " is-selected" : ""}`}
           type="button"

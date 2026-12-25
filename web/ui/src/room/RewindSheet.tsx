@@ -48,11 +48,13 @@ export interface RewindSheetProps {
   onRestoreText: (text: string) => void;
   /** The rewind can be undone for now: the room shows `RewindUndoRow` with this notice. */
   onRewound?: (notice: RewindUndoNotice) => void;
+  /** On a desktop the list has the keyboard from the start, and Return on the chosen row goes back to it. */
+  keyboard?: boolean;
 }
 
 type Loaded = { state: "loading" } | { state: "failed"; offline: boolean } | { state: "ready"; targets: RewindTarget[] };
 
-export function RewindSheet({ sessionId, picky = false, session, actions, onDismiss, onRestoreText, onRewound }: RewindSheetProps): JSX.Element {
+export function RewindSheet({ sessionId, picky = false, session, actions, onDismiss, onRestoreText, onRewound, keyboard = false }: RewindSheetProps): JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
@@ -81,6 +83,7 @@ export function RewindSheet({ sessionId, picky = false, session, actions, onDism
   useEffect(() => {
     const body = bodyRef.current;
     if (loaded.state === "ready" && body) body.scrollTop = body.scrollHeight;
+    if (loaded.state === "ready" && keyboard) [...(body?.querySelectorAll<HTMLElement>(".rewind-row:not(:disabled)") ?? [])].at(-1)?.focus({ preventScroll: true });
   }, [loaded.state]);
 
   const targets = loaded.state === "ready" ? loaded.targets : [];
@@ -97,6 +100,11 @@ export function RewindSheet({ sessionId, picky = false, session, actions, onDism
   };
 
   const onListKeyDown = (event: KeyboardEvent): void => {
+    if (keyboard && event.key === "Enter" && presentation.selectedId !== undefined && (event.target as HTMLElement).dataset.entryId === presentation.selectedId) {
+      event.preventDefault();
+      void confirm();
+      return;
+    }
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault();
     select(rewindSelectionMoved(targets, presentation.selectedId, event.key === "ArrowUp" ? -1 : 1), true);

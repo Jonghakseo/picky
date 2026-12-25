@@ -65,10 +65,11 @@ try {
       // parity: P21-025
       await start(page, "panels", "en");
       await openCard(page);
-      await page.evaluate("document.querySelector('.open-report').click()");
+      await page.evaluate("document.querySelector('.by-button.is-report').click()");
       await page.until("the report", has(".hud-side-panel .pn-report"));
       await page.evaluate("document.querySelector('.hud-side-panel .pn-report').focus()");
-      const sizes = "[__picky.store.state.value.report?.zoom ?? 1, __picky.store.state.value.fontScale]";
+      // The report's zoom is a setting of the Host, which a recorded page has not: it shows what was chosen here.
+      const sizes = "[Number(document.querySelector('.hud-side-panel .pn-report').style.getPropertyValue('--pn-zoom')), __picky.store.state.value.fontScale]";
       const [, app] = await page.evaluate(sizes) as [number, number];
       await page.key("=", { code: "Equal", modifiers: CTRL });
       await page.until("larger", `${sizes}[0] > 1`);

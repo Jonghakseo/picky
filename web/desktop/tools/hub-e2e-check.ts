@@ -110,6 +110,34 @@ try {
       for (const end = Date.now() + 15_000; String((await stored()).cursor?.showPiCursor) !== after;) if (Date.now() > end) throw new Error("the Host did not store the change that waited");
       same(await page.evaluate(`${cursor}.getAttribute("aria-checked")`), after);
     }],
+    ["changes made while the Host is gone that it then refuses are each told, and the one beside them holds", async (page) => {
+      await openHub(page);
+      await page.click("#hub-nav-settings");
+      const field = (index: number): string => `[...document.querySelectorAll('#hub-settings-advanced .hb-row input')][${index}]`;
+      await page.until("the fields", field(1));
+      await host.pause();
+      await page.until("it says so", "document.querySelector('#hub-connection')", 30_000);
+      const [program, folder] = [join(pageRoot, "gone", "pi"), join(pageRoot, "gone")];
+      const type = async (index: number, text: string): Promise<void> => {
+        await press(page, field(index));
+        await page.type(text);
+      };
+      await type(0, program);
+      await type(1, folder);
+      await page.key("Enter", { keyCode: 13, text: "\r" });
+      const cursor = control("Show Picky Cursor", "switch");
+      const after = await page.evaluate(`${cursor}.getAttribute("aria-checked")`) === "true" ? "false" : "true";
+      await press(page, cursor);
+      await page.until("all three show at once", `${cursor}.getAttribute("aria-checked") === "${after}" && ${field(1)}.value === ${JSON.stringify(folder)}`);
+      await host.resume();
+      const lines = "(document.querySelector('#hub-notice')?.textContent.split('\\n') ?? [])";
+      await page.until("both are told", `!document.querySelector('#hub-connection') && ${lines}.length === 2`, 90_000);
+      const told = await page.evaluate(lines) as string[];
+      ok(told.some((line) => line.endsWith(program)) && told.some((line) => line.endsWith(folder)), told.join(" | "));
+      await page.until("the old values are back", `${field(0)}.value === "" && ${field(1)}.value === ""`);
+      for (const end = Date.now() + 15_000; String((await stored()).cursor?.showPiCursor) !== after;) if (Date.now() > end) throw new Error("the Host did not store the change beside them");
+      same([(await stored()).piBinaryPath ?? "", (await stored()).piCodingAgentDir ?? ""], ["", ""]);
+    }],
   ]);
   client.close();
 } finally {

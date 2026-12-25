@@ -13,6 +13,7 @@ import { scrollTargetId } from "../../model/settings-targets";
 import { useEditor } from "../editor";
 import { actionSpeedOptions, awayDelayOptions, BUILTIN_TOOLS, chromeAnswerOptions, enabledToolCount, showsDeviceControl, withTool } from "../model/tools";
 import type { AppSettings, SettingValue } from "../model/types";
+import { draftValue } from "../model/draft";
 import { MenuRow, PathRow, SavedSection, SwitchRow } from "./parts";
 
 export interface ToolsFold {
@@ -38,11 +39,11 @@ function BuiltinTools({ onShown }: { onShown: () => void }): JSX.Element {
 }
 
 function RuntimeCard({ tools }: { tools: ToolsFold }): JSX.Element {
-  const { data: { app, core } } = useEditor();
+  const { data: { app, core }, draft } = useEditor();
   return (
     <SavedSection section="piRuntime">
       <HubSettingsCard title={t("hub.settings.runtime.title")} summary={t("settings.mainAgent.summary.runtime")}>
-        <PathRow section="piRuntime" field="piBinaryPath" kind="piProgram" title={t("settings.field.piBinaryPath")} placeholder={t("settings.field.piBinaryPath.placeholder")} saved={app.piBinaryPath} />
+        <PathRow section="piRuntime" field="piBinaryPath" kind="piProgram" title={t("settings.field.piBinaryPath")} placeholder={t("settings.field.piBinaryPath.placeholder")} saved={app.piBinaryPath} startsAt={draftValue(draft("piRuntime"), "piCodingAgentDir", app.piCodingAgentDir)} />
         <PathRow section="piRuntime" field="piCodingAgentDir" kind="piFolder" title="PI_CODING_AGENT_DIR" placeholder={t("settings.field.piCodingAgentDir.placeholder")} saved={app.piCodingAgentDir} />
         <HubDisclosureRow title={t("hub.settings.builtinTools.disclosure", enabledToolCount(core["mainAgent.disabledBuiltinTools"]), BUILTIN_TOOLS.length)} isExpanded={tools.isOpen} onToggle={tools.onToggle}><BuiltinTools onShown={tools.onShown} /></HubDisclosureRow>
         <HubSettingsDetails details={[t("settings.field.piBinaryPath.note"), t("settings.field.piCodingAgentDir.note")]} />

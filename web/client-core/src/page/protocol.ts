@@ -440,8 +440,8 @@ export interface SettingsState {
   themeImages: Record<string, string>;
   /** A change waits for the next start of Picky, which has to read it as it starts. */
   requiresRestart?: true;
-  /** The last change that waited for the Host and was refused then: the Host's value is back. `value` is what was refused. */
-  refused?: { id: number; code: string; message: string; value?: unknown };
+  /** Changes that waited for the Host and were refused then, the newest last: the Host's value is back. `value` is what was refused; ids only grow. */
+  refused?: Array<{ id: number; code: string; message: string; value?: unknown }>;
 }
 
 /** What a speech service said to a stored key. */

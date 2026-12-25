@@ -47,21 +47,42 @@ export const checks: HubCheck[] = [
     same(await page.evaluate("__hub.quits"), ["restart"]);
     same(await page.evaluate("document.querySelector('#hub-quit').textContent"), "Restart");
   }],
-  ["settings: a change that waited and was then refused is told once, in the setting's own words", async (page, hub) => {
+  ["settings: changes that waited and were then refused are each told once, over the word that the connection is back", async (page, hub) => {
     await openSettings(page, hub);
-    const refuse = (refused: object): Promise<void> => page.evaluate(`(() => { let state; __hub.source.subscribe('settings', (next) => { state = next; })(); __hub.source.set('settings', { ...state, refused: ${JSON.stringify(refused)} }); })()`);
-    const said = "(document.querySelector('#hub-notice')?.textContent ?? null)";
-    const bad = { id: 1, code: "appSettingsInvalidPiFolder", message: "Not a folder", value: "/gone" };
-    await refuse(bad);
-    await page.until("it says so", `${said}?.includes("/gone")`);
-    const words = await page.evaluate(said);
-    await page.until("for a moment", `${said} === null`, 15_000);
-    await refuse({ ...bad });
+    const folder = { id: 1, code: "appSettingsInvalidPiFolder", message: "Not a folder", value: "/gone" };
+    const program = { id: 2, code: "appSettingsInvalidPiExecutable", message: "Not a program", value: "/gone/pi" };
+    const model = { id: 3, code: "bad_message", message: "no such model", value: "x/y" };
+    const set = (refused: object[], more = ""): Promise<void> => page.evaluate(`(() => { ${more} let state; __hub.source.subscribe('settings', (next) => { state = next; })(); __hub.source.set('settings', { ...state, refused: ${JSON.stringify(refused)} }); })()`);
+    const back = `__hub.source.set('connection', ${JSON.stringify(HOST)});`;
+    const gone = async (): Promise<void> => {
+      await hub.set("connection", { ...HOST, status: "connecting" });
+      await page.until("it says that the Host is gone", "document.querySelector('#hub-connection')");
+    };
+    const lines = "(document.querySelector('#hub-notice')?.textContent.split('\\n') ?? [])";
+    // Once with the connection, once before it and once after it.
+    await gone();
+    await set([folder], back);
+    await page.until("the first", `${lines}.length === 1 && ${lines}[0].includes('/gone')`);
+    await page.until("connected", "!document.querySelector('#hub-connection')");
     await page.evaluate("new Promise((resolve) => setTimeout(resolve, 1_000))");
-    same(await page.evaluate(said), null);
-    await refuse({ id: 2, code: "bad_message", message: "no such model", value: "x/y" });
-    await page.until("another one", `${said}?.includes("no such model")`);
-    ok(!String(words).includes("Not a folder"), "the page's sentence, not the Host's");
+    const [told] = await page.evaluate(lines) as string[];
+    ok(told!.includes("/gone") && !told!.includes("Not a folder"), `the page's own sentence stays: ${told}`);
+    await set([folder, program]);
+    await page.until("the other one comes to it", `${lines}.length === 2`);
+    same((await page.evaluate(lines) as string[])[0], told);
+    ok((await page.evaluate(lines) as string[])[1]!.includes("/gone/pi"), "and names the program");
+    await page.until("they go after a while", `${lines}.length === 0`, 30_000);
+    await gone();
+    await set([folder, program, model]);
+    await hub.set("connection", HOST);
+    await page.until("connected again", "!document.querySelector('#hub-connection')");
+    await page.evaluate("new Promise((resolve) => setTimeout(resolve, 1_000))");
+    const last = await page.evaluate(lines) as string[];
+    same([last.length, last[0]?.includes("no such model")], [1, true]);
+    await page.until("it goes too", `${lines}.length === 0`, 30_000);
+    await gone();
+    await hub.set("connection", HOST);
+    await page.until("without news it says that it is back", "document.querySelector('#hub-notice')?.textContent === 'Connected to the Picky service again'");
   }],
   ["settings: the shortcuts go back to the product's own defaults", async (page, hub) => {
     // parity: P20-047
@@ -93,7 +114,9 @@ export const checks: HubCheck[] = [
     // The dialog starts where the field points, else in Pi's folder.
     await openSettings(page, hub);
     await page.evaluate("__hub.source.answer = (name) => name === 'shell.chooseProgram' ? { ok: true, value: { path: null } } : undefined");
-    await hub.settings({ piCodingAgentDir: "/pi/agent" });
+    await hub.settings({ piCodingAgentDir: "/pi/saved" });
+    // Typed and not saved yet.
+    await page.evaluate("(() => { const [, input] = [...document.querySelectorAll('#hub-settings-advanced .hb-row input')]; input.focus(); input.value = '/pi/agent'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
     await page.evaluate(`${choose}.click()`);
     await page.until("it was asked", "__hub.source.sent.some(({ name }) => name === 'shell.chooseProgram')");
     await hub.settings({ piCodingAgentDir: "/pi/agent", piBinaryPath: "/tools/pi" });

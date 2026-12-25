@@ -14,7 +14,7 @@ import {
   type Checklist, type ChecklistRow, type EventBox, type Failure, type MergeMethod, type StyleChoice, type Summary,
 } from "./presentation";
 
-/** `PickyGithubResponseStyleLimits`, in UTF-16 units, as the Host counts them. */
+/** `PickyGithubResponseStyleLimits`, in UTF-16 units as on the Mac. The Host counts code points, so it takes whatever fits here. */
 const INSTRUCTION_MAX = 2_000;
 const NOTE_MAX = 500;
 /** A note is saved once typing stops this long. */

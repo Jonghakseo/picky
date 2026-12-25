@@ -101,7 +101,7 @@ describe("while the Host is away", () => {
     host.broadcast(core(2));
     await settled(page);
     expect(sent(host, "updateCoreSettings")).toHaveLength(1);
-    expect(state(page, "settings").refused).toEqual({ id: 1, code: "bad_message", message: "no", value: "x/refused" });
+    expect(state(page, "settings").refused).toEqual([{ id: 1, code: "bad_message", message: "no", value: "x/refused" }]);
   });
 
   it("one refused change costs no other that waited with it", async () => {
@@ -120,7 +120,37 @@ describe("while the Host is away", () => {
     host.broadcast(app(2, { appearance: "light" }));
     await until("it is told", () => state(page, "settings").refused !== undefined);
     expect(sent(host, "changeAppSettings").at(-1)).toEqual([{ path: ["appearance"], value: "light" }]);
-    expect([state(page, "settings").refused, values().appearance, values().piCodingAgentDir]).toEqual([{ id: 1, code: "appSettingsInvalidPiFolder", message: "Not a folder: /gone", value: "/gone" }, "light", runtimeSettings().piCodingAgentDir]);
+    expect([state(page, "settings").refused, values().appearance, values().piCodingAgentDir]).toEqual([[{ id: 1, code: "appSettingsInvalidPiFolder", message: "Not a folder: /gone", value: "/gone" }], "light", runtimeSettings().piCodingAgentDir]);
+  });
+
+  it("each refused change is told, and one that was changed again while the others were tried does not go out with its older value", async () => {
+    const { host, page, values, change } = await connected();
+    await away(host, page, async () => {
+      await change(["piCodingAgentDir"], "/gone");
+      await change(["piBinaryPath"], "/gone/pi");
+      await change(["appearance"], "light");
+    });
+    let answerFirst!: () => void;
+    host.answer = (command: SentCommand, reply) => {
+      if (command.type !== "changeAppSettings") return undefined;
+      const [{ path: [name] }, ...more] = command.changes as [{ path: string[] }];
+      if (name === "appearance") return undefined;
+      const refuse = () => reply({ type: "error", code: name === "piBinaryPath" ? "appSettingsInvalidPiExecutable" : "appSettingsInvalidPiFolder", message: "no", commandId: command.id });
+      // The folder is on a drive that takes its time.
+      if (more.length === 0 && name === "piCodingAgentDir") answerFirst = refuse;
+      else refuse();
+      return "handled";
+    };
+    host.broadcast(app(1));
+    await until("the first is tried by itself", () => answerFirst !== undefined);
+    expect(await change(["appearance"], "dark")).toEqual({ ok: true, value: null });
+    answerFirst();
+    await until("both are told", () => state(page, "settings").refused?.length === 2);
+    await settled(page);
+    expect(state(page, "settings").refused!.map(({ id, code, value }) => [id, code, value])).toEqual([[1, "appSettingsInvalidPiFolder", "/gone"], [2, "appSettingsInvalidPiExecutable", "/gone/pi"]]);
+    expect(sent(host, "changeAppSettings").slice(1).filter((changes) => JSON.stringify(changes).includes("appearance"))).toEqual([[{ path: ["appearance"], value: "dark" }]]);
+    host.broadcast(app(2, { appearance: "dark" }));
+    await until("the newest holds", () => values().appearance === "dark");
   });
 
   it("a change is refused before anybody said what the settings are", async () => {
@@ -167,7 +197,12 @@ it("a changed Pi folder waits for a restart, until it is changed back or another
   // The same run after a break has still not read it.
   await away(host, page, async () => {});
   expect(await says(1, "~/elsewhere")).toBe(true);
-  await away(host, page, async () => { await host.publish({ hostRunId: "run-2" }); });
+  await away(host, page, async () => {
+    // An attempt that read the old run's file before could still get through.
+    await host.unpublish();
+    await until("the old run is gone", () => status(page) === "hostMissing");
+    await host.publish({ hostRunId: "run-2" });
+  });
   expect(await says(2, "~/elsewhere")).toBe(false);
 });
 

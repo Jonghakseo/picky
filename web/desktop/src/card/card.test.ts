@@ -83,7 +83,7 @@ describe("a draft", () => {
     return { source, card, actions: cardActions(card) };
   }
 
-  // parity: P02-148
+  // parity: P02-148, P22-097
   it("is stored once typing pauses, and at once when the card goes away", async () => {
     vi.useFakeTimers();
     try {

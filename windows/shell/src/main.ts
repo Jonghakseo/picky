@@ -174,7 +174,7 @@ function run(): void {
     log("a process of Electron ended", { type, reason, exitCode });
     if (type === "GPU") hud.redraw();
   });
-  endWith(core, () => {
+  endWith(core, () => messages.flush(), () => {
     hud.close();
     windows.close();
     tray.destroy();
@@ -207,7 +207,7 @@ function shellPort({ dialogs, windows, notices }: { dialogs: Dialogs; windows: A
 }
 
 /** Picky ends when the user says so, not with its last window, and takes its processes along. */
-function endWith(core: CoreSession, close: () => void): void {
+function endWith(core: CoreSession, flush: () => Promise<void>, close: () => void): void {
   app.on("window-all-closed", () => {});
   let isQuitting = false;
   app.on("before-quit", (event) => {
@@ -215,9 +215,11 @@ function endWith(core: CoreSession, close: () => void): void {
     event.preventDefault();
     isQuitting = true;
     log("quit");
-    core.send({ type: "presenter", attached: false });
-    close();
-    void core.stop().finally(() => {
+    void flush().then(() => {
+      core.send({ type: "presenter", attached: false });
+      close();
+      return core.stop();
+    }).finally(() => {
       log("stopped");
       app.exit(0);
     });

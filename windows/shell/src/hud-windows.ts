@@ -137,8 +137,9 @@ export class HudWindows {
     this.displays = now;
     if (added.length + removed.length + changed.length > 0) this.options.log("displays", { now });
     for (const id of removed) {
-      this.windows.get(id)?.page.window.destroy();
+      const gone = this.windows.get(id);
       this.windows.delete(id);
+      if (gone) void this.options.messages.flush([gone.page]).then(() => { if (!gone.page.window.isDestroyed()) gone.page.window.destroy(); });
     }
     for (const display of changed) {
       const window = this.windows.get(display.id);

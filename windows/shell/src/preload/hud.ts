@@ -2,9 +2,9 @@
 import { contextBridge } from "electron";
 import type { HudBridge } from "../../../../web/desktop/src/page/shell";
 import { argument } from "./channels";
-import { hear, keepStorage, tell } from "./page";
+import { answerFlush, hear, keepStorage, tell } from "./page";
 
-keepStorage();
+const onFlush = answerFlush(keepStorage());
 const bridge: HudBridge = {
   display: argument(process.argv, "display") ?? "",
   home: argument(process.argv, "home") ?? "",
@@ -13,5 +13,6 @@ const bridge: HudBridge = {
   setShown: (shown) => tell("hud:shown", shown),
   setKeyboard: (wanted) => tell("hud:keyboard", wanted),
   openExternal: (url) => tell("page:external", url),
+  onFlush,
 };
 contextBridge.exposeInMainWorld("pickyHud", bridge);

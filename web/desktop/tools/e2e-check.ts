@@ -18,6 +18,8 @@ const host = await startMockHost();
 // This Host belongs to the page alone, as on a machine without Picky.app, so client-core hands it an empty layout.
 const core = new ClientCore({ supportDir: host.supportDir, seedHostStores: true });
 const server = new PageServer(core, pageRoot);
+/** What the shell's preload script gives the page, as far as this needs it. */
+const BRIDGE = "window.pickyHud = { display: 'browser', home: '/', onPointer: () => () => {}, setHitShapes() {}, setShown() {}, setKeyboard() {}, openExternal() {}, onFlush: (flush) => { globalThis.__flush = flush; } }";
 const row = (id: string): string => `[data-row="${id}"]`;
 const dockOrder = (page: Page): Promise<string[]> => page.evaluate("[...document.querySelectorAll('.dock-list [data-row]')].map((node) => node.dataset.row)");
 
@@ -100,15 +102,18 @@ try {
       await page.click(row(second));
       await page.until("the draft is back", "document.querySelector('.composer-editor')?.value === 'half a thought'");
     }],
-    ["what was typed right before Picky quit is there after it", async (page) => {
+    ["what was typed right before Picky quits is with client-core when the page says that it is ready to go", async (page) => {
       // parity: P22-097
+      // Quitting destroys the window without a word to its page; the shell asks first (windows/shell/src/last-words.ts).
+      const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", { source: BRIDGE }) as { identifier: string };
       // Its card is open since the check before.
       await openPage(page);
       await page.until("typing", "document.activeElement?.matches('.composer-editor') && document.querySelector('[data-card]:not(.is-opening)')");
-      await page.evaluate("(() => { const node = document.querySelector('.composer-editor'); node.value = 'last words'; node.dispatchEvent(new InputEvent('input', { bubbles: true })); setTimeout(() => location.replace('about:blank'), 0); })()");
-      let draft = "";
-      client.client.subscribe(`draft/${second}`, (state) => { draft = state.text; });
-      await settled("client-core has it", () => draft === "last words");
+      await page.evaluate("(() => { const node = document.querySelector('.composer-editor'); node.value = 'last words'; node.dispatchEvent(new InputEvent('input', { bubbles: true })); return globalThis.__flush().then(() => true); })()");
+      let draft: string | undefined;
+      client.client.subscribe(`draft/${second}`, (state) => { draft ??= state.text; })();
+      same(draft, "last words");
+      await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
     }],
     ["a folder in the New popover starts a Pickle whose card opens", async (page) => {
       // parity: P05-154

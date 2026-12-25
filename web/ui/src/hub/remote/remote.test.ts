@@ -3,13 +3,15 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { RemoteAccessStateSchema } from "@src/host/remote-access-protocol";
 import { setLocale } from "../../i18n";
 import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
 import { activityRows } from "./activity";
 import {
-  approvalLine, countdown, daysToRevocation, deviceMeta, formattedCode, isPlausibleToken, lockBody, lockDetail, momentText, normalizedPublicUrl, offersNotificationChannel, overallLine, pairingAddress, pairingAvailability, pairingPayload,
+  approvalLine, countdown, daysToRevocation, deviceMeta, formattedCode, lockBody, lockDetail, momentText, offersNotificationChannel, overallLine, pairingAddress, pairingAvailability, pairingPayload,
   telegramLine, trustHint, urlField, waitingText, webLine,
 } from "./model";
+import { remoteData } from "./host-data";
 import { qrCode } from "./qr";
 import type { ActivityEntry, MessengerStatus, RemoteData, RemoteDevice, RemoteSettings } from "./types";
 
@@ -72,8 +74,8 @@ describe("the lines about the server", () => {
 describe("an address of one's own", () => {
   // parity: P10-141
   it("takes what people paste and refuses what is not https", () => {
-    expect(["picky.example.com/", " https://picky.example.com// ", "https://a.b:8443/x/"].map(normalizedPublicUrl)).toEqual(["https://picky.example.com", "https://picky.example.com", "https://a.b:8443/x"]);
-    expect(["http://a.b", "", " / ", "a b", "ftp://a"].map(normalizedPublicUrl)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    expect(["picky.example.com/", " https://picky.example.com// ", "https://a.b:8443/x/"].map((text) => urlField(text, "").next)).toEqual(["https://picky.example.com", "https://picky.example.com", "https://a.b:8443/x"]);
+    expect(["http://a.b", " / ", "a b", "ftp://a"].map((text) => urlField(text, "").isInvalid)).toEqual([true, true, true, true]);
     expect(urlField("picky.dev/", "https://picky.dev")).toEqual({ isInvalid: false, isUnsaved: false, next: "https://picky.dev" });
     expect(urlField("http://x", "https://picky.dev")).toEqual({ isInvalid: true, isUnsaved: true });
     expect(urlField("", "https://picky.dev")).toEqual({ isInvalid: false, isUnsaved: true, next: "" });
@@ -188,9 +190,8 @@ describe("Telegram", () => {
     expect(line({ state: "reconnecting", failure: "rateLimited" }).text).not.toBe(line({ state: "reconnecting" }).text);
   });
 
-  // parity: P10-161, P10-165, P10-168
-  it("refuses only a token that cannot be one, and offers a channel only when both send", () => {
-    expect([`123456789:${"A".repeat(35)}`, "123:short", `x:${"A".repeat(35)}`, "A".repeat(40)].map(isPlausibleToken)).toEqual([true, false, false, false]);
+  // parity: P10-165, P10-168
+  it("offers a channel only when both send", () => {
     expect([approvalLine("approved").tone, approvalLine("wrongCode").tone]).toEqual(["success", "error"]);
     const both = { enabled: true, notifyPickles: true, notifyWhileMacInUse: false };
     expect([settings({ telegram: both }), settings({ telegram: { ...both, notifyPickles: false } }), settings({ telegram: both, enabled: false })].map(offersNotificationChannel)).toEqual([true, false, false]);
@@ -231,5 +232,30 @@ describe("recent activity", () => {
     expect(lone("lockout", { ip: "1.2.3.4" }).actor).toBeUndefined();
     expect(lone("messenger.drop", { reason: "notOwner" }).actor).toBe("Telegram");
     expect(lone("device.revoke", { by: "hub", deviceId: "d" }).actor).toBe(lone("remote.unlock", {}).actor);
+  });
+});
+
+describe("what the Host sends", () => {
+  const snapshot = (name: string) => RemoteAccessStateSchema.parse(JSON.parse(readFileSync(path.join(process.cwd(), "../contracts/remote-access-protocol", `remote-access-snapshot-${name}.event.json`), "utf8")).state);
+  const off = snapshot("off");
+
+  // parity: P24-005, P24-008, P24-012, P24-051
+  it("reads as the Mac's words for each code, and as a program's own line where it printed one", () => {
+    const failed = (gateway: object) => { const { gateway: state } = remoteData({ ...off, gateway: { kind: "failed", ...gateway } as never }, null, {})!; return state.kind === "failed" ? state.reason : undefined; };
+    expect([failed({ reason: "portInUse", port: 17_640 }), failed({ reason: "exited", exitStatus: 3 }), failed({ reason: "notBuilt" }), failed({ reason: "protocolMismatch" })]).toEqual([
+      "Another app is using port 17640. Quit it, then choose Restart.", "The access server stopped (exit code 3). Restarting it.", "The access server file is missing. Reinstall Picky.", "The app and the access server are different versions. Reinstall Picky.",
+    ]);
+    const tunnel = (state: object) => remoteData({ ...off, quickTunnel: { ...off.quickTunnel, state: { kind: "failed", ...state } } }, null, {})!.quickTunnel.state;
+    expect([tunnel({ message: "no route" }), tunnel({ exitStatus: 2 })]).toEqual([{ kind: "failed", reason: "no route" }, { kind: "failed", reason: "cloudflared stopped (exit code 2)." }]);
+    expect(remoteData({ ...off, tailscale: { ...off.tailscale, error: { code: "commandFailed", message: "https://login.tailscale.com/x" } } }, null, {})!.tailscale.error).toBe("https://login.tailscale.com/x");
+  });
+
+  // parity: P24-078
+  it("says where a device came from last, and shows nothing without a Host that runs it", () => {
+    const device = { id: "d", name: "iPhone", isLocal: false, isOnline: false, pushEnabled: true, createdAt: 1 };
+    const origin = (part: object) => remoteData({ ...off, devices: [{ ...device, ...part }] }, null, {})!.devices[0]!.lastOrigin;
+    expect([origin({ lastIp: "100.101.4.22", lastIngress: "tailscale" }), origin({ lastIp: "10.0.0.2" }), origin({})]).toEqual(["Tailscale Serve \u00b7 100.101.4.22", "10.0.0.2", undefined]);
+    expect(remoteData(null, null, {})).toBeUndefined();
+    expect(remoteData(snapshot("locked"), { entries: [], hasMore: true, isLoading: false }, { s: "Title" })).toMatchObject({ lock: { isLocked: true }, activity: { hasMore: true }, roomTitles: { s: "Title" } });
   });
 });

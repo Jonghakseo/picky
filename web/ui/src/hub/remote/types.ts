@@ -47,6 +47,7 @@ export interface PairingSession {
   url?: string;
 }
 export interface ApprovalRequest {
+  requestId: string;
   deviceName: string;
   browser: string;
   ingress?: Ingress;
@@ -152,18 +153,19 @@ export interface RemoteActions {
   revokeDevice(id: string): void;
   pairing: {
     start(): void;
-    decide(connects: boolean): void;
+    /** `requestId` of the request the user saw. */
+    decide(requestId: string, connects: boolean): void;
     /** The sheet has closed: a live code or request ends. After Connect the device still comes in. */
     close(): void;
   };
   telegram: {
-    /** False when the system's key store refused. */
-    saveToken(token: string): Promise<boolean>;
+    /** `invalid`: not the shape of a bot token. `notSaved`: the system's key store refused. */
+    saveToken(token: string): Promise<"saved" | "invalid" | "notSaved">;
     removeToken(): void;
     requestLink(): void;
     openLink(): void;
     /** True when the code was sent. */
-    approve(code: string): boolean;
+    approve(code: string): Promise<boolean>;
     dismissApproval(): void;
     disconnectOwner(): void;
     answerConfirmation(id: number, isConfirmed: boolean): void;

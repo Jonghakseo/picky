@@ -2,9 +2,8 @@
 import type { SymbolName } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { DOT, abbreviated, counted, isInside, lastComponent, naturalOrder, normalizedQuery, parentOf } from "../shared/text";
-import { SUBAGENT_SKILLS, type ResourceKind } from "./catalog";
+import type { ResourceKind } from "./catalog";
 import type { PluginItem } from "./item";
-import { packageIdentity } from "./source";
 import type { SubagentsState } from "./subagents";
 import type { PluginResource } from "./types";
 
@@ -62,18 +61,18 @@ export function resourceSummary({ description, commands, tools, events }: Plugin
   return events.length > 0 ? t("hub.plugins.installed.provides.events", some(events)) : undefined;
 }
 
-export const matchesItem = (resource: PluginResource, { bundled, id, plugin }: PluginItem): boolean =>
-  (bundled ? resource.origin === "local" && lastComponent(resource.path) === id : resource.origin === "package" && packageIdentity(resource.source) === packageIdentity(plugin.source));
+export const matchesItem = (resource: PluginResource, { bundled, id, installedSource }: PluginItem): boolean =>
+  (bundled ? resource.origin === "local" && lastComponent(resource.path) === id : resource.origin === "package" && resource.source === installedSource);
 /** By the folder's name, whoever put it there. */
-export const isSubagentSkill = ({ kind, scope, origin, path }: PluginResource): boolean => kind === "skill" && scope === "user" && origin === "local" && SUBAGENT_SKILLS.includes(lastComponent(path));
+export const isSubagentSkill = ({ kind, scope, origin, path }: PluginResource, subagentSkills: readonly string[]): boolean => kind === "skill" && scope === "user" && origin === "local" && subagentSkills.includes(lastComponent(path));
 
 export function resourceRow(resource: PluginResource, kind: "package" | "local" | "folder" | "subagentSkill"): InstalledRow {
   return { id: resource.id, origin: { kind }, resource, title: displayName(resource), summary: resourceSummary(resource), icon: resource.kind === "skill" ? "book.closed" : "puzzlepiece.extension", version: resource.version };
 }
-export const originOf = (resource: PluginResource): "package" | "local" | "folder" | "subagentSkill" =>
-  (resource.scope !== "user" ? "folder" : resource.origin === "package" ? "package" : isSubagentSkill(resource) ? "subagentSkill" : "local");
+export const originOf = (resource: PluginResource, subagentSkills: readonly string[]): "package" | "local" | "folder" | "subagentSkill" =>
+  (resource.scope !== "user" ? "folder" : resource.origin === "package" ? "package" : isSubagentSkill(resource, subagentSkills) ? "subagentSkill" : "local");
 
-export const subagentsSummary = (roles: number, skills = SUBAGENT_SKILLS.length): string => [
+export const subagentsSummary = (roles: number, skills: number): string => [
   counted("hub.subagents.row.roles.one", "hub.subagents.row.roles.other", roles), counted("hub.subagents.row.skills.one", "hub.subagents.row.skills.other", skills), t("hub.subagents.row.picklesOnly"),
 ].join(DOT);
 
@@ -93,9 +92,11 @@ export interface InstalledInput {
   agentDir?: string;
   query: string;
   subagents?: SubagentsState;
+  /** The skills that come with subagents. */
+  subagentSkills: readonly string[];
 }
 
-export function installedGroups({ kind, resources, items, agentDir, query, subagents }: InstalledInput): InstalledGroup[] {
+export function installedGroups({ kind, resources, items, agentDir, query, subagents, subagentSkills }: InstalledInput): InstalledGroup[] {
   const ofKind = items.filter((item) => item.kind === kind && item.externalResource === undefined);
   const own = resources.filter((resource) => resource.kind === kind && resource.scope === "user");
   const claimed = new Set<string>();
@@ -104,16 +105,16 @@ export function installedGroups({ kind, resources, items, agentDir, query, subag
     if (resource) claimed.add(resource.id);
     return { id: item.id, origin: { kind: "catalog", item }, resource, title: item.title, summary: item.summary, icon: item.plugin.icon, version: item.version ?? resource?.version };
   });
-  if (kind === "extension" && subagents) catalog.push({ id: "subagents", origin: { kind: "subagents", isOn: subagents.enabled }, title: t("hub.subagents.row.title"), summary: subagentsSummary(subagents.roles.length), icon: "person.2.wave.2" });
+  if (kind === "extension" && subagents) catalog.push({ id: "subagents", origin: { kind: "subagents", isOn: subagents.enabled }, title: t("hub.subagents.row.title"), summary: subagentsSummary(subagents.roles.length, subagentSkills.length), icon: "person.2.wave.2" });
   // Picky's own folders belong to their catalog entry also while it reads "not installed", such as a developer's link.
   const bundled = new Set(ofKind.filter((item) => item.bundled).map(({ id }) => id));
   const free = own.filter(({ id }) => !claimed.has(id));
-  const local = free.filter((resource) => originOf(resource) === "local" && !bundled.has(lastComponent(resource.path)));
+  const local = free.filter((resource) => originOf(resource, subagentSkills) === "local" && !bundled.has(lastComponent(resource.path)));
   const folders = [...new Set(local.map(folderOf))];
   const isAgents = (path: string): boolean => agentDir !== undefined && isInside(path, agentDir);
   folders.sort((one, other) => Number(isAgents(other)) - Number(isAgents(one)) || (one < other ? -1 : 1));
   const needle = normalizedQuery(query);
-  const rows = (origin: "package" | "subagentSkill"): InstalledRow[] => free.filter((resource) => originOf(resource) === origin).map((resource) => resourceRow(resource, origin));
+  const rows = (origin: "package" | "subagentSkill"): InstalledRow[] => free.filter((resource) => originOf(resource, subagentSkills) === origin).map((resource) => resourceRow(resource, origin));
   return [
     { id: "catalog", kind: "catalog" as const, rows: catalog },
     { id: "packages", kind: "packages" as const, rows: rows("package") },

@@ -19,7 +19,7 @@ import type { PageActions } from "./context";
 
 export function rowContext({ home, items }: PluginsModel, state: PluginsState, subagents: SubagentsView): RowContext {
   return {
-    items: items.value, resources: [...state.listing.resources, ...(state.listing.folder?.resources ?? [])], updateSources: state.updates.sources, busyResources: state.busyResources, resourceErrors: state.resourceErrors, home,
+    items: items.value, resources: [...state.listing.resources, ...(state.listing.folder?.resources ?? [])], updateSources: state.host.updates?.sources ?? [], busyResources: state.busyResources, resourceErrors: state.resourceErrors, home,
     subagents: { isOn: subagents.state?.enabled ?? true, isToggling: subagents.isToggling, problem: subagents.toggleProblem },
   };
 }
@@ -33,7 +33,7 @@ function runCommand(command: RowCommand, { origin, resource }: InstalledRow, act
     case "cronJobs": return actions.showSchedule();
     case "cronSetup": return void model.setUp(item!.id);
     case "duplicates": return void model.removeDuplicates(item!.id);
-    case "reload": return model.reloader.noteChanged();
+    case "reload": return model.reloader.reload();
     case "reveal": return model.port.reveal(resource!.path);
     case "remove": return item ? actions.askRemove(item) : actions.askRemovePackage(resource!);
     case "trash": return actions.askTrash(resource!);

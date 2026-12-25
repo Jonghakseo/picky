@@ -13,7 +13,7 @@ import { HubInlineStatus, HubSubsectionTitle } from "../components/states";
 import { HubSwitch } from "../components/toggles";
 import { DIALOG_WIDTH, MENU_WIDTH } from "../constants";
 import { RowMessage } from "./Entrance";
-import { approvalLine, botHandle, handle, isPlausibleToken, offersNotificationChannel, telegramLine } from "./model";
+import { approvalLine, botHandle, handle, offersNotificationChannel, telegramLine } from "./model";
 import { Countdown, QrImage } from "./PairingSheet";
 import type { ConfirmationKind, RemoteActions, RemoteData, RemoteSettings, TelegramState } from "./types";
 
@@ -32,8 +32,8 @@ function TokenRow({ hasToken, actions }: { hasToken: boolean; actions: Actions }
   const save = async (): Promise<void> => {
     const token = draft.trim();
     if (token === "") return;
-    if (!isPlausibleToken(token)) return setError(t("settings.remote.telegram.token.invalid"));
-    if (!(await actions.saveToken(token))) return setError(t("settings.remote.telegram.token.saveFailed"));
+    const outcome = await actions.saveToken(token);
+    if (outcome !== "saved") return setError(outcome === "invalid" ? t("settings.remote.telegram.token.invalid") : t("settings.remote.telegram.token.saveFailed"));
     // The field never keeps what the key store has.
     start(false);
   };
@@ -83,14 +83,14 @@ function OwnerLink({ telegram, isConnected, actions }: { telegram: TelegramState
 function CodeRow({ telegram, actions }: { telegram: TelegramState; actions: Actions }): JSX.Element {
   const [code, setCode] = useState("");
   const { status, isApproving, approval } = telegram;
-  const approve = (): void => { if (!isApproving && code.trim() !== "" && actions.approve(code)) setCode(""); };
+  const approve = async (): Promise<void> => { if (!isApproving && code.trim() !== "" && await actions.approve(code)) setCode(""); };
   const waiting = status?.candidates ?? [];
   const result = approval && approvalLine(approval);
   return (
     <>
       <HubSettingsRow title={t("settings.remote.telegram.pair")} detail={t("settings.remote.telegram.pair.detail", botHandle(status?.account))} hasField>
-        <HubTextField isMonospaced label={t("settings.remote.telegram.pair")} placeholder={t("settings.remote.telegram.pair.placeholder")} value={code} isInvalid={approval !== undefined && approval !== "approved"} onInput={(text) => { setCode(text); if (approval) actions.dismissApproval(); }} onSubmit={approve} />
-        <HubButton title={t("settings.remote.telegram.pair.approve")} role="secondary" isBusy={isApproving} isEnabled={code.trim() !== ""} onPress={approve} />
+        <HubTextField isMonospaced label={t("settings.remote.telegram.pair")} placeholder={t("settings.remote.telegram.pair.placeholder")} value={code} isInvalid={approval !== undefined && approval !== "approved"} onInput={(text) => { setCode(text); if (approval) actions.dismissApproval(); }} onSubmit={() => void approve()} />
+        <HubButton title={t("settings.remote.telegram.pair.approve")} role="secondary" isBusy={isApproving} isEnabled={code.trim() !== ""} onPress={() => void approve()} />
       </HubSettingsRow>
       {waiting.length > 0 && <RowMessage tone="neutral" text={t("settings.remote.telegram.pair.candidates", waiting.map(handle).join(", "))} />}
       {result && <RowMessage tone={result.tone} text={result.text} />}

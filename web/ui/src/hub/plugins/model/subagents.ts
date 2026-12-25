@@ -113,7 +113,7 @@ export interface SubagentsModel {
 }
 
 /** Every answer carries the whole state, which takes the place of what is shown. */
-export function createSubagents(port: SubagentsPort, onSwitched: () => void): SubagentsModel {
+export function createSubagents(port: SubagentsPort): SubagentsModel {
   const view = signal<SubagentsView>({ isToggling: false, busy: [], problems: {} });
   const set = (part: Partial<SubagentsView>): void => { view.value = { ...view.peek(), ...part }; };
   const clearProblem = (key: string): void => {
@@ -142,7 +142,6 @@ export function createSubagents(port: SubagentsPort, onSwitched: () => void): Su
       set({ isToggling: true, toggleProblem: undefined });
       const result = await settled(port.setEnabled(isOn));
       set({ isToggling: false, ...(result.ok ? { state: result.value } : { toggleProblem: roleProblem(result.failure, "toggle").message }) });
-      if (result.ok) onSwitched();
     },
     save: (role, key) => run(key, "save", () => port.save(role), role.description),
     remove: ({ name }) => run(name, "delete", () => port.remove(name)),

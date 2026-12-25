@@ -8,6 +8,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+export { needsGateway, normalizedPublicUrl } from "../../domain/remote-access-rules.js";
+
 export type RemoteEntrance = "tailscale" | "cloudflare" | "localOnly";
 export type RemoteCloudflareMode = "quick" | "custom";
 
@@ -118,31 +120,9 @@ export function readRemoteEntrance(appSupportDir: string): RemoteGatewaySettings
   };
 }
 
-/** Whether the gateway runs: for the web, a messenger, or both (`needsGateway` in Swift). `enabled` is the web channel. */
-export function needsGateway(settings: RemoteAccessSettings): boolean {
-  return settings.enabled || settings.telegramEnabled;
-}
-
 /** Whether the Host has to run `cloudflared` for these settings (`usesQuickTunnel` in Swift). */
 export function usesQuickTunnel(settings: RemoteAccessSettings): boolean {
   return settings.enabled && settings.entrance === "cloudflare" && settings.cloudflareMode === "quick";
-}
-
-/** The user's own Cloudflare address as a bare https origin (`normalizedPublicURL` in Swift), or undefined. */
-export function normalizedPublicUrl(raw: string): string | undefined {
-  let trimmed = raw.trim();
-  while (trimmed.endsWith("/")) trimmed = trimmed.slice(0, -1);
-  if (!trimmed) return undefined;
-  if (!trimmed.includes("://")) trimmed = `https://${trimmed}`;
-  let url: URL;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    return undefined;
-  }
-  if (url.protocol !== "https:" || !url.hostname) return undefined;
-  const path = url.pathname === "/" ? "" : url.pathname.replace(/\/+$/, "");
-  return `https://${url.host}${path}`;
 }
 
 function clampedPort(value: unknown): number {

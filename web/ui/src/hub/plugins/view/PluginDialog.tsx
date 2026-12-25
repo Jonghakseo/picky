@@ -7,8 +7,8 @@ import { HubButton, Spinner } from "../../components/buttons";
 import { HubFitRow } from "../../components/fit";
 import { HubBadgePill, HubInlineStatus } from "../../components/states";
 import { HubModalHeader } from "../../components/modal";
-import { allowsPlainUpdate, canInstall, canRemove, canRemoveDuplicates, metaLine, statusExplanation, statusLabel, statusTone, type PluginItem } from "../model/item";
-import { canInstallReplacement, isInstallingReplacement, noticeFor, replacementState, type RecommendationNotice } from "../model/recommendation";
+import { metaLine, statusExplanation, statusLabel, statusTone, type PluginItem } from "../model/item";
+import { isInstallingReplacement, noticeFor, replacementState, type RecommendationNotice } from "../model/recommendation";
 import type { PluginsModel } from "../model/store";
 import { NoticeLabel } from "./NoticeCard";
 
@@ -26,7 +26,7 @@ function Advice({ notice, model }: { notice: RecommendationNotice; model: Plugin
           <p class="hb-caption hb-tone-tertiary hb-selectable">{replacement.summary}</p>
           {replacement.error !== undefined ? <HubInlineStatus tone="error" message={replacement.error} /> : explanation !== undefined && <HubInlineStatus tone={statusTone(replacement)} message={explanation} />}
           {isInstallingReplacement(notice) ? <div><HubButton title={t("hub.plugins.recommendation.action.installing", replacement.title)} role="secondary" isBusy onPress={() => undefined} /></div>
-            : canInstallReplacement(notice) && <div><HubButton title={t("hub.plugins.recommendation.action.install", replacement.title)} role="secondary" onPress={() => model.installReplacement(recommendation.id)} /></div>}
+            : notice.canInstallReplacement && <div><HubButton title={t("hub.plugins.recommendation.action.install", replacement.title)} role="secondary" onPress={() => model.installReplacement(recommendation.id)} /></div>}
         </>
       )}
     </section>
@@ -37,13 +37,13 @@ export function PluginDialog({ opened, model, onClose }: { opened: PluginItem; m
   const [isAsking, setAsking] = useState(false);
   const item = model.item(opened.id) ?? opened;
   const { id, title, isBusy } = item;
-  const notice = noticeFor(model.items.value, id);
+  const notice = noticeFor(model.state.value.host, model.items.value, id);
   const explanation = statusExplanation(item);
   const remove = (): void => {
     setAsking(false);
     void model.remove(id);
   };
-  const isRemovable = canRemove(item);
+  const isRemovable = item.canRemove;
   return (
     <div class="hp-dialog">
       <HubModalHeader title={title} meta={metaLine(item)} onClose={onClose} />
@@ -62,10 +62,10 @@ export function PluginDialog({ opened, model, onClose }: { opened: PluginItem; m
       )}
       <HubFitRow class="hp-dialog-foot">
         <HubButton title={t("hub.plugins.detail.done")} role="secondary" onPress={onClose} />
-        {canRemoveDuplicates(item) && <HubButton title={t("hub.plugins.duplicate.remove")} label={t("hub.plugins.duplicate.remove.accessibility", title)} role="danger" isBusy={isBusy} onPress={() => void model.removeDuplicates(id)} />}
-        {allowsPlainUpdate(item) && <HubButton title={t("hub.plugins.card.update")} role="secondary" isBusy={isBusy} onPress={() => void model.update(item)} />}
+        {item.canRemoveDuplicates && <HubButton title={t("hub.plugins.duplicate.remove")} label={t("hub.plugins.duplicate.remove.accessibility", title)} role="danger" isBusy={isBusy} onPress={() => void model.removeDuplicates(id)} />}
+        {item.allowsBulkUpdate && <HubButton title={t("hub.plugins.card.update")} role="secondary" isBusy={isBusy} onPress={() => void model.update(item)} />}
         {isRemovable ? <HubButton title={isAsking ? t("hub.plugins.detail.confirmRemove") : t("hub.plugins.detail.remove")} role="danger" isBusy={isBusy} onPress={() => (isAsking ? remove() : setAsking(true))} />
-          : canInstall(item) && <HubButton title={t("hub.plugins.detail.install")} isBusy={isBusy} onPress={() => void model.install(id)} />}
+          : item.canInstall && <HubButton title={t("hub.plugins.detail.install")} isBusy={isBusy} onPress={() => void model.install(id)} />}
       </HubFitRow>
     </div>
   );

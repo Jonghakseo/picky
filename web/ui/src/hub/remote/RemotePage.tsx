@@ -11,7 +11,7 @@ import type { HubPageProps } from "../shell/registry";
 import { ActivitySection } from "./ActivitySection";
 import { DeviceRow, LockCard } from "./Devices";
 import { Address, EntranceCard, RowMessage } from "./Entrance";
-import { needsGateway, offersTrustedNetwork, overallLine, pairingAvailability, webLine, type StatusLine } from "./model";
+import { offersTrustedNetwork, overallLine, pairingAvailability, wantsGateway, webLine, type StatusLine } from "./model";
 import { PairingSheet } from "./PairingSheet";
 import { TelegramSection } from "./Telegram";
 import type { RemoteActions, RemoteData, RemoteSettings } from "./types";
@@ -101,7 +101,7 @@ function Controls({ settings, data, current, actions }: { settings: RemoteSettin
       <Line line={overallLine(settings, data.gateway)} onRestart={actions.restartGateway} />
       {error && <HubInlineStatus tone="error" message={error} />}
       {/* Closing Picky does not close it any more: said where it is turned on. */}
-      {needsGateway(settings) && data.isRunByBackgroundHost && <HubNotice text={t("settings.remote.backgroundNotice")} />}
+      {wantsGateway(settings) && data.isRunByBackgroundHost && <HubNotice text={t("settings.remote.backgroundNotice")} />}
       <HubSettingsCard><Row titleKey="settings.remote.keepAwake" detailKey="settings.remote.keepAwake.detail" isOn={settings.keepAwake} onChange={(isOn) => change("keepAwake", isOn)} /></HubSettingsCard>
       <WebSection settings={settings} data={data} current={current} actions={actions} onChange={change} />
       <TelegramSection settings={settings} data={data} actions={actions} onChange={change} />

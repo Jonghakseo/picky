@@ -5,14 +5,14 @@
 import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 import { hubTokens } from "../../../desktop/tokens/hub";
 import { t } from "../../../i18n";
+import { addPluginStrings } from "../strings";
 import { DONE, failureText, settled, type Result } from "../shared/result";
-import { CURATED, type Category, type ResourceKind } from "./catalog";
+import type { CategoryId, ResourceKind } from "./catalog";
 import { packageFailureText } from "./failure";
 import { displayName } from "./installed";
-import { allowsPlainUpdate, canInstall, canRemove, canRemoveDuplicates, isFeature, recommendedCategories, replacedSources, type PluginItem } from "./item";
-import { canInstallReplacement, canRemoveCurrent, isNoticeBusy, noticeFor, RECOMMENDATIONS } from "./recommendation";
+import { isFeature, recommendedCategories, type PluginItem } from "./item";
+import { isNoticeBusy, notices, type RecommendationNotice } from "./recommendation";
 import type { PluginReloader } from "./reload";
-import { installedPackage, packageIdentity } from "./source";
 import { externalItem, pluginItems, type PluginsState } from "./state";
 import { createSubagents, type SubagentsModel } from "./subagents";
 import type { PackageOperation, PackageResult, PluginResource, PluginsOptions, PluginsPort } from "./types";
@@ -29,7 +29,7 @@ export interface PluginsModel {
   refresh(): Promise<void>;
   refreshList(): Promise<void>;
   selectKind(kind: ResourceKind): void;
-  selectCategory(category: Category | undefined): void;
+  selectCategory(category: CategoryId | undefined): void;
   search(query: string): void;
   clearFilters(): void;
   toggleGroup(id: string): void;
@@ -68,22 +68,32 @@ interface Change {
   run: () => Promise<{ ok: true } | { ok: false; text: string }>;
 }
 
-export function createPlugins(port: PluginsPort, reloader: PluginReloader, { home, kept = [], catalog = CURATED, mainAgentName = () => "Picky", now = Date.now }: PluginsOptions = {}): PluginsModel {
+export function createPlugins(port: PluginsPort, reloader: PluginReloader, { home, mainAgentName = () => "Picky", now = Date.now }: PluginsOptions = {}): PluginsModel {
+  // The Host names texts by key, which the builds cannot see in the code.
+  addPluginStrings();
   const state = signal<PluginsState>({
-    catalog, mainAgentName: mainAgentName(), files: { packages: [], manifests: {} }, bundled: [], updates: { sources: [], latestVersions: {} }, isCheckingUpdates: false, hasCheckedUpdates: false, conflicts: {}, listing: { resources: [] }, isListing: false, hasListed: false,
-    folders: [], pending: {}, leaving: [], busyResources: [], errors: {}, successes: {}, resourceErrors: {}, updated: [], kept: new Set(kept), kind: "extension", query: "", collapsed: new Set(),
+    host: port.host.peek(), mainAgentName: mainAgentName(), isCheckingUpdates: false, hasCheckedUpdates: false, listing: { resources: [] }, isListing: false, hasListed: false,
+    folders: [], pending: {}, leaving: [], busyResources: [], errors: {}, successes: {}, resourceErrors: {}, updated: [], kind: "extension", query: "", collapsed: new Set(),
   });
   const set = (part: Partial<PluginsState>): void => { state.value = { ...state.peek(), ...part }; };
   effect(() => { const name = mainAgentName(); if (name !== state.peek().mainAgentName) set({ mainAgentName: name }); });
+  effect(() => { const host = port.host.value; if (host !== state.peek().host) set({ host }); });
   const items = computed(() => pluginItems(state.value));
+  let told = "";
+  effect(() => {
+    const { pending, leaving, errors, successes, host } = state.value;
+    const isKnown = (id: string): boolean => host.states?.plugins.some((own) => own.id === id) === true;
+    const activity = { busy: [...Object.keys(pending), ...(host.states?.plugins ?? []).filter(({ installedSource }) => installedSource !== undefined && leaving.includes(installedSource)).map(({ id }) => id)].filter(isKnown), failed: Object.keys(errors).filter(isKnown), succeeded: Object.keys(successes).filter(isKnown) };
+    const text = JSON.stringify(activity);
+    if (text === told || (told === "" && [activity.busy, activity.failed, activity.succeeded].every(({ length }) => length === 0))) return;
+    told = text;
+    port.setActivity(activity);
+  });
   const find = (id: string): PluginItem | undefined => items.peek().find((item) => item.id === id);
-  const subagents = createSubagents(port.subagents, () => reloader.noteChanged());
+  const subagents = createSubagents(port.subagents);
   const retries = new Map<string, () => void>();
   let checkedAt: number | undefined;
-  let [listing, inspection] = [0, 0];
-
-  const readFiles = async (): Promise<void> => set({ files: await port.readPackages() });
-  const readBundled = async (): Promise<void> => set({ bundled: await port.readBundled() });
+  let listing = 0;
 
   const refreshList = async (): Promise<void> => {
     const turn = ++listing;
@@ -108,15 +118,10 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
     set({ isCheckingUpdates: true });
     const result = await settled(port.checkUpdates());
     if (result.ok) checkedAt = now();
-    set({ isCheckingUpdates: false, ...(result.ok ? { hasCheckedUpdates: true, updates: result.value } : {}) });
+    set({ isCheckingUpdates: false, ...(result.ok ? { hasCheckedUpdates: true } : {}) });
   };
-  const inspectConflicts = async (): Promise<void> => {
-    const sources = catalog.filter(({ checksDuplicates }) => checksDuplicates).map(({ source }) => source);
-    const turn = ++inspection;
-    const result = await settled(port.inspectConflicts(sources));
-    if (turn !== inspection || !result.ok) return;
-    set({ conflicts: Object.fromEntries(sources.map((source) => [source, result.value.filter((conflict) => conflict.source === source)])) });
-  };
+  const inspectConflicts = async (): Promise<void> => void (await settled(port.inspectConflicts()));
+  const noticeOf = (id: string): RecommendationNotice | undefined => notices(state.peek().host, items.peek()).find(({ recommendation }) => recommendation.id === id);
 
   /** Runs one change of a plugin and keeps its result with that plugin. False when it was busy already. */
   const change = async ({ id, title, success, progress, retry, run }: Change): Promise<boolean> => {
@@ -141,20 +146,14 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
     return true;
   };
 
-  /** A package operation and what follows from it, also when it failed half way. */
   const runPackage = async (operation: PackageOperation, source: string): Promise<{ ok: true } | { ok: false; text: string }> => {
     const result = (await settled(port.runPackage(operation, source) as Promise<Result>)) as PackageResult;
-    if (operation !== "setup" && (result.ok || result.changed)) {
-      set({ updates: { ...state.peek().updates, sources: state.peek().updates.sources.filter((other) => packageIdentity(other) !== packageIdentity(source)) } });
-      reloader.noteChanged();
-    }
-    await readFiles();
     return result.ok ? { ok: true } : { ok: false, text: packageFailureText(operation, result) };
   };
   const curated = async (item: PluginItem, operation: PackageOperation, success: string, again: () => void, progress?: string): Promise<void> => {
     const { source, checksDuplicates } = item.plugin;
     // A removal names the source as Pi's settings have it, with its version.
-    const target = operation === "remove" ? (installedPackage(source, state.peek().files)?.source ?? source) : source;
+    const target = operation === "remove" ? (item.installedSource ?? source) : source;
     if (await change({ id: item.id, title: item.title, success, progress, retry: again, run: () => runPackage(operation, target) }) && checksDuplicates) void inspectConflicts();
   };
   const bundled = async (item: PluginItem, success: string, again: () => void, run: () => Promise<Result>): Promise<void> => {
@@ -162,8 +161,6 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
       id: item.id, title: item.title, success, retry: again,
       run: async () => {
         const result = await settled(run());
-        await readBundled();
-        if (result.ok && !isFeature(item)) reloader.noteChanged();
         return result.ok ? result : { ok: false, text: failureText(result.failure) };
       },
     });
@@ -178,7 +175,7 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
       void subagents.load();
       void checkUpdates();
       void inspectConflicts();
-      await Promise.all([readFiles(), readBundled(), port.projectFolders().then((folders) => {
+      await Promise.all([settled(port.refresh()), port.projectFolders().then((folders) => {
         const { folder } = state.peek();
         set({ folders, folder: folder !== undefined && folders.includes(folder) ? folder : folders[0] });
       })]);
@@ -188,7 +185,7 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
     // What the user looks at.
     selectKind(kind) {
       const { category } = state.peek();
-      set({ kind, category: category && recommendedCategories(items.peek(), kind).includes(category) ? category : undefined });
+      set({ kind, category: category && recommendedCategories(items.peek(), kind, state.peek().host.catalog?.categories ?? []).some(({ id }) => id === category) ? category : undefined });
     },
     selectCategory: (category) => set({ category }),
     search: (query) => set({ query }),
@@ -209,13 +206,13 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
     // Plugins of the catalog.
     async install(id) {
       const item = find(id);
-      if (!item || !canInstall(item)) return;
+      if (!item || !item.canInstall) return;
       const again = (): void => void model.install(id);
-      if (item.bundled) return bundled(item, "hub.plugins.feedback.installed", again, () => (isFeature(item) ? port.setFeature(id, true) : port.installBundled(id, { updateOnly: false })));
-      const replaced = replacedSources(item);
+      if (item.bundled) return bundled(item, "hub.plugins.feedback.installed", again, () => (isFeature(item) ? port.setFeature(item.plugin.setting!, true) : port.installBundled(id, { updateOnly: false })));
+      const replaced = item.replacedSources;
       if (replaced.length === 0) return curated(item, "install", "hub.plugins.feedback.installed", again);
       // The daemon refuses to install beside what it replaces, so that goes first; if it does not, nothing is installed.
-      set({ leaving: replaced.map(packageIdentity) });
+      set({ leaving: replaced });
       await change({
         id, title: item.title, success: "hub.plugins.feedback.replaced", retry: again,
         run: async () => {
@@ -232,9 +229,9 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
     },
     async remove(id) {
       const item = find(id);
-      if (!item || !canRemove(item)) return;
+      if (!item || !item.canRemove) return;
       const again = (): void => void model.remove(id);
-      if (item.bundled) return bundled(item, "hub.plugins.feedback.removed", again, () => (isFeature(item) ? port.setFeature(id, false) : port.removeBundled(id)));
+      if (item.bundled) return bundled(item, "hub.plugins.feedback.removed", again, () => (isFeature(item) ? port.setFeature(item.plugin.setting!, false) : port.removeBundled(id)));
       await curated(item, "remove", "hub.plugins.feedback.removed", again);
     },
     async update(reviewed) {
@@ -254,13 +251,13 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
     },
     async updateAll() {
       if (state.peek().bulk) return;
-      const ids = items.peek().filter((item) => allowsPlainUpdate(item) && !item.isBusy).map(({ id }) => id);
+      const ids = items.peek().filter((item) => item.allowsBulkUpdate && !item.isBusy).map(({ id }) => id);
       if (ids.length === 0) return;
       // One at a time: the daemon would queue them anyway. A failure keeps its row and does not stop the rest.
       for (const [done, id] of ids.entries()) {
         set({ bulk: { waiting: ids.slice(done + 1), done, total: ids.length } });
         const item = find(id);
-        if (item && allowsPlainUpdate(item)) await model.update(item);
+        if (item?.allowsBulkUpdate) await model.update(item);
       }
       set({ bulk: undefined });
     },
@@ -270,7 +267,7 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
     },
     async removeDuplicates(id) {
       const item = find(id);
-      if (!item || !canRemoveDuplicates(item)) return;
+      if (!item || !item.canRemoveDuplicates) return;
       await change({
         id, title: item.title, success: "hub.plugins.feedback.duplicatesRemoved", retry: () => void model.removeDuplicates(id),
         run: async () => {
@@ -280,10 +277,7 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
             if (target === undefined) left.add(ownerPath);
             else if (!handled.has(target)) {
               handled.add(target);
-              const result = removal!.kind === "package" ? await runPackage("remove", target) : await settled(port.moveToTrash(target)).then((moved) => {
-                if (moved.ok) reloader.noteChanged();
-                return moved.ok ? moved : { ok: false as const, text: failureText(moved.failure) };
-              });
+              const result = removal!.kind === "package" ? await runPackage("remove", target) : await settled(port.moveToTrash(target)).then((moved) => (moved.ok ? moved : { ok: false as const, text: failureText(moved.failure) }));
               if (!result.ok) failures.push(`${target}: ${result.text}`);
             }
           }
@@ -298,19 +292,17 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
 
     // Advice.
     installReplacement(id) {
-      const notice = noticeFor(items.peek(), RECOMMENDATIONS.find((other) => other.id === id)?.plugin ?? "");
-      if (notice?.replacement && canInstallReplacement(notice)) void model.install(notice.replacement.id);
+      const notice = noticeOf(id);
+      if (notice?.replacement && notice.canInstallReplacement) void model.install(notice.replacement.id);
     },
     removeReplaced(id) {
-      const notice = noticeFor(items.peek(), RECOMMENDATIONS.find((other) => other.id === id)?.plugin ?? "");
-      if (notice && canRemoveCurrent(notice)) void model.remove(notice.current.id);
+      const notice = noticeOf(id);
+      if (notice && notice.canRemoveCurrent) void model.remove(notice.current.id);
     },
     keepUsing(id) {
-      const notice = noticeFor(items.peek(), RECOMMENDATIONS.find((other) => other.id === id)?.plugin ?? "");
+      const notice = noticeOf(id);
       if (!notice || isNoticeBusy(notice)) return;
-      const next = new Set([...state.peek().kept, id]);
-      set({ kept: next });
-      port.keepRecommendations([...next].sort());
+      port.keepRecommendation(id);
     },
 
     // Everything else Pi loads.
@@ -332,7 +324,6 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
         busyResources: busyResources.filter((other) => other !== id),
         ...(text === undefined ? { listing: { ...known, resources: known.resources.map((other) => (other.id === id ? { ...other, enabled: isOn } : other)) } } : { resourceErrors: { ...resourceErrors, [id]: text } }),
       });
-      if (result.ok) reloader.noteChanged();
       await refreshList();
     },
     async moveToTrash(resource) {
@@ -345,7 +336,6 @@ export function createPlugins(port: PluginsPort, reloader: PluginReloader, { hom
         busyResources: busyResources.filter((other) => other !== id),
         ...(result.ok ? { listing: { ...known, resources: known.resources.filter((other) => other.id !== id) }, feedback: { text: t("hub.plugins.installed.feedback.trashed", displayName(resource)), isError: false } } : { resourceErrors: { ...resourceErrors, [id]: t("hub.plugins.installed.error.trash") } }),
       });
-      if (result.ok) reloader.noteChanged();
       await refreshList();
     },
   };

@@ -45,7 +45,7 @@ function useConnectorActions({ connectors, onChooseClientFile }: Pick<Integratio
   };
   const showGmail = (startsWithSteps: boolean): void => void modals.present({
     width: WIDTH.gmail, label: t("hub.connectors.gmail.setup.title"),
-    content: () => <GmailDialog startsWithSteps={startsWithSteps} onClose={close} onDelegate={() => { close(); void connectors.startGmailPickle(); }} onSubmit={connectors.setGmailClient} onConnect={() => { close(); void connectors.connect("gmail"); }} onChooseFile={onChooseClientFile} onOpenUrl={port.openUrl} />,
+    content: () => <GmailDialog startsWithSteps={startsWithSteps} onClose={close} onDelegate={() => { close(); void connectors.startGmailPickle(); }} onSubmit={connectors.setGmailClient} onConnect={() => { close(); void connectors.connect("gmail"); }} onChooseFile={onChooseClientFile} onOpenUrl={port.openUrl} loadSetup={port.gmailSetup} />,
   });
   const showTools = async (id: ConnectorId): Promise<void> => {
     const server = id === "notion" ? await connectors.notionServer() : undefined;

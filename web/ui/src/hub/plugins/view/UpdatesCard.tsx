@@ -6,8 +6,7 @@ import { t } from "../../../i18n";
 import { HubButton, Spinner } from "../../components/buttons";
 import { HubFitRow } from "../../components/fit";
 import { HubBadgePill, HubInlineStatus, HubLoadingRow } from "../../components/states";
-import type { DiffLine, SkillComparison } from "../model/comparison";
-import { allowsPlainUpdate } from "../model/item";
+import type { SkillComparison } from "@src/host/plugin-catalog-protocol";
 import type { PluginsModel } from "../model/store";
 import { kindSummary, pending, versionText, type UpdateEntry, type Updates } from "../model/updates";
 import { IconTile, LineCard } from "../shared/parts";
@@ -24,7 +23,7 @@ function EntryAction({ entry: { item, state }, model }: { entry: UpdateEntry; mo
   }
 }
 
-const SIGN: Record<DiffLine["mark"], string> = { removed: "\u2212", added: "+", same: "", gap: "\u2026" };
+const SIGN: Record<NonNullable<SkillComparison["changes"][number]["lines"]>[number]["mark"], string> = { removed: "\u2212", added: "+", same: "", gap: "\u2026" };
 
 /** The edited skill against the one that would replace it. */
 export function Comparison({ name, model }: { name: string; model: PluginsModel }): JSX.Element {
@@ -95,7 +94,7 @@ export function UpdatesCard({ updates, model }: { updates: Updates; model: Plugi
         <IconTile icon="arrow.down" size={18} tone="action" />
         <div class="hp-update-text"><h2>{t("hub.plugins.updates.title", pending(entries).length)}</h2><span>{kindSummary(entries)}</span></div>
         {updates.phase === "updatingAll" ? <HubButton title={t("hub.plugins.updates.updatingAll", updates.done, updates.total)} isBusy onPress={() => undefined} />
-          : pending(entries).some(({ item }) => allowsPlainUpdate(item)) && <HubButton title={t("hub.plugins.updates.updateAll")} icon="arrow.down" onPress={() => void model.updateAll()} />}
+          : pending(entries).some(({ item }) => item.allowsBulkUpdate) && <HubButton title={t("hub.plugins.updates.updateAll")} icon="arrow.down" onPress={() => void model.updateAll()} />}
       </header>
       {entries.map((entry) => <Entry key={entry.item.id} entry={entry} model={model} isOpen={open === entry.item.id} onToggle={() => setOpen(open === entry.item.id ? undefined : entry.item.id)} />)}
     </section>

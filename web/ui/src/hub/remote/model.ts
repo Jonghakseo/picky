@@ -1,4 +1,5 @@
 /** What the Remote access page says and allows (`PickyHubRemoteAccessPresentation`, `PickyHubRemoteMessengerPresentation`). */
+import { needsGateway, normalizedPublicUrl } from "@src/domain/remote-access-rules";
 import { currentLocale, t } from "../../i18n";
 import type { StatusTone } from "../components/states";
 import type { ApprovalResult, Entrance, GatewayState, Ingress, MessengerFailure, PairingEnd, PairingSession, Person, RemoteData, RemoteDevice, RemoteLock, RemoteSettings, TelegramState } from "./types";
@@ -12,21 +13,11 @@ export interface StatusLine {
 
 // MARK: Settings
 
-export const needsGateway = ({ enabled, telegram }: RemoteSettings): boolean => enabled || telegram.enabled;
+export const wantsGateway = ({ enabled, telegram }: RemoteSettings): boolean => needsGateway({ enabled, telegramEnabled: telegram.enabled });
 /** Cloudflare's address is open to the whole internet, so a new device there is always asked about. */
 export const offersTrustedNetwork = (entrance: Entrance): boolean => entrance !== "cloudflare";
 /** Only while both channels would send. */
 export const offersNotificationChannel = ({ enabled, telegram }: RemoteSettings): boolean => enabled && telegram.enabled && telegram.notifyPickles;
-
-/** What a user pastes, as a plain https address: without a scheme or with a slash at the end. Undefined when it cannot be one. */
-export function normalizedPublicUrl(raw: string): string | undefined {
-  const text = raw.trim().replace(/\/+$/, "");
-  if (text === "" || /\s/.test(text)) return undefined;
-  const match = /^(?:([a-z][a-z0-9+.-]*):\/\/)?([^/?#]+)([^?#]*)/i.exec(text);
-  if (!match || (match[1] !== undefined && match[1] !== "https")) return undefined;
-  const host = /^(?:[^@]*@)?([^:]+)(?::(\d+))?$/.exec(match[2]!);
-  return host ? `https://${host[1]}${host[2] ? `:${host[2]}` : ""}${match[3]}` : undefined;
-}
 
 export interface UrlField {
   isInvalid: boolean;
@@ -50,7 +41,7 @@ function gatewayLine(gateway: GatewayState, starting: string, running: () => Sta
 
 /** The top of the page: whether the access server runs, for whichever channel needs it. */
 export function overallLine(settings: RemoteSettings, gateway: GatewayState): StatusLine {
-  if (!needsGateway(settings)) return { tone: "neutral", text: t("settings.remote.overall.off") };
+  if (!wantsGateway(settings)) return { tone: "neutral", text: t("settings.remote.overall.off") };
   return gatewayLine(gateway, t("settings.remote.overall.starting"), () => ({ tone: "success", text: t("settings.remote.overall.running") }));
 }
 
@@ -206,9 +197,6 @@ export function telegramLine(isEnabled: boolean, { hasToken, status }: TelegramS
   }
 }
 export const botHandle = (account: Person | undefined): string => (account ? handle(account) : t("settings.remote.telegram.botFallback"));
-
-/** `PickyTelegramBotToken`: a number, a colon, and the secret. Only a value that cannot be one is refused here. */
-export const isPlausibleToken = (token: string): boolean => /^\d{3,20}:[A-Za-z0-9_-]{20,100}$/.test(token);
 
 export function approvalLine(result: ApprovalResult): StatusLine {
   const text = {

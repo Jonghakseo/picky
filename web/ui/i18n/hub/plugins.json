@@ -1,5 +1,377 @@
 {
-  "$comment": "Copy of the Mac catalog (Picky/Resources/Localizable.xcstrings) whose keys hold a hyphen, which the builds' key pattern does not match, so they never inline it. hub/plugins/strings.ts adds it to the tables; its test compares it with the catalog.",
+  "$comment": "Copy of the Mac catalog (Picky/Resources/Localizable.xcstrings) for keys the builds' key pattern does not find: those the Host's plugin catalog names (agentd/src/host/plugins/catalog-data.ts), and those that hold a hyphen. hub/plugins/strings.ts adds it to the tables; its test compares it with the catalog.",
+  "extensions.curated.a4.description": {
+    "ko": "Markdown으로 쓴 보고서를 바로 인쇄할 수 있는 A4 Word 파일로 바꿔 줘요. 내용은 그대로예요.",
+    "en": "Turns a Markdown report into a print-ready A4 Word file, content unchanged."
+  },
+  "extensions.curated.a4.setup": {
+    "ko": "python3와 python-docx가 필요해요. 터미널에서 한 번만 설치해 주세요.\n• python3 -m pip install --user python-docx\n• externally-managed-environment 오류가 나면: python3 -m pip install --user --break-system-packages python-docx",
+    "en": "Requires python3 and python-docx. Install them once in Terminal:\n• python3 -m pip install --user python-docx\n• If you see an externally-managed-environment error: python3 -m pip install --user --break-system-packages python-docx"
+  },
+  "extensions.curated.a4.title": {
+    "ko": "A4 Word",
+    "en": "A4 Word"
+  },
+  "extensions.curated.askUserQuestion.description": {
+    "ko": "확인할 게 있으면 선택지와 입력칸을 한 화면에 모아 물어봐요. Picky에는 기본으로 들어 있어요.",
+    "en": "Asks what it needs to know in one form with choices and text fields. It comes built into Picky."
+  },
+  "extensions.curated.askUserQuestion.title": {
+    "ko": "질문 폼",
+    "en": "Ask user question"
+  },
+  "extensions.curated.autoName.description": {
+    "ko": "첫 메시지를 보고 대화 이름을 지어 줘서, 작업이 많아도 바로 구분돼요. 이름을 지을 때 모델을 한 번 더 써요.",
+    "en": "Names each conversation from its first message, so you can tell many tasks apart at a glance. Naming uses one extra model call."
+  },
+  "extensions.curated.autoName.title": {
+    "ko": "대화 이름 자동 짓기",
+    "en": "Auto name"
+  },
+  "extensions.curated.bashAsync.description": {
+    "ko": "빌드·테스트처럼 오래 걸리는 셸 명령을 백그라운드에서 실행하고, 끝나면 결과를 대화로 알려줘요. 지금은 Enhanced Bash가 이 플러그인을 대신해요.",
+    "en": "Run long shell commands such as builds and tests in the background, and get the result in the conversation when they finish. Enhanced Bash replaces it."
+  },
+  "extensions.curated.bashAsync.title": {
+    "ko": "Bash Async",
+    "en": "Bash Async"
+  },
+  "extensions.curated.chromeCDP.description": {
+    "ko": "로그인된 내 Chrome의 열린 탭을 Picky가 살펴보고 조작해요. 요청했을 때만 연결하고, 연결할 때마다 Chrome에서 허용해야 해요.",
+    "en": "Let Picky inspect and operate open tabs in your signed-in Chrome. It connects only when you ask, and Chrome asks you to allow each connection."
+  },
+  "extensions.curated.chromeCDP.setup": {
+    "ko": "처음 한 번 준비가 필요해요.\n• Chrome 144 이상: chrome://settings/help에서 업데이트\n• 원격 디버깅 허용: chrome://inspect/#remote-debugging에서 토글 켜기\n• 명령줄 도구: npm install -g chrome-devtools-mcp@latest",
+    "en": "One-time setup:\n• Chrome 144 or later: update at chrome://settings/help\n• Allow remote debugging: turn on the toggle at chrome://inspect/#remote-debugging\n• Command-line tool: npm install -g chrome-devtools-mcp@latest"
+  },
+  "extensions.curated.chromeCDP.title": {
+    "ko": "Chrome DevTools",
+    "en": "Chrome DevTools"
+  },
+  "extensions.curated.claudeHooksBridge.description": {
+    "ko": "Claude Code에 걸어 둔 자동 검사와 알림이 여기서도 그대로 동작해요.",
+    "en": "The checks and notifications you set up as Claude Code hooks run here too."
+  },
+  "extensions.curated.claudeHooksBridge.title": {
+    "ko": "Claude 훅 브리지",
+    "en": "Claude hooks bridge"
+  },
+  "extensions.curated.clipboard.description": {
+    "ko": "만든 글을 바로 클립보드에 넣어 주고, 복사해 둔 글은 붙여 넣지 않아도 읽어 와요.",
+    "en": "Puts generated text on your clipboard and reads what you copied without pasting it."
+  },
+  "extensions.curated.clipboard.title": {
+    "ko": "Clipboard",
+    "en": "Clipboard"
+  },
+  "extensions.curated.cron.description": {
+    "ko": "매일 아침 점검처럼 반복할 일을 정해 두면 정해진 시간마다 알아서 실행해요.",
+    "en": "Set up recurring work, like a morning check, and it runs on schedule by itself."
+  },
+  "extensions.curated.cron.title": {
+    "ko": "Cron",
+    "en": "Cron"
+  },
+  "extensions.curated.crossAgent.description": {
+    "ko": "Claude Code·Gemini CLI·Codex에서 만들어 둔 슬래시 명령을 그대로 다시 쓸 수 있어요.",
+    "en": "Reuse the slash commands you made in Claude Code, Gemini CLI, or Codex."
+  },
+  "extensions.curated.crossAgent.title": {
+    "ko": "타 에이전트 명령어",
+    "en": "Cross-agent commands"
+  },
+  "extensions.curated.delayedAction.description": {
+    "ko": "“30분 뒤에 결과 확인해 줘”처럼 맡겨 두면 그 시간에 알아서 이어서 해요.",
+    "en": "Leave a follow-up like “check the results in 30 minutes,” and it picks the work back up then."
+  },
+  "extensions.curated.delayedAction.title": {
+    "ko": "예약 메시지",
+    "en": "Delayed action"
+  },
+  "extensions.curated.enhancedBash.description": {
+    "ko": "빌드·테스트처럼 오래 걸리는 명령을 끊지 않고 뒤에서 계속 돌리고, 끝나면 결과를 알려 줘요. 피클에는 기본으로 들어 있어요.",
+    "en": "Keeps long commands like builds and tests running in the background and reports the result when they finish. It comes built into Pickles."
+  },
+  "extensions.curated.enhancedBash.title": {
+    "ko": "Enhanced Bash",
+    "en": "Enhanced Bash"
+  },
+  "extensions.curated.excalidraw.description": {
+    "ko": "흐름이나 구조를 다이어그램으로 그려 주고, 직접 열어 고칠 수도 있어요.",
+    "en": "Draws flows and structures as diagrams you can open and edit yourself."
+  },
+  "extensions.curated.excalidraw.setup": {
+    "ko": "편집 창을 열려면 Google Chrome이 필요해요. 설치되어 있지 않다면 한 번만 설치해 주세요.\n• brew install --cask google-chrome\n• 또는 google.com/chrome에서 내려받기\n창은 Chrome의 기존 프로필과 분리된 전용 프로필로 열려요.",
+    "en": "The editor window needs Google Chrome. If it isn't installed, install it once:\n• brew install --cask google-chrome\n• or download it from google.com/chrome\nThe window opens in a separate profile, not your existing Chrome profile."
+  },
+  "extensions.curated.excalidraw.title": {
+    "ko": "Excalidraw",
+    "en": "Excalidraw"
+  },
+  "extensions.curated.generativeUI.description": {
+    "ko": "차트·다이어그램·목업·인터랙티브 HTML/SVG 위젯을 네이티브 창으로 열 수 있어요.",
+    "en": "Open charts, diagrams, mockups, and interactive HTML/SVG widgets in a native window."
+  },
+  "extensions.curated.generativeUI.title": {
+    "ko": "Generative UI",
+    "en": "Generative UI"
+  },
+  "extensions.curated.hairline.description": {
+    "ko": "웹 페이지나 HTML 결과물에 마우스를 따라 움직이는 선 일러스트를 넣어 밋밋한 화면을 꾸며요.",
+    "en": "Adds line illustrations that follow the pointer to plain web pages and HTML files."
+  },
+  "extensions.curated.hairline.title": {
+    "ko": "Hairline",
+    "en": "Hairline"
+  },
+  "extensions.curated.memoryLayer.description": {
+    "ko": "한 번 알려 준 규칙이나 결정을 기억해서, 새 대화에서도 다시 설명할 필요가 없어요. 기억은 이 Mac에만 저장돼요.",
+    "en": "Remembers rules and decisions you share once, so you don't have to explain them again in a new conversation. Memories stay on this Mac."
+  },
+  "extensions.curated.memoryLayer.title": {
+    "ko": "Memory Layer",
+    "en": "Memory Layer"
+  },
+  "extensions.curated.rigorousEngineering.description": {
+    "ko": "코드 작업을 맡기면 버그는 재현부터, 성능은 측정부터, 리팩터링은 동작을 고정한 뒤에 하도록 정해진 절차를 따라요. 스킬 여섯 개가 함께 설치돼요.",
+    "en": "For code work, follows set procedures: reproduce a bug first, measure before tuning, and pin behavior before a refactor. Installs six skills together."
+  },
+  "extensions.curated.rigorousEngineeringEn.title": {
+    "ko": "Rigorous Engineering (영어)",
+    "en": "Rigorous Engineering"
+  },
+  "extensions.curated.rigorousEngineeringKo.title": {
+    "ko": "Rigorous Engineering",
+    "en": "Rigorous Engineering (Korean)"
+  },
+  "extensions.curated.skillCreator.description": {
+    "ko": "자주 하는 작업 방식을 스킬로 만들어 두면, 다음부터는 길게 설명하지 않아도 같은 방식으로 일해요.",
+    "en": "Turn a way of working you repeat into a skill, and next time it works that way without a long explanation."
+  },
+  "extensions.curated.skillCreator.setup": {
+    "ko": "형식 검사에 python3가 필요해요. 터미널에서 python3 --version이 실패하면 한 번만 설치해 주세요.\n• xcode-select --install\n• 또는 brew install python",
+    "en": "Format checks need python3. If python3 --version fails in Terminal, install it once:\n• xcode-select --install\n• or brew install python"
+  },
+  "extensions.curated.skillCreator.title": {
+    "ko": "Skill Creator",
+    "en": "Skill Creator"
+  },
+  "extensions.curated.subagent.description": {
+    "ko": "큰 작업을 여러 에이전트에게 나눠 동시에 맡겨요. 피클에는 기본으로 들어 있어요.",
+    "en": "Splits big tasks across several agents working at once. It comes built into Pickles."
+  },
+  "extensions.curated.subagent.title": {
+    "ko": "서브에이전트",
+    "en": "Subagent"
+  },
+  "extensions.curated.tmuxTerminal.description": {
+    "ko": "설치 중에 질문을 던지는 프로그램도 화면을 보며 끝까지 진행해요.",
+    "en": "Sees the screen and carries interactive programs, like installers that ask questions, through to the end."
+  },
+  "extensions.curated.tmuxTerminal.setup": {
+    "ko": "tmux가 필요해요. 설치되어 있지 않다면 터미널에서 한 번만 실행해 주세요.\n• brew install tmux\nHomebrew가 없다면 brew.sh의 안내를 먼저 따라 주세요. 기존 tmux 세션과는 섞이지 않아요.",
+    "en": "Requires tmux. If it isn't installed, run this once in Terminal:\n• brew install tmux\nIf you don't have Homebrew, follow the steps at brew.sh first. Your existing tmux sessions stay separate."
+  },
+  "extensions.curated.tmuxTerminal.title": {
+    "ko": "tmux Terminal",
+    "en": "tmux Terminal"
+  },
+  "extensions.curated.todoWriteOverlay.description": {
+    "ko": "여러 단계로 된 작업을 할 일 목록으로 보여 줘서, 지금 어디까지 왔는지 한눈에 알 수 있어요.",
+    "en": "Shows multi-step work as a to-do list, so you can see how far along it is."
+  },
+  "extensions.curated.todoWriteOverlay.title": {
+    "ko": "할 일 목록",
+    "en": "TODO write"
+  },
+  "extensions.curated.vccKo.description": {
+    "ko": "긴 대화를 정리할 때 모델을 쓰지 않아 더 빠르고, 정리하는 데 비용이 들지 않아요. 정리 전에 나눈 내용도 나중에 다시 찾아볼 수 있어요.",
+    "en": "Compacts long conversations without a model call, so it's faster and costs nothing. What came before stays searchable."
+  },
+  "extensions.curated.vccKo.title": {
+    "ko": "VCC Compaction",
+    "en": "VCC Compaction"
+  },
+  "extensions.curated.webAccess.description": {
+    "ko": "최신 문서와 릴리스 노트, 링크 속 페이지·PDF·영상까지 찾아 읽고 답해요. API 키 없이 바로 쓸 수 있고, 검색어는 외부 검색 서비스로 보내져요.",
+    "en": "Finds and reads current docs, release notes, and linked pages, PDFs, and videos to answer you. Works without an API key; search queries go to an external search service."
+  },
+  "extensions.curated.webAccess.setup": {
+    "ko": "검색과 웹 페이지 읽기는 바로 쓸 수 있어요. 아래 기능은 쓸 때만 따로 설치하면 돼요.\n• GitHub 저장소: brew install gh 후 gh auth login\n• YouTube·영상 프레임: brew install yt-dlp ffmpeg\n• 무료 검색 한도를 넘으면 EXA_API_KEY 환경 변수나 ~/.pi/web-search.json에 Exa API 키를 넣어 주세요.",
+    "en": "Search and page reading work right away. Install these only if you need them:\n• GitHub repositories: brew install gh, then gh auth login\n• YouTube and video frames: brew install yt-dlp ffmpeg\n• If you exceed the free search limit, add an Exa API key to the EXA_API_KEY environment variable or ~/.pi/web-search.json."
+  },
+  "extensions.curated.webAccess.title": {
+    "ko": "Web Access",
+    "en": "Web Access"
+  },
+  "hub.plugins.category.content": {
+    "ko": "콘텐츠",
+    "en": "Content"
+  },
+  "hub.plugins.category.development": {
+    "ko": "개발",
+    "en": "Development"
+  },
+  "hub.plugins.category.research": {
+    "ko": "조사",
+    "en": "Research"
+  },
+  "hub.plugins.category.taskManagement": {
+    "ko": "작업 관리",
+    "en": "Task management"
+  },
+  "hub.plugins.recommendation.builtIn.askUserQuestion.reason": {
+    "ko": "질문 폼은 Picky에 기본으로 들어 있어요. 삭제해도 같은 기능을 쓸 수 있어요.",
+    "en": "The question form is built into Picky. You can remove this and keep the same feature."
+  },
+  "hub.plugins.recommendation.builtIn.autoName.reason": {
+    "ko": "피클 이름 짓기는 Picky에 기본으로 들어 있어요. 삭제해도 설정 > 모델에서 켜고 끌 수 있어요.",
+    "en": "Picky names Pickles itself. You can remove this and turn naming on or off in Settings > Models."
+  },
+  "hub.plugins.recommendation.builtIn.bashAsync.reason": {
+    "ko": "Bash Async의 기능은 피클에 기본으로 들어 있어요. 삭제해도 피클에서 그대로 쓸 수 있어요.",
+    "en": "Bash Async's features are built into Pickles. You can remove it and keep using them in Pickles."
+  },
+  "hub.plugins.recommendation.builtIn.enhancedBash.reason": {
+    "ko": "Enhanced Bash는 피클에 기본으로 들어 있어요. 삭제해도 피클에서 그대로 쓸 수 있어요.",
+    "en": "Enhanced Bash is built into Pickles. You can remove it and keep using it in Pickles."
+  },
+  "hub.plugins.recommendation.builtIn.memoryLayer.reason": {
+    "ko": "메모리는 Picky에 기본으로 들어 있어서 Picky는 이 플러그인을 쓰지 않아요. 삭제해도 저장한 메모리는 그대로 남아요. Pi CLI도 함께 쓴다면 거기서는 이 플러그인이 메모리 도구를 제공하니 그대로 두세요.",
+    "en": "Memory is built into Picky, so Picky does not use this plugin. You can remove it and keep your memories. Keep it if you also use the Pi CLI, which gets its memory tools from it."
+  },
+  "hub.plugins.recommendation.builtIn.subagent.reason": {
+    "ko": "서브에이전트는 피클에 기본으로 들어 있어요. 삭제해도 피클에서 그대로 쓸 수 있어요.",
+    "en": "Subagents are built into Pickles. You can remove this and keep using them in Pickles."
+  },
+  "hub.plugins.recommendation.chromeCDP.reason": {
+    "ko": "Picky가 Google Chrome 페이지를 직접 조작해요. 따로 설치할 것이 없고, 앱 조작 설정과 조작하지 않을 앱 설정도 그대로 적용돼요. DevTools 프로토콜 명령을 직접 보낼 때만 Chrome DevTools를 계속 쓰세요.",
+    "en": "Picky operates Google Chrome pages itself. Nothing else needs installing, and the Operate apps setting and Apps Picky won't operate both apply. Keep Chrome DevTools only if you send DevTools protocol commands directly."
+  },
+  "hub.plugins.recommendation.generativeUI.reason": {
+    "ko": "시각화 작업에는 Excalidraw를 권장해요.",
+    "en": "Excalidraw is recommended for visualization work."
+  },
+  "hub.plugins.useCase.a4.1": {
+    "ko": "보고서·제안서를 인쇄용 문서로 만들 때",
+    "en": "Turning a report or proposal into a printable document"
+  },
+  "hub.plugins.useCase.a4.2": {
+    "ko": "글꼴·크기 조건에 맞춘 Word 파일이 필요할 때",
+    "en": "Producing a Word file with specific fonts and sizes"
+  },
+  "hub.plugins.useCase.askUserQuestion.1": {
+    "ko": "요구사항이 모호해 먼저 확인할 때",
+    "en": "Clarifying vague requirements before starting"
+  },
+  "hub.plugins.useCase.askUserQuestion.2": {
+    "ko": "선택지와 추천안을 함께 제시할 때",
+    "en": "Presenting options together with a recommendation"
+  },
+  "hub.plugins.useCase.autoName.1": {
+    "ko": "여러 대화를 빠르게 구분해야 할 때",
+    "en": "Telling many conversations apart at a glance"
+  },
+  "hub.plugins.useCase.autoName.2": {
+    "ko": "작업 기록의 제목을 일관되게 정리할 때",
+    "en": "Keeping task titles consistent in your history"
+  },
+  "hub.plugins.useCase.chromeCDP.1": {
+    "ko": "로그인해야 보이는 화면의 오류를 확인할 때",
+    "en": "Checking errors on pages that need sign-in"
+  },
+  "hub.plugins.useCase.chromeCDP.2": {
+    "ko": "열린 탭의 콘솔·네트워크 기록을 볼 때",
+    "en": "Reviewing console and network logs of an open tab"
+  },
+  "hub.plugins.useCase.claudeHooksBridge.1": {
+    "ko": "Claude Code 훅을 Picky에서 재사용할 때",
+    "en": "Reusing Claude Code hooks in Picky"
+  },
+  "hub.plugins.useCase.claudeHooksBridge.2": {
+    "ko": "편집이 반영되기 전에 프로젝트 검사를 강제할 때",
+    "en": "Enforcing project checks before edits land"
+  },
+  "hub.plugins.useCase.clipboard.1": {
+    "ko": "복사한 글을 요약하거나 번역해 달라고 할 때",
+    "en": "Asking for a summary or translation of text you copied"
+  },
+  "hub.plugins.useCase.clipboard.2": {
+    "ko": "생성된 초안을 바로 클립보드에 넣을 때",
+    "en": "Putting a generated draft straight into your clipboard"
+  },
+  "hub.plugins.useCase.cron.1": {
+    "ko": "매일 아침 정기 점검을 돌릴 때",
+    "en": "Running a recurring check every morning"
+  },
+  "hub.plugins.useCase.cron.2": {
+    "ko": "정해진 일정에 따라 반복 보고서를 자동으로 만들 때",
+    "en": "Automating recurring reports on a schedule"
+  },
+  "hub.plugins.useCase.crossAgent.1": {
+    "ko": "Claude Code에서 쓰던 명령을 여기서도 쓰고 싶을 때",
+    "en": "Using the commands you made in Claude Code here too"
+  },
+  "hub.plugins.useCase.crossAgent.2": {
+    "ko": "팀이 모아 둔 명령을 그대로 쓸 때",
+    "en": "Reusing commands your team has collected"
+  },
+  "hub.plugins.useCase.delayedAction.1": {
+    "ko": "잠시 뒤에 후속 작업을 떠올려야 할 때",
+    "en": "Reminding yourself to follow up after a while"
+  },
+  "hub.plugins.useCase.delayedAction.2": {
+    "ko": "한 번만 실행할 지시를 나중에 보내고 싶을 때",
+    "en": "Scheduling a one-off prompt for later"
+  },
+  "hub.plugins.useCase.enhancedBash.1": {
+    "ko": "빌드나 테스트를 돌려 두고 다른 일을 이어갈 때",
+    "en": "Starting a build or test run and moving on to other work"
+  },
+  "hub.plugins.useCase.enhancedBash.2": {
+    "ko": "오래 걸리는 명령의 결과를 놓치지 않고 받을 때",
+    "en": "Getting the result of a long command without checking back"
+  },
+  "hub.plugins.useCase.excalidraw.1": {
+    "ko": "구조나 흐름을 그림으로 설명할 때",
+    "en": "Explaining a structure or flow as a diagram"
+  },
+  "hub.plugins.useCase.excalidraw.2": {
+    "ko": "Picky가 그린 다이어그램을 직접 손볼 때",
+    "en": "Adjusting a diagram Picky drew"
+  },
+  "hub.plugins.useCase.generativeUI.1": {
+    "ko": "새 기능의 화면 구성을 빠르게 검토할 때",
+    "en": "Reviewing a screen layout for a new feature quickly"
+  },
+  "hub.plugins.useCase.generativeUI.2": {
+    "ko": "구현 전 인터페이스 초안을 만들 때",
+    "en": "Drafting an interface before implementation"
+  },
+  "hub.plugins.useCase.hairline.1": {
+    "ko": "랜딩 페이지나 빈 화면에 일러스트를 넣을 때",
+    "en": "Adding an illustration to a landing page or empty state"
+  },
+  "hub.plugins.useCase.hairline.2": {
+    "ko": "HTML 보고서나 목업이 밋밋할 때",
+    "en": "Making an HTML report or mockup less plain"
+  },
+  "hub.plugins.useCase.memoryLayer.1": {
+    "ko": "새 대화에서도 프로젝트 규칙을 유지할 때",
+    "en": "Keeping project rules in new conversations"
+  },
+  "hub.plugins.useCase.memoryLayer.2": {
+    "ko": "몇 주 전에 내린 결정을 다시 찾을 때",
+    "en": "Recalling decisions made weeks ago"
+  },
+  "hub.plugins.useCase.picky-documents.1": {
+    "ko": "변경 내용이 보이게 서론을 다듬어 줘.",
+    "en": "Revise the introduction with tracked changes."
+  },
+  "hub.plugins.useCase.picky-documents.2": {
+    "ko": "납품일이 서로 다른 곳에 메모를 달아 줘.",
+    "en": "Add a comment where the delivery dates disagree."
+  },
   "hub.plugins.useCase.picky-pdf.1": {
     "ko": "견적서를 비교하고 금액마다 근거가 있는 쪽을 적어 줘.",
     "en": "Compare these quotes and cite the page for each price."
@@ -7,14 +379,6 @@
   "hub.plugins.useCase.picky-pdf.2": {
     "ko": "보고서 2~4쪽만 PDF로 따로 저장해 줘.",
     "en": "Save pages 2–4 of the report as a separate PDF."
-  },
-  "hub.plugins.useCase.picky-spreadsheets.1": {
-    "ko": "이 CSV 파일들을 합치고 월별 매출 차트를 만들어 줘.",
-    "en": "Combine these CSV files and chart monthly sales."
-  },
-  "hub.plugins.useCase.picky-spreadsheets.2": {
-    "ko": "이 정산표에서 합계가 맞는지 확인해 줘.",
-    "en": "Check the totals in this expense sheet."
   },
   "hub.plugins.useCase.picky-presentations.1": {
     "ko": "이 회의 내용을 팀에 공유할 슬라이드 다섯 장으로 만들어 줘.",
@@ -24,13 +388,13 @@
     "ko": "이 발표 자료에서 날짜를 바꾸고 글자가 겹치는 곳을 찾아 줘.",
     "en": "Update the dates in this deck and check for overlapping text."
   },
-  "hub.plugins.useCase.picky-documents.1": {
-    "ko": "변경 내용이 보이게 서론을 다듬어 줘.",
-    "en": "Revise the introduction with tracked changes."
+  "hub.plugins.useCase.picky-spreadsheets.1": {
+    "ko": "이 CSV 파일들을 합치고 월별 매출 차트를 만들어 줘.",
+    "en": "Combine these CSV files and chart monthly sales."
   },
-  "hub.plugins.useCase.picky-documents.2": {
-    "ko": "납품일이 서로 다른 곳에 메모를 달아 줘.",
-    "en": "Add a comment where the delivery dates disagree."
+  "hub.plugins.useCase.picky-spreadsheets.2": {
+    "ko": "이 정산표에서 합계가 맞는지 확인해 줘.",
+    "en": "Check the totals in this expense sheet."
   },
   "hub.plugins.useCase.picky-template-creator.1": {
     "ko": "이 발표 자료를 팀 회의 양식으로 저장해 줘.",
@@ -48,60 +412,216 @@
     "ko": "매출이나 매장 이름순으로 정렬할 수 있는 차트를 만들어 줘.",
     "en": "Make a chart I can sort by sales or by store."
   },
-  "status.extensions.picky-pdf.title": {
-    "ko": "PDF 도구",
-    "en": "PDF tools"
+  "hub.plugins.useCase.pickyAutoDelivery.1": {
+    "ko": "잘못된 방향으로 가는 피클을 중지 버튼 없이 메시지로 바로 멈추고 싶을 때",
+    "en": "Stopping a Pickle that is going the wrong way without pressing Stop first"
   },
-  "status.extensions.picky-pdf.description": {
-    "ko": "쪽별로 글과 표를 추출하고, 여러 PDF를 합치거나 필요한 쪽만 새 파일로 저장해요.",
-    "en": "Extract text and tables by page, combine files, or save selected pages as a new PDF."
+  "hub.plugins.useCase.pickyAutoDelivery.2": {
+    "ko": "잘못된 브랜치에 푸시하는 것처럼 끝나면 안 되는 단계를 바로 막고 싶을 때",
+    "en": "Stopping a step that must not finish, like a push to the wrong branch"
   },
-  "status.extensions.picky-spreadsheets.title": {
-    "ko": "엑셀과 CSV",
-    "en": "Excel and CSV"
+  "hub.plugins.useCase.pickyCLI.1": {
+    "ko": "하던 일과 별개로 피클을 하나 더 맡길 때",
+    "en": "Starting another Pickle alongside the work in progress"
   },
-  "status.extensions.picky-spreadsheets.description": {
-    "ko": "CSV를 수식과 차트가 담긴 엑셀 파일로 만들고 합계와 수식 오류를 확인해요.",
-    "en": "Turn CSV data into an editable Excel workbook with formulas and charts. Check totals and flag formula errors."
+  "hub.plugins.useCase.pickyCLI.2": {
+    "ko": "스크립트에서 Picky로 메시지를 보낼 때",
+    "en": "Sending Picky a message from a script"
   },
-  "status.extensions.picky-presentations.title": {
-    "ko": "파워포인트 발표 자료",
-    "en": "PowerPoint slides"
+  "hub.plugins.useCase.pickyChrome.1": {
+    "ko": "로그인해야 보이는 페이지를 피클에게 읽게 할 때",
+    "en": "Having a Pickle read pages that need your sign-in"
   },
-  "status.extensions.picky-presentations.description": {
-    "ko": "메모로 편집 가능한 발표 자료를 만들고, 기존 PPTX를 수정한 뒤 배치를 점검해요.",
-    "en": "Create editable slides from notes or update an existing presentation and check its layout."
+  "hub.plugins.useCase.pickyChrome.2": {
+    "ko": "피클에게 열린 탭의 양식 입력을 맡길 때",
+    "en": "Leaving form filling in an open tab to a Pickle"
   },
-  "status.extensions.picky-documents.title": {
-    "ko": "워드 문서",
-    "en": "Word documents"
+  "hub.plugins.useCase.pickyDevice.1": {
+    "ko": "피클에게 앱 입력을 맡겨 두고 다른 일을 할 때",
+    "en": "Leaving app input to a Pickle while you do something else"
+  },
+  "hub.plugins.useCase.pickyDevice.2": {
+    "ko": "피클이 시스템 대화상자까지 넘기며 일을 끝내야 할 때",
+    "en": "Letting a Pickle get past system dialogs to finish the job"
+  },
+  "hub.plugins.useCase.pickyHandoff.1": {
+    "ko": "Pi에서 하던 조사를 넘기고 다른 일을 할 때",
+    "en": "Handing off an investigation from Pi and moving on"
+  },
+  "hub.plugins.useCase.pickyHandoff.2": {
+    "ko": "끝난 작업을 도크에 남겨 둘 때",
+    "en": "Keeping finished work in the dock"
+  },
+  "hub.plugins.useCase.pickyUICustomise.1": {
+    "ko": "도크, 대화, Hub를 원하는 색으로 바꾸고 싶을 때",
+    "en": "Giving the dock, conversations, and Hub colors you like"
+  },
+  "hub.plugins.useCase.pickyUICustomise.2": {
+    "ko": "Picky를 다시 실행하지 않고 새 모습을 바로 보고 싶을 때",
+    "en": "Trying a new look without restarting Picky"
+  },
+  "hub.plugins.useCase.rigorousEngineering.1": {
+    "ko": "원인을 모르는 버그를 재현하고 고칠 때",
+    "en": "Reproducing and fixing a bug whose cause is unknown"
+  },
+  "hub.plugins.useCase.rigorousEngineering.2": {
+    "ko": "동작은 그대로 두고 구조만 정리할 때",
+    "en": "Tidying structure while behavior stays the same"
+  },
+  "hub.plugins.useCase.skillCreator.1": {
+    "ko": "반복하는 작업 방식을 스킬로 만들 때",
+    "en": "Turning a repeated workflow into a skill"
+  },
+  "hub.plugins.useCase.skillCreator.2": {
+    "ko": "스킬 설명과 호출 조건을 다듬을 때",
+    "en": "Refining a skill's description and triggers"
+  },
+  "hub.plugins.useCase.subagent.1": {
+    "ko": "큰 작업을 여러 에이전트에게 나눠 맡길 때",
+    "en": "Splitting a large task among multiple agents"
+  },
+  "hub.plugins.useCase.subagent.2": {
+    "ko": "변경사항에 대해 독립적인 검토를 받을 때",
+    "en": "Getting an independent review of a change"
+  },
+  "hub.plugins.useCase.tmuxTerminal.1": {
+    "ko": "질문에 답해야 진행되는 설치 명령을 실행할 때",
+    "en": "Running setup commands that ask questions"
+  },
+  "hub.plugins.useCase.tmuxTerminal.2": {
+    "ko": "Python·Node REPL에서 값을 확인할 때",
+    "en": "Checking values in a Python or Node REPL"
+  },
+  "hub.plugins.useCase.todoWriteOverlay.1": {
+    "ko": "여러 단계 작업의 진행 상황을 따라갈 때",
+    "en": "Following a multi-step task as it progresses"
+  },
+  "hub.plugins.useCase.todoWriteOverlay.2": {
+    "ko": "에이전트가 다음에 무엇을 할지 확인할 때",
+    "en": "Seeing what the agent plans to do next"
+  },
+  "hub.plugins.useCase.vccKo.1": {
+    "ko": "오래 이어지는 대화에서 압축 비용과 시간을 줄일 때",
+    "en": "Cutting compaction cost and time in long conversations"
+  },
+  "hub.plugins.useCase.vccKo.2": {
+    "ko": "압축 전에 나눈 결정이나 경로를 다시 찾을 때",
+    "en": "Finding decisions or paths from before compaction"
+  },
+  "hub.plugins.useCase.webAccess.1": {
+    "ko": "최신 문서나 릴리스 노트를 찾아 답할 때",
+    "en": "Answering with current docs or release notes"
+  },
+  "hub.plugins.useCase.webAccess.2": {
+    "ko": "링크 속 페이지나 PDF를 요약할 때",
+    "en": "Summarizing a linked page or PDF"
+  },
+  "status.extensions.office.setup": {
+    "ko": "Python 3.11 이상이 필요해요. 처음 사용할 때 PyPI에서 필요한 라이브러리를 내려받아 이 Mac의 스킬별 환경에 설치해요.",
+    "en": "Requires Python 3.11 or later. On first use, the skill downloads its libraries from PyPI into a separate environment on this Mac."
   },
   "status.extensions.picky-documents.description": {
     "ko": "DOCX 문서를 만들고, 수정한 부분에 변경 내용과 검토 의견을 남겨요.",
     "en": "Create DOCX files, revise text with tracked changes, and leave comments for review."
   },
-  "status.extensions.picky-template-creator.title": {
-    "ko": "내 문서 양식",
-    "en": "Reusable templates"
+  "status.extensions.picky-documents.title": {
+    "ko": "워드 문서",
+    "en": "Word documents"
+  },
+  "status.extensions.picky-pdf.description": {
+    "ko": "쪽별로 글과 표를 추출하고, 여러 PDF를 합치거나 필요한 쪽만 새 파일로 저장해요.",
+    "en": "Extract text and tables by page, combine files, or save selected pages as a new PDF."
+  },
+  "status.extensions.picky-pdf.title": {
+    "ko": "PDF 도구",
+    "en": "PDF tools"
+  },
+  "status.extensions.picky-presentations.description": {
+    "ko": "메모로 편집 가능한 발표 자료를 만들고, 기존 PPTX를 수정한 뒤 배치를 점검해요.",
+    "en": "Create editable slides from notes or update an existing presentation and check its layout."
+  },
+  "status.extensions.picky-presentations.title": {
+    "ko": "파워포인트 발표 자료",
+    "en": "PowerPoint slides"
+  },
+  "status.extensions.picky-spreadsheets.description": {
+    "ko": "CSV를 수식과 차트가 담긴 엑셀 파일로 만들고 합계와 수식 오류를 확인해요.",
+    "en": "Turn CSV data into an editable Excel workbook with formulas and charts. Check totals and flag formula errors."
+  },
+  "status.extensions.picky-spreadsheets.title": {
+    "ko": "엑셀과 CSV",
+    "en": "Excel and CSV"
   },
   "status.extensions.picky-template-creator.description": {
     "ko": "워드, 엑셀, 파워포인트, Markdown 파일의 양식을 개인 스킬로 저장해 다음에도 사용해요.",
     "en": "Save the layout of a Word, Excel, PowerPoint, or Markdown file as a personal skill for future reports."
   },
-  "status.extensions.picky-visualize.title": {
-    "ko": "인터랙티브 차트",
-    "en": "Interactive charts"
+  "status.extensions.picky-template-creator.setup": {
+    "ko": "Python 3.11 이상이 필요해요. 저장할 양식의 내용을 먼저 확인하세요. 이 Mac의 Pi 스킬 폴더에 사본이 남아요.",
+    "en": "Requires Python 3.11 or later. Review the template before saving. A copy stays in your Pi skills folder on this Mac."
+  },
+  "status.extensions.picky-template-creator.title": {
+    "ko": "내 문서 양식",
+    "en": "Reusable templates"
   },
   "status.extensions.picky-visualize.description": {
     "ko": "Mac 브라우저에서 여는 HTML 파일로 수치를 비교하고 조건을 바꿔 가며 결과를 확인해요.",
     "en": "Compare values and try different scenarios in an HTML file you open in your Mac browser."
   },
-  "status.extensions.picky-template-creator.setup": {
-    "ko": "Python 3.11 이상이 필요해요. 저장할 양식의 내용을 먼저 확인하세요. 이 Mac의 Pi 스킬 폴더에 사본이 남아요.",
-    "en": "Requires Python 3.11 or later. Review the template before saving. A copy stays in your Pi skills folder on this Mac."
-  },
   "status.extensions.picky-visualize.setup": {
     "ko": "Python 3.11 이상이 필요해요. Mac에서 HTML 파일을 열면 값을 바꿀 수 있어요. 파일에 차트 데이터가 함께 저장돼요.",
     "en": "Requires Python 3.11 or later. Open the HTML file on your Mac to use the controls. The file includes the chart data."
+  },
+  "status.extensions.picky-visualize.title": {
+    "ko": "인터랙티브 차트",
+    "en": "Interactive charts"
+  },
+  "status.extensions.pickyAutoDelivery.description": {
+    "ko": "작업 중인 피클에 메시지를 보내면 Picky가 메시지와 작업 내용을 보고 전달 방식을 골라요. 진행 중인 작업에 지시로 보내거나, 작업을 멈추고 바로 전달해요. 작업이 끝난 뒤에 보내려면 Option-Return을 누르세요.",
+    "en": "When you message a Pickle that is working, Picky reads the message and the work and picks how to deliver it: as guidance for the current task, or by stopping the task and delivering it right away. To send a message after the task ends, press Option-Return."
+  },
+  "status.extensions.pickyAutoDelivery.title": {
+    "ko": "자동 전달",
+    "en": "Auto delivery"
+  },
+  "status.extensions.pickyCLI.description": {
+    "ko": "명령 한 줄로 Picky에 메시지를 보내거나 피클을 만들 수 있어요.",
+    "en": "Send Picky a message or create a Pickle with one command."
+  },
+  "status.extensions.pickyCLI.title": {
+    "ko": "Picky CLI 스킬",
+    "en": "Picky CLI skill"
+  },
+  "status.extensions.pickyChrome.description": {
+    "ko": "%@처럼 피클도 로그인된 Chrome 페이지를 읽고 직접 조작해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 Chrome을 조작하지 않을 앱에 넣으면 거절해요.",
+    "en": "Lets Pickles read and operate pages in your signed-in Chrome the way %@ does. It doesn't ask first, and refuses when Operate apps is off or Chrome is in Apps Picky won't operate."
+  },
+  "status.extensions.pickyChrome.title": {
+    "ko": "Picky Chrome 스킬",
+    "en": "Picky Chrome skill"
+  },
+  "status.extensions.pickyDevice.description": {
+    "ko": "%@처럼 피클도 Mac 앱을 직접 누르고 입력하며 일을 끝까지 처리해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 조작하지 않을 앱에 넣으면 거절해요.",
+    "en": "Lets Pickles click and type in Mac apps the way %@ does, to finish the job. It doesn't ask first, and refuses when Operate apps is off or the app is in Apps Picky won't operate."
+  },
+  "status.extensions.pickyDevice.title": {
+    "ko": "Picky 앱 조작 스킬",
+    "en": "Picky app control skill"
+  },
+  "status.extensions.pickyHandoff.description": {
+    "ko": "Pi에서 하던 대화를 Picky로 넘겨 이어서 맡기고, 끝난 작업은 도크에 남겨 둘 수 있어요.",
+    "en": "Hand a Pi conversation to Picky to keep it going, or pin finished work to the dock."
+  },
+  "status.extensions.pickyHandoff.title": {
+    "ko": "Pi 대화 가져오기 명령",
+    "en": "Pi conversation handoff"
+  },
+  "status.extensions.pickyUICustomise.description": {
+    "ko": "%@처럼 피클도 요청을 받으면 Picky 창의 색을 바꿔요. Picky를 다시 실행하지 않아도 바로 보여요.",
+    "en": "Lets Pickles change the colors of Picky's windows the way %@ does, when you ask. The new colors show right away, without restarting Picky."
+  },
+  "status.extensions.pickyUICustomise.title": {
+    "ko": "Picky 테마 스킬",
+    "en": "Picky theme skill"
   }
 }

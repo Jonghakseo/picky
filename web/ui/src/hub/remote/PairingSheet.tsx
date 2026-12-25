@@ -81,7 +81,7 @@ export function PairingSheet({ current, actions, onClose }: { current: () => { d
     switch (pairing.kind) {
       case "idle": return <>{notice}<HubLoadingRow message={t("settings.remote.pair.creating")} /></>;
       case "waiting": return <>{notice}<Waiting session={pairing.session} settings={settings} data={data} onClose={onClose} /></>;
-      case "approval": return <Approval request={pairing.request} hint={trustHint(pairing.request.ingress, settings)} onDecide={actions.decide} />;
+      case "approval": return <Approval request={pairing.request} hint={trustHint(pairing.request.ingress, settings)} onDecide={(connects) => actions.decide(pairing.request.requestId, connects)} />;
       case "connecting": return <><HubLoadingRow message={t("settings.remote.pair.approval.connecting")} /><HubCaption text={t("settings.remote.pair.approval.connectingHint")} tone="tertiary" /></>;
       case "ended": {
         if (pairing.reason === "paired") return <><HubInlineStatus tone="success" message={pairing.deviceName === undefined ? pairingEndText("paired") : t("settings.remote.pair.paired", pairing.deviceName)} /><footer class="hr-sheet-buttons"><HubButton title={t("common.close")} onPress={onClose} /></footer></>;

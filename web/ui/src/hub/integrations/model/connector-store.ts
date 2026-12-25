@@ -1,5 +1,6 @@
 /** The service cards' state (`PickyHubConnectorsViewModel`). The daemon keeps the connections; this page starts from the last list it saw. */
 import { signal, type ReadonlySignal } from "@preact/signals";
+import type { GmailSetup } from "@src/host/plugin-catalog-protocol";
 import { t } from "../../../i18n";
 import { failureText, settled, type Failure, type Result } from "../../plugins/shared/result";
 import { connectorCard, knownConnectors, statusOf, type ConnectorCard, type ConnectorErrorCode, type ConnectorId, type ConnectorStatus, type GoogleService } from "./connectors";
@@ -7,7 +8,7 @@ import { isNotionServer, type McpServer } from "./mcp";
 
 export interface ConnectorsPort {
   list(): Promise<Result<readonly ConnectorStatus[]>>;
-  /** Answers when the browser sign-in ends: five minutes at most. */
+  /** Answers when the sign-in in the browser, which client-core opens, ends: five minutes at most. */
   connect(id: ConnectorId, services?: readonly GoogleService[]): Promise<Result<void, ConnectorErrorCode>>;
   /** Ends that wait; the `connect` then answers `cancelled`. */
   cancel(id: ConnectorId): void;
@@ -16,13 +17,13 @@ export interface ConnectorsPort {
   setGmailClient(text: string): Promise<Result<{ project?: string }, ConnectorErrorCode>>;
   confirmGmail(isOn: boolean): Promise<Result>;
   listMcpServers(): Promise<Result<readonly McpServer[]>>;
-  /** The new Pickle's id (`startSetupPickle`). */
+  /** The console pages of the manual steps. */
+  gmailSetup(): Promise<Pick<GmailSetup, "pages">>;
+  /** The new Pickle's id, once it has its task. Rejects with words for the user. */
   startGmailPickle(): Promise<string>;
   isPickleWorking(id: string): boolean;
   openPickle(id: string): void;
   openUrl(url: string): void;
-  /** The last list, for the next time the page opens. */
-  remember(connectors: readonly ConnectorStatus[]): void;
 }
 
 export interface ConnectorsState {
@@ -56,8 +57,6 @@ export interface ConnectorsModel {
   notionServer(): Promise<McpServer | undefined>;
   /** The daemon says that a connection may have changed. */
   changed(): void;
-  /** Google's sign-in page, which the app opens. */
-  authUrl(id: ConnectorId, url: string): void;
 }
 
 /** Undefined for a cancel, which is the user's own choice. The daemon's words are English and for the log. */
@@ -93,7 +92,6 @@ export function createConnectors(port: ConnectorsPort, remembered: readonly Conn
     if (own !== turn) return;
     if (!result.ok) return set({ hasLoaded: true, loadError: failureText(result.failure) });
     const connectors = knownConnectors(result.value);
-    port.remember(connectors);
     set({ hasLoaded: true, connectors, ...(statusOf(connectors, "gmail").state === "connected" ? { setupPickle: undefined } : {}) });
   };
   const setConfirmation = (confirmGmail: boolean | undefined): void => set({ connectors: state.peek().connectors.map((status) => (status.id === "gmail" ? { ...status, confirmGmail } : status)) });
@@ -107,10 +105,6 @@ export function createConnectors(port: ConnectorsPort, remembered: readonly Conn
     },
     open: () => { if (!hasAsked) void refresh(); },
     changed: () => { if (hasAsked) void refresh(); },
-    authUrl(id, url) {
-      // Only for a sign-in this page is waiting for.
-      if (state.peek().connecting.includes(id) && /^https:\/\//i.test(url)) port.openUrl(url);
-    },
     async connect(id, services) {
       if (state.peek().connecting.includes(id)) return;
       set({ connecting: [...state.peek().connecting, id] });

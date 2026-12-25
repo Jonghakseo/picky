@@ -1,6 +1,6 @@
 /** Gmail's setup (`PickyHubGmailSetupDialog`): a Pickle does it, or four steps that end with the client's file. */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { onRadioGroupKeyDown } from "../../../use-dialog";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
@@ -24,6 +24,8 @@ export interface GmailDialogProps {
   /** The system's file dialog, in Downloads and for JSON files. Undefined when nothing was chosen. */
   onChooseFile: () => Promise<ClientFile | undefined>;
   onOpenUrl: (url: string) => void;
+  /** The console pages of the steps. */
+  loadSetup: () => Promise<Parameters<typeof manualSteps>[0]>;
 }
 
 function Choice({ onClose, onDelegate, onNext }: { onClose: () => void; onDelegate: () => void; onNext: () => void }): JSX.Element {
@@ -65,8 +67,15 @@ function DropZone({ file, onFile, onChoose }: { file: FileState; onFile: (file: 
   );
 }
 
-function Steps({ onClose, onDelegate, onSubmit, onConnect, onChooseFile, onOpenUrl }: Omit<GmailDialogProps, "startsWithSteps">): JSX.Element {
+function Steps({ onClose, onDelegate, onSubmit, onConnect, onChooseFile, onOpenUrl, loadSetup }: Omit<GmailDialogProps, "startsWithSteps">): JSX.Element {
   const [file, setFile] = useState<FileState>({ kind: "empty" });
+  const [setup, setSetup] = useState<Parameters<typeof manualSteps>[0]>();
+  useEffect(() => {
+    let isGone = false;
+    // Without them the steps still say what to do; only the links stay off.
+    loadSetup().then((loaded) => { if (!isGone) setSetup(loaded); }, () => undefined);
+    return () => { isGone = true; };
+  }, []);
   const submit = async (dropped: ClientFile | undefined): Promise<void> => {
     if (file.kind === "checking") return;
     setFile({ kind: "checking" });
@@ -77,7 +86,7 @@ function Steps({ onClose, onDelegate, onSubmit, onConnect, onChooseFile, onOpenU
     <>
       <HubModalHeader title={t("hub.connectors.gmail.manual.title")} onClose={onClose} />
       <p class="hp-form-intro">{t("hub.connectors.gmail.manual.subtitle")}</p>
-      <ol class="hi-steps">{manualSteps().map(({ title, detail, page }) => <li key={page}><div><strong>{title}</strong><span>{detail}</span></div><SmallLink title={t("hub.connectors.gmail.manual.openConsole")} label={t("hub.connectors.action.accessibility", title, t("hub.connectors.gmail.manual.openConsole"))} icon="arrow.up.right" isLink onPress={() => onOpenUrl(page)} /></li>)}</ol>
+      <ol class="hi-steps">{manualSteps(setup).map(({ title, detail, page }) => <li key={title}><div><strong>{title}</strong><span>{detail}</span></div><SmallLink title={t("hub.connectors.gmail.manual.openConsole")} label={t("hub.connectors.action.accessibility", title, t("hub.connectors.gmail.manual.openConsole"))} icon="arrow.up.right" isLink isEnabled={page !== undefined} onPress={() => { if (page !== undefined) onOpenUrl(page); }} /></li>)}</ol>
       <DropZone file={file} onFile={(dropped) => void submit(dropped)} onChoose={() => void onChooseFile().then((chosen) => { if (chosen) void submit(chosen); })} />
       <div class="hp-dialog-buttons"><SmallLink title={t("hub.connectors.gmail.manual.switchToPickle")} onPress={onDelegate} /><span class="hp-space" /><HubButton title={t("common.cancel")} role="secondary" onPress={onClose} /><HubButton title={t("hub.connectors.gmail.manual.connect")} isEnabled={file.kind === "saved"} onPress={onConnect} /></div>
     </>

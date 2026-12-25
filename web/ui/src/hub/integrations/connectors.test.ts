@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { gmailSetup } from "@src/host/plugins/gmail-setup";
 import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
 import { setLocale, t } from "../../i18n";
 import { DONE } from "../plugins/shared/result";
@@ -10,7 +11,7 @@ import { createConnectors, type ConnectorsPort } from "./model/connector-store";
 import { bytesText, devicePage, githubCard, githubFailureText, remainingText, type GithubUpdate } from "./model/github-card";
 import { createGithub, type GithubPort } from "./model/github-store";
 import { closing, deletionText, isShown, oneLine, styleFailureText, styleProblems } from "./model/github-styles";
-import { manualSteps, readClientFile, setupInstruction, startSetupPickle } from "./model/gmail-setup";
+import { manualSteps, readClientFile } from "./model/gmail-setup";
 
 beforeAll(() => {
   (globalThis as any).__STRINGS__ = hubStrings();
@@ -129,7 +130,7 @@ describe("connecting", () => {
   const world = (remembered?: ConnectorStatus[]) => {
     const port = {
       list: vi.fn(async (): Promise<any> => ({ ok: true, value: [status("notion", { state: "connected" })] })), connect: vi.fn(async (): Promise<any> => DONE), cancel: vi.fn(), disconnect: vi.fn(async (): Promise<any> => DONE), setGmailClient: vi.fn(async (): Promise<any> => ({ ok: true, value: {} })), confirmGmail: vi.fn(async (): Promise<any> => DONE),
-      listMcpServers: vi.fn(async (): Promise<any> => ({ ok: true, value: [] })), startGmailPickle: vi.fn(async () => "p1"), isPickleWorking: () => true, openPickle: vi.fn(), openUrl: vi.fn(), remember: vi.fn(),
+      listMcpServers: vi.fn(async (): Promise<any> => ({ ok: true, value: [] })), gmailSetup: async () => ({ pages: [] }), startGmailPickle: vi.fn(async () => "p1"), isPickleWorking: () => true, openPickle: vi.fn(), openUrl: vi.fn(),
     } satisfies ConnectorsPort;
     return { port, model: createConnectors(port, remembered) };
   };
@@ -141,7 +142,7 @@ describe("connecting", () => {
     model.open();
     model.open();
     await flush();
-    expect([port.list.mock.calls.length, port.remember.mock.calls.length, model.status("notion").state, model.status("google").state]).toEqual([1, 1, "connected", "disconnected"]);
+    expect([port.list.mock.calls.length, model.status("notion").state, model.status("google").state]).toEqual([1, "connected", "disconnected"]);
     expect(world().model.state.value.hasLoaded).toBe(false);
   });
 
@@ -161,23 +162,6 @@ describe("connecting", () => {
     await model.refresh();
     model.changed();
     expect(port.list).toHaveBeenCalledTimes(2);
-  });
-
-  // parity: P09-095
-  it("opens a browser only for a sign-in it started, and only over https", async () => {
-    const { model, port } = world();
-    model.authUrl("google", "https://accounts.google.com/a");
-    let end: (result: any) => void = () => undefined;
-    port.connect.mockImplementation(() => new Promise((resolve) => { end = resolve; }));
-    void model.connect("google", ["calendar"]);
-    model.authUrl("notion", "https://notion.so");
-    model.authUrl("google", "http://accounts.google.com/a");
-    model.authUrl("google", "https://accounts.google.com/a");
-    expect(port.openUrl.mock.calls).toEqual([["https://accounts.google.com/a"]]);
-    end(DONE);
-    await flush();
-    model.authUrl("google", "https://accounts.google.com/a");
-    expect(port.openUrl).toHaveBeenCalledTimes(1);
   });
 
   // parity: P09-096, P09-097
@@ -254,25 +238,12 @@ describe("Gmail's setup", () => {
   });
 
   // parity: P09-116
-  it("has the four console pages of the Mac", () => {
-    const source = readFileSync(path.join(process.cwd(), "../Picky/Hub/Plugins/PickyGmailSetup.swift"), "utf8");
-    expect(manualSteps().map(({ page }) => page)).toEqual([...source.matchAll(/case \.\w+: URL\(string: "([^"]+)"\)/g)].map(([, page]) => page));
-  });
-
-  // parity: P09-114, P11-261
-  it("starts a Pickle with the Mac's instruction once it is listed", async () => {
-    const source = readFileSync(path.join(process.cwd(), "../Picky/Hub/Plugins/PickyGmailSetup.swift"), "utf8");
-    const text = /return """\n([\s\S]*?)\n {8}"""/.exec(source)![1]!.replace(/^ {8}/gm, "").replace("\\(language)", "Korean");
-    expect(setupInstruction("Korean")).toBe(text);
-    let looks = 0;
-    const waits: number[] = [];
-    const steps = { create: async () => "p1", isListed: () => (looks += 1) > 3, send: vi.fn(async () => undefined), open: vi.fn(), wait: async (ms: number) => void waits.push(ms) };
-    expect(await startSetupPickle(steps, "ko")).toBe("p1");
-    expect([waits, steps.send.mock.calls, steps.open.mock.calls]).toEqual([[120, 120, 120], [["p1", text]], [["p1"]]]);
-    let waited = 0;
-    await expect(startSetupPickle({ ...steps, isListed: () => false, wait: async (ms) => { waited += ms; } }, "en")).rejects.toThrow(t("hub.pickleLaunch.error.notProjected"));
-    expect(waited).toBeGreaterThanOrEqual(20_000);
-    expect(waited).toBeLessThan(20_200);
+  it("shows the steps before their console pages are known, and then links each to its own", () => {
+    expect(manualSteps(undefined).map(({ page }) => page)).toEqual([undefined, undefined, undefined, undefined]);
+    const { pages } = gmailSetup("en");
+    const steps = manualSteps({ pages: [...pages].reverse() });
+    expect(steps.map(({ page }) => page)).toEqual(pages.map(({ url }) => url));
+    expect(steps[0]!.title).toBe(t("hub.connectors.gmail.manual.step1.title"));
   });
 });
 

@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
 import { setLocale, t } from "../../i18n";
-import { CURATED } from "./model/catalog";
+import { PLUGIN_CATALOG } from "@src/host/plugins/catalog-data";
 import { canToggle, displayName, firstProblem, folderGroups, installedGroups, isRequired, isRowOn, problemCount, resourceRow, resourceSummary, type InstalledInput } from "./model/installed";
 import type { PluginItem } from "./model/item";
 import { rowCommands, rowStatus, secondLine, type RowContext } from "./model/row-status";
@@ -19,8 +19,13 @@ beforeAll(() => {
 const AGENT = "/h/.pi/agent";
 const resource = (part: Partial<PluginResource> & { name: string }): PluginResource => ({ id: part.name, kind: "extension", origin: "local", scope: "user", source: "auto", path: `${AGENT}/extensions/${part.name}`, baseDir: `${AGENT}/extensions`, enabled: true, skills: [], tools: [], commands: [], events: [], removal: "trash", trashPath: `${AGENT}/extensions/${part.name}`, ...part });
 const pack = (name: string, part: Partial<PluginResource> = {}): PluginResource => resource({ name, packageName: name, origin: "package", source: `npm:${name}`, baseDir: undefined, removal: "package", trashPath: undefined, ...part });
-const item = (id: string, part: Partial<PluginItem> = {}): PluginItem => { const plugin = CURATED.find((other) => other.id === id) ?? { ...CURATED[0]!, id }; return { id, plugin, kind: "extension", title: id, summary: "", isInstalled: true, hasUpdate: false, isBusy: false, conflicts: [], isRetired: false, ...part }; };
-const groups = (part: Partial<InstalledInput>) => installedGroups({ kind: "extension", resources: [], items: [], agentDir: AGENT, query: "", ...part });
+const CURATED = PLUGIN_CATALOG.plugins.filter(({ bundled }) => !bundled);
+const item = (id: string, part: Partial<PluginItem> = {}): PluginItem => {
+  const plugin = (PLUGIN_CATALOG.plugins.find((other) => other.id === id) ?? { ...CURATED[0]!, id }) as PluginItem["plugin"];
+  const hasUpdate = part.hasUpdate === true;
+  return { id, plugin, kind: "extension", title: id, summary: "", isInstalled: true, installedSource: plugin.source, hasUpdate, allowsBulkUpdate: hasUpdate, canInstall: false, canRemove: !plugin.isRequired, canRemoveDuplicates: false, isVisible: true, replacedSources: [], blockingOwners: [], isBusy: false, conflicts: [], ...part };
+};
+const groups = (part: Partial<InstalledInput>) => installedGroups({ kind: "extension", resources: [], items: [], agentDir: AGENT, query: "", subagentSkills: PLUGIN_CATALOG.subagentSkills, ...part });
 const names = (list: ReturnType<typeof installedGroups>) => list.map(({ id, rows }) => [id, rows.map(({ title }) => title)]);
 const subagents: SubagentsState = { enabled: true, roles: [], deletedBuiltins: [] };
 const context = (part: Partial<RowContext> = {}): RowContext => ({ items: [], resources: [], updateSources: [], busyResources: [], resourceErrors: {}, subagents: { isOn: true, isToggling: false }, home: "/h", ...part });
@@ -30,7 +35,7 @@ describe("the groups", () => {
   it("go from the catalog over packages to folders, the agent's own first, in the file manager's order", () => {
     const clipboard = CURATED.find(({ id }) => id === "clipboard")!;
     const list = groups({
-      items: [item("clipboard"), item("picky-handoff", { bundled: { state: "developerOverride", target: "/dev" }, isInstalled: false })], subagents,
+      items: [item("clipboard", { installedSource: `${clipboard.source}@1.0.0` }), item("picky-handoff", { bundled: { name: "picky-handoff", kind: "extension", state: "developerOverride", target: "/dev" }, isInstalled: false })], subagents,
       resources: [
         pack("@ryan_nookpi/pi-extension-clipboard", { source: `${clipboard.source}@1.0.0` }), pack("@acme/tool"), resource({ name: "v10" }), resource({ name: "v9" }), resource({ name: "picky-handoff" }), resource({ name: "far", path: "/a/extensions/far", baseDir: "/a/extensions" }), resource({ name: "only-here", scope: "project" }),
       ],
@@ -85,7 +90,7 @@ describe("a row", () => {
   it("says its state in words", () => {
     expect([
       label(local({ loadError: "boom" })), label(local({ shadowedBy: { name: "x", path: "/y" } })), label(local({ enabled: false, loadError: "boom" })), label(resourceRow(pack("p"), "package"), { updateSources: ["npm:p"] }),
-      label(catalog({ bundled: { state: "legacySymlink" } })), label(local({})),
+      label(catalog({ bundled: { name: "picky-cli", kind: "skill", state: "legacySymlink" } })), label(local({})),
     ]).toEqual(["Failed to load", "Not used", "Off", "Update available", t("status.extensions.badge.legacySymlink"), undefined]);
   });
 
@@ -108,8 +113,7 @@ describe("a row", () => {
   // parity: P09-071
   it("offers in its menu what fits it", () => {
     const commands = (row: Parameters<typeof rowStatus>[0], part?: Partial<RowContext>) => rowCommands(row, rowStatus(row, context(part)));
-    const source = CURATED[8]!.source;
-    expect(commands(catalog({ hasUpdate: true, conflicts: [{ source, kind: "tool", name: "x", ownerPath: "/a", removal: { kind: "trash", path: "/a" } }] }, "clipboard", pack("clip", { loadError: "boom" })))).toEqual(["detail", "update", "duplicates", "reload", "reveal", "remove"]);
+    expect(commands(catalog({ hasUpdate: true, canRemoveDuplicates: true }, "clipboard", pack("clip", { loadError: "boom" })))).toEqual(["detail", "update", "duplicates", "reload", "reveal", "remove"]);
     expect(commands(resourceRow(pack("p"), "package"), { updateSources: ["npm:p"] })).toEqual(["detail", "update", "reveal", "remove"]);
     expect(commands(local({ loadError: "boom" }))).toEqual(["detail", "reload", "reveal", "trash"]);
     expect(commands({ id: "subagents", origin: { kind: "subagents", isOn: true }, title: "", icon: "link" })).toEqual([]);

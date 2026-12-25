@@ -19,6 +19,7 @@ const ALIAS = "@src/";
 const VALUE_MODULES = new Set([
   "domain/pickle-delegation-question",
   "domain/pickle-placeholder-title",
+  "domain/remote-access-rules",
   "domain/session-projection-reducer",
   "remote/constants",
   "remote/room-digest",

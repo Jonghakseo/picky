@@ -5,7 +5,7 @@ import type { TextTone } from "../../components/cards";
 import type { StatusTone } from "../../components/states";
 import { DOT, abbreviated, isInside } from "../shared/text";
 import { displayName, itemOf, matchesItem, type InstalledRow } from "./installed";
-import { allowsPlainUpdate, canRemove, canRemoveDuplicates, messageOf, statusExplanation, statusLabel, statusTone, type PluginItem } from "./item";
+import { messageOf, statusExplanation, statusLabel, statusTone, type PluginItem } from "./item";
 import type { PluginResource } from "./types";
 
 export interface RowMessage {
@@ -110,7 +110,7 @@ export function rowCommands(row: InstalledRow, { hasUpdate }: RowStatus): RowCom
   if (origin.kind === "catalog") {
     const { item } = origin;
     const isCron = item.plugin.isRequired === true;
-    return [...always, allowsPlainUpdate(item) && "update", isCron && "cronJobs", isCron && "cronSetup", canRemoveDuplicates(item) && "duplicates", ...files, canRemove(item) && "remove"].filter((command): command is RowCommand => command !== false);
+    return [...always, item.allowsBulkUpdate && "update", isCron && "cronJobs", isCron && "cronSetup", item.canRemoveDuplicates && "duplicates", ...files, item.canRemove && "remove"].filter((command): command is RowCommand => command !== false);
   }
   const removal = removalOf(row);
   return [...always, hasUpdate && "update", ...files, removal === "package" && "remove", removal === "trash" && "trash"].filter((command): command is RowCommand => command !== false);

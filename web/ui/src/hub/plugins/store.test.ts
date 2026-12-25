@@ -1,12 +1,16 @@
 /** Changes and their results (`PickyHubPluginCatalogTests`, `PickyPluginReloadControllerTests`, `PickyHubSubagentsTests`). */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signal } from "@preact/signals";
+import { PLUGIN_CATALOG } from "@src/host/plugins/catalog-data";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
 import { setLocale, t } from "../../i18n";
 import { packageFailureText } from "./model/failure";
-import { createReloader, needsAttention } from "./model/reload";
+import { reloadProblem, type ReloadState } from "./model/reload";
 import { createPlugins } from "./model/store";
+import { createPluginHost } from "../../../tools/hub-harness/plugin-host";
 import { canSubmit, roleProblem, type SubagentsState } from "./model/subagents";
 import type { PackageResult, PluginResource, PluginsPort } from "./model/types";
+import { notices } from "./model/recommendation";
 import { isShownBy } from "./PluginsPage";
 import { DONE } from "./shared/result";
 
@@ -14,7 +18,6 @@ beforeEach(() => {
   (globalThis as any).__STRINGS__ = hubStrings();
   setLocale("en");
 });
-afterEach(() => { vi.useRealTimers(); });
 
 const flush = async (): Promise<void> => { for (let turn = 0; turn < 30; turn += 1) await Promise.resolve(); };
 const NPM = "npm:@ryan_nookpi/pi-extension-";
@@ -22,24 +25,30 @@ const failed: PackageResult = { ok: false, failure: { kind: "rejected", detail: 
 const refused = { kind: "rejected", detail: "x" } as const;
 
 /** A Host whose package commands wait until the test answers them. */
-function world({ installed = [] as string[], updates = [] as string[] } = {}) {
+function world({ installed = [] as string[], updates = [] as string[], catalog = PLUGIN_CATALOG } = {}) {
   const sent: string[] = [];
   const answers = new Map<string, (result: PackageResult) => void>();
-  let packages = installed.map((name) => NPM + name);
+  const host = createPluginHost({ packages: installed.map((name) => NPM + name) }, catalog);
   const port = {
-    readPackages: vi.fn(async () => ({ packages, manifests: {} })), readBundled: vi.fn(async () => [] as any[]), ensureSubagentSkills: vi.fn(async () => false),
+    host: host.host, refresh: vi.fn(async (): Promise<any> => DONE), setActivity: vi.fn((activity) => host.change({ activity })), ensureSubagentSkills: vi.fn(async () => false),
     runPackage: (operation: string, source: string) => { sent.push(`${operation} ${source.replace(NPM, "")}`); return new Promise<PackageResult>((resolve) => answers.set(source.replace(NPM, ""), resolve)); },
-    checkUpdates: vi.fn(async () => ({ ok: true, value: { sources: updates.map((name) => NPM + name), latestVersions: {} } }) as any), inspectConflicts: vi.fn(async (): Promise<any> => ({ ok: true, value: [] })),
+    checkUpdates: vi.fn(async (): Promise<any> => { host.change({ updates: { sources: updates.map((name) => NPM + name), latestVersions: {} } }); return DONE; }), inspectConflicts: vi.fn(async (): Promise<any> => DONE),
     installBundled: vi.fn(async (): Promise<any> => DONE), removeBundled: vi.fn(async () => DONE), setFeature: vi.fn(async () => DONE), compareSkill: async () => undefined, openSkill: async () => true,
     listResources: vi.fn(async (): Promise<any> => ({ ok: true, value: { resources: [] } })), setResourceEnabled: vi.fn(async (): Promise<any> => DONE), isFolder: async () => true, moveToTrash: vi.fn(async (): Promise<any> => DONE), projectFolders: async () => [],
-    open: () => undefined, reveal: () => undefined, keepRecommendations: vi.fn(), subagents: { load: vi.fn(() => new Promise(() => undefined)), setEnabled: vi.fn() } as any,
+    open: () => undefined, reveal: () => undefined, keepRecommendation: vi.fn((id: string) => host.change({ kept: [id] })), subagents: { load: vi.fn(() => new Promise(() => undefined)), setEnabled: vi.fn() } as any,
   } satisfies PluginsPort;
-  const broadcast = vi.fn(async (_id: string) => 1);
-  const reloader = createReloader({ broadcast });
+  const reload = signal<ReloadState>({ hasPendingChanges: false, isReloading: false, error: null, finished: 0 });
   const clock = { now: 0 };
-  const model = createPlugins(port, reloader, { now: () => clock.now });
-  const answer = async (name: string, result: PackageResult = DONE, next?: string[]): Promise<void> => { if (next) packages = next.map((other) => NPM + other); answers.get(name)!(result); await flush(); };
-  return { port, model, reloader, broadcast, sent, answer, clock, item: (id: string) => model.item(id)! };
+  const model = createPlugins(port, { state: reload, reload: () => undefined }, { now: () => clock.now });
+  /** As client-core does it: what changed on the disk is known before the answer. */
+  const answer = async (name: string, result: PackageResult = DONE, next?: string[]): Promise<void> => {
+    if (next) host.change({ packages: next.map((other) => NPM + other) });
+    const { updates: known } = host.disk();
+    if (known && result.ok) host.change({ updates: { ...known, sources: known.sources.filter((source) => source !== NPM + name) } });
+    answers.get(name)!(result);
+    await flush();
+  };
+  return { port, host, model, reload, sent, answer, clock, item: (id: string) => model.item(id)! };
 }
 const opened = async (options?: Parameters<typeof world>[0]) => { const made = world(options); void made.model.refresh(); await flush(); return made; };
 
@@ -77,15 +86,14 @@ describe("one plugin's change", () => {
     expect([item("clipboard").error, item("cross-agent").success]).toEqual([t("hub.plugins.error.failed.install"), expect.stringMatching(/^Installed/)]);
   });
 
-  // parity: P09-028, P09-032, P10-119
-  it("reaches the conversations by itself, also when it failed half way, but not when nothing changed", async () => {
-    const { model, answer, broadcast, item } = await opened();
+  // parity: P09-032
+  it("shows what a half failed one left behind", async () => {
+    const { model, answer, item } = await opened();
     void model.install("clipboard");
     await answer("clipboard", failed);
-    expect(broadcast).not.toHaveBeenCalled();
     model.retry();
     await answer("clipboard", { ...failed, changed: true } as PackageResult, ["clipboard"]);
-    expect([broadcast.mock.calls.length, item("clipboard").isInstalled, item("clipboard").error]).toEqual([1, true, t("hub.plugins.error.partial")]);
+    expect([item("clipboard").isInstalled, item("clipboard").error]).toEqual([true, t("hub.plugins.error.partial")]);
   });
 
   // parity: P09-029
@@ -102,28 +110,28 @@ describe("one plugin's change", () => {
   });
 
   // parity: P09-034
-  it("shows the set-up of background scheduling as progress and does not touch the conversations", async () => {
-    const { model, answer, broadcast, item } = await opened({ installed: ["cron"] });
+  it("shows the set-up of background scheduling as progress", async () => {
+    const { model, answer, item } = await opened({ installed: ["cron"] });
     void model.setUp("cron");
     expect(item("cron").progress).toBe("Setting up background scheduling\u2026");
     await answer("cron");
-    expect([item("cron").progress, item("cron").success, broadcast.mock.calls.length]).toEqual([undefined, "Cron background scheduling setup verified.", 0]);
+    expect([item("cron").progress, item("cron").success]).toEqual([undefined, "Cron background scheduling setup verified."]);
   });
 
   // parity: P09-031, P10-117
   it("of a feature only sets a setting", async () => {
-    const { model, port, broadcast, item } = world();
-    port.readBundled.mockResolvedValue([{ name: "picky-auto-delivery", kind: "feature", status: { state: "notInstalled" } }]);
+    const { model, port, host, item } = world();
+    host.change({ bundled: [{ name: "picky-auto-delivery", kind: "feature", state: "notInstalled" }] });
     void model.refresh();
     await flush();
     await model.install("picky-auto-delivery");
-    expect([port.setFeature.mock.calls, port.installBundled.mock.calls.length, broadcast.mock.calls.length, item("picky-auto-delivery").success]).toEqual([[["picky-auto-delivery", true]], 0, 0, "Installed Auto delivery."]);
+    expect([port.setFeature.mock.calls, port.installBundled.mock.calls.length, item("picky-auto-delivery").success]).toEqual([[["pickleAgent.autoRoute", true]], 0, "Installed Auto delivery."]);
   });
 
   // parity: P10-115
-  it("of a bundled plugin runs once and applies like any other", async () => {
-    const { model, port, broadcast, item } = world();
-    port.readBundled.mockResolvedValue([{ name: "picky-cli", kind: "skill", status: { state: "notInstalled" } }]);
+  it("of a bundled plugin runs once", async () => {
+    const { model, port, host, item } = world();
+    host.change({ bundled: [{ name: "picky-cli", kind: "skill", state: "notInstalled" }] });
     void model.refresh();
     await flush();
     let answer: (result: any) => void = () => undefined;
@@ -133,22 +141,20 @@ describe("one plugin's change", () => {
     expect([port.installBundled.mock.calls.length, item("picky-cli").isBusy, item("clipboard").isBusy]).toEqual([1, true, false]);
     answer({ ok: false, failure: { kind: "failed", detail: "Disk full" } });
     await flush();
-    expect([item("picky-cli").error, broadcast.mock.calls.length]).toEqual(["Disk full", 0]);
+    expect(item("picky-cli").error).toBe("Disk full");
   });
 
   // parity: P09-052, P09-053, P10-116
   it("replaces an edited skill only as it was reviewed, and never by Update All or Try again", async () => {
-    const { model, port, item } = world();
-    const row = (fingerprint: string | null) => [{ name: "picky-cli", kind: "skill", status: { state: "outdated" }, modifiedSkill: { fingerprint } }];
-    port.readBundled.mockResolvedValue(row("one"));
+    const { model, port, host, item } = world();
+    const edited = (fingerprint: string | null) => host.change({ bundled: [{ name: "picky-cli", kind: "skill", state: "outdated", modifiedSkill: { fingerprint } }] });
+    edited("one");
     void model.refresh();
     await flush();
     const reviewed = item("picky-cli");
     await model.updateAll();
     expect(port.installBundled).not.toHaveBeenCalled();
-    port.readBundled.mockResolvedValue(row("two"));
-    void model.refresh();
-    await flush();
+    edited("two");
     await model.update(reviewed);
     expect(port.installBundled).not.toHaveBeenCalled();
     port.installBundled.mockResolvedValue({ ok: false, failure: { kind: "failed", detail: t("hub.skills.changed") } });
@@ -174,23 +180,21 @@ describe("several plugins", () => {
 
   // parity: P09-039
   it("give way: what is replaced goes first, and a removal that fails installs nothing", async () => {
-    const { model, port, sent, answer } = world({ installed: ["bash-async"] });
     const source = "npm:new";
-    const own = createPlugins(port, createReloader({ broadcast: async () => 0 }), { catalog: [...model.state.value.catalog, { ...model.state.value.catalog[8]!, id: "new", source, checksDuplicates: true, replaces: [`${NPM}bash-async`] }] });
-    port.inspectConflicts.mockResolvedValue({ ok: true, value: [{ source, kind: "tool", name: "bash", ownerPath: "/b", removal: { kind: "package", source: `${NPM}bash-async` } }] });
-    void own.refresh();
+    const taking = { ...PLUGIN_CATALOG.plugins.find(({ id }) => id === "clipboard")!, id: "new", source, checksDuplicates: true, replaces: [`${NPM}bash-async`] };
+    const { model, host, sent, answer, item } = await opened({ installed: ["bash-async"], catalog: { ...PLUGIN_CATALOG, plugins: [...PLUGIN_CATALOG.plugins, taking] } });
+    host.change({ conflicts: [{ source, kind: "tool", name: "bash", ownerPath: "/b", removal: { kind: "package", source: `${NPM}bash-async` } }] });
+    void model.install("new");
     await flush();
-    void own.install("new");
-    await flush();
-    expect([sent, own.item("bash-async")!.isBusy, own.item("new")!.isBusy]).toEqual([["remove bash-async"], true, true]);
+    expect([sent, item("bash-async").isBusy, item("new").isBusy]).toEqual([["remove bash-async"], true, true]);
     await answer("bash-async", failed);
-    expect([sent.length, own.item("bash-async")!.isBusy, own.item("new")!.error]).toEqual([1, false, t("hub.plugins.error.failed.remove")]);
-    void own.install("new");
+    expect([sent.length, item("bash-async").isBusy, item("new").error]).toEqual([1, false, t("hub.plugins.error.failed.remove")]);
+    void model.install("new");
     await flush();
     await answer("bash-async", DONE, []);
     expect(sent.at(-1)).toBe("install npm:new");
     await answer("npm:new");
-    expect(own.item("new")!.success).toBe(t("hub.plugins.feedback.replaced", own.item("new")!.title));
+    expect(item("new").success).toBe(t("hub.plugins.feedback.replaced", item("new").title));
   });
 
   // parity: P09-043, P09-044
@@ -209,7 +213,8 @@ describe("several plugins", () => {
   it("remember what the user keeps", async () => {
     const { model, port } = await opened({ installed: ["auto-name"] });
     model.keepUsing("auto-name-builtin-v1");
-    expect([port.keepRecommendations.mock.calls, model.state.value.kept.has("auto-name-builtin-v1")]).toEqual([[[["auto-name-builtin-v1"]]], true]);
+    model.keepUsing("auto-name-builtin-v1");
+    expect([port.keepRecommendation.mock.calls[0], notices(model.state.value.host, model.items.value).map(({ isKept }) => isKept)]).toEqual([["auto-name-builtin-v1"], [true]]);
   });
 });
 
@@ -226,39 +231,15 @@ describe("looking things up", () => {
     expect(port.checkUpdates).toHaveBeenCalledTimes(2);
     clock.now += 600_000;
     await visit();
-    expect([port.checkUpdates.mock.calls.length, port.readPackages.mock.calls.length, port.inspectConflicts.mock.calls.length, port.ensureSubagentSkills.mock.calls.length, port.subagents.load.mock.calls.length]).toEqual([3, 4, 4, 4, 4]);
-  });
-
-  // parity: P09-036
-  it("asks about duplicates only where the daemon can tell, and the newest answer counts", async () => {
-    const { model, port, item } = world();
-    const waiting: ((result: any) => void)[] = [];
-    port.inspectConflicts.mockImplementation(() => new Promise((resolve) => waiting.push(resolve)));
-    void model.refresh();
-    void model.refresh();
-    await flush();
-    const [sources] = port.inspectConflicts.mock.calls[0] as unknown as [string[]];
-    expect([sources.includes(`${NPM}web-access`), sources.includes(`${NPM}clipboard`)]).toEqual([true, false]);
-    const found = (ownerPath: string) => ({ ok: true, value: [{ source: `${NPM}web-access`, kind: "tool", name: "x", ownerPath }] });
-    waiting[1]!(found("/new"));
-    waiting[0]!(found("/old"));
-    await flush();
-    expect(item("web-access").conflicts[0]!.ownerPath).toBe("/new");
-    void model.refresh();
-    await flush();
-    waiting[2]!({ ok: false, failure: { kind: "timedOut" } });
-    await flush();
-    expect(item("web-access").conflicts).toHaveLength(1);
+    expect([port.checkUpdates.mock.calls.length, port.refresh.mock.calls.length, port.inspectConflicts.mock.calls.length, port.ensureSubagentSkills.mock.calls.length, port.subagents.load.mock.calls.length]).toEqual([3, 4, 4, 4, 4]);
   });
 
   // parity: P09-081
   it("lists again after the conversations reloaded, and shows only the last of two answers", async () => {
-    const { model, port, reloader } = await opened();
+    const { model, port, reload } = await opened();
     const waiting: ((result: any) => void)[] = [];
     port.listResources.mockImplementation(() => new Promise((resolve) => waiting.push(resolve)));
-    reloader.noteChanged();
-    await flush();
-    reloader.receive({ type: "pluginsReloaded", failedCount: 0 });
+    reload.value = { ...reload.value, finished: 1 };
     void model.refreshList();
     expect(waiting).toHaveLength(2);
     waiting[1]!({ ok: true, value: { agentDir: "/new", resources: [] } });
@@ -288,12 +269,12 @@ describe("a resource", () => {
 
   // parity: P09-064
   it("is switched for Picky and Pi, and one that is gone says so", async () => {
-    const { model, port, broadcast } = await listed();
+    const { model, port } = await listed();
     await model.setEnabled(notify, false);
-    expect([port.setResourceEnabled.mock.calls, broadcast.mock.calls.length, port.listResources.mock.calls.length]).toEqual([[["extension", "n", false]], 1, 2]);
+    expect([port.setResourceEnabled.mock.calls, port.listResources.mock.calls.length]).toEqual([[["extension", "n", false]], 2]);
     port.setResourceEnabled.mockResolvedValue({ ok: false, failure: { kind: "rejected", code: "notFound", detail: "x" } });
     await model.setEnabled(notify, false);
-    expect([model.state.value.resourceErrors.n, broadcast.mock.calls.length]).toEqual([t("hub.plugins.installed.error.notFound"), 1]);
+    expect(model.state.value.resourceErrors.n).toBe(t("hub.plugins.installed.error.notFound"));
   });
 
   // parity: P11-273
@@ -320,102 +301,26 @@ describe("a resource", () => {
   });
 });
 
-describe("applying changes", () => {
-  const reload = () => {
-    let deliver: (count: number) => void = () => undefined;
-    let refuse: (error: Error) => void = () => undefined;
-    const broadcast = vi.fn((_id: string) => new Promise<number>((resolve, reject) => { [deliver, refuse] = [resolve, reject]; }));
-    let id = 0;
-    const reloader = createReloader({ broadcast }, () => `id-${++id}`);
-    return { reloader, broadcast, deliver: async (count: number) => { deliver(count); await flush(); }, refuse: async (text: string) => { refuse(new Error(text)); await flush(); }, answer: (part: object = {}) => reloader.receive({ type: "pluginsReloaded", requestId: `id-${id}`, failedCount: 0, ...part }) };
-  };
-
-  // parity: P10-121
-  it("is done when every daemon that got it answered, early answers included", async () => {
-    const { reloader, deliver, answer } = reload();
-    reloader.noteChanged();
-    answer();
-    expect(reloader.state.value.isReloading).toBe(true);
-    answer({ requestId: "another" });
-    await deliver(2);
-    expect(reloader.state.value.isReloading).toBe(true);
-    answer();
-    expect(reloader.state.value).toMatchObject({ isReloading: false, hasPendingChanges: false, finished: 1 });
-    void reloader.reload();
-    await deliver(0);
-    expect(reloader.state.value.finished).toBe(2);
-  });
-
-  // parity: P10-120
-  it("follows a change made meanwhile with exactly one more", async () => {
-    const { reloader, broadcast, deliver, answer } = reload();
-    reloader.noteChanged();
-    reloader.noteChanged();
-    reloader.noteChanged();
-    await deliver(1);
-    answer();
-    expect(broadcast).toHaveBeenCalledTimes(2);
-    await deliver(1);
-    answer();
-    expect([broadcast.mock.calls.length, reloader.state.value.hasPendingChanges]).toEqual([2, false]);
-  });
-
-  // parity: P10-122, P09-033
-  it("shows only what went wrong", async () => {
-    vi.useFakeTimers();
-    const { reloader, broadcast, deliver, refuse, answer } = reload();
-    reloader.noteChanged();
-    expect(needsAttention(reloader.state.value)).toBe(false);
-    await deliver(1);
-    vi.advanceTimersByTime(60_000);
-    expect([needsAttention(reloader.state.value), reloader.state.value.error]).toEqual([true, t("status.extensions.reload.error.timeout")]);
-    void reloader.reload();
-    await deliver(1);
-    answer({ failedCount: 1 });
-    expect([needsAttention(reloader.state.value), reloader.state.value.error, broadcast.mock.calls.length]).toEqual([true, "Some conversations are still using the previous plugins.", 2]);
-    void reloader.reload();
-    await refuse("no socket");
-    expect(reloader.state.value.error).toBe("no socket");
-    void reloader.reload();
-    reloader.receive({ type: "error", commandId: "other", message: "x" });
-    expect(reloader.state.value.isReloading).toBe(true);
-    reloader.receive({ type: "disconnected" });
-    expect(reloader.state.value.error).toBe(t("status.extensions.reload.error.disconnected"));
-  });
-
-  // parity: P10-123
-  it("is tried again when the daemon is back, but not when a conversation failed", async () => {
-    const { reloader, broadcast, deliver, answer } = reload();
-    reloader.noteChanged();
-    reloader.receive({ type: "disconnected" });
-    reloader.receive({ type: "connected" });
-    expect(broadcast).toHaveBeenCalledTimes(2);
-    await deliver(1);
-    answer({ failedCount: 1 });
-    reloader.receive({ type: "connected" });
-    expect(broadcast).toHaveBeenCalledTimes(2);
-  });
-
-  // parity: P10-119
-  it("starts with a change of mcp.json, whoever made it", () => {
-    const { reloader, broadcast } = reload();
-    reloader.receive({ type: "mcpServersChanged" });
-    expect(broadcast).toHaveBeenCalledTimes(1);
-  });
+// parity: P10-122, P09-033
+it("says that the conversations miss a change only once nothing is under way", () => {
+  const missing: ReloadState = { hasPendingChanges: true, isReloading: false, error: { code: "timeout" }, finished: 0 };
+  expect([reloadProblem(missing), reloadProblem({ ...missing, error: { code: "sessions" } }), reloadProblem({ ...missing, error: { code: "disconnected" } }), reloadProblem({ ...missing, error: { code: "refused", message: "no socket" } })])
+    .toEqual([t("status.extensions.reload.error.timeout"), "Some conversations are still using the previous plugins.", t("status.extensions.reload.error.disconnected"), "no socket"]);
+  expect([reloadProblem({ ...missing, isReloading: true }), reloadProblem({ ...missing, hasPendingChanges: false }), reloadProblem({ ...missing, error: null })]).toEqual([undefined, undefined, undefined]);
 });
 
 describe("subagents", () => {
   const state: SubagentsState = { enabled: true, roles: [], deletedBuiltins: [] };
 
   // parity: P12-235
-  it("are switched by the daemon, and only then applied to the conversations", async () => {
-    const { model, port, broadcast } = await opened();
+  it("are switched by the daemon", async () => {
+    const { model, port } = await opened();
     port.subagents.setEnabled.mockResolvedValueOnce({ ok: false, failure: refused });
     await model.subagents.setEnabled(false);
-    expect([model.subagents.view.value.toggleProblem, broadcast.mock.calls.length]).toEqual([t("hub.subagents.error.toggle"), 0]);
+    expect(model.subagents.view.value.toggleProblem).toBe(t("hub.subagents.error.toggle"));
     port.subagents.setEnabled.mockResolvedValueOnce({ ok: true, value: { ...state, enabled: false } });
     await model.subagents.setEnabled(false);
-    expect([model.subagents.view.value.state?.enabled, broadcast.mock.calls.length]).toEqual([false, 1]);
+    expect(model.subagents.view.value.state?.enabled).toBe(false);
   });
 
   // parity: P12-231, P12-236

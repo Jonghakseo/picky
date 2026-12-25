@@ -7,18 +7,16 @@ import { confirm } from "../components/modal";
 import { HubColumn, HubEmptyState, HubInlineStatus, HubPageHeader } from "../components/states";
 import { HubChip, HubChips } from "../components/toggles";
 import type { HubPageProps } from "../shell/registry";
-import { CATEGORY_KEY } from "./model/catalog";
 import { displayName, firstProblem, folderGroups, installedGroups, itemOf, problemCount, type InstalledGroup } from "./model/installed";
 import { recommendedCards, recommendedCategories, type PluginItem } from "./model/item";
 import { notices } from "./model/recommendation";
-import { needsAttention } from "./model/reload";
+import { reloadProblem } from "./model/reload";
 import type { Feedback, PluginsState } from "./model/state";
 import type { PluginsModel } from "./model/store";
 import type { PluginResource } from "./model/types";
 import { updatesCard } from "./model/updates";
 import { CardGrid, CountHeading, LineCard, SearchField } from "./shared/parts";
 import { abbreviated, counted, countText, lastComponent } from "./shared/text";
-import { addPluginStrings } from "./strings";
 import type { PageActions } from "./view/context";
 import { FolderList, InstalledList } from "./view/InstalledList";
 import { NoticeCard } from "./view/NoticeCard";
@@ -27,8 +25,6 @@ import { PluginDialog } from "./view/PluginDialog";
 import { ResourceDialog } from "./view/ResourceDialog";
 import { RolesDialog } from "./view/RolesDialog";
 import { UpdatesCard } from "./view/UpdatesCard";
-
-addPluginStrings();
 
 const WIDTH = { detail: 540, removal: 390, package: 420, roles: 560 } as const;
 
@@ -85,7 +81,7 @@ function FeedbackLine({ model, state, visible }: { model: PluginsModel; state: P
 function Recommended({ cards, items, state, actions }: { cards: readonly PluginItem[]; items: readonly PluginItem[]; state: PluginsState; actions: PageActions }): JSX.Element {
   const { model } = actions;
   const isSkills = state.kind === "skill";
-  const categories = recommendedCategories(items, state.kind);
+  const categories = recommendedCategories(items, state.kind, state.host.catalog?.categories ?? []);
   return (
     <section class="hp-section hp-recommended">
       <CountHeading title={isSkills ? t("hub.plugins.recommended.skills") : t("hub.plugins.recommended.extensions")} {...(cards.length > 0 ? { count: countText(cards.length) } : {})} />
@@ -94,7 +90,7 @@ function Recommended({ cards, items, state, actions }: { cards: readonly PluginI
           {categories.length > 1 && (
             <HubChips label={t("hub.plugins.category.label")}>
               <HubChip title={t("hub.plugins.category.all")} isSelected={state.category === undefined} onPress={() => model.selectCategory(undefined)} />
-              {categories.map((category) => <HubChip key={category} title={t(CATEGORY_KEY[category])} isSelected={state.category === category} onPress={() => model.selectCategory(category)} />)}
+              {categories.map((category) => <HubChip key={category.id} title={t(category.title)} isSelected={state.category === category.id} onPress={() => model.selectCategory(category.id)} />)}
             </HubChips>
           )}
           <CardGrid>{cards.map((item) => <PluginCard key={item.id} item={item} actions={actions} />)}</CardGrid>
@@ -144,23 +140,23 @@ export function PluginsPage({ isActive, navigator, model }: PluginsPageProps): J
   const items = model.items.value;
   const { kind, category, query, listing } = state;
   // The last plugin of a category was installed: its chip is gone, and so is the filter.
-  const hasCategory = category === undefined || recommendedCategories(items, kind).includes(category);
+  const hasCategory = category === undefined || recommendedCategories(items, kind, state.host.catalog?.categories ?? []).some(({ id }) => id === category);
   useEffect(() => { if (!hasCategory) model.selectCategory(undefined); }, [hasCategory]);
 
   const isSearching = query.trim() !== "";
   const cards = recommendedCards(items, { kind, query, ...(category ? { category } : {}) });
-  const installed = { kind, items, resources: listing.resources, agentDir: listing.agentDir, subagents: model.subagents.view.value.state };
+  const installed = { kind, items, resources: listing.resources, agentDir: listing.agentDir, subagents: model.subagents.view.value.state, subagentSkills: state.host.catalog?.subagentSkills ?? [] };
   const groups = installedGroups({ ...installed, query });
   const total = installedGroups({ ...installed, query: "" }).reduce((sum, { rows }) => sum + rows.length, 0);
   const folder = folderGroups(kind, listing.folder, query, model.home);
   const updates = updatesCard({ items, updated: state.updated, isFirstCheck: state.isCheckingUpdates && !state.hasCheckedUpdates, ...(state.bulk ? { bulk: state.bulk } : {}) });
-  const advice = notices(items, state.kept);
-  const reload = model.reloader.state.value;
+  const advice = notices(state.host, items).filter(({ isKept }) => !isKept);
+  const problem = reloadProblem(model.reloader.state.value);
   const visible = [...cards, ...groups.filter(({ id }) => isSearching || !state.collapsed.has(id)).flatMap(({ rows }) => rows.flatMap((row) => itemOf(row) ?? []))];
   return (
     <HubColumn>
       <HubPageHeader title={t("hub.nav.plugins")} subtitle={t("hub.page.plugins.subtitle")} />
-      {needsAttention(reload) && <div class="hp-apply"><HubInlineStatus tone="error" message={t("hub.plugins.apply.failed", reload.error!)} action={{ title: t("hub.plugins.reload.retry"), onPress: () => void model.reloader.reload() }} /></div>}
+      {problem !== undefined && <div class="hp-apply"><HubInlineStatus tone="error" message={t("hub.plugins.apply.failed", problem)} action={{ title: t("hub.plugins.reload.retry"), onPress: model.reloader.reload }} /></div>}
       {advice.length > 0 && <div class="hp-block hp-notices">{advice.map((notice) => <NoticeCard key={notice.recommendation.id} notice={notice} actions={actions} />)}</div>}
       {updates && <div class="hp-block"><UpdatesCard updates={updates} model={model} /></div>}
       <div class="hp-tabs"><HubChips><HubChip title={t("hub.plugins.section.extensions")} isSelected={kind === "extension"} onPress={() => model.selectKind("extension")} /><HubChip title={t("hub.plugins.section.skills")} isSelected={kind === "skill"} onPress={() => model.selectKind("skill")} /></HubChips></div>

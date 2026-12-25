@@ -50,7 +50,7 @@ export default (check) => {
     await page.press("$('#hub-remote-pair')");
     await page.until("the sheet stands still", "document.querySelector('.hr-qr')?.getBoundingClientRect().width === 176");
     assert.deepEqual(await page.evaluate("[asked('pairing.start').length, $('.hr-code strong').textContent, box('.hr-qr').width, css('.hr-qr', 'background-color'), $('.hr-countdown time').textContent.length]"), [1, "ABCD-2345", 176, "rgb(255, 255, 255)", 4]);
-    await set(page, "{ pairing: { kind: 'approval', request: { deviceName: 'Phone', browser: 'Safari', ip: '100.1.2.3', ingress: 'cloudflare', confirmCode: '42', isContested: true } } }");
+    await set(page, "{ pairing: { kind: 'approval', request: { requestId: 'request-1', deviceName: 'Phone', browser: 'Safari', ip: '100.1.2.3', ingress: 'cloudflare', confirmCode: '42', isContested: true } } }");
     assert.deepEqual(await page.evaluate("[$('.hr-question').textContent, $('.hr-number strong').textContent, Boolean($('.hb-dialog .hb-inline'))]"), ["Connect this device?", "42", true]);
     // A Return pressed by habit lets nobody in.
     await page.evaluate("$('.hb-dialog').focus()");
@@ -58,7 +58,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("asked('pairing.decide')"), []);
     await page.press(dialogButton("Connect"));
     await page.settle();
-    assert.deepEqual(await page.evaluate("[asked('pairing.decide'), remote.value.pairing.kind]"), [[[true]], "connecting"]);
+    assert.deepEqual(await page.evaluate("[asked('pairing.decide'), remote.value.pairing.kind]"), [[["request-1", true]], "connecting"]);
     await set(page, "{ pairing: { kind: 'waiting', session: { code: 'WXYZ6789', expiresAt: Date.now() + 1000 } }, pairingNotice: 'rejected' }");
     assert.deepEqual(await page.evaluate("[$('.hr-code strong').textContent, document.querySelectorAll('.hb-dialog .hb-inline').length]"), ["WXYZ-6789", 2]);
     await page.key("Escape");
@@ -96,7 +96,7 @@ export default (check) => {
     await page.type("nonsense");
     await page.key("Enter", { text: "\r" });
     await page.settle();
-    assert.deepEqual(await page.evaluate("[asked('telegram.saveToken').length, document.body.textContent.includes(\"That isn't a bot token.\")]"), [0, true]);
+    assert.deepEqual(await page.evaluate("[asked('telegram.saveToken').length, document.body.textContent.includes(\"That isn't a bot token.\")]"), [1, true]);
     await page.evaluate("document.activeElement.select()");
     await page.type(`123456789:${"A".repeat(35)}`);
     await page.press(button("Bot token", "Save"));

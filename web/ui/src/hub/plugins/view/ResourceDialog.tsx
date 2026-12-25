@@ -32,7 +32,7 @@ export function ResourceDialog({ opened, actions, onClose }: { opened: PluginRes
   const context = rowContext(model, state, model.subagents.view.value);
   // As the list has it now: a switch or a reload shows here too.
   const resource = context.resources.find(({ id, kind }) => id === opened.id && kind === opened.kind) ?? opened;
-  const row = resourceRow(resource, originOf(resource));
+  const row = resourceRow(resource, originOf(resource, state.host.catalog?.subagentSkills ?? []));
   const status = rowStatus(row, context);
   const added = provides(resource);
   const removal = removalOf(row);
@@ -58,7 +58,7 @@ export function ResourceDialog({ opened, actions, onClose }: { opened: PluginRes
           {status.hasUpdate && <HubButton title={t("hub.plugins.card.update")} role="secondary" isBusy={status.isBusy} onPress={() => { const item = model.item(resource.id); if (item) void model.update(item); }} />}
           {removal === "package" && <HubButton title={t("hub.plugins.card.remove")} role="danger" isEnabled={!status.isBusy} onPress={() => actions.askRemovePackage(resource)} />}
           {removal === "trash" && <HubButton title={t("hub.plugins.installed.action.trash")} role="danger" isEnabled={!status.isBusy} onPress={() => actions.askTrash(resource)} />}
-          {hasFailed && <HubButton title={t("hub.plugins.installed.action.reload")} onPress={() => model.reloader.noteChanged()} />}
+          {hasFailed && <HubButton title={t("hub.plugins.installed.action.reload")} onPress={() => model.reloader.reload()} />}
         </span>
       </HubFitRow>
     </div>

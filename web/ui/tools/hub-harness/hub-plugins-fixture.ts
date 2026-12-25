@@ -14,16 +14,17 @@ import { createMcp, type McpPort } from "../../src/hub/integrations/model/mcp-st
 import type { CleanupChange, CleanupState } from "../../src/hub/memory/model/cleanup";
 import type { MemoryEntry, MemorySnapshot } from "../../src/hub/memory/model/presentation";
 import { createMemory, type CleanupAnswer, type MemoryPort } from "../../src/hub/memory/model/store";
-import { CURATED, type CatalogPlugin } from "../../src/hub/plugins/model/catalog";
-import { compareSkill } from "../../src/hub/plugins/model/comparison";
-import { createReloader } from "../../src/hub/plugins/model/reload";
-import type { PackageFiles } from "../../src/hub/plugins/model/source";
+import type { PluginCatalog } from "../../src/hub/plugins/model/catalog";
+import type { PluginReloader, ReloadState } from "../../src/hub/plugins/model/reload";
 import { createPlugins } from "../../src/hub/plugins/model/store";
 import type { SubagentsState } from "../../src/hub/plugins/model/subagents";
-import type { BundledRow, PackageConflict, PluginResource, PluginsPort } from "../../src/hub/plugins/model/types";
+import type { PluginResource, PluginsPort } from "../../src/hub/plugins/model/types";
 import type { Failure } from "../../src/hub/plugins/shared/result";
-import { addStrings } from "../../src/i18n";
+import { addStrings, currentLocale } from "../../src/i18n";
+import { gmailSetup } from "@src/host/plugins/gmail-setup";
+import { PLUGIN_CATALOG } from "@src/host/plugins/catalog-data";
 import { recorded } from "./fixture";
+import { createPluginHost } from "./plugin-host";
 
 const query = new URLSearchParams(location.search);
 const scene = query.get("state") ?? "gallery";
@@ -46,7 +47,7 @@ const done = (name: string, run: () => void = () => undefined): Promise<any> => 
 // MARK: Plugins
 
 /** Not in the catalog any more, but in the Mac's gallery. */
-const DIFF_REVIEW: CatalogPlugin = { id: "diff-review", source: "npm:@ryan_nookpi/pi-extension-diff-review", command: "/diff-review", category: "development", icon: "arrow.left.arrow.right.square", title: "gallery.diffReview.title", description: "gallery.diffReview.description", useCases: ["gallery.diffReview.use1", "gallery.diffReview.use2"] };
+const DIFF_REVIEW: PluginCatalog["plugins"][number] = { id: "diff-review", kind: "extension", provider: "@ryan_nookpi", source: "npm:@ryan_nookpi/pi-extension-diff-review", command: "/diff-review", category: "development", icon: "arrow.left.arrow.right.square", title: "gallery.diffReview.title", description: "gallery.diffReview.description", useCases: ["gallery.diffReview.use1", "gallery.diffReview.use2"] };
 addStrings({
   "gallery.diffReview.title": { ko: "Diff \ub9ac\ubdf0", en: "Diff review" },
   "gallery.diffReview.description": { ko: "\ubc14\ub010 \ucf54\ub4dc\ub97c \ub9ac\ubdf0 \ucc3d\uc5d0\uc11c \ud55c\ub208\uc5d0 \ubcf4\uace0, \uc904\ub9c8\ub2e4 \ub0a8\uae34 \ucf54\uba58\ud2b8\ub97c \uadf8\ub300\ub85c \uc218\uc815 \uc694\uccad\uc73c\ub85c \ubcf4\ub0bc \uc218 \uc788\uc5b4\uc694.", en: "See your code changes in one review window and send line comments straight back as change requests." },
@@ -58,14 +59,20 @@ const resource = (part: Partial<PluginResource> & Pick<PluginResource, "id" | "n
 const packaged = (name: string, part: Partial<PluginResource>): PluginResource => resource({ id: `package:npm:${name}`, origin: "package", source: `npm:${name}`, name, packageName: name, path: `${AGENT}/npm/node_modules/${name}`, removal: "package", ...part });
 const folder = (kind: "extension" | "skill", name: string, part: Partial<PluginResource> = {}): PluginResource => { const base = `${AGENT}/${kind}s`; return resource({ id: `local:${base}/${name}`, kind, name, path: `${base}/${name}`, baseDir: base, removal: "trash", trashPath: `${base}/${name}`, ...(kind === "skill" ? { skills: [name] } : {}), ...part }); };
 
-const text = (value: string): Uint8Array => new TextEncoder().encode(value);
-const shipped = "---\nname: picky-cli\n---\n# Picky CLI\n\nOne\nTwo\nThree\nFour\nFive\nSix\n";
+const usesGalleryCatalog = !isFull && scene !== "recommend" && scene !== "ready";
+const NPM = "npm:@ryan_nookpi/pi-";
+export const pluginHost = createPluginHost({
+  packages: isFull ? [`${NPM}extension-diff-review`, `${NPM}extension-cron`, `${NPM}extension-generative-ui`, "npm:@acme/pi-extension-open-pr"] : scene === "recommend" || scene === "ready" ? [`${NPM}extension-generative-ui`, ...(scene === "ready" ? [`${NPM}skill-excalidraw`] : [])] : [`${NPM}extension-diff-review`],
+  versions: { [`${NPM}extension-diff-review`]: "1.2.3" },
+  bundled: isFull ? [
+    { name: "picky-handoff", kind: "extension", state: "outdated" }, { name: "picky-cli", kind: "skill", state: "outdated", modifiedSkill: { fingerprint: "v1" } },
+    { name: "picky-pdf", kind: "skill", state: "notInstalled" }, { name: "picky-auto-delivery", kind: "feature", state: "installed" },
+  ] : scene === "bundled" ? [{ name: "picky-handoff", kind: "extension", state: "outdated" }, { name: "picky-cli", kind: "skill", state: "notInstalled" }] : [],
+  language: currentLocale(),
+}, isFull || usesGalleryCatalog ? { ...PLUGIN_CATALOG, plugins: [...PLUGIN_CATALOG.plugins.filter(({ bundled }) => bundled), DIFF_REVIEW, ...PLUGIN_CATALOG.plugins.filter(({ id, bundled }) => !bundled && (isFull || id === "delayed-action" || id === "cron"))] } : PLUGIN_CATALOG);
+const UPDATES = { sources: isFull ? ["npm:@acme/pi-extension-open-pr"] : [], latestVersions: { "npm:@acme/pi-extension-open-pr": "0.3.0" } as Record<string, string> };
 
 export const plugins = {
-  files: { packages: isFull ? ["npm:@ryan_nookpi/pi-extension-diff-review", "npm:@ryan_nookpi/pi-extension-cron", "npm:@ryan_nookpi/pi-extension-generative-ui", "npm:@acme/pi-extension-open-pr"] : scene === "recommend" || scene === "ready" ? ["npm:@ryan_nookpi/pi-extension-generative-ui", ...(scene === "ready" ? ["npm:@ryan_nookpi/pi-skill-excalidraw"] : [])] : ["npm:@ryan_nookpi/pi-extension-diff-review"], manifests: scene === "recommend" || scene === "ready" ? {} : { "@ryan_nookpi/pi-extension-diff-review": { name: "@ryan_nookpi/pi-extension-diff-review", version: "1.2.3" } } } as PackageFiles,
-  bundled: (isFull || scene === "bundled" ? [{ name: "picky-handoff", kind: "extension", status: { state: "outdated" } }, { name: "picky-cli", kind: "skill", status: { state: isFull ? "outdated" : "notInstalled" }, ...(isFull ? { modifiedSkill: { fingerprint: "v1" } } : {}) }, ...(isFull ? [{ name: "picky-pdf", kind: "skill", status: { state: "notInstalled" } }, { name: "picky-auto-delivery", kind: "feature", status: { state: "installed" } }] : [])] : []) as BundledRow[],
-  updates: { sources: isFull ? ["npm:@acme/pi-extension-open-pr"] : [], latestVersions: { "npm:@acme/pi-extension-open-pr": "0.3.0" } } as { sources: string[]; latestVersions: Record<string, string> },
-  conflicts: [] as PackageConflict[],
   resources: [
     packaged("@ryan_nookpi/pi-extension-diff-review", { version: "1.2.3", commands: ["diff-review"] }),
     packaged("@acme/pi-extension-open-pr", { version: "0.2.4", description: "Open the current branch pull request in your browser.", commands: ["open-pr"] }),
@@ -84,43 +91,46 @@ export const plugins = {
 };
 
 const identity = (source: string): string => source.replace(/(?<=.)@[^@/]*$/, "");
-const reloads = signal(0);
-export const reloader = createReloader({ broadcast: async (id) => {
-  reloads.value += 1;
-  if (failures["plugins.reload"]) throw new Error("detail" in failures["plugins.reload"] ? failures["plugins.reload"].detail : "gone");
-  setTimeout(() => reloader.receive({ type: "pluginsReloaded", requestId: id, failedCount: 0 }), 0);
-  return 1;
-} });
+const reload = signal<ReloadState>({ hasPendingChanges: false, isReloading: false, error: null, finished: 0 });
+/** client-core applies each change by itself; it fails when `failures["plugins.reload"]` says so. */
+const applied = (): void => {
+  const failure = failures["plugins.reload"];
+  reload.value = failure ? { ...reload.peek(), hasPendingChanges: true, error: { code: "refused", message: "detail" in failure ? failure.detail : "gone" } } : { hasPendingChanges: false, isReloading: false, error: null, finished: reload.peek().finished + 1 };
+};
+export const reloader: PluginReloader = { state: reload, reload: applied };
+const setBundled = (name: string, state: "installed" | "notInstalled"): void => pluginHost.change({ bundled: pluginHost.disk().bundled.map((row) => (row.name === name ? { name, kind: row.kind, state } : row)) });
 const roles = (change: (state: SubagentsState) => SubagentsState) => async (): Promise<any> => answer("plugins.subagents", () => (plugins.subagents = change(plugins.subagents!)));
 
-const pluginsPort: PluginsPort = {
-  readPackages: async () => plugins.files, readBundled: async () => plugins.bundled, ensureSubagentSkills: async () => false,
+const pluginsPort: Omit<PluginsPort, "host"> = {
+  refresh: async () => { pluginHost.change({}); return { ok: true, value: undefined }; }, setActivity: (activity) => pluginHost.change({ activity }), ensureSubagentSkills: async () => false,
   runPackage: (operation, source) => answer("plugins.runPackage", () => {
-    const { packages, manifests } = plugins.files;
-    const others = packages.filter((entry) => identity(typeof entry === "string" ? entry : entry.source) !== identity(source));
-    if (operation === "remove") { plugins.files = { packages: others, manifests }; plugins.resources = plugins.resources.filter((item) => identity(item.source) !== identity(source)); }
-    if (operation === "install") plugins.files = { packages: [...others, source], manifests };
-    if (operation === "update") { plugins.updates = { ...plugins.updates, sources: plugins.updates.sources.filter((other) => other !== source) }; plugins.resources = plugins.resources.map((item) => (item.source === source ? { ...item, version: plugins.updates.latestVersions[source] } : item)); }
+    const { packages, updates } = pluginHost.disk();
+    const others = packages.filter((entry) => identity(entry) !== identity(source));
+    if (operation === "remove") { pluginHost.change({ packages: others }); plugins.resources = plugins.resources.filter((item) => identity(item.source) !== identity(source)); }
+    if (operation === "install") pluginHost.change({ packages: [...others, source] });
+    if (operation === "update") { if (updates) pluginHost.change({ updates: { ...updates, sources: updates.sources.filter((other) => other !== source) } }); plugins.resources = plugins.resources.map((item) => (item.source === source ? { ...item, version: UPDATES.latestVersions[source] } : item)); }
+    applied();
   }),
   // The gallery's Mac never got an answer; its bundled pictures are from after one.
-  checkUpdates: () => (isFull || scene === "bundled" ? answer("plugins.checkUpdates", () => plugins.updates) : never), inspectConflicts: () => answer("plugins.inspectConflicts", () => plugins.conflicts),
-  installBundled: (name) => done("plugins.installBundled", () => { plugins.bundled = plugins.bundled.map((row) => (row.name === name ? { name, kind: row.kind, status: { state: "installed" } } : row)); }),
-  removeBundled: (name) => done("plugins.removeBundled", () => { plugins.bundled = plugins.bundled.map((row) => (row.name === name ? { ...row, status: { state: "notInstalled" } } : row)); }),
-  setFeature: (name, isOn) => done("plugins.setFeature", () => { plugins.bundled = plugins.bundled.map((row) => (row.name === name ? { ...row, status: { state: isOn ? "installed" : "notInstalled" } } : row)); }),
-  compareSkill: async () => compareSkill(new Map([["SKILL.md", text(shipped.replace("Five", "My own five"))], ["notes.bin", new Uint8Array([0, 1])]]), new Map([["SKILL.md", text(shipped)]])), openSkill: async () => !failures["plugins.openSkill"],
+  checkUpdates: () => (isFull || scene === "bundled" ? answer("plugins.checkUpdates", () => pluginHost.change({ updates: UPDATES })) : never), inspectConflicts: () => done("plugins.inspectConflicts"),
+  installBundled: (name) => done("plugins.installBundled", () => { setBundled(name, "installed"); applied(); }), removeBundled: (name) => done("plugins.removeBundled", () => { setBundled(name, "notInstalled"); applied(); }),
+  setFeature: (setting, isOn) => done("plugins.setFeature", () => setBundled(PLUGIN_CATALOG.plugins.find((plugin) => plugin.setting === setting)!.id, isOn ? "installed" : "notInstalled")),
+  compareSkill: async () => ({
+    canOpen: true,
+    changes: [{ path: "SKILL.md", lines: [{ mark: "gap", text: "" }, { mark: "same", text: "Three" }, { mark: "same", text: "Four" }, { mark: "removed", text: "My own five" }, { mark: "added", text: "Five" }, { mark: "same", text: "Six" }, { mark: "same", text: "" }] }, { path: "notes.bin" }],
+  }), openSkill: async () => !failures["plugins.openSkill"],
   listResources: (path) => answer("plugins.listResources", () => ({ agentDir: AGENT, resources: plugins.resources, ...(path ? { folder: { path, resources: plugins.folderResources[path] ?? [] } } : {}) })),
-  setResourceEnabled: (_, id, enabled) => done("plugins.setResourceEnabled", () => { plugins.resources = plugins.resources.map((item) => (item.id === id ? { ...item, enabled } : item)); }),
-  isFolder: async () => true, moveToTrash: (path) => done("plugins.moveToTrash", () => { plugins.resources = plugins.resources.filter(({ trashPath }) => trashPath !== path); }),
-  projectFolders: async () => plugins.folders, open: () => undefined, reveal: () => undefined, keepRecommendations: () => undefined,
+  setResourceEnabled: (_, id, enabled) => done("plugins.setResourceEnabled", () => { plugins.resources = plugins.resources.map((item) => (item.id === id ? { ...item, enabled } : item)); applied(); }),
+  isFolder: async () => true, moveToTrash: (path) => done("plugins.moveToTrash", () => { plugins.resources = plugins.resources.filter(({ trashPath }) => trashPath !== path); applied(); }),
+  projectFolders: async () => plugins.folders, open: () => undefined, reveal: () => undefined, keepRecommendation: (id) => pluginHost.change({ kept: [...pluginHost.disk().kept, id] }),
   subagents: {
-    load: async () => (plugins.subagents ? { ok: true, value: plugins.subagents } : never), setEnabled: (enabled) => roles((state) => ({ ...state, enabled }))(),
+    load: async () => (plugins.subagents ? { ok: true, value: plugins.subagents } : never), setEnabled: async (enabled) => { const result = await roles((state) => ({ ...state, enabled }))(); if (result.ok) applied(); return result; },
     save: ({ name, originalName, description = "", tier, prompt }) => roles((state) => { const old = state.roles.find((role) => role.name === (originalName ?? name)); const next = { name, description: old?.builtin ? old.description : description, tier, prompt, builtin: old?.builtin ?? false, modified: old?.builtin ?? false, usedBySkills: old?.usedBySkills ?? [] }; return { ...state, roles: old ? state.roles.map((role) => (role === old ? next : role)) : [...state.roles, next] }; })(),
     remove: (name) => roles((state) => { const role = state.roles.find((other) => other.name === name)!; return { ...state, roles: state.roles.filter((other) => other !== role), deletedBuiltins: role.builtin ? [...state.deletedBuiltins, role] : state.deletedBuiltins }; })(),
     restore: (name) => roles((state) => { const back = state.deletedBuiltins.find((role) => role.name === name); return { ...state, deletedBuiltins: state.deletedBuiltins.filter((role) => role !== back), roles: back ? [...state.roles, { ...back, tier: "powerful", prompt: "You argue.", builtin: true, modified: false }] : state.roles.map((role) => (role.name === name ? { ...role, modified: false } : role)) }; })(),
   },
 };
-const usesGalleryCatalog = scene !== "recommend" && scene !== "ready";
-export const pluginsModel = createPlugins(recorded(pluginsPort, "plugins."), reloader, { home: isFull ? HOME : undefined, catalog: isFull ? [DIFF_REVIEW, ...CURATED] : usesGalleryCatalog ? [DIFF_REVIEW, ...CURATED.filter(({ id }) => id === "delayed-action" || id === "cron")] : CURATED });
+export const pluginsModel = createPlugins({ ...recorded(pluginsPort, "plugins."), host: pluginHost.host }, reloader, isFull ? { home: HOME } : {});
 
 // MARK: Integrations
 
@@ -143,7 +153,7 @@ const announce = (): void => void setTimeout(() => mcpModel.changed(), 0);
 const connectorsPort: ConnectorsPort = {
   list: () => (isFull ? answer("connectors.list", () => integrations.connectors) : never), connect: () => done("connectors.connect"), cancel: () => { failures["connectors.connect"] = { kind: "rejected", code: "cancelled", detail: "" }; hold.release(); }, disconnect: () => done("connectors.disconnect"),
   setGmailClient: () => answer("connectors.setGmailClient", () => ({ project: "picky-gmail" })), confirmGmail: () => done("connectors.confirmGmail"), listMcpServers: () => answer("connectors.listMcpServers", () => integrations.servers),
-  startGmailPickle: async () => "pickle-1", isPickleWorking: () => true, openPickle: () => undefined, openUrl: () => undefined, remember: () => undefined,
+  gmailSetup: async () => gmailSetup("en"), startGmailPickle: async () => "pickle-1", isPickleWorking: () => true, openPickle: () => undefined, openUrl: () => undefined,
 };
 export const connectorsModel = createConnectors(recorded(connectorsPort, "connectors."), isFull ? [] : integrations.connectors);
 

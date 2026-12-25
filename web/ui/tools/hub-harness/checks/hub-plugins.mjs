@@ -103,7 +103,7 @@ export default (check) => {
     assert.equal(await page.evaluate(pair), "above");
     await page.press(button("Keep using"));
     await page.settle();
-    assert.deepEqual(await page.evaluate("[document.querySelectorAll('.hp-notice').length, asked('plugins.keepRecommendations')]"), [0, [[["generative-ui-to-excalidraw-v1"]]]]);
+    assert.deepEqual(await page.evaluate("[document.querySelectorAll('.hp-notice').length, asked('plugins.keepRecommendation')]"), [0, [["generative-ui-to-excalidraw-v1"]]]);
     await page.evaluate("host.pluginsModel.clearFilters()");
     await page.settle();
     await choose(page, "generative-ui", "View details");
@@ -164,7 +164,7 @@ export default (check) => {
   // parity: P09-054
   check("plugins: a skill that cannot be verified has no buttons", PLUGINS, async (page) => {
     await ready(page);
-    await page.evaluate("host.plugins.bundled = host.plugins.bundled.map((row) => row.name === 'picky-cli' ? { ...row, modifiedSkill: { fingerprint: null } } : row); host.pluginsModel.refresh()");
+    await page.evaluate("host.pluginHost.change({ bundled: host.pluginHost.disk().bundled.map((row) => row.name === 'picky-cli' ? { ...row, modifiedSkill: { fingerprint: null } } : row) })");
     await page.until("the row says so", `/Update paused/.test(${update("picky-cli")}.textContent)`);
     assert.equal(await page.evaluate(`${update("picky-cli")}.querySelectorAll('button').length`), 0);
   });
@@ -290,7 +290,7 @@ export default (check) => {
     await page.evaluate("host.failures['plugins.listResources'] = { kind: 'failed', detail: 'boom' }; host.pluginsModel.refreshList()");
     await page.until("it says so", "document.querySelector('.hp-section > .hb-inline-error')");
     assert.match(await text(page, "document.querySelector('.hp-section > .hb-inline-error')"), /^Couldn't load the installed list\./);
-    await page.evaluate("delete host.failures['plugins.listResources']; host.plugins.resources = []; host.plugins.files = { packages: [], manifests: {} }; host.plugins.bundled = []");
+    await page.evaluate("delete host.failures['plugins.listResources']; host.plugins.resources = []; host.pluginHost.change({ packages: [], bundled: [] })");
     await page.press(button("Skills"));
     await page.press("document.querySelector('.hp-section > .hb-inline-error button')");
     await page.evaluate("host.pluginsModel.refresh()");

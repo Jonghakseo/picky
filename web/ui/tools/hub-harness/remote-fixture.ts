@@ -1,5 +1,6 @@
 /** The Remote access page's gateway, on fixture data: the values of the Mac's render gallery. */
 import { signal } from "@preact/signals";
+import { isPlausibleBotToken } from "@src/host/remote-access/telegram-text";
 import type { ActivityEntry, RemoteActions, RemoteData } from "../../src/hub/remote/types";
 import { recorded } from "./fixture";
 import { answers, change, settings } from "./settings-fixture";
@@ -28,11 +29,16 @@ export const remoteActions = recorded<RemoteActions>({
   quickTunnel: { restart: () => undefined, recheck: () => undefined, dismissChange: () => changeRemote({ quickTunnel: { ...remote.value!.quickTunnel, addressChanged: false } }) },
   releaseLock: () => changeRemote({ isReleasing: true }),
   revokeDevice: (id) => changeRemote({ devices: remote.value!.devices.filter((device) => device.id !== id) }),
-  pairing: { start: () => changeRemote({ pairing: { kind: "waiting", session: { code: "ABCD2345", expiresAt: Date.now() + 300_000 } } }), decide: (connects) => changeRemote({ pairing: connects ? { kind: "connecting" } : { kind: "idle" } }), close: () => changeRemote({ pairing: { kind: "idle" } }) },
+  pairing: { start: () => changeRemote({ pairing: { kind: "waiting", session: { code: "ABCD2345", expiresAt: Date.now() + 300_000 } } }), decide: (_requestId, connects) => changeRemote({ pairing: connects ? { kind: "connecting" } : { kind: "idle" } }), close: () => changeRemote({ pairing: { kind: "idle" } }) },
   telegram: {
-    saveToken: async () => { const ok = !answers.refusedSecrets.includes("TELEGRAM_BOT_TOKEN"); if (ok) telegram({ hasToken: true }); return ok; },
+    saveToken: async (token) => {
+      if (!isPlausibleBotToken(token)) return "invalid";
+      if (answers.refusedSecrets.includes("TELEGRAM_BOT_TOKEN")) return "notSaved";
+      telegram({ hasToken: true });
+      return "saved";
+    },
     removeToken: () => telegram({ hasToken: false }), requestLink: () => telegram({ ownerLink: { url: "https://t.me/picky_bot?start=abc", expiresAt: Date.now() + 600_000 } }), openLink: () => undefined,
-    approve: () => true, dismissApproval: () => undefined, disconnectOwner: () => undefined,
+    approve: async () => true, dismissApproval: () => undefined, disconnectOwner: () => undefined,
     answerConfirmation: () => { const { confirmation: _, ...rest } = remote.value!.telegram; changeRemote({ telegram: rest }); },
   },
   activity: { reload: () => undefined, loadMore: () => undefined, filter: (deviceFilter) => { const { deviceFilter: _, ...activity } = remote.value!.activity; changeRemote({ activity: { ...activity, ...(deviceFilter === undefined ? {} : { deviceFilter }) } }); } },

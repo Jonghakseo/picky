@@ -145,6 +145,61 @@ struct QuickInputDoubleTapDetectorTests {
         #expect(detector.firstPressAtForTesting == nil)
     }
 
+    /// Reported from a game: Control+Q, then Control again within the window, opened Quick Input.
+    @Test
+    func keyPressedWhileControlIsHeldAfterTheGuardWindowDropsTheFirstTap() async {
+        let detector = QuickInputDoubleTapDetector()
+        let collector = EventCollector(detector: detector)
+        let base = Date(timeIntervalSince1970: 5_100)
+
+        controlDown(detector, at: base)
+        detector.forceCommitPendingPressForTesting(at: base.addingTimeInterval(QuickInputDoubleTapDetector.pttGuardWindow))
+        keyDown(detector, keyCode: 12, flags: .control) // Q at 100 ms, Control still held
+        controlUp(detector, at: base.addingTimeInterval(0.15))
+
+        controlDown(detector, at: base.addingTimeInterval(0.26))
+        detector.forceCommitPendingPressForTesting(at: base.addingTimeInterval(0.34))
+
+        #expect(collector.events.isEmpty)
+    }
+
+    @Test
+    func keyPressedBetweenTwoControlTapsDropsTheFirstTap() async {
+        let detector = QuickInputDoubleTapDetector()
+        let collector = EventCollector(detector: detector)
+        let base = Date(timeIntervalSince1970: 5_200)
+
+        controlDown(detector, at: base)
+        detector.forceCommitPendingPressForTesting(at: base.addingTimeInterval(QuickInputDoubleTapDetector.pttGuardWindow))
+        controlUp(detector, at: base.addingTimeInterval(0.09))
+        keyDown(detector, keyCode: 12, flags: [])
+
+        controlDown(detector, at: base.addingTimeInterval(0.25))
+        detector.forceCommitPendingPressForTesting(at: base.addingTimeInterval(0.33))
+
+        #expect(collector.events.isEmpty)
+        // The later press starts a new double tap.
+        #expect(detector.firstPressAtForTesting == base.addingTimeInterval(0.25))
+    }
+
+    @Test
+    func otherModifierTappedBetweenTwoControlTapsDropsTheFirstTap() async {
+        let detector = QuickInputDoubleTapDetector()
+        let collector = EventCollector(detector: detector)
+        let base = Date(timeIntervalSince1970: 5_300)
+
+        controlDown(detector, at: base)
+        detector.forceCommitPendingPressForTesting(at: base.addingTimeInterval(QuickInputDoubleTapDetector.pttGuardWindow))
+        controlUp(detector, at: base.addingTimeInterval(0.09))
+        detector.handleFlagsChanged(keyCode: 56, flags: [.shift]) // left Shift down
+        detector.handleFlagsChanged(keyCode: 56, flags: [])
+
+        controlDown(detector, at: base.addingTimeInterval(0.25))
+        detector.forceCommitPendingPressForTesting(at: base.addingTimeInterval(0.33))
+
+        #expect(collector.events.isEmpty)
+    }
+
     @Test
     func leftAndRightControlBothCount() async {
         let detector = QuickInputDoubleTapDetector()
@@ -193,6 +248,10 @@ struct QuickInputDoubleTapDetectorTests {
             flags: [.control],
             now: now
         )
+    }
+
+    private func keyDown(_ detector: QuickInputDoubleTapDetector, keyCode: UInt16, flags: NSEvent.ModifierFlags) {
+        detector.handleGlobalEvent(eventType: .keyDown, keyCode: keyCode, modifierFlagsRawValue: UInt64(flags.rawValue))
     }
 
     private func controlUp(_ detector: QuickInputDoubleTapDetector, at now: Date) {

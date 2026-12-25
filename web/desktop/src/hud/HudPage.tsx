@@ -288,6 +288,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     openHub("inbox", { itemId: mail.itemId });
     void source.command("inbox.dismissArrival", { itemId: mail.itemId });
   };
+  const dismissMail = (): void => { if (mail) void source.command("inbox.dismissArrival", { itemId: mail.itemId }); };
   const meetings = useMeetings({
     source, display: shell.display, fixedNow: recorded?.now, isMinimized: minimized, failed, openHub, openUrl,
     openPickle: (id) => { 
@@ -442,7 +443,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
               openColorMenu: (id, at) => setPopup({ kind: "color", id, at }),
               openNew: (at, group) => setPopup({ kind: "new", group, at }),
               openArchive: (at) => setPopup({ kind: "archive", at }),
-              snoozeAlarm: () => { if (alarm) snooze(alarm.id); }, dismissAlarm: () => { if (alarm) dismissAlarm(alarm.id); }, openMail, openMeeting: meetings.open, pressMeeting: meetings.press,
+              snoozeAlarm: () => { if (alarm) snooze(alarm.id); }, dismissAlarm: () => { if (alarm) dismissAlarm(alarm.id); }, openMail, dismissMail, openMeeting: meetings.open, pressMeeting: meetings.press,
             }}
           />
         </div>

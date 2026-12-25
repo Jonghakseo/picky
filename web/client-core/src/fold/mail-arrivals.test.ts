@@ -24,12 +24,23 @@ it("shows the newest for eight seconds from its own arrival, with the ones befor
   vi.advanceTimersByTime(7_000);
   mail.add(item("b"));
   vi.advanceTimersByTime(7_999);
-  expect(ids()).toEqual(["a", "b"]);
+  expect([ids(), mail.others]).toEqual([["a", "b"], 1]);
   vi.advanceTimersByTime(1);
   expect([ids(), changes]).toEqual([[], 3]);
   // The next one counts from nothing.
   mail.add(item("c"));
-  expect(ids()).toEqual(["c"]);
+  expect([ids(), mail.others]).toEqual([["c"], 0]);
+});
+
+// parity: P22-206
+it("counts every arrival, also of an item that came before and of more than it keeps", () => {
+  mail.add(item("a"));
+  mail.add(item("a"));
+  expect([ids(), mail.others]).toEqual([["a"], 1]);
+  for (let index = 0; index < 23; index += 1) mail.add(item(`n${index}`));
+  expect([ids().at(-1), mail.others]).toEqual(["n22", 24]);
+  mail.clear();
+  expect(mail.others).toBe(0);
 });
 
 // parity: P22-207
@@ -50,7 +61,6 @@ it("stays while the pointer is over it on some display, and then for the full ti
   expect(ids()).toEqual([]);
 });
 
-// parity: P22-208
 it("goes as a whole when it is opened or closed, and forgets the pointer", () => {
   mail.add(item("a"));
   mail.add(item("b"));

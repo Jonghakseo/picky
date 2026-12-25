@@ -35,7 +35,7 @@ export class NoticeBoards {
   private alarms: Alarm[] = [];
   /** Alarms with a button's command on its way. */
   private readonly acting = new Set<string>();
-  private inbox: Omit<InboxState, "arrivals"> = { loaded: false, newCount: 0 };
+  private inbox: Omit<InboxState, "arrivals" | "otherArrivals"> = { loaded: false, newCount: 0 };
   readonly arrivals = new MailArrivals(() => this.handlers.onChanged("inbox"));
   private vaultNotices: VaultNotice[] = [];
   private readonly vaultTimers = new Map<string, NodeJS.Timeout>();
@@ -52,7 +52,7 @@ export class NoticeBoards {
   state(topic: BoardTopic): AlarmsState | InboxState | VaultState | GithubState {
     switch (topic) {
       case "alarms": return { alarms: this.alarms };
-      case "inbox": return { ...this.inbox, arrivals: this.arrivals.list };
+      case "inbox": return { ...this.inbox, arrivals: this.arrivals.list, otherArrivals: this.arrivals.others };
       case "vault": return { notices: this.vaultNotices };
       case "github": return this.github();
     }

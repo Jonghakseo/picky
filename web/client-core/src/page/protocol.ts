@@ -480,6 +480,8 @@ export interface InboxState {
   arrivals: InboxItemSummary[];
 }
 
+  /** How many came before the newest one while the row was up, also those that `arrivals` has no room for. */
+  otherArrivals: number;
 export interface VaultState {
   /**
    * Each waits until its `firesAt`, then the credential is used. The page that shows one says so at once with

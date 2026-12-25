@@ -17,7 +17,7 @@ import { ExpansionState, presetAfterDrag, previewTarget, scrollFades, type Previ
 import { entryId, groupWithId, horizontalNotchLength, listLength, notchShoulder, projectDock, railLayout, railSize, scrollTargetId, shortcutSessionIds, visibleMemberIds, withPlaceholders, type DockEntry, type DockProjection } from "./layout";
 import type { Anchor, DockActions, DockModel } from "./model";
 import { scrollAxisTo, slideFrom } from "./motion";
-import { AlarmButtons, AlarmGlyph, AlarmRow, MailGlyph, MailRow, MeetingButtons, MeetingGlyph, meetingLabel, MeetingRow, MeetingWords, type NoticeActions } from "./Notices";
+import { AlarmButtons, AlarmGlyph, AlarmRow, MailDismiss, MailGlyph, MailRow, MeetingButtons, MeetingGlyph, meetingLabel, MeetingRow, MeetingWords, type NoticeActions } from "./Notices";
 import { AddButton, EmptyGroupRow, GroupHeader, PickleRow, WorktreeRow, accentStyle } from "./Rows";
 import { groupColorName, groupName, pickleName, statusText } from "./text";
 
@@ -335,6 +335,7 @@ function HorizontalNotices({ model, actions }: { model: DockModel; actions: Noti
       {model.mail ? (
         <>
           <button type="button" class="dock-notice-cell" data-control data-target="mail" title={model.mail.title} aria-label={t("inbox.dock.accessibility", model.mail.title)} onClick={() => actions.openMail()}><MailGlyph mail={model.mail} side={side} /></button>
+          <MailDismiss actions={actions} />
           <span class="dock-separator" />
         </>
       ) : null}

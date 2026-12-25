@@ -152,7 +152,7 @@ describe("notices on a shell", () => {
   it("counts new mail and keeps the arrivals until one is opened", async () => {
     const { host, page } = await attached();
     page.client.subscribe("inbox", () => {});
-    expect(state(page, "inbox")).toEqual({ loaded: false, newCount: 0, arrivals: [] });
+    expect(state(page, "inbox")).toEqual({ loaded: false, newCount: 0, arrivals: [], otherArrivals: 0 });
     host.broadcast({ type: "inboxSnapshot", revision: 1, items: [{ id: "i1", state: "new" }, { id: "i2", state: "done" }], usage: {} });
     for (const id of ["i1", "i3", "i1"]) host.broadcast({ type: "inboxItemArrived", item: { id, title: id, state: "new", source: { kind: "cli" } } });
     await until("they arrived", () => state(page, "inbox").arrivals.map(({ id }) => id).join() === "i3,i1");

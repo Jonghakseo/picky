@@ -9,6 +9,8 @@ export const ARRIVAL_SHOWN_MS = 8_000;
 
 export class MailArrivals {
   private items: InboxItemSummary[] = [];
+  /** Every arrival counts, also one of an item that came before. */
+  others = 0;
   /** The displays whose row the pointer is over. */
   private readonly hovered = new Set<string>();
   private timer?: NodeJS.Timeout;
@@ -21,6 +23,7 @@ export class MailArrivals {
   }
 
   add(item: InboxItemSummary): void {
+    this.others = this.items.length === 0 ? 0 : this.others + 1;
     this.items = [...this.items.filter(({ id }) => id !== item.id), item].slice(-MAX_ARRIVALS);
     this.count();
     this.onChanged();
@@ -39,6 +42,7 @@ export class MailArrivals {
     this.hovered.clear();
     if (this.items.length === 0) return;
     this.items = [];
+    this.others = 0;
     this.onChanged();
   }
 

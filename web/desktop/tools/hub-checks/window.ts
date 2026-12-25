@@ -92,7 +92,7 @@ export const checks: HubCheck[] = [
     await hub.open();
     await hub.set("connection", HOST);
     await hub.settings();
-    await hub.set("inbox", { loaded: true, newCount: 2, arrivals: [] });
+    await hub.set("inbox", { loaded: true, newCount: 2, arrivals: [], otherArrivals: 0 });
     await page.until("two new", "document.querySelector('#hub-nav-inbox .hb-nav-count')?.textContent === '2'");
     await page.evaluate("__hub.source.answer = () => ({ ok: true, value: null })");
     await page.click("#hub-dock");

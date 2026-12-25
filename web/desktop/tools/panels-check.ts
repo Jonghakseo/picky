@@ -601,6 +601,34 @@ try {
       await page.evaluate("[...document.querySelectorAll('[data-corner=alarm] button')].at(-1).click()");
       same(await sent(page, "alarm.dismiss"), [{ alarmId: "al1" }]);
     }],
+    ["the notice for new mail is held over its cell and its name beside a horizontal dock, and is dismissed without opening the inbox", async (page) => {
+      // parity: P22-207, P22-208
+      await start(page, "notices");
+      const hovers = async (): Promise<boolean[]> => (await sent(page, "arrival.hover") as Array<{ isOver: boolean }>).map(({ isOver }) => isOver);
+      const dismiss = async (): Promise<void> => {
+        same(await page.evaluate("(() => { const node = document.querySelector('.dock-mail-dismiss'); const { width, height } = node.getBoundingClientRect(); return [node.textContent, node.tabIndex, width, height]; })()"), ["Dismiss", -1, 1, 1]);
+        await page.evaluate("document.querySelector('.dock-mail-dismiss').click()");
+      };
+      await dismiss();
+      same([await sent(page, "inbox.dismissArrival"), await sent(page, "shell.openWindow")], [[{ itemId: "i2" }], []]);
+      await page.evaluate("__picky.store.update({ position: { side: 'bottom', anchorPercent: 50 } })");
+      const cell = ".dock-notice-cell[data-target=mail]";
+      await page.until("the cell", has(cell));
+      await page.move(await page.centre(cell));
+      await page.until("held over the cell", "__picky.source.sent.filter(({ name }) => name === 'arrival.hover').length === 1");
+      const name = ".dock-name-notice.is-button:not(.is-meeting)";
+      await page.until("its name", has(name));
+      // The rail grows for it.
+      await pause(1_000);
+      await page.move(await page.centre(name));
+      await page.until("the pointer is on the name", `document.querySelector("${name}").hasAttribute("data-hover")`);
+      await pause(1_000);
+      same((await hovers()).at(-1), true);
+      await page.move({ x: 5, y: 5 });
+      await page.until("let go", "__picky.source.sent.filter(({ name }) => name === 'arrival.hover').at(-1).args.isOver === false");
+      await dismiss();
+      same([(await sent(page, "inbox.dismissArrival")).length, await sent(page, "shell.openWindow")], [2, []]);
+    }],
     ["the meeting's row opens its card beside the dock, which keeps an open dock open", async (page) => {
       // parity: P04-016, P04-143, P08-127, P08-131, P08-128, P05-031
       await start(page, "notices");

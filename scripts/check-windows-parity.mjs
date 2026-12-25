@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Checks contracts/windows-parity/ledger.jsonl, the `// parity:` comments that cite its rows, and differences.jsonl, the rows Windows
-// meets in another way or not at all. Fails on a malformed line, a duplicate or unknown id, and a row that is both cited and a difference.
+// Checks contracts/windows-parity/ledger.jsonl, the `// parity:` comments that cite its rows, differences.jsonl, the rows Windows
+// meets in another way or not at all, and audit.jsonl, what a reader other than the author found each citation to prove. Fails on a
+// malformed line, a duplicate or unknown id, and a row that is both cited and a difference.
 //
 //   node scripts/check-windows-parity.mjs                         the check, after its self-test, and the counts per chunk
 //   node scripts/check-windows-parity.mjs --uncited [chunk]       the open rows: neither cited nor a difference
 //   node scripts/check-windows-parity.mjs --differences [chunk]   the differences: id, status, package, the Mac, Windows, the reason
+//   node scripts/check-windows-parity.mjs --unproven [chunk]      the cited rows an audit did not find proven: id, finding, what is missing
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ledgerPath = path.join(root, "contracts/windows-parity/ledger.jsonl");
 const differencesPath = path.join(root, "contracts/windows-parity/differences.jsonl");
+const auditPath = path.join(root, "contracts/windows-parity/audit.jsonl");
 const CLASSES = new Set(["W", "W+S", "N", "H", "X"]);
 const FIELDS = ["id", "chunk", "area", "behavior", "swift", "macApis", "hostLink", "persisted", "pinnedBy", "class", "windowsNotes"];
 const SCAN_ROOTS = ["web", "windows/shell/src", "agentd/src", "agentd/vendor/async-task-providers/tests"];
@@ -20,6 +23,8 @@ const ID = /^P\d{2}-\d{3}$/;
 
 const DIFFERENCE_FIELDS = ["id", "status", "windows", "reason"];
 const STATUSES = new Set(["proposed", "approved"]);
+const VERDICTS = new Set(["proves", "partial", "does-not-prove", "wrong-layer"]);
+const AUDIT_FIELDS = ["id", "verdict", "inProduct", "missing"];
 
 /** The rows of a JSON-lines file by id. `problems` says what is wrong with one row; a second row with an id is refused. */
 function readRows(text, name, problems, errors) {
@@ -60,6 +65,27 @@ function differenceProblems(row) {
   return problems;
 }
 
+function auditProblems(row) {
+  const problems = [];
+  if (!ID.test(row.id ?? "")) problems.push("bad id");
+  if (!VERDICTS.has(row.verdict)) problems.push(`unknown verdict ${row.verdict}`);
+  if (typeof row.inProduct !== "boolean") problems.push("inProduct is not true or false");
+  if ("missing" in row && !(typeof row.missing === "string" && row.missing.trim() !== "")) problems.push("empty missing (leave it out)");
+  if ("missing" in row && row.verdict === "proves") problems.push("a row that is proven misses nothing");
+  for (const field of Object.keys(row)) if (!AUDIT_FIELDS.includes(field)) problems.push(`unknown field ${field}`);
+  return problems;
+}
+
+/**
+ * What the audit says of a cited row: `proven` (its test proves it, on a path the product takes), `outside` (the test runs a part the
+ * shipped pages or the Host never reach, whatever it proves there), `part`, `unproven`, or `unread` (cited after the audit).
+ */
+function auditState(finding) {
+  if (!finding) return "unread";
+  if (!finding.inProduct) return "outside";
+  return finding.verdict === "proves" ? "proven" : finding.verdict === "partial" ? "part" : "unproven";
+}
+
 /** `cited`: id -> the places that cite it. */
 function differenceConflicts(differences, rows, cited) {
   return [...differences.keys()].flatMap((id) => [
@@ -70,11 +96,13 @@ function differenceConflicts(differences, rows, cited) {
 
 const stateOf = (id, cited, differences) => (cited.has(id) ? "cited" : differences.get(id)?.status ?? "open");
 
-function count(rows, stateOfRow) {
-  const counts = { total: 0, cited: 0, approved: 0, proposed: 0, open: 0 };
+function count(rows, stateOfRow, auditOfRow = () => "unread") {
+  const counts = { total: 0, cited: 0, approved: 0, proposed: 0, open: 0, proven: 0, part: 0, unproven: 0, outside: 0, unread: 0 };
   for (const row of rows) {
     counts.total += 1;
-    counts[stateOfRow(row.id)] += 1;
+    const state = stateOfRow(row.id);
+    counts[state] += 1;
+    if (state === "cited") counts[auditOfRow(row.id)] += 1;
   }
   return counts;
 }
@@ -98,14 +126,39 @@ function selfTest() {
   const cited = new Map([["P01-001", ["a.test.ts:1"]]]);
   if (errorsOf([good], cited).length === 0) throw new Error("self-test: let through a row that is cited and a difference");
   const differences = new Map([["P01-002", { status: "approved" }], ["P01-003", { status: "proposed" }]]);
-  const counts = JSON.stringify(count(rows.values(), (id) => stateOf(id, cited, differences)));
-  if (counts !== '{"total":4,"cited":1,"approved":1,"proposed":1,"open":1}') throw new Error(`self-test: counted ${counts}`);
+  const { total, cited: citedRows, approved, proposed, open } = count(rows.values(), (id) => stateOf(id, cited, differences));
+  if ([total, citedRows, approved, proposed, open].join() !== "4,1,1,1,1") throw new Error(`self-test: counted ${[total, citedRows, approved, proposed, open]}`);
+
+  const finding = { id: "P01-001", verdict: "partial", inProduct: true, missing: "The second clause is not asserted." };
+  const auditErrors = (line) => {
+    const errors = [];
+    readRows(typeof line === "string" ? line : JSON.stringify(line), "audit.jsonl", auditProblems, errors);
+    return errors;
+  };
+  for (const line of [finding, { id: "P01-002", verdict: "proves", inProduct: false }]) if (auditErrors(line).length > 0) throw new Error(`self-test: refused ${JSON.stringify(line)}: ${auditErrors(line)}`);
+  for (const line of [{ ...finding, verdict: "fine" }, { ...finding, verdict: "proves" }, { ...finding, inProduct: "yes" }, { ...finding, missing: "" }, { ...finding, note: "x" }, { ...finding, id: "one" }, "{"]) {
+    if (auditErrors(line).length === 0) throw new Error(`self-test: let through ${JSON.stringify(line)}`);
+  }
+  const states = ["proves", "partial", "does-not-prove", "wrong-layer"].map((verdict) => auditState({ verdict, inProduct: true })).join();
+  if (states !== "proven,part,unproven,unproven" || auditState({ verdict: "proves", inProduct: false }) !== "outside" || auditState(undefined) !== "unread") throw new Error(`self-test: audit states ${states}`);
+  // Only cited rows are counted: a finding for a row that is a difference or open by now says nothing.
+  const audited = count(rows.values(), (id) => stateOf(id, cited, differences), (id) => auditState(id === "P01-001" ? finding : { verdict: "proves", inProduct: true }));
+  if ([audited.proven, audited.part, audited.unproven, audited.outside, audited.unread].join() !== "0,1,0,0,0") throw new Error("self-test: counted the audit of rows that are not cited");
 }
 selfTest();
 
 const errors = [];
 const rows = readRows(readFileSync(ledgerPath, "utf8"), "ledger", ledgerProblems, errors);
 const differences = readRows(readFileSync(differencesPath, "utf8"), "differences.jsonl", differenceProblems, errors);
+/** Absent in a tree from before the audit. */
+const auditText = (() => {
+  try {
+    return readFileSync(auditPath, "utf8");
+  } catch {
+    return undefined;
+  }
+})();
+const audit = readRows(auditText ?? "", "audit.jsonl", auditProblems, errors);
 
 function* sourceFiles(dir) {
   for (const name of readdirSync(dir)) {
@@ -142,6 +195,7 @@ for (const scanRoot of SCAN_ROOTS) {
 }
 
 errors.push(...differenceConflicts(differences, rows, cited));
+for (const id of audit.keys()) if (ID.test(id) && !rows.has(id)) errors.push(`audit.jsonl: ${id} is not in the ledger`);
 
 /** The chunk prefix after a flag (none: every chunk), or undefined without the flag. */
 const chunkAfter = (flag) => {
@@ -149,8 +203,10 @@ const chunkAfter = (flag) => {
   return index === -1 ? undefined : process.argv[index + 1] ?? "";
 };
 const state = (id) => stateOf(id, cited, differences);
+const audited = (id) => auditState(audit.get(id));
 const uncited = chunkAfter("--uncited");
 const listed = chunkAfter("--differences");
+const unproven = chunkAfter("--unproven");
 if (uncited !== undefined) {
   for (const row of rows.values()) {
     if (row.chunk.startsWith(uncited) && state(row.id) === "open") console.log(`${row.id}\t${row.class}\t${row.area}\t${row.behavior.slice(0, 140)}`);
@@ -161,15 +217,30 @@ if (listed !== undefined) {
     if (rows.get(id)?.chunk.startsWith(listed)) console.log([id, status, owner ?? "-", rows.get(id).behavior.slice(0, 140), windows, reason].join("\t"));
   }
 }
-if (uncited === undefined && listed === undefined) {
-  const groups = (key) => [...new Set([...rows.values()].map((row) => row[key]))].map((name) => [name, count([...rows.values()].filter((row) => row[key] === name), state)]);
-  const line = (counts, name) => [counts.total, counts.cited, counts.approved, counts.proposed, counts.open].map((number) => String(number).padStart(8)).join("") + `  ${name}`;
-  console.log(["rows", "cited", "approved", "proposed", "open"].map((name) => name.padStart(8)).join("") + "  chunk");
+if (unproven !== undefined) {
+  for (const row of rows.values()) {
+    const finding = audit.get(row.id);
+    if (!row.chunk.startsWith(unproven) || state(row.id) !== "cited" || ["proven", "unread"].includes(audited(row.id))) continue;
+    console.log([row.id, audited(row.id), finding.verdict, finding.missing ?? ""].join("\t"));
+  }
+}
+if (uncited === undefined && listed === undefined && unproven === undefined) {
+  const groups = (key) => [...new Set([...rows.values()].map((row) => row[key]))].map((name) => [name, count([...rows.values()].filter((row) => row[key] === name), state, audited)]);
+  const columns = ["total", "cited", ...(auditText === undefined ? [] : ["proven"]), "approved", "proposed", "open"];
+  const line = (counts, name) => columns.map((column) => String(counts[column]).padStart(9)).join("") + `  ${name}`;
+  console.log(columns.map((name) => (name === "total" ? "rows" : name).padStart(9)).join("") + "  chunk");
   for (const [chunk, counts] of groups("chunk")) console.log(line(counts, chunk));
-  const total = count(rows.values(), state);
+  const total = count(rows.values(), state, audited);
   console.log(line(total, "all"));
   console.log(groups("class").map(([name, counts]) => `${name} ${counts.cited}/${counts.total}`).join("  "));
   console.log(`Windows parity: ${total.cited} of ${total.total} rows cited by a test, ${total.approved} approved and ${total.proposed} proposed differences, ${total.open} open.`);
+  if (auditText !== undefined) {
+    const stale = [...audit.keys()].filter((id) => state(id) !== "cited").length;
+    console.log(
+      `Audit of the cited rows: ${total.proven} proven, ${total.part} in part, ${total.unproven} not proven, ${total.outside} tested outside the product, ${total.unread} not read yet` +
+        (stale > 0 ? ` (${stale} findings are for rows no longer cited).` : "."),
+    );
+  }
 }
 if (errors.length > 0) {
   for (const error of errors.slice(0, 50)) console.error(`error: ${error}`);

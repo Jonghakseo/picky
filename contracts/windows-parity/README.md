@@ -2,8 +2,8 @@
 
 The checklist the Windows client is measured against (`docs/multi-platform-plan.md`, section 10.6). `ledger.jsonl`
 holds one JSON object per line: 5,765 behaviors a user can meet in the macOS app, read from the Swift sources under
-`Picky/` at commit `800ad0bf4` (2026-12-24). The Windows port is finished when every row is tied to a passing test or
-to a difference the owner approved.
+`Picky/` at commit `800ad0bf4` (2026-12-24). The Windows port is finished when every row is tied to a passing test that
+proves it (see "The audit") or to a difference the owner approved.
 
 ## Row
 
@@ -45,8 +45,26 @@ it("passes clicks outside the drawn dock to the app underneath", ...)
 A row Windows can meet with a counterpart of its own (the notification area for the menu bar) is not a difference: its test cites it.
 A test of a difference's Windows side does not cite the row. A row leaves this file when a test proves it after all.
 
+## The audit
+
+A citation says that a test names a row, not that the test proves it. `audit.jsonl` holds what a reader other than the
+test's author found for each cited row, with the row, its Swift source and the cited test side by side:
+
+| Field | Meaning |
+|---|---|
+| `id` | The ledger row |
+| `verdict` | `proves`: the test fails when any clause of the row is broken. `partial`: it asserts some of the clauses. `does-not-prove`: it runs the code and asserts nothing the row says. `wrong-layer`: it proves a function or a stand-in, not what the user meets |
+| `inProduct` | `false` when the tested part is not reached by the pages, windows and commands that ship: a component only a harness mounts, a command nothing sends |
+| `missing` | For a verdict other than `proves`: the clause that is not asserted |
+
+Only an audit writes this file. Whoever repairs a row does not edit its finding: the row keeps the old one until it is read
+again, so the counts err on the low side. A finding for a row that is no longer cited is ignored.
+
 ## Checking
 
 `node scripts/check-windows-parity.mjs` reads both files and every `// parity:` comment under `web/` and `agentd/src/`. It fails
 on an id that does not exist, a malformed line, and a row that is both cited and a difference. It prints how many rows of each
-chunk are cited, approved, proposed and open. `--uncited <chunk>` lists the open rows of one chunk, `--differences` the differences.
+chunk are cited, approved, proposed and open, and how many of the cited ones the audit found proven on a path the product
+takes. Its last line counts the rest: proven in part, not proven, tested outside the product, not read yet. `--uncited <chunk>`
+lists the open rows of one chunk, `--differences` the differences, `--unproven <chunk>` the cited rows that are not proven,
+with what is missing.

@@ -25,8 +25,6 @@ const LOOK: Record<AppWindowKind, { document: string; size: Size; minimum: Size 
   toolHistory: { document: "tool-history.html", size: { width: 900, height: 640 }, minimum: { width: 620, height: 420 } },
 };
 const FRAME_SETTLE_MS = 400;
-/** How long a quit waits for a page to store what was typed last. */
-const LEAVE_MS = 1_000;
 
 interface OpenWindow {
   kind: AppWindowKind;
@@ -35,8 +33,6 @@ interface OpenWindow {
   isLoaded: boolean;
   isListening: boolean;
   waiting: HubOpening[];
-  /** Its page answered `page:leave`. */
-  left?: () => void;
 }
 
 export interface AppWindowsOptions {
@@ -44,10 +40,10 @@ export interface AppWindowsOptions {
   pages: string;
   version: string;
   screen: Screen;
-  state: Pick<StateFile, "frame" | "setFrame">;
+  state: StateFile;
   messages: Pick<PageMessages, "add">;
-  /** Makes a window for a page that gets no permission. */
-  createPage(options: PageWindowOptions): PageWindow;
+  /** Makes a window with its page, which gets no permission of the browser's. */
+  newPage(options: PageWindowOptions): PageWindow;
   /** Of a window of this kind, behind its page and in its title bar. */
   background(kind: string): string;
   /** Absent where Windows does not color title bars. */
@@ -102,24 +98,9 @@ export class AppWindows {
     this.options.colorTitleBar?.(window.getNativeWindowHandle().readInt32LE(0), colorRef(color));
   }
 
-  /** Picky ends. The windows are out of sight at once; words typed right before are stored before their page goes, which `destroy` tells nothing. */
-  async close(): Promise<void> {
+  close(): void {
     this.isQuitting = true;
-    const entries = [...this.open.values()];
-    for (const { page } of entries) if (!page.window.isDestroyed()) page.window.hide();
-    await Promise.all(entries.filter(({ kind, isLoaded }) => kind !== "hub" && isLoaded).map((entry) => this.leave(entry)));
     for (const { page } of this.open.values()) page.window.destroy();
-  }
-
-  private leave(entry: OpenWindow): Promise<void> {
-    return new Promise((resolve) => {
-      const timer = setTimeout(resolve, LEAVE_MS);
-      entry.left = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      entry.page.send("page:leave", null);
-    });
   }
 
   private async show(kind: AppWindowKind, key: string, opening?: HubOpening, document = LOOK[kind].document): Promise<void> {
@@ -147,7 +128,7 @@ export class AppWindows {
     const saved = options.state.frame(kind);
     const near = options.screen.getDisplayNearestPoint(options.screen.getCursorScreenPoint()).workArea;
     const frame = restoredFrame(saved, minimum, displaysOf(options.screen).map(({ workArea }) => workArea)) ?? centered(size, near);
-    const page = options.createPage({
+    const page = options.newPage({
       name: key.replace(/[^\w-]/g, "_"),
       document,
       preload: options.preload,
@@ -162,7 +143,6 @@ export class AppWindows {
     options.messages.add(page, kind, {
       "hub:close": () => window.close(),
       "hub:quit": (choice) => options.quit(choice),
-      "page:left": () => entry.left?.(),
       "hub:listening": () => {
         entry.isListening = true;
         for (const opening of entry.waiting.splice(0)) page.send("hub:open", opening);
@@ -186,7 +166,6 @@ export class AppWindows {
     window.once("closed", () => {
       clearTimeout(settling);
       this.open.delete(key);
-      entry.left?.();
     });
     return entry;
   }

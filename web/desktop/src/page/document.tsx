@@ -81,11 +81,6 @@ function createPage<Kind extends DocumentKind>(kind: Kind, address: Asked<Kind>,
     for (const leave of leaving) leave();
     void source.command("window.done", { kind, sessionId, through: seen });
   });
-  // Picky ends: as when the window closes. client-core takes one command after another, so its answer comes after what was stored.
-  shell.onLeave?.(async () => {
-    page.dispatchEvent(new Event("pagehide"));
-    await source.command("window.done", { kind, sessionId, through: seen });
-  });
   return {
     source, shell, sessionId, window, settings, isActive, say,
     connection: topicSignal(source, "connection").value,

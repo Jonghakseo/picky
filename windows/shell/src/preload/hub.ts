@@ -11,9 +11,6 @@ hear("hub:state", (next) => {
   state = next;
   for (const listener of listeners) listener(next);
 });
-let leave: (() => Promise<void>) | undefined;
-// A page without anything to store, or that has not started yet, holds nothing up.
-hear("page:leave", () => void Promise.resolve(leave?.()).catch(() => undefined).finally(() => tell("page:left", null)));
 const bridge: HubBridge = {
   version: argument(process.argv, "version") ?? "",
   state,
@@ -31,6 +28,5 @@ const bridge: HubBridge = {
   openExternal: (url) => tell("page:external", url),
   pathOf: (file) => webUtils.getPathForFile(file) || undefined,
   quit: (choice) => tell("hub:quit", choice),
-  onLeave: (listener) => { leave = listener; },
 };
 contextBridge.exposeInMainWorld("pickyHub", bridge);

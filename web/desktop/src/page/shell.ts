@@ -55,8 +55,6 @@ export interface HubBridge {
   openExternal(url: string): void;
   pathOf(file: File): string | undefined;
   quit(choice: QuitChoice): void;
-  /** Picky ends: `listener` stores what is not stored yet, and the window waits for it. No event of the page tells of a quit. */
-  onLeave(listener: () => Promise<void>): void;
   /** The user's home folder, for `~` in the paths a window shows. */
   readonly home?: string;
 }
@@ -171,8 +169,6 @@ export interface HubShell {
   pathOf?(file: File): string | undefined;
   /** Absent where the page cannot end Picky. */
   quit?(choice: QuitChoice): void;
-  /** Calls `listener` when Picky ends, which waits for it. A tab hears of its end by `pagehide` alone. */
-  onLeave?(listener: () => Promise<void>): void;
   readonly home?: string | undefined;
 }
 
@@ -185,7 +181,6 @@ export class BrowserHubShell implements HubShell {
   readonly home?: string | undefined;
   readonly pathOf?: (file: File) => string | undefined;
   readonly quit?: (choice: QuitChoice) => void;
-  readonly onLeave?: (listener: () => Promise<void>) => void;
   private readonly bridge;
 
   constructor(private readonly page: Window) {
@@ -197,7 +192,6 @@ export class BrowserHubShell implements HubShell {
       this.home = bridge.home;
       this.pathOf = (file) => bridge.pathOf(file);
       this.quit = (choice) => bridge.quit(choice);
-      this.onLeave = (listener) => bridge.onLeave(listener);
       const follow = ({ isVisible, displays, display }: HubWindowState): void => {
         this.isVisible.value = isVisible;
         this.displays.value = displays;

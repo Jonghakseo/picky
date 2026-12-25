@@ -29,6 +29,7 @@ import type { NoticeBoards } from "../fold/notice-boards";
 import type { CommandArgs, CommandName, CommandValue } from "../page/protocol";
 import type { Presentation } from "../presentation";
 import type { Settings } from "../settings";
+import type { SettingsDelivery } from "../settings-delivery";
 import type { ShellPort, ShellVault } from "../shell/port";
 import type { DisplayStore, PositionStore } from "../stores";
 import type { UiSelection } from "../ui-state";
@@ -51,6 +52,8 @@ export interface CommandContext {
   boards: NoticeBoards;
   presentation: Presentation;
   settings: Settings;
+  /** Changes of the settings, also while the Host is away. */
+  delivery: SettingsDelivery;
   voice: VoiceSide;
   drafts: Drafts;
   displays: DisplayStore;

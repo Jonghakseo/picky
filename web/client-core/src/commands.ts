@@ -546,11 +546,12 @@ async function changeSettings({ changes }: CommandArgs<"settings.change">, conte
   const app = changes.filter((change) => !isCore(change));
   if (core.length > 0) {
     if (core.some((change) => !("value" in change) || change.path.length !== 1)) throw new CommandRefusal("invalid", "This setting is changed as a whole.");
-    const patch = CoreSettingsPatchSchema.safeParse(Object.fromEntries(core.map((change) => [change.path[0], "value" in change ? change.value : undefined])));
+    const values = Object.fromEntries(core.map((change) => [change.path[0], "value" in change ? change.value : undefined]));
+    const patch = CoreSettingsPatchSchema.safeParse(values);
     if (!patch.success) throw new CommandRefusal("invalid", patch.error.issues[0]?.message ?? "invalid settings");
-    await sendToHost(context, { type: "updateCoreSettings", value: patch.data });
+    await context.delivery.change("core", Object.entries(patch.data).map(([key, value]) => ({ path: [key], value })));
   }
-  if (app.length > 0) await sendToHost(context, { type: "changeAppSettings", changes: app });
+  if (app.length > 0) await context.delivery.change("app", app);
   return null;
 }
 

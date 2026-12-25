@@ -45,6 +45,7 @@ import type { ConnectionState, FixedTopicStates, HostConnectionStatus, HostServi
 import type { NativeEvents, NativePort } from "./native/port";
 import { Presentation } from "./presentation";
 import { Settings } from "./settings";
+import { SettingsDelivery } from "./settings-delivery";
 import type { ShellEvents, ShellPort, ShellVault } from "./shell/port";
 import { memoryStores, type ClientStores } from "./stores";
 import type { ThemeImages } from "./theme-images";
@@ -170,6 +171,7 @@ export class ClientCore {
   private readonly context: CommandContext;
   private connection: ConnectionState = { status: "stopped", sessions: "pending", everLoaded: false, host: null };
   private readonly settings: Settings;
+  private readonly delivery: SettingsDelivery;
   private readonly voice: VoiceSide;
   private readonly extensions: Extensions;
   private readonly documents: DocumentSide;
@@ -269,6 +271,7 @@ export class ClientCore {
         onCommand: (command) => this.debug.commandSent(command),
       },
     });
+    this.delivery = new SettingsDelivery({ host: this.host, settings: this.settings, onChanged: () => this.settingsChanged(), log: this.log });
     this.meetings = this.makeMeetings();
     this.meetings.setPresenting(options.presenter !== undefined, undefined);
     this.accounts = new Accounts({
@@ -526,6 +529,7 @@ export class ClientCore {
       boards: this.boards,
       presentation: this.presentation,
       settings: this.settings,
+      delivery: this.delivery,
       voice: this.voice,
       drafts: this.drafts,
       displays: this.stores.displays,
@@ -726,6 +730,7 @@ export class ClientCore {
       this.debug.connected();
       return;
     }
+    this.settings.disconnected();
     this.meetings.disconnected();
     this.boards.disconnected();
     this.hubRecords.disconnected();
@@ -763,7 +768,10 @@ export class ClientCore {
     if (this.accounts.receive(frame)) return;
     if (this.desktop?.receive(frame) || this.debug.receive(frame)) return;
     this.voice.receive(frame);
-    if (this.settings.receive(frame)) return this.settingsChanged();
+    if (this.settings.receive(frame)) {
+      this.settingsChanged();
+      return void this.delivery.deliver(frame.type === "coreSettingsSnapshot" ? "core" : "app");
+    }
     if (this.extensions.receive(frame)) return;
     if (this.sessions.receive(frame) || this.receiveBoards(frame)) return;
     if (this.main.receive(frame)) return this.hub.touch("main");

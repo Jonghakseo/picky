@@ -48,7 +48,7 @@ describe("remote access settings", () => {
     expect([runs(false, false), runs(true, false), runs(false, true), runs(true, true)]).toEqual([false, true, true, true]);
   });
 
-  // parity: P19-228
+  // Not as on the Mac (contracts/windows-parity/differences.jsonl): P19-228
   it("lose only the value that is damaged or of a newer build", () => {
     const good = { enabled: true, entrance: "cloudflare", cloudflareMode: "custom", cloudflareURL: "https://a.b", port: 20_000, keepAwake: true, notificationChannel: "web", trustedNetworkPairing: true, webVaultAlwaysAllow: true, telegram: { enabled: true, notifyPickles: false, notifyWhileMacInUse: true } };
     const damaged: Record<string, [unknown, unknown]> = {

@@ -93,6 +93,10 @@ describe("the mailbox", () => {
     expect(next.then({ type: "select", id: "s" }, { type: "reschedule", id: "s", at: 1 }).mailbox.selectedId).toBe("s");
     const last = next.then({ type: "select", id: "s" }, { type: "receiveNow", id: "s" });
     expect([last.mailbox.selectedId, sentFor(last.sent, "receiveNow")]).toEqual([undefined, ["s"]]);
+    // An arrived item that is put off, and a scheduled one that comes now, leave their tab for the next one, or the one above.
+    const tabs = run(list(1, item("s", "scheduled"), item("u", "scheduled"), item("a", "pending"), item("b", "pending")));
+    const after = (id: string, type: "reschedule" | "receiveNow") => tabs.then({ type: "select", id }, (type === "reschedule" ? { type, id, at: 1 } : { type, id })).mailbox.selectedId;
+    expect([after("a", "reschedule"), after("b", "reschedule"), after("s", "receiveNow"), after("u", "receiveNow")]).toEqual(["b", "a", "u", "s"]);
   });
 
   // parity: P11-196, P23-253
@@ -110,6 +114,9 @@ describe("what a row says", () => {
     expect([text({ kind: "main" }), text({ kind: "main", label: "Old name" }), text({ kind: "task", label: "Report" }), text({ kind: "pickle", label: " Release notes " }), text({ kind: "cron" }), text({ kind: "cli", label: "deploy-bot" }), text({ kind: "remote", label: "Galaxy" }), text({ kind: "meeting" })])
       .toEqual(["Lumi", "Old name", "Lumi task \u00b7 Report", "Pickle \u00b7 Release notes", "Scheduled job", "Command line \u00b7 deploy-bot", "Remote access \u00b7 Galaxy", "Meeting"]);
     expect(new Set(["main", "task", "pickle", "cron", "cli", "remote", "meeting"].map(sourceIcon)).size).toBe(7);
+    // Of a newer Host: a post with its label, or the agent's name.
+    const unknown = { kind: "satellite" } as unknown as InboxSource;
+    expect([text(unknown), text({ ...unknown, label: "Orbit" }), sourceIcon("satellite")]).toEqual(["Lumi", "Orbit", "tray"]);
     const meeting = { title: "m", status: "planned", briefingItemId: "i", event: { title: "m", start: local(11, 2, 13) } };
     expect([text({ kind: "meeting" }, meeting), text({ kind: "meeting" }, { ...meeting, briefingItemId: "newer" })]).toEqual(["Meeting briefing \u00b7 starts 1:00 PM", "Meeting"]);
   });

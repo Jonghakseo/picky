@@ -88,7 +88,7 @@ it("pairs a phone from a window of the Host, and closes the port when remote acc
   await expect.poll(() => fetch(origin).then(() => "open", () => "closed"), { timeout: 10_000 }).toBe("closed");
 }, 240_000);
 
-// parity: P24-031
+// parity: P24-031, P24-010
 it("takes the gateway along when the Host stops", async () => {
   const port = await freePort();
   host = await startRealHost({ env: { PICKY_HOST_APP_SETTINGS: "host" } });

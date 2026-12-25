@@ -65,7 +65,6 @@ describe("the plan limits", () => {
 });
 
 describe("the view of the plan limits", () => {
-  // parity: P25-155
   it("is one for all windows and the next start: what one chooses is kept, and the others follow", async () => {
     const { source, host } = hostOn({ "display/usageLimits": { values: { mode: "used" } } }, () => done());
     const loader = limits(host);

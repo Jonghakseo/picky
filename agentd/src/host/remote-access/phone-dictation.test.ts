@@ -26,7 +26,7 @@ async function record(harness: ControlHarness, name = "a.m4a"): Promise<{ filePa
   return { filePath, answer: () => harness.hub.sent.find((message) => message.type === "hub.response" && message.requestId === name) };
 }
 
-// parity: P24-045, P24-046
+// parity: P24-045
 it("tells the phone whether the desktop could write a recording down, and every change of that once", async () => {
   const harness = await connected();
   expect(offered(harness)).toEqual({ available: false, reason: "macUnavailable" });
@@ -63,7 +63,7 @@ it("has a window that is ready write it down, returns the words, and deletes the
   expect(existsSync(filePath)).toBe(false);
 });
 
-// parity: P24-044, P24-046
+// parity: P24-044
 it.each<[string, RemoteDictationOutcome | "leaves" | "notAsked", string]>([
   ["nothing was said", { ok: true, text: "  " }, "noSpeech"],
   ["the service refused", { ok: false, code: "macService", message: "no key" }, "macService"],

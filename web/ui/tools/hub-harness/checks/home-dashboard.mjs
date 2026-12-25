@@ -217,7 +217,7 @@ export default (check) => {
     assert.equal(await page.evaluate("$('.hd-health-buttons').hasAttribute('data-wrapped')"), true);
   });
 
-  // parity: P11-252, P11-253, P11-254, P11-251
+  // parity: P11-252, P11-253, P11-254
   check("dashboard: the update card offers what fits its state", DASHBOARD, async (page) => {
     const phase = (value, more = "{}") => set(page, `{ update: { currentVersion: '0.20.6', notice: { ...fullDashboard.update.notice, phase: ${value}, ...${more} } } }`);
     const buttons = () => page.evaluate("[...document.querySelectorAll('.hd-update button')].map((node) => node.textContent)");

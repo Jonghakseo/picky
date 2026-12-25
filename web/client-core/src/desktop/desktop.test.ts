@@ -102,6 +102,9 @@ describe("notices of Pickles", () => {
     host.broadcast(appSettings(2, { notifications: { notifyOnFailed: false, notifyOnWaitingForInput: false } }));
     patch(host, "c", { status: "failed" });
     await until("c failed", () => statusOf(page, "c") === "failed");
+    patch(host, "b", { status: "waiting_for_input" });
+    ask(host, "b", question("q-off", { title: "May I?" }) as PickyExtensionUiRequest);
+    await until("b waits", () => statusOf(page, "b") === "waiting_for_input");
     await reconnected(host, page);
     expect(shell.notices).toEqual([]);
   });
@@ -162,9 +165,10 @@ describe("mail", () => {
     events.dockShownChanged(true);
     await settled(page);
     arrive(host, "i5");
+    host.broadcast({ type: "inboxSnapshot", revision: 9, items: ["i4", "i5"].map((id) => ({ id, title: `Item ${id}`, state: "new", source: { kind: "cli" } })), usage: {} });
     await settled(page);
-    // The dock's own row went when a notice took its place.
-    expect([rows(), shell.notices.length]).toEqual([[], 2]);
+    // The dock's own row went when a notice took its place. The count does not depend on the switch.
+    expect([rows(), shell.notices.length, state(page, "inbox").newCount]).toEqual([[], 2, 2]);
   });
 
   // parity: P22-213

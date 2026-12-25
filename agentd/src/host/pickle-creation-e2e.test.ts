@@ -117,7 +117,7 @@ describe("creating a Pickle through the Host", () => {
     expect(await runningChildren(control)).toMatchObject([{ sessionId: "session-abandoned", generation: 2 }]);
   }, 300_000);
 
-  // parity: P21-110, P20-050
+  // parity: P21-110, P20-050, P19-210
   it("gives a creation that names no notification flags the user's new-Pickle defaults, and leaves a creation that names them alone", async () => {
     host = await startRealHost();
     const client = await real(host);

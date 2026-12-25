@@ -30,7 +30,7 @@ export const checks: HubCheck[] = [
     await page.evaluate("__hub.host.shell.isVisible.value = false");
     await page.until("not in a hidden window", `${follows} === 0`);
   }],
-  // parity: P24-076, P24-084
+  // Not as on the Mac (contracts/windows-parity/differences.jsonl): P24-076, P24-084
   ["client-core hears when the Hub is the window the user works in, and when it is not any more", async (page, hub) => {
     await hub.open();
     const told = "__hub.source.sent.filter(({ name }) => name === 'hub.noteFront').map(({ args }) => args.isFront)";
@@ -121,7 +121,7 @@ export const checks: HubCheck[] = [
     await page.until("it says so", "document.querySelector('#hub-notice')");
     same(await page.evaluate("[document.documentElement.dataset.theme, document.querySelector('#hub-appearance-dark').getAttribute('aria-pressed')]"), ["dark", "true"]);
   }],
-  // parity: P10-217, P10-218, P26-036
+  // parity: P10-217, P10-218, P26-036, P11-297
   ["theme colors, appearance and text size follow the settings, and go back", async (page, hub) => {
     await hub.open();
     await hub.settings({ appearance: "light", fontScales: { app: 1.2, markdownReport: 1, terminal: 1 }, uiTheme: { schemaVersion: 1, name: "Paper", colors: { "hub.canvas": "#112233" }, images: {} } });
@@ -132,7 +132,7 @@ export const checks: HubCheck[] = [
     await hub.settings();
     await page.until("back", `${look}[0] === 'dark' && ${look}[1] !== 'rgb(17, 34, 51)' && ${look}[2] === '13px'`);
   }],
-  // parity: P21-004, P10-218, P26-171
+  // parity: P21-004, P10-218, P26-171, P11-295
   ["another language changes every word of the window, and neither the place nor what is typed", async (page, hub) => {
     const pages = ["dashboard", "inbox", "meetings", "guides", "statistics", "plugins", "integrations", "vault", "memory", "calendar", "remote", "conversation", "settings"];
     const visit = async (): Promise<void> => {

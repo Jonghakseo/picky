@@ -28,7 +28,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.pl-ahead')].map((node) => [node.textContent, node.title])"), [["Ahead of pace", "At an even pace until the reset, about 50% would be left now."], ["Ahead of pace", "At an even pace until the reset, about 17% would be left now."]]);
   }, TALL);
 
-  // parity: P25-172, P25-155
+  // parity: P25-172
   check("limits: used is the other side of remaining, and warns the same", LIMITS, async (page) => {
     const tones = "[...document.querySelectorAll('.pl-row')].map((node) => node.dataset.tone).join()";
     const before = await page.evaluate(tones);

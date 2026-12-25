@@ -12,7 +12,7 @@ const read = (file?: Record<string, unknown>) => readAppSettings(file, { appSupp
 const settings = (file?: Record<string, unknown>): AppSettings => read(file).settings;
 
 describe("a fresh install", () => {
-  // parity: P19-211, P19-212, P20-039, P20-043, P20-049, P20-053
+  // parity: P19-211, P19-212, P20-049, P20-053, P19-209
   it("has the Mac's defaults, and an older file that says nothing of them reads the same", () => {
     for (const values of [settings(), settings({ appearance: "light" })]) {
       expect(values).toMatchObject({
@@ -55,7 +55,6 @@ describe("a value of another build", () => {
     expect(readNewPickleNotifications(undefined)).toEqual({ notifyMainOnCompletionForNewPickles: false, notifyMacOSOnCompletionForNewPickles: false });
   });
 
-  // parity: P19-207
   it("says nothing of background work unless the user chose it: an old unmarked off is no choice", () => {
     expect([settings().backgroundHost, settings({ backgroundHost: { enabled: false } }).backgroundHost]).toEqual([{}, {}]);
     const off = applyAppSettingChanges(settings(), [{ path: ["backgroundHost", "enabled"], value: false }]);

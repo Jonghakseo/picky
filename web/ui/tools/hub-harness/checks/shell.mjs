@@ -105,6 +105,16 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[$('#hub-check-updates').textContent, $('#hub-quit').disabled, Boolean($('#hub-quit .hb-spinner'))]"), ["Up to date", true, true]);
   });
 
+  // parity: P20-131
+  check("the foot of the sidebar names the version, and shows nothing without one", HUB, async (page) => {
+    const shown = async (version) => {
+      await page.evaluate(`harness.sidebar.value = { ...harness.sidebar.value, version: ${JSON.stringify(version)} }`);
+      await page.settle();
+      return page.evaluate("[$('.hb-version')?.textContent ?? null, $('.hb-version') && css('.hb-version', 'user-select')]");
+    };
+    assert.deepEqual([await shown("Picky 1.2.3 (456)"), await shown("")], [["Picky 1.2.3 (456)", "text"], [null, null]]);
+  });
+
   // parity: P10-214, P12-163, P12-161
   check("quitting asks first, with the choices there are", HUB, async (page) => {
     await page.click("#hub-quit");

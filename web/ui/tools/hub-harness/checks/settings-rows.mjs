@@ -19,7 +19,13 @@ export default (check) => {
     assert.deepEqual(groups.map(([title]) => title), ["General", "Accounts and agents", "Voice and input", "Screen and overlays", "Pickles and workspace", "Notifications, permissions, and privacy", "Advanced and diagnostics"]);
     // The cards the first-run setup and the panel use are the same ones.
     const cards = Object.fromEntries(groups);
-    assert.ok(Object.values(cards).every((titles) => titles.length > 0), JSON.stringify(cards));
+    // Accounts, main agent, voice, shortcuts, dispatch, screen capture, overlay and device control among them.
+    assert.deepEqual(cards, {
+      General: ["Updates"], "Accounts and agents": ["Connected accounts", "Main agent", "Models"],
+      "Voice and input": ["Speech recognition", "Meeting transcription", "Meeting helpers", "Spoken replies", "Shortcuts", "Sending to a working Pickle"],
+      "Screen and overlays": ["Screen capture", "Cursor", "Bubbles", "Recording and sharing"], "Pickles and workspace": ["Work folders", "Archive"],
+      "Notifications, permissions, and privacy": ["Alerts", "Permissions", "Data"], "Advanced and diagnostics": ["Pi runtime", "Operate apps", "Diagnostics"],
+    });
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hs-badges > div')].map((node) => [...node.children].map(({ textContent }) => textContent))"), [groups.slice(0, 4), groups.slice(4)].map((part) => part.map(([title]) => title)));
     const top = await page.evaluate("box('.hs-pinned').y");
     await page.evaluate("$('.hs-page').scrollTop = 2_000");
@@ -61,7 +67,7 @@ export default (check) => {
     ]);
   });
 
-  // parity: P19-211, P19-212, P19-213, P20-039, P20-053
+  // parity: P19-211, P19-212, P19-213, P20-053
   check("settings rows: the cursor, its bubbles, screenshots and app control offer the Mac's choices", SETTINGS, async (page) => {
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#hub-settings-leaf-cursorBubbles [role=switch]')].map((node) => node.getAttribute('aria-checked'))"), ["true", "true", "true", "true", "true", "false"]);
     const size = await page.evaluate("$('#hub-settings-leaf-cursorBubbles [role=combobox]').getAttribute('aria-label')");
@@ -70,9 +76,13 @@ export default (check) => {
     assert.deepEqual([await options(page, quality), await page.evaluate(`${picker(quality)}.textContent`)], [["1\u00d7 (1280 px)", "1.5\u00d7 (1920 px)", "2\u00d7 (2560 px)"], "1.5\u00d7 (1920 px)"]);
     const control = await page.evaluate("[...document.querySelectorAll('#hub-settings-advanced [role=combobox]')].map((node) => [node.getAttribute('aria-label'), node.textContent])");
     assert.deepEqual(control.map(([, value]) => value), ["Balanced", "Allow after 5 seconds", "5 minutes"]);
-    const counts = [];
-    for (const [title] of control) counts.push((await options(page, title)).length);
-    assert.deepEqual(counts, [3, 8, 4]);
+    const choices = [];
+    for (const [title] of control) choices.push(await options(page, title));
+    assert.deepEqual(choices, [
+      ["Deliberate", "Balanced", "Fast"],
+      ["Off", "Allow after 3 seconds", "Allow after 5 seconds", "Allow after 10 seconds", "Allow right away", "Deny after 3 seconds", "Deny after 5 seconds", "Deny after 10 seconds"],
+      ["2 minutes", "5 minutes", "10 minutes", "15 minutes"],
+    ]);
   });
 
   // parity: P11-305
@@ -85,7 +95,7 @@ export default (check) => {
     assert.equal(await fold(), "Built-in tools \u00b7 2 of 3 on");
   });
 
-  // parity: P20-045, P20-046, P20-047
+  // parity: P20-047
   check("settings rows: a shortcut that cannot work or is in use changes nothing, and the defaults clear what was wrong", SETTINGS, async (page) => {
     const record = async (role, title, draft) => {
       await page.evaluate(`change({ capture: { role: '${role}', draft: ${JSON.stringify(draft)} } })`);
@@ -104,7 +114,10 @@ export default (check) => {
     assert.equal(await page.evaluate("asked('changeApp').length"), 0);
     await page.press("[...row('Restore all defaults').querySelectorAll('button')].at(-1)");
     await answered(page);
-    assert.deepEqual([await problem(), (await last(page)).map(({ path }) => path[0])], [null, ["pushToTalkShortcut", "quickInputShortcut", "focusPickleShortcut"]]);
+    assert.deepEqual([await problem(), await last(page)], [null, [
+      { path: ["pushToTalkShortcut"], value: { kind: "modifierCombo", modifiers: 262_144 + 524_288 } }, { path: ["quickInputShortcut"], value: { kind: "doubleTapModifier", modifiers: 262_144 } },
+      { path: ["focusPickleShortcut"], value: { kind: "physicalModifierChord", physicalKeys: ["leftCommand", "rightCommand"] } },
+    ]]);
   });
 
   // parity: P12-069

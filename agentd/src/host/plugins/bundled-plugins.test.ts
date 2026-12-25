@@ -1,6 +1,6 @@
 /** `PickySkillInstallerTests` and `PickyExtensionInstallerTests`, case by case, and what differs on Windows. */
 import { existsSync, writeFileSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -88,7 +88,7 @@ describe.each([CLI, HANDOFF])("$name", (plugin) => {
     await own(plugin);
     expect(await plugins.read(plugin)).toEqual({ ...plugin, state: "conflict", reason: `Custom directory at ${target(plugin)}.` });
     await expect(plugins.install(plugin)).rejects.toMatchObject({ code: "bundledPluginConflict" });
-    await expect(plugins.remove(plugin)).rejects.toMatchObject({ code: "bundledPluginNotManaged" });
+    await expect(plugins.remove(plugin)).rejects.toMatchObject({ code: "bundledPluginNotManaged", message: `Refusing to remove '${plugin.name}': Custom directory at ${target(plugin)}.` });
     expect(await installedText(plugin)).toBe("mine");
   });
 
@@ -102,7 +102,7 @@ describe.each([CLI, HANDOFF])("$name", (plugin) => {
     expect(status.state).toBe("developerOverride");
     expect(path.resolve(status.target!)).toBe(developer);
     await expect(plugins.install(plugin)).rejects.toMatchObject({ code: "bundledPluginConflict" });
-    await expect(plugins.remove(plugin)).rejects.toMatchObject({ code: "bundledPluginNotManaged" });
+    await expect(plugins.remove(plugin)).rejects.toMatchObject({ code: "bundledPluginNotManaged", message: expect.stringContaining(`Refusing to remove '${plugin.name}': Symlink points to ${status.target}`) });
     expect(path.resolve(await readlink(target(plugin)))).toBe(developer);
 
     await rm(developer, { recursive: true });
@@ -184,6 +184,18 @@ describe("a skill the user edited", () => {
     expect(await installedText(CLI)).toBe("new");
   });
 
+  // parity: P19-187
+  // Windows has no such bit; a file nobody may read there needs another account.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("is never replaced while a file in it cannot be read", async () => {
+    await edit("# Stub\n");
+    const secret = path.join(target(CLI), "notes.txt");
+    await writeFile(secret, "x");
+    await chmod(secret, 0);
+    expect((await plugins.read(CLI)).modifiedSkill).toEqual({ fingerprint: null });
+    await expect(plugins.install(CLI, { updateOnly: true })).rejects.toMatchObject({ code: "bundledPluginChanged" });
+    expect(await installedText(CLI)).toBe("# Stub\n");
+  });
+
   it("is not brought back by an update once the user removed it or put another folder there", async () => {
     await rm(target(CLI), { recursive: true });
     await expect(plugins.install(CLI, { updateOnly: true })).rejects.toMatchObject({ code: "bundledPluginChanged" });
@@ -204,7 +216,7 @@ describe("a skill the user edited", () => {
   });
 });
 
-// parity: P19-188
+// Not as on the Mac (contracts/windows-parity/differences.jsonl): P19-188
 it("an extension's update does not look for the user's edits", async () => {
   await bundle(HANDOFF);
   await plugins.install(HANDOFF);

@@ -205,24 +205,53 @@ describe("a sign-in", () => {
     await until("the page opened again", () => shell.calls.length === 2);
     expect(host.commandsOf("answerPiOAuthPrompt")).toMatchObject([{ requestId: second.id, value: "browser" }]);
   });
+});
 
+describe("what a sign-in asks and tells", () => {
   // parity: P19-114, P22-247
   it('"addingAnAccountThatIsAlreadyListedSaysSoInsteadOfListingItTwice"', async () => {
-    const { page, provider, login, finish } = await accountsCore(two);
+    const { page, held, provider, login, finish } = await accountsCore(two);
     await run(page, "accounts.refresh", {});
     const signIn = { accountId: "b", outcome: "refreshed" };
     const added = page.client.command("accounts.signIn", { provider: "anthropic" });
     finish(await login(), { signIn });
     await added;
     expect(provider().notice).toEqual({ kind: "alreadyConnected", accountId: "b" });
+    const another = page.client.command("accounts.signIn", { provider: "anthropic" });
+    held.accounts = [...two, account("c", false)];
+    finish(await login(2), { signIn: { accountId: "c", outcome: "added" } });
+    await another;
+    expect([provider().accounts.map(({ id }) => id), provider().notice]).toEqual([["a", "b", "c"], undefined]);
     const again = page.client.command("accounts.signIn", { provider: "anthropic", accountId: "b" });
-    finish(await login(2), { signIn });
+    finish(await login(3), { signIn });
     await again;
-    expect(provider()).toEqual({ status: { kind: "configured" }, accounts: two });
+    expect(provider()).toEqual({ status: { kind: "configured" }, accounts: held.accounts });
+  });
+
+  // parity: P22-248
+  it("never asks the user for text or a secret: both prompts are cancelled, and the sign-in goes on", async () => {
+    const { host, page, provider, login, say } = await accountsCore();
+    void page.client.command("accounts.signIn", { provider: "anthropic" });
+    const command = await login();
+    say(prompt(command, { promptId: "t", promptType: "text" }));
+    say(prompt(command, { promptId: "s", promptType: "secret" }));
+    await until("both were answered", () => host.commandsOf("answerPiOAuthPrompt").length === 2);
+    expect(host.commandsOf("answerPiOAuthPrompt").map(({ promptId, cancelled, value }) => [promptId, cancelled, value])).toEqual([["t", true, undefined], ["s", true, undefined]]);
+    await settled(page);
+    expect(provider().status).toEqual({ kind: "signingIn", method: "browser" });
   });
 });
 
 describe("several accounts", () => {
+  // parity: P25-182
+  it("can be switched from the plan limits before the list was read once", async () => {
+    const { host, page, provider } = await accountsCore(two);
+    expect(provider().accounts).toEqual([]);
+    await run(page, "accounts.switch", { provider: "anthropic", accountId: "b" });
+    expect(host.commandsOf("switchPiOAuthAccount")).toMatchObject([{ providerId: "anthropic", accountId: "b" }]);
+    expect(provider().accounts.map(({ id, active }) => [id, active])).toEqual([["a", false], ["b", true]]);
+  });
+
   // parity: P19-112
   it('"switchingMovesTheAccountInUseSaysSoAndAsksForFreshLimits", "choosingTheAccountAlreadyInUseOrAnUnknownOneSendsNothing"', async () => {
     const { host, page, provider } = await accountsCore(two);

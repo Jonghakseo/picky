@@ -48,6 +48,9 @@ describe("a service card", () => {
 
   // parity: P09-104, P22-232
   it("tells a sign-in that expired from one that ended to change items", () => {
+    const reasons = (["clientNotConfigured", "secretStoreUnavailable", undefined] as const).map((unavailableReason) => card("google", { state: "unavailable", ...(unavailableReason ? { unavailableReason } : {}) }).line?.text);
+    expect(reasons).toEqual([t("hub.connectors.status.unavailable.client"), t("hub.connectors.status.unavailable.secretStore"), t("hub.connectors.status.unavailable.generic")]);
+    expect(new Set(reasons).size).toBe(3);
     expect([card("google", { state: "needsReauth" }), card("google", { state: "needsReauth", needsReauthReason: "servicesChanged" })].map(({ line }) => line?.text)).toEqual([t("hub.connectors.status.needsReauth", "Google Workspace"), t("hub.connectors.status.needsReauth.servicesChanged")]);
   });
 
@@ -286,9 +289,11 @@ describe("GitHub's card", () => {
   it("puts a stopped watch before a changed account, and that before a slower watch", () => {
     const line = (part: Partial<GithubUpdate>) => draw("connected", part).line?.text;
     const accountChanged = { from: "a", to: "b" };
-    expect(line({ throttledUntil: at(10), throttleMode: "stopped", accountChanged })).toMatch(/^GitHub's request limit is used up/);
+    const nine = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(Date.parse(at(10)));
+    expect(line({ throttledUntil: at(10), throttleMode: "stopped", accountChanged })).toBe(t("hub.github.status.throttled.stopped", nine));
     expect(line({ throttledUntil: at(10), throttleMode: "slow", accountChanged })).toBe(t("hub.github.status.accountChanged", "a", "b"));
-    expect(line({ throttledUntil: at(10), throttleMode: "slow" })).toMatch(/^Close to GitHub's request limit/);
+    expect(line({ throttledUntil: at(10), throttleMode: "slow" })).toBe(t("hub.github.status.throttled", nine));
+    expect([t("hub.github.status.throttled.stopped", nine), t("hub.github.status.throttled", nine)].map((words) => [words.startsWith("GitHub's request limit is used up") || words.startsWith("Close to GitHub's request limit"), words.includes(nine)])).toEqual([[true, true], [true, true]]);
     expect(line({ throttledUntil: at(-1), throttleMode: "stopped" })).toBeUndefined();
   });
 
@@ -303,6 +308,9 @@ describe("GitHub's card", () => {
     const codes = ["unsupportedPlatform", "downloadFailed", "checksumMismatch", "extractFailed", "installFailed", "loginFailed", "loginTimedOut", "toolTooOld", "statusFailed"] as const;
     expect(new Set(codes.map((code) => githubFailureText({ kind: "install", code, message: "English" }, "install"))).size).toBe(codes.length);
     expect(githubFailureText({ kind: "install", code: "signatureInvalid", message: "" }, "install")).toBe(githubFailureText({ kind: "install", code: "checksumMismatch", message: "" }, "install"));
+    // Of a newer Host: the sentence of what failed.
+    const unknown = (["install", "login", "status"] as const).map((kind) => githubFailureText({ kind, code: "solarFlare" as never, message: "English" }, kind));
+    expect(unknown).toEqual([t("hub.github.failure.installFailed"), t("hub.github.failure.loginFailed"), t("hub.github.failure.statusFailed")]);
     expect(draw("signedOut", {}, { refusal: "githubBusy" }).line).toEqual({ tone: "error", text: t("hub.github.commandError.busy") });
   });
 
@@ -325,7 +333,14 @@ describe("GitHub's card", () => {
     expect(port.refresh).toHaveBeenCalledTimes(3);
     model.receive(update("installing"));
     model.refresh(true);
+    model.receive(update("signingIn", { revision: 2 }));
+    clock.now = 20_000;
+    model.refresh();
+    model.refresh(true);
     expect(port.refresh).toHaveBeenCalledTimes(3);
+    model.receive(update("signedOut", { revision: 3 }));
+    model.refresh();
+    expect(port.refresh).toHaveBeenCalledTimes(4);
   });
 
   // parity: P09-132, P22-187
@@ -348,6 +363,13 @@ describe("GitHub's card", () => {
   // parity: P09-129, P22-186, P23-212
   it("copies the code with opening the page", () => {
     const { model, port } = world();
+    model.copyCodeAndOpen();
+    // Before the code is there, and for a page that is not GitHub's.
+    for (const loginSession of [{ purpose: "login", url: "https://github.com/login/device" }, { purpose: "login", code: "AB-CD" }, { purpose: "login", code: "AB-CD", url: "https://github.com.evil.io/login/device" }] as const) {
+      model.receive(update("signingIn", { loginSession: loginSession as never }));
+      model.copyCodeAndOpen();
+    }
+    expect([port.copy!.mock.calls, port.openUrl!.mock.calls]).toEqual([[], []]);
     model.receive(update("signingIn", { loginSession: { purpose: "login", code: "AB-CD", url: "https://github.com/login/device", expiresAt: at(5) } }));
     model.copyCodeAndOpen();
     expect([port.copy!.mock.calls, port.openUrl!.mock.calls]).toEqual([[["AB-CD"]], [["https://github.com/login/device"]]]);

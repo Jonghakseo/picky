@@ -337,11 +337,11 @@ export default (check) => {
     assert.equal(marks.size, 4);
   });
 
-  // parity: P11-196
+  // parity: P11-196, P23-253
   check("inbox: a full mailbox and a refused change are said above the tabs", INBOX, async (page) => {
     await fill(page);
     await page.evaluate("inboxActions.mailbox({ type: 'snapshot', revision: 99, items: inboxItems, usage: { items: 1900, maxItems: 2000, attachmentBytes: 0, maxAttachmentBytes: 1 } }); inboxActions.mailbox({ type: 'changeFailed' })");
     await page.settle();
-    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hin-page > .hb-inline')].map((node) => [node.textContent.split('.')[0], node.getBoundingClientRect().y < box('.hin-tabs').y])"), [["Your inbox is almost full", true], ["Couldn't make that change", true]]);
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hin-page > .hb-inline')].map((node) => [node.textContent.split('.').slice(0, 2).join('.'), node.getBoundingClientRect().y < box('.hin-tabs').y])"), [["Your inbox is almost full. Deleting handled items frees up space", true], ["Couldn't make that change. Try again in a moment", true]]);
   });
 };

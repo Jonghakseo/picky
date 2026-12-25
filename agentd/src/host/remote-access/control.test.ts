@@ -52,7 +52,8 @@ describe("the gateway and its socket", () => {
     expect(harness.state.gateway).toEqual({ kind: "running", port: 17_640 });
   });
 
-  // parity: P24-021, P24-025, P24-024
+  // parity: P24-021, P24-025
+  // Not as on the Mac (contracts/windows-parity/differences.jsonl): P24-024
   it("tells every new connection everything again, and a rename only when there is one", async () => {
     const harness = await connected();
     expect(harness.hub.types()).toEqual(["hub.hello", "hub.config", "hub.messenger.config", "hub.config"]);
@@ -316,6 +317,7 @@ describe("the emergency lock", () => {
     expect(harness.state.releaseUnsaved).toBe(false);
   });
 
+  // Not as on the Mac (contracts/windows-parity/differences.jsonl): P24-084
   it("only marks the page for a lock found on connecting, and takes the mark away with the connection", async () => {
     const harness = await connected();
     harness.say({ type: "gateway.remoteLock", locked: true, unreadable: true, unsaved: true });

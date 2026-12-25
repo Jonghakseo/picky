@@ -243,13 +243,16 @@ describe("HostRemoteAccess", () => {
     }
   });
 
-  it("restarts a gateway that exited, with backoff", async () => {
+  // parity: P24-013
+  it("restarts a gateway that exited, with backoff, and lets the computer sleep meanwhile", async () => {
     vi.useFakeTimers();
-    writeSettings({ enabled: true });
+    writeSettings({ enabled: true, keepAwake: true });
     start();
+    expect(keepAwake.at(-1)).toBe(true);
     gateways()[0]?.exit(1);
     await waitUntil(() => state()?.gateway.state === "failed");
     expect(state()?.gateway).toMatchObject({ state: "failed", reason: "exited", exitStatus: 1 });
+    expect(keepAwake.at(-1)).toBe(false);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(gateways()).toHaveLength(2);
   });

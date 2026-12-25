@@ -54,6 +54,30 @@ check("without the option the room keeps its lists, quotes and grids, and shows 
   assert.deepEqual(await page.evaluate("[document.querySelectorAll('.bubble--agent ol li').length, document.querySelector('blockquote').innerText, document.querySelector('.bubble--agent .md > p').innerText, document.querySelectorAll('.md-card').length]"), [2, "a\nb", "c\nd", 0]);
 });
 
+// parity: P24-045
+check("the microphone follows what the desktop can do: each reason has its words, nothing is recorded, and a change counts at once", {}, async (page) => {
+  await page.evaluate("globalThis.__asked = 0; Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: () => { globalThis.__asked += 1; return Promise.reject(new Error('denied')); } } })");
+  const mic = "[...document.querySelectorAll('.composer .toolbar-icon, .toolbar-icon')].find((node) => /voice|dictat|speech/i.test(node.getAttribute('aria-label') ?? ''))";
+  const press = async (dictation) => {
+    await page.evaluate(`harness.show({ dictation: ${JSON.stringify(dictation)} })`);
+    await page.settle();
+    if (!(await page.evaluate(`Boolean(${mic})`))) return "no button";
+    await page.evaluate(`${mic}.click()`);
+    await page.until("the row", "document.querySelector('.voice-row')");
+    await page.settle();
+    return page.evaluate("[...document.querySelector('.voice-text').children].map((node) => node.textContent)");
+  };
+  const told = [];
+  for (const reason of ["macPermission", "macService", "macUnavailable", "appClosed"]) told.push(await press({ available: false, reason }));
+  const title = "Can't transcribe on your Mac";
+  assert.deepEqual(told, [
+    [title, "Allow speech recognition for Picky in System Settings on your Mac"], [title, "Check the speech recognition service in Picky settings on your Mac"], [title], [title, "Open Picky on your Mac to use dictation"],
+  ]);
+  assert.equal(await page.evaluate("globalThis.__asked"), 0);
+  await press({ available: true });
+  await page.until("now it records", "globalThis.__asked === 1");
+});
+
 // parity: P01-113, P01-114
 check("the working line says that a reply or a tool call is being written", { markdown: "mac" }, async (page) => {
   const line = async (streaming) => {

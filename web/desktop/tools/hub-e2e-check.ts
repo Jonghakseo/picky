@@ -72,6 +72,26 @@ try {
         await other.close();
       }
     }],
+    ["Esc in another window of Picky leaves the dialog of this one open", async (page) => {
+      // parity: P12-160
+      await openHub(page);
+      const other = driver(await openCheckTab());
+      try {
+        await openHub(other);
+        for (const window of [page, other]) {
+          await window.click("#hub-quit");
+          await window.until("its dialog", "document.querySelector('.hb-dialog')");
+        }
+        await other.key("Escape");
+        await other.until("the other one's is closed", "!document.querySelector('.hb-dialog')");
+        await page.evaluate("new Promise((resolve) => setTimeout(resolve, 1_000))");
+        same(await page.evaluate("Boolean(document.querySelector('.hb-dialog')) && !document.querySelector('.hb-modal').hasAttribute('data-leaving')"), true);
+        await page.key("Escape");
+        await page.until("its own Esc closes it", "!document.querySelector('.hb-dialog')");
+      } finally {
+        await other.close();
+      }
+    }],
     ["it says when the Host is gone, keeps a change made meanwhile, and stores it when the Host is back", async (page) => {
       await openHub(page);
       await page.click("#hub-nav-settings");

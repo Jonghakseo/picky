@@ -23,7 +23,7 @@ export default (check) => {
     assert.deepEqual([await names("Turn on missing permissions in System Settings."), await names("Windows Settings")], [true, false]);
   });
 
-  // parity: P10-001, P10-197, P10-198
+  // parity: P10-001, P10-197, P10-198, P11-289
   check("settings: links and badges bring a group or one control under the badges", SETTINGS, async (page) => {
     const top = (id) => page.evaluate(`Math.round(box('#${id}').y - box('.hs-pinned').bottom)`);
     const active = () => page.evaluate("$('.hb-group-badge[aria-current]').textContent");
@@ -219,7 +219,7 @@ export default (check) => {
     assert.equal(await page.evaluate("settings.value.app.armedPickleDispatchMode"), "steer");
   });
 
-  // parity: P10-013, P10-015, P10-016, P10-018, P10-020, P10-021, P10-023, P10-024, P10-025, P10-026, P11-296, P11-298
+  // parity: P10-013, P10-015, P10-016, P10-018, P10-020, P10-021, P10-023, P10-024, P10-025, P10-026, P11-298
   check("settings: rows that only some systems have, and questions before what cannot be undone", SETTINGS, async (page) => {
     assert.deepEqual(await page.evaluate("[row('Open Picky at login'), row('Keep running after quitting'), row('Theme')]"), [null, null, null]);
     await page.evaluate("change({ loginItem: { isOn: false, needsApproval: true, error: 'denied' }, backgroundHost: { isAvailable: true, isOn: true, registration: 'enabled', hostRunsInBackground: true, isBusy: false, stopFailed: false }, app: { ...settings.value.app, uiTheme: { name: 'Forest' } }, update: { currentVersion: '1.0', status: { kind: 'upToDate' }, action: 'checkForUpdates' } })");

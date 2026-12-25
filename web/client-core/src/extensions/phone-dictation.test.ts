@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { HostCommand } from "../host/host-client";
 import { silentLog } from "../log";
+import { fakeHost, listed, settled, startCore } from "../testing/core-page";
+import { FakeShell } from "../testing/fake-shell";
 import { until } from "../testing/fake-host";
 import { systemClock, type Clock } from "../voice/ports";
 import { wavFile } from "../voice/speech-audio";
@@ -62,7 +64,7 @@ async function record(bytes: Uint8Array, mime: string): Promise<{ filePath: stri
   return { filePath, outcome: answer.outcome };
 }
 
-// parity: P24-045, P24-046
+// parity: P24-045
 it("says whether the chosen service could do it, once per change, and only to a Host that runs remote access", () => {
   dictation.refresh();
   expect(reports()).toEqual([]);
@@ -157,4 +159,18 @@ it.each<[VoiceLanguage, string, string, string]>([
   await time.passTo(120);
   await until("the answer", () => sent.length > 0);
   expect(sent).toEqual([{ type: "answerRemoteDictation", requestId: "d2", outcome: { ok: false, code: "failed", message: tooLong } }]);
+});
+
+// Not as on the Mac (contracts/windows-parity/differences.jsonl): P24-046
+it("asks the user of this computer for nothing, whatever the phone sends and the system allows", async () => {
+  const host = await fakeHost();
+  const shell = new FakeShell();
+  shell.allowed = [{ id: "microphone", isGranted: false }];
+  const page = startCore(host, { shell, presenter: { onUnacknowledged: () => {} } });
+  await listed(page);
+  host.broadcast({ type: "remoteDictationRequested", requestId: "d1", filePath: join(folder, "none"), mime: "audio/mp4" });
+  await until("it is answered", () => host.commandsOf("answerRemoteDictation").length === 1);
+  await settled(page);
+  expect(host.commandsOf("answerRemoteDictation")).toMatchObject([{ requestId: "d1", outcome: { ok: false } }]);
+  expect([shell.calls, shell.notices]).toEqual([[], []]);
 });

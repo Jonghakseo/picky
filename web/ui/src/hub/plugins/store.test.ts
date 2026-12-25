@@ -74,6 +74,9 @@ describe("one plugin's change", () => {
     const texts = [text({ ...refused, code: "duplicate" }), text({ ...refused, code: "held" }), text({ ...refused, code: "timeout" }), text({ kind: "disconnected" }), text(refused, true), text(refused)];
     expect(texts).toEqual(["hub.plugins.error.duplicate", "hub.plugins.error.held", "hub.plugins.error.timeout", "hub.plugins.error.disconnected", "hub.plugins.error.partial", "hub.plugins.error.failed.install"].map((key) => t(key)));
     expect(text({ kind: "timedOut" })).toBe(t("hub.plugins.error.timeout"));
+    const plain = (["install", "remove", "update", "setup"] as const).map((operation) => packageFailureText(operation, { ok: false, failure: { ...refused, detail: "npm ERR! code E404" } } as never));
+    expect(plain).toEqual(["install", "remove", "update", "setup"].map((operation) => t(`hub.plugins.error.failed.${operation}`)));
+    expect([new Set(plain).size, plain.join().includes("npm ERR")]).toEqual([4, false]);
   });
 
   // parity: P09-026
@@ -305,6 +308,10 @@ describe("a resource", () => {
     port.setResourceEnabled.mockResolvedValue({ ok: false, failure: { kind: "rejected", code: "notFound", detail: "x" } });
     await model.setEnabled(notify, false);
     expect(model.state.value.resourceErrors.n).toBe(t("hub.plugins.installed.error.notFound"));
+    port.setResourceEnabled.mockResolvedValue({ ok: false, failure: { kind: "rejected", detail: "settings.json is read-only" } });
+    await model.setEnabled(notify, false);
+    expect(model.state.value.resourceErrors.n).toBe(t("hub.plugins.installed.error.toggle"));
+    expect(t("hub.plugins.installed.error.toggle")).not.toBe(t("hub.plugins.installed.error.notFound"));
   });
 
   // parity: P11-273, P22-250

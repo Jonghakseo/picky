@@ -112,7 +112,7 @@ describe("the list", () => {
 });
 
 describe("one plugin", () => {
-  // parity: P10-114, P09-014
+  // parity: P10-114, P09-014, P19-181
   it("says what state a bundled plugin is in, and never touches a folder that is the user's", () => {
     const bundled = (part: Partial<Row>) => find(items({ bundled: [row("picky-cli", part)] }), "picky-cli");
     const all = (["notInstalled", "installed", "outdated", "legacySymlink"] as const).map((name) => bundled({ state: name }));

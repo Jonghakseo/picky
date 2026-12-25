@@ -46,7 +46,7 @@ describe("saving", () => {
     expect(reduceDraft(saved, { type: "noteEnded" }).status).toBe("idle");
   });
 
-  // parity: P10-006, P10-007, P10-074, P20-087
+  // parity: P10-006, P10-007, P10-074, P20-087, P19-231
   it("keeps newer text, a refused text and a key the key store did not take", () => {
     const first = reduceDraft(NO_DRAFT, edit("sttVocabulary", "Picky", ""));
     const newer = reduceDraft(first, edit("sttVocabulary", "Picky, Pickle", ""));
@@ -134,6 +134,7 @@ describe("models", () => {
     // An unset meeting notes model runs the fast level's model, so nothing differs.
     expect(currentBundle(core({ ...bundlePatch("claudeSubscription"), "meetingNotes.model": "" }))).toBe("claudeSubscription");
     expect(currentBundle(core({ "mainAgent.model": "openai/x" }))).toBe("custom");
+    for (const change of [{ "pickleAgent.model": "openai/x" }, { "meetingNotes.model": "openai/x" }, { "mainAgent.thinkingLevel": "high" }, { "pickleAgent.thinkingLevel": "high" }, { "mainAgent.taskModelPresets": withTier({}, "balanced", { model: "openai/x" }) }, { "mainAgent.taskModelPresets": withTier({}, "powerful", { thinking: "max" }) }]) expect(currentBundle(core(change as Partial<CoreSettingsValues>)), JSON.stringify(change)).toBe("custom");
     expect(bundlePatch("custom")).toBeUndefined();
     expect(titles(bundleOptions("automatic"))).toHaveLength(3);
     expect(titles(bundleOptions("custom"))).toHaveLength(4);
@@ -230,6 +231,14 @@ describe("connected accounts", () => {
     expect(resetText({ needsLogin: false, session: { usedPercent: 99 } }, 0)).toBeUndefined();
   });
 
+  // parity: P22-247
+  it("says when a sign-in renewed an account that was there, and nothing more for a new one", () => {
+    const accounts = [account("1", { isActive: true }), account("2")];
+    expect(providerNotices(state(accounts, { notice: { kind: "alreadyConnected", name: "d@e.f" } }))).toEqual([{ tone: "neutral", text: t("settings.oauth.account.alreadyConnected", "d@e.f") }]);
+    expect(t("settings.oauth.account.alreadyConnected", "d@e.f")).toContain("d@e.f");
+    expect(providerNotices(state(accounts))).toEqual([]);
+  });
+
   // parity: P10-040, P10-038, P10-042
   it("warns about a spent account only when there is another, and says who takes over", () => {
     const active = account("1", { isActive: true, limits: spent });
@@ -316,7 +325,7 @@ describe("shortcuts", () => {
     expect([combo(0), twice(CONTROL + OPTION), combo(0, 49), chord].map(isUsable)).toEqual([false, false, true, true]);
   });
 
-  // parity: P10-084, P20-045, P20-046
+  // parity: P10-084
   it("refuses a shortcut that another role would also start, both ways round", () => {
     for (const [one, other, expected] of [[combo(CONTROL), twice(CONTROL), true], [combo(CONTROL + OPTION), twice(SHIFT), false], [chord, combo(COMMAND), true], [chord, twice(COMMAND), true], [chord, combo(COMMAND, 49), false]] as const) {
       expect([conflicts(one, other), conflicts(other, one)]).toEqual([expected, expected]);

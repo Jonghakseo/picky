@@ -1,4 +1,4 @@
-/** What every page of the Hub has in common: folds, motion, rows that wrap, and dialogs that belong to their window. */
+/** What every page of the Hub has in common: folds, motion, rows that wrap, and motion. */
 import assert from "node:assert/strict";
 
 const GALLERY = { scene: "gallery", lang: "en" };
@@ -27,7 +27,7 @@ export default (check) => {
     const times = async () => {
       const button = await page.evaluate("css('#button-secondary', 'transition-duration')");
       await page.press("$('#open-dialog')");
-      const dialog = await page.evaluate("[css('.hb-dialog', 'animation-duration'), css('.hb-backdrop', 'animation-duration')]");
+      const dialog = await page.evaluate("[css('.hb-dialog', 'animation-duration'), css('.hb-backdrop', 'animation-duration'), css('.hb-dialog', 'animation-timing-function')]");
       await page.key("Escape");
       const start = await page.evaluate("performance.now()");
       await page.until("the dialog has left", "!document.querySelector('.hb-dialog')");
@@ -35,11 +35,14 @@ export default (check) => {
     };
     const moving = await times();
     assert.ok(new Set(moving.button.split(", ")).has("0.15s"), moving.button);
-    assert.match(moving.dialog[0], /^0\.(26|318)/);
+    // A spring with a response of 0.26 s stands still after 0.318 s; it goes a little past its end on the way.
+    assert.deepEqual(moving.dialog.slice(0, 2), ["0.318s", "0.318s"]);
+    const curve = [...moving.dialog[2].matchAll(/(?:^linear\(|, )(-?[\d.]+)/g)].map(([, value]) => Number(value));
+    assert.deepEqual([moving.dialog[2].startsWith("linear("), curve.length, curve[0], curve.at(-1), Math.max(...curve)], [true, 25, 0, 1, 1.0015]);
     await still(page, "reduce");
     try {
       const calm = await times();
-      assert.deepEqual([new Set(calm.button.split(", ")), calm.dialog], [new Set(["0s"]), ["0s", "0s"]]);
+      assert.deepEqual([new Set(calm.button.split(", ")), calm.dialog.slice(0, 2)], [new Set(["0s"]), ["0s", "0s"]]);
       // Nothing shrinks or slides under a press either.
       const at = await page.centre("#button-secondary");
       const before = await page.evaluate("box('#button-secondary')");
@@ -52,17 +55,6 @@ export default (check) => {
     }
   });
 
-  // parity: P12-160
-  check("shared: Esc in another window leaves the Hub's dialog open", GALLERY, async (page) => {
-    await page.press("$('#open-dialog')");
-    // A window of its own document, as each of Picky's has.
-    await page.evaluate("(() => { const other = document.body.appendChild(document.createElement('iframe')); const press = () => new other.contentWindow.KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }); other.contentDocument.body.dispatchEvent(press()); other.contentWindow.dispatchEvent(press()); other.remove(); })()");
-    await page.settle();
-    assert.equal(await page.evaluate("Boolean($('.hb-dialog')) && !$('.hb-modal').hasAttribute('data-leaving')"), true);
-    await page.key("Escape");
-    await page.until("its own Esc closes it", "!document.querySelector('.hb-dialog')");
-  });
-
   for (const lang of ["en", "ko"]) {
     // parity: P11-323
     check(`shared: chips and buttons go to the next line whole, and no word is cut, in ${lang}`, { scene: "hub", page: "plugins", lang, scale: "1.3" }, async (page) => {
@@ -72,6 +64,18 @@ export default (check) => {
       assert.ok(rows.length > 1 && new Set(rows.map(({ y }) => y)).size > 1, `they need two lines: ${JSON.stringify(rows)}`);
       assert.deepEqual(rows.filter(({ over, isCut, line }) => over > 0 || isCut || line !== 1), []);
       assert.equal(new Set(rows.map(({ height }) => Math.round(height))).size, 1);
+    }, { size: [760, 900] });
+
+    // parity: P11-323
+    check(`shared: a card's buttons go to the next line whole, in ${lang}`, { scene: "hub", page: "integrations", state: "full", lang, scale: "1.3" }, async (page) => {
+      await page.until("the cards", "document.querySelector('[data-connector=google] .hi-card-buttons')");
+      const row = "document.querySelector('[data-connector=google] .hi-card-buttons')";
+      await page.evaluate(`${row}.style.width = Math.ceil(Math.max(...[...${row}.children].map((node) => node.getBoundingClientRect().width))) + 'px'`);
+      await page.settle();
+      const buttons = await page.evaluate(`[...${row}.children].map((node) => { const [box, own] = [${row}.getBoundingClientRect(), node.getBoundingClientRect()]; return { y: Math.round(own.y), over: Math.round(own.right - box.right), isCut: node.scrollWidth > node.clientWidth + 1, height: Math.round(own.height) }; })`);
+      assert.ok(buttons.length >= 2 && new Set(buttons.map(({ y }) => y)).size > 1, JSON.stringify(buttons));
+      assert.deepEqual(buttons.filter(({ over, isCut }) => over > 0 || isCut), []);
+      assert.equal(new Set(buttons.map(({ height }) => height)).size, 1);
     }, { size: [760, 900] });
   }
 };

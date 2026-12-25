@@ -3,10 +3,17 @@ import { win32 } from "node:path";
 
 export const SCHEME = "picky";
 const MAX_URL_CHARS = 8_192;
+const MAIL_FIELDS = new Set(["subject", "body", "cc", "bcc"]);
 
-/** Only these go to the system: any other scheme can start a program with arguments of a page's choice. */
+/**
+ * Only these go to the system: any other scheme can start a program with arguments of a page's choice. A mail link opens a new message
+ * to somebody, so it needs an address, and may fill in what the user sees there, never a file to attach.
+ */
 export function isExternalUrl(value: unknown): value is string {
-  return typeof value === "string" && value.length <= MAX_URL_CHARS && URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
+  if (typeof value !== "string" || value.length > MAX_URL_CHARS || !URL.canParse(value)) return false;
+  const { protocol, pathname, searchParams, hash } = new URL(value);
+  if (protocol === "mailto:") return pathname.split(",").every((address) => /^[^\s"<>\\/@]+@[^\s"<>\\/@]+$/.test(address)) && hash === "" && [...searchParams.keys()].every((name) => MAIL_FIELDS.has(name.toLowerCase()));
+  return ["http:", "https:"].includes(protocol);
 }
 
 /** The `picky://` address among a start's arguments: Windows passes one as an argument of its own. */

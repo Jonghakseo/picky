@@ -6,6 +6,11 @@ it("only web addresses leave the app", () => {
   for (const url of ["file:///C:/Windows/System32/calc.exe", "ms-msdt:/id", "javascript:alert(1)", "picky://hub", "C:\\a.exe", "", undefined, { toString: () => "https://x" }]) expect(isExternalUrl(url)).toBe(false);
 });
 
+it("a mail link leaves with an address, and never attaches a file", () => {
+  for (const url of ["mailto:mina@example.com", "MAILTO:mina@example.com?subject=Hi%20there&body=a%0Ab", "mailto:a@example.com,b@example.com?cc=c@example.com"]) expect(isExternalUrl(url), url).toBe(true);
+  for (const url of ["mailto:", "mailto:?subject=x", "mailto:mina", "mailto:mina@example.com?attach=C:\\secret.txt", "mailto:mina@example.com?Attachment=x", "mailto:a@b/../c", "mailto:\"a b\"@example.com", "mailto:mina@example.com#x"]) expect(isExternalUrl(url), url).toBe(false);
+});
+
 it("finds the address a second start was given", () => {
   expect(linkIn(["--flag", "picky://hub/vault"])).toBe("picky://hub/vault");
   expect(linkIn(["PICKY://settings/voice"])).toBe("PICKY://settings/voice");

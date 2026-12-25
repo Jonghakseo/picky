@@ -318,6 +318,9 @@ describe("what the Mac's activity list reads", () => {
     expect(await nearby.opened).toBe(true);
     nearby.socket.close();
     await until(() => harness.gateway.core.devices.get(device.id)?.lastIp === "203.0.113.77", "last address not kept");
+    // `lastIp` changes before its save ends, and a new address is recorded after its save. Saves run in order, so once this
+    // later one ends every connection above has recorded what it was going to.
+    await harness.gateway.core.devices.touch(device.id);
 
     const lines = await auditLines(harness);
     expect(lines.find((line) => line.action === "push.mute")).toMatchObject({ deviceId: device.id, ip: "198.51.100.7" });
@@ -325,8 +328,9 @@ describe("what the Mac's activity list reads", () => {
     expect(lines.filter((line) => line.action === "device.newAddress")).toEqual([
       expect.objectContaining({ deviceId: device.id, deviceName: "Fold", ip: "203.0.113.9" }),
     ]);
-    const devices = harness.heard.filter((message): message is Extract<GatewayToHubMessage, { type: "gateway.devices" }> => message.type === "gateway.devices").at(-1);
-    expect(devices?.devices.find((entry) => entry.id === device.id)).toMatchObject({ lastIp: "203.0.113.77" });
+    const toldLastIp = () => harness.heard.filter((message): message is Extract<GatewayToHubMessage, { type: "gateway.devices" }> => message.type === "gateway.devices")
+      .at(-1)?.devices.find((entry) => entry.id === device.id)?.lastIp;
+    await until(() => toldLastIp() === "203.0.113.77", "the Mac was not told the last address");
   });
 
   it("starts quietly for a device paired before addresses were kept", async () => {

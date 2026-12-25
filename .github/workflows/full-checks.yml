@@ -50,11 +50,16 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run portable checks
+      - name: Run guards
+        run: ./scripts/pre-push-checks.sh --guards
+
+      - name: Run agentd and web checks
+        # A guard failure must not hide the test results.
+        if: ${{ !cancelled() }}
         run: |
           PICKY_CHROME_PATH="$(command -v google-chrome)"
           export PICKY_CHROME_PATH
-          ./scripts/pre-push-checks.sh --portable-checks
+          ./scripts/pre-push-checks.sh --agentd-checks
 
   macos:
     name: Swift suite and macOS-only checks

@@ -288,9 +288,11 @@ os.execvp(arguments[command], arguments[command:])
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("Waiting for another Xcode run", result.stdout)
 
-    def test_portable_checks_need_no_xcode(self):
-        result = self.run_runner("--portable-checks", PICKY_DEVELOPER_DIR=str(self.directory / "missing"))
-        self.assertEqual(result.returncode, 0, result.stdout)
+    def test_guards_and_agentd_checks_need_no_xcode(self):
+        for mode in ("--guards", "--agentd-checks"):
+            with self.subTest(mode=mode):
+                result = self.run_runner(mode, PICKY_DEVELOPER_DIR=str(self.directory / "missing"))
+                self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.xcode_calls(), [])
 
     def test_locked_section_cannot_be_started_without_the_lock(self):

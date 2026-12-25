@@ -10,7 +10,8 @@ usage() {
   cat >&2 <<EOF
 Usage: $0 [mode]
   (no mode)          everything the pre-push hook runs
-  --portable-checks  guards, typecheck, lint, agentd tests and web screen checks (Linux or macOS, no Xcode)
+  --guards           repository guards and release helper tests (Linux or macOS, no Xcode)
+  --agentd-checks    typecheck, lint, web screen checks and agentd tests (Linux or macOS, no Xcode)
   --macos-checks     SwiftLint, release helper tests and the agentd tests that need macOS
   --swift-tests      the whole offscreen Swift suite
   --ui-effects | --hub-focus-perf | --hub-focus-perf-calibrate   isolated VM only
@@ -21,7 +22,7 @@ TEST_MODE="${1:-local}"
 HUB_FOCUS_PERF_ONLY=false
 HUB_FOCUS_PERF_MODE=gate
 case "$TEST_MODE" in
-  local|--portable-checks|--macos-checks|--swift-tests) ;;
+  local|--guards|--agentd-checks|--macos-checks|--swift-tests) ;;
   # Internal: this script calls itself with these while it holds the DerivedData lock.
   --locked-swift-build-and-test|--locked-swift-test)
     if [ -z "${PICKY_DERIVED_DATA_LOCK_HELD:-}" ]; then usage; exit 64; fi
@@ -55,9 +56,10 @@ DERIVED_DATA_PATH="${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD
 
 # shellcheck source=scripts/lib/pinned-toolchain.sh
 . "$SCRIPT_ROOT/scripts/lib/pinned-toolchain.sh"
-if [ "$TEST_MODE" != --portable-checks ]; then
-  picky_require_pinned_toolchain "pre-push"
-fi
+case "$TEST_MODE" in
+  --guards|--agentd-checks) ;;
+  *) picky_require_pinned_toolchain "pre-push" ;;
+esac
 PRE_PUSH_REFS="$(mktemp "${TMPDIR:-/tmp}/picky-pre-push-refs.XXXXXX")"
 PICKY_TEST_LOG=""
 cleanup() {
@@ -414,12 +416,18 @@ run_agentd_checks() {
 
 PNPM_HINT="Install pnpm 10.34.5 or run Corepack setup."
 
-if [ "$TEST_MODE" = --portable-checks ]; then
-  require_command pnpm "$PNPM_HINT"
+if [ "$TEST_MODE" = --guards ]; then
   run_guards
+  echo
+  echo "✅ guards passed."
+  exit 0
+fi
+
+if [ "$TEST_MODE" = --agentd-checks ]; then
+  require_command pnpm "$PNPM_HINT"
   run_agentd_checks
   echo
-  echo "✅ portable checks passed; SwiftLint, the macOS-only tests and the Swift suite are separate modes."
+  echo "✅ agentd checks passed; the macOS-only tests are in --macos-checks."
   exit 0
 fi
 

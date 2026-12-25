@@ -11,6 +11,7 @@ import type { FileAccess } from "../files";
 import type { Dock } from "../fold/dock";
 import type { HubRecords } from "../fold/hub-records";
 import type { HubHome } from "../fold/hub-home";
+import type { MeetingsSide } from "../meetings/side";
 import type { MainConversation } from "../fold/main-conversation";
 import type { RewindUndo } from "../fold/rewind-undo";
 import { metaOf, type HeldSession, type Sessions } from "../fold/sessions";
@@ -56,9 +57,11 @@ export interface CommandContext {
   hubRecords: HubRecords;
   /** Meetings, the mailbox, and the rest of what the Hub's home pages show. */
   hubHome: HubHome;
+  /** What records or talks on this computer, the dock's card, and the player. */
+  meetings: MeetingsSide;
   /** Both absent without a desktop shell. */
   shell?: ShellPort & Partial<ShellVault>;
-  desktop?: { openLink(url: string): Promise<void> };
+  desktop?: { openLink(url: string): Promise<void>; meetingProblem(meetingId: string, text: string): void };
   /** Absent when this client only attaches to a Host. */
   hostService?: HostService;
   isUnread(sessionId: string): boolean;

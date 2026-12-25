@@ -1,3 +1,4 @@
+import type { MeetingPorts } from "../meetings/ports";
 import type { VoicePorts } from "../voice/ports";
 
 /**
@@ -8,7 +9,10 @@ import type { VoicePorts } from "../voice/ports";
  *
  * While none is attached the voice is off, and topic `voice` says so.
  */
-export type NativePort = VoicePorts;
+export interface NativePort extends VoicePorts {
+  /** Absent in a helper that does not record: the Host then refuses to, and a saved recording has no player. */
+  readonly meetings?: MeetingPorts;
+}
 
 export interface NativeEvents {
   attach(native: NativePort): () => void;

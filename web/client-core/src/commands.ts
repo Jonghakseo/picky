@@ -23,6 +23,7 @@ import { DOCUMENT_ROWS } from "./commands/documents";
 import { integrationRows } from "./commands/integrations";
 import { MAILBOX_ROWS } from "./commands/mailbox";
 import { MEETING_ROWS } from "./commands/meetings";
+import { MEETING_SIDE_ROWS } from "./commands/meeting-side";
 import { MEMORY_ROWS } from "./commands/memory";
 import { PLUGIN_ROWS } from "./commands/plugins";
 import { REMOTE_ROWS } from "./commands/remote";
@@ -125,6 +126,7 @@ const ROWS: Rows<CommandName> = {
   ...MEMORY_ROWS,
   ...REMOTE_ROWS,
   ...DOCUMENT_ROWS,
+  ...MEETING_SIDE_ROWS,
   "session.send": {
     args: OnSession.extend({
       kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional(), reviewComments: z.number().int().min(1).max(10_000).optional(),

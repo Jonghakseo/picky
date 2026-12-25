@@ -97,7 +97,8 @@ function run(): void {
     send: (message) => core.send(message),
     open: (target) => {
       if (target.kind === "session") void page.command("ui.openCard", { sessionId: target.sessionId, display: pointerDisplay() });
-      else void windows.showHub({ kind: "hub", page: "inbox", itemId: target.itemId });
+      else if (target.kind === "inbox") void windows.showHub({ kind: "hub", page: "inbox", itemId: target.itemId });
+      else void windows.showHub({ kind: "hub", page: "meetings", itemId: target.meetingId });
     },
     log,
   });

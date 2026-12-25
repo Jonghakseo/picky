@@ -13,8 +13,10 @@ import { errorMessage } from "../log";
 import type { CompletionNotice, InboxItemSummary, ShellWindow } from "../page/protocol";
 import type { ShellPort, VisibleCard } from "../shell/port";
 import { AppControl } from "./app-control";
+import type { MeetingSummary } from "@src/domain/meeting";
 import { ArchiveRelease } from "./archive-release";
 import { Banners } from "./banners";
+import { MEETING_BANNER_TEXTS, notesNotice, problemNotice } from "./meeting-banners";
 import { firstPickyLink, parsePickyLink } from "./deep-link";
 
 export interface DesktopOptions {
@@ -141,7 +143,21 @@ export class Desktop {
   noticeClicked(noticeId: string): void {
     const target = this.banners.target(noticeId);
     if (target?.kind === "session") return this.options.openCard(target.sessionId);
-    if (target) this.openWindow({ kind: "hub", page: "inbox", itemId: target.itemId });
+    if (target) this.openWindow({ kind: "hub", ...(target.kind === "meeting" ? { page: "meetings", itemId: target.meetingId } : { page: "inbox", itemId: target.itemId }) });
+  }
+
+  /** The dock's row says it; without a dock on screen a notice does. */
+  meetingNotesReady(meeting: MeetingSummary): void {
+    if (!this.dockShown && this.options.isPresenting()) this.banners.show(notesNotice(meeting, this.options.context().settings.language));
+  }
+
+  /** Outside the card, which may not be on screen. */
+  meetingProblem(meetingId: string, text: string): void {
+    this.banners.show(problemNotice(meetingId, text, this.options.context().settings.language));
+  }
+
+  talkFailed(meetingId: string, failure: "listening" | "audio"): void {
+    this.meetingProblem(meetingId, MEETING_BANNER_TEXTS[`meeting.virtual.failure.${failure}`][this.options.context().settings.language]);
   }
 
   openWindow(window: ShellWindow): void {

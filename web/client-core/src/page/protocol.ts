@@ -44,12 +44,14 @@ import type { StatisticsPageCommands, StatisticsTopicStates } from "./protocol-s
 import type { VaultPageCommands, VaultPageTopicStates } from "./protocol-vault-items";
 import type { HubHomeCommands, HubHomeTopicStates, MeetingState, MeetingTopic } from "./protocol-hub-home";
 import type { DocumentCommands, WindowState, WindowTopic } from "./protocol-documents";
+import type { MeetingSideCommands, MeetingSideTopicStates } from "./protocol-meetings";
 import type { ConnectorsState, GithubConnectorState, IntegrationCommands, McpState } from "./protocol-integrations";
 import type { MemoryCommands, MemoryState } from "./protocol-memory";
 import type { PluginCommands, PluginsState } from "./protocol-plugins";
 import type { RemoteActivityState, RemoteCommands, RemoteTopicState } from "./protocol-remote";
 
 export type * from "./protocol-hub-home";
+export type * from "./protocol-meetings";
 export type { InboxItemSummary, OverlayState, PickyAutocompleteItem, PickyRewindTarget, VaultNotice };
 export type * from "./protocol-statistics";
 export type * from "./protocol-vault-items";
@@ -57,7 +59,7 @@ export type * from "./protocol-documents";
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
-export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates, HubHomeTopicStates {
+export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates, HubHomeTopicStates, MeetingSideTopicStates {
   connection: ConnectionState;
   dock: DockState;
   main: MainState;
@@ -556,7 +558,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a

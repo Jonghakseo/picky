@@ -252,6 +252,7 @@ describe("the counterexamples of the first design", () => {
 });
 
 describe("starting a virtual meeting", () => {
+  // parity: P23-284, P23-286
   it("copies the persona, keeps the agenda as the title, and lets a persona that opens speak first at turn 0", async () => {
     const saved = (await call("saveMeetingPersona", { persona: { name: "면접관", description: "근거를 파고든다", opens: "persona", feedback: "구조를 봐 줘" } })).personas![0]!;
     const meeting = await start({ personaId: saved.id, contextText: "2차 면접", materials: ["이력서 요약: 결제 5년"] });
@@ -525,6 +526,7 @@ describe("the talk", () => {
 });
 
 describe("after the talk", () => {
+  // parity: P23-292
   it("writes notes with the persona's feedback, and refuses to transcribe the conversation again", async () => {
     const meeting = await start({ persona: { name: "코치", description: "짧게 묻는다", opens: "me", feedback: "말의 길이를 봐 줘" } });
     await say(meeting, 1, "준비됐어요");

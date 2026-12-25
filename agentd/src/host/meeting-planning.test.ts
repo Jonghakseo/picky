@@ -875,6 +875,7 @@ describe("recording on its own", () => {
     service.start();
   }
 
+  // parity: P23-279
   it("starts the meeting when its time comes, on the Host's clock, with the app connected", async () => {
     const planned = await plan("Standup", 5 * MINUTE);
     expect(planned.autoRecord).toBe(true);

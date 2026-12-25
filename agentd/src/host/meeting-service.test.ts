@@ -402,6 +402,7 @@ describe("NothingAfterDelete", () => {
     expect((await call("getMeetingTranscript", { meetingId: meeting.id })).segments).toEqual([{ startMs: 0, endMs: 500, text: "새 전사" }]);
   });
 
+  // parity: P23-260
   it("drops a capture report that names an older generation of the meeting, and a report for a meeting that no longer exists", async () => {
     service.attachWorker(worker);
     const meeting = await meetingOf(call("startMeetingRecording"));
@@ -581,7 +582,7 @@ describe("the summary", () => {
     expect(hits[0]!.segment).toMatchObject({ speaker: "me", voice: 2 });
   });
 
-  // parity: P17-173
+  // parity: P17-173, P23-264
   it("knows the user from the event, and writes the notes again with the names the user gives the voices", async () => {
     service.attachWorker(worker);
     const meeting = await importFile({
@@ -678,6 +679,7 @@ describe("the summary", () => {
     expect(ready.notesUnread).toBe(true);
   });
 
+  // parity: P23-269
   it("stays unread until the app marks the notes read, which leaves the meeting's updatedAt alone", async () => {
     const ready = await readyMeeting();
     expect((await call("listMeetings")).meetings!.find((meeting) => meeting.id === ready.id)?.notesUnread).toBe(true);
@@ -915,6 +917,7 @@ describe("RunningHasPickle", () => {
     expect(snapshots.at(-1)?.meetings[0]).toMatchObject({ id: meeting.id, updatedAt: deletedAt, actionCounts: { running: 0, open: 2, done: 1 } });
   });
 
+  // parity: P23-274
   it("never reports running without a Pickle, however the user changes the actions", async () => {
     const meeting = await readyMeeting();
     await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
@@ -955,7 +958,7 @@ describe("NoLostPickle", () => {
 });
 
 describe("removing an action", () => {
-  // parity: P17-146
+  // parity: P17-146, P23-274
   it("takes it out of the list and the counts for good: summarizing again does not bring it back", async () => {
     const meeting = await readyMeeting();
     await call("setMeetingActionDone", { meetingId: meeting.id, number: 3, done: true });
@@ -1002,7 +1005,7 @@ describe("importing a file", () => {
     expect(meeting.folder).toBe(path.join(root, "Host", "meetings", meeting.id));
   });
 
-  // parity: P17-171
+  // parity: P17-171, P23-267
   it("opens the existing meeting for a file with the same content, and makes no second one", async () => {
     const source = await recordingFile();
     const first = (await call("importMeeting", { path: source })).meeting!;
@@ -1099,6 +1102,7 @@ describe("search", () => {
 });
 
 describe("listing and reading", () => {
+  // parity: P23-255
   it("lists the recording meeting first, then the newest, and `latest` is the newest recorded or imported one", async () => {
     service.attachWorker(worker);
     const older = await importFile({ at: "2026-11-01T09:00:00.000Z", title: "지난주" });
@@ -1302,6 +1306,7 @@ describe("importing a text transcript", () => {
     expect((await call("getMeetingTranscript", { meetingId: meeting.id })).segments).toHaveLength(2);
   });
 
+  // parity: P23-267
   it("cannot be transcribed again or lose its audio, because it has none", async () => {
     service.attachWorker(worker);
     const meeting = await meetingOf(call("importMeeting", { path: await transcriptFile(VTT) }));

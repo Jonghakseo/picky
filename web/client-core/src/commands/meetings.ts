@@ -1,6 +1,6 @@
 /** The Hub's Meetings and Calendar pages: one command per button, each the Host's own (`agentd/src/host/meeting-protocol.ts`). */
 import { z } from "zod";
-import type { MeetingDetail } from "@src/domain/meeting";
+import type { MeetingDetail, MeetingSegment } from "@src/domain/meeting";
 import { CronJobsResultSchema, type CronJobsResult } from "@src/host/cron-jobs/cron-jobs-protocol";
 import { MeetingCommandSchema, type MeetingCommand } from "@src/host/meeting-protocol";
 import type { HostFrame } from "../host/host-client";
@@ -8,7 +8,7 @@ import type { CommandName, MeetingChanges } from "../page/protocol";
 import { ask, CommandRefusal, Id, Nothing, type CommandContext, type Row, type Rows } from "./context";
 
 /** An import copies the file before it answers (P11-010). */
-const MEETING_TIMEOUT_MS = 90_000;
+export const MEETING_TIMEOUT_MS = 90_000;
 /** `PickyCronJobClient.remove`. */
 const CRON_TIMEOUT_MS = 30_000;
 
@@ -43,6 +43,11 @@ const CHANGES: MeetingChanges = {
   "meeting.seedPersonas": "seedMeetingPersonas",
   "meeting.changeSettings": "setMeetingSettings",
   "meeting.markNotesRead": "markMeetingNotesRead",
+  "meeting.pauseRecording": "pauseMeetingRecording",
+  "meeting.resumeRecording": "resumeMeetingRecording",
+  "meeting.stopRecording": "stopMeetingRecording",
+  "meeting.addMemo": "addMeetingMemo",
+  "meeting.finishTranscript": "finishMeetingTranscriptWithApple",
 };
 
 /** What the Host takes, without what client-core fills in. A page cannot speak for a session (`callerContext`). */
@@ -72,6 +77,12 @@ function read(context: CommandContext, command: { type: MeetingCommand["type"] }
   return ask(context, command, { signal, reply: "meetingCommandResult", timeoutMs: MEETING_TIMEOUT_MS });
 }
 
+/** What was said up to a moment. */
+export async function readTranscript(host: CommandContext["host"], meetingId: string, toMs: number): Promise<MeetingSegment[]> {
+  const { segments = [] } = await host.request({ type: "getMeetingTranscript", meetingId, toMs }, { timeoutMs: MEETING_TIMEOUT_MS }) as HostFrame & { segments?: MeetingSegment[] };
+  return segments;
+}
+
 /** One meeting in full, for the topic of it. */
 export async function readMeeting(host: CommandContext["host"], meetingId: string): Promise<MeetingDetail> {
   const { meeting } = await host.request({ type: "getMeeting", meetingId }, { timeoutMs: MEETING_TIMEOUT_MS }) as Answer;
@@ -79,7 +90,7 @@ export async function readMeeting(host: CommandContext["host"], meetingId: strin
   return meeting;
 }
 
-type MeetingRow = Extract<CommandName, `meeting.${string}` | `calendar.${string}` | `cron.${string}`>;
+type MeetingRow = Exclude<Extract<CommandName, `meeting.${string}` | `calendar.${string}` | `cron.${string}`>, "meeting.say" | "meeting.inspectFile" | "meeting.chooseFiles">;
 
 function changeRow(type: MeetingCommand["type"]): Row<keyof MeetingChanges> {
   return {

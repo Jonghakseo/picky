@@ -7,7 +7,7 @@ import { parse } from "node:path";
 import type { PickyExtensionUiRequest } from "@src/protocol";
 import { runCommand } from "./commands";
 import { resourcesKey } from "./commands/composer";
-import { readMeeting } from "./commands/meetings";
+import { MEETING_TIMEOUT_MS, readMeeting, readTranscript } from "./commands/meetings";
 import { isArchived, SESSION_COMMAND_TIMEOUT_MS, type CommandContext, type HostService } from "./commands/context";
 import { Desktop } from "./desktop/desktop";
 import { DocumentSide } from "./documents/side";
@@ -16,6 +16,7 @@ import { FileAccess, type Conversation } from "./files";
 import { Dock } from "./fold/dock";
 import { HubRecords } from "./fold/hub-records";
 import { HubHome, type HubHomeTopic } from "./fold/hub-home";
+import { MeetingsSide } from "./meetings/side";
 import { MainConversation } from "./fold/main-conversation";
 import { NoticeBoards } from "./fold/notice-boards";
 import { liveLine, PresenceLines } from "./fold/presence-line";
@@ -145,6 +146,8 @@ export class ClientCore {
   private readonly voice: VoiceSide;
   private readonly extensions: Extensions;
   private readonly documents: DocumentSide;
+  private readonly meetings: MeetingsSide;
+  private native?: NativePort;
   private hasNative = false;
   /** A page can show waiting Vault uses. True until one was missed. */
   private showsVault = true;
@@ -217,7 +220,7 @@ export class ClientCore {
     this.dock = new Dock(this.sessions, (sessionId) => this.isUnread(sessionId), (sessionId) => this.hubHome.cron.runsOf(sessionId));
     this.host = new HostClient({
       supportDir: options.supportDir,
-      registration: () => registrationFor({ presenter: this.presenter !== undefined, shell: options.shell !== undefined, voice: this.hasNative, vault: this.showsVault }),
+      registration: () => registrationFor({ presenter: this.presenter !== undefined, shell: options.shell !== undefined, voice: this.hasNative, vault: this.showsVault, recorder: this.meetings.canRecord }),
       ...(options.expectedBuildId === undefined ? {} : { expectedBuildId: options.expectedBuildId }),
       ...(options.verifyHost ? { verifyHost: options.verifyHost } : {}),
       timing: hostTiming,
@@ -228,6 +231,8 @@ export class ClientCore {
         onFrame: (frame) => this.receive(frame),
       },
     });
+    this.meetings = this.makeMeetings();
+    this.meetings.setPresenting(options.presenter !== undefined, undefined);
     this.voice = this.makeVoice();
     this.voice.setPresenting(options.presenter !== undefined);
     this.extensions = this.makeExtensions();
@@ -258,6 +263,7 @@ export class ClientCore {
       files: this.files,
       hubRecords: this.hubRecords,
       hubHome: this.hubHome,
+      meetings: this.meetings,
       ...(options.shell ? { shell: options.shell } : {}),
       ...(this.desktop ? { desktop: this.desktop } : {}),
       ...(options.hostService ? { hostService: options.hostService } : {}),
@@ -291,6 +297,7 @@ export class ClientCore {
     this.notices.stop();
     this.boards.stop();
     this.presentation.stop();
+    this.meetings.stop();
     this.voice.stop();
     this.extensions.stop();
     this.desktop?.stop();
@@ -317,6 +324,7 @@ export class ClientCore {
     this.notices.stop();
     this.presenter = presenter;
     this.presentationChanged();
+    this.meetings.setPresenting(presenter !== undefined, this.native);
     this.voice.setPresenting(presenter !== undefined);
     if (!presenter) this.desktop?.presenterLeft();
     if (changesRegistration) this.host.reconnect("presenter changed");
@@ -328,9 +336,13 @@ export class ClientCore {
   }
 
   private attachNative(native: NativePort): () => void {
+    this.native = native;
     const detach = this.voice.attach(native);
+    const detachMeetings = this.meetings.attach(native);
     this.nativeChanged(true);
     return () => {
+      if (this.native === native) this.native = undefined;
+      detachMeetings();
       detach();
       this.nativeChanged(this.voice.hasHelper);
     };
@@ -399,8 +411,30 @@ export class ClientCore {
         this.hub.touch("main");
       },
       gesture: (event) => this.gesture(event),
+      meeting: this.meetings.talkKey,
       replyRead: (contextId) => this.hubRecords.activity.replyRead(contextId),
       dictated: (draftId, text) => this.drafts.append(draftId, text),
+    });
+  }
+
+  private makeMeetings(): MeetingsSide {
+    const { voice, supportDir } = this.options;
+    return new MeetingsSide({
+      secrets: voice?.secrets ?? new HostSecrets(this.host, this.log),
+      ...(voice?.clock ? { clock: voice.clock } : {}),
+      ...(voice?.environment ? { environment: voice.environment } : {}),
+      edgeEndpoint: () => readEdgeEndpoint(supportDir),
+      send: (command) => this.host.send(command, { timeoutMs: MEETING_TIMEOUT_MS }),
+      transcript: (meetingId, toMs) => readTranscript(this.host, meetingId, toMs),
+      voiceSettings: () => this.settings.values,
+      meetingSettings: () => this.hubHome.meetings.hostSettings,
+      language: () => this.settings.language,
+      agentName: () => this.settings.agentName,
+      silencePicky: () => this.voice.running?.yieldSpeech(),
+      changed: (topic) => this.hub.touch(topic),
+      notesReady: (meeting) => this.desktop?.meetingNotesReady(meeting),
+      talkFailed: (meetingId, failure) => this.desktop?.talkFailed(meetingId, failure),
+      log: this.log,
     });
   }
 
@@ -480,6 +514,7 @@ export class ClientCore {
 
   private read(topic: Topic): unknown {
     if (HubHome.owns(topic)) return this.hubHome.read(topic);
+    if (MeetingsSide.owns(topic)) return this.meetings.read(topic);
     switch (topic) {
       case "connection": return this.connection;
       case "dock": return this.dock.state();
@@ -568,6 +603,7 @@ export class ClientCore {
       this.extensions.connected();
       return;
     }
+    this.meetings.disconnected();
     this.boards.disconnected();
     this.hubRecords.disconnected();
     this.hubHome.disconnected();
@@ -590,6 +626,7 @@ export class ClientCore {
 
   private hubHomeChanged(topic: HubHomeTopic): void {
     this.hub.touch(topic);
+    if (topic === "meetings" && this.hubHome.meetings.state().loaded) this.meetings.listed(this.hubHome.meetings.all);
     // The dock's rows show the next run of a job.
     if (topic === "cronJobs") this.hub.touch("dock");
   }
@@ -597,6 +634,7 @@ export class ClientCore {
   private receive(frame: HostFrame): void {
     if (!this.extensions.isOfRemoteTurn(frame)) this.presentation.receive(frame);
     this.hubHome.receive(frame);
+    this.meetings.receive(frame);
     if (this.desktop?.receive(frame)) return;
     this.voice.receive(frame);
     if (this.settings.receive(frame)) return this.settingsChanged();

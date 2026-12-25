@@ -16,14 +16,15 @@ export function toastXml({ title, subtitle, body, silent }: ShellNotice, launch:
 
 /** client-core knows what its own notices are about for as long as it runs. After a restart only the toast is left, so it says it too. */
 export function launchArgument({ id, about }: Pick<ShellNotice, "id" | "about">): string {
-  return `picky://notice?${new URLSearchParams({ id, ...(about.kind === "session" ? { session: about.sessionId } : { inbox: about.itemId }) }).toString()}`;
+  return `picky://notice?${new URLSearchParams({ id, ...(about.kind === "session" ? { session: about.sessionId } : about.kind === "inbox" ? { inbox: about.itemId } : { meeting: about.meetingId }) }).toString()}`;
 }
 
 export function readLaunchArgument(argument: string): { noticeId: string; target: NoticeTarget } | undefined {
   if (!URL.canParse(argument)) return undefined;
   const { protocol, hostname, searchParams } = new URL(argument);
-  const [noticeId, sessionId, itemId] = ["id", "session", "inbox"].map((name) => searchParams.get(name));
+  const [noticeId, sessionId, itemId, meetingId] = ["id", "session", "inbox", "meeting"].map((name) => searchParams.get(name));
   if (protocol !== "picky:" || hostname !== "notice" || !noticeId) return undefined;
   if (sessionId) return { noticeId, target: { kind: "session", sessionId } };
-  return itemId ? { noticeId, target: { kind: "inbox", itemId } } : undefined;
+  if (itemId) return { noticeId, target: { kind: "inbox", itemId } };
+  return meetingId ? { noticeId, target: { kind: "meeting", meetingId } } : undefined;
 }

@@ -1,5 +1,5 @@
 /** The Hub's Meetings, Calendar, Inbox, and Conversation pages on a scripted Host. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CommandArgs, CommandName } from "./page/protocol";
 import { PROTOCOL_VERSION } from "@src/protocol-base";
 import { memoryStores } from "./stores";
@@ -43,14 +43,14 @@ const cronJobs = (jobs: object[], part: object = {}) => ({ type: "cronJobsSnapsh
 const result = (part: object) => ({ type: "meetingCommandResult", ...part });
 
 describe("the meetings topic", () => {
-  // parity: P11-014, P11-056, P11-174, P23-280
+  // parity: P11-014, P11-056, P11-174, P23-280, P17-162, P17-163
   it("tells an empty list from one that has not come, and follows the Host's list, settings, and personas", async () => {
     const { host, page } = await started();
     expect(host.commandsOf("registerAppCapabilities")[0]!.capabilities).toContain("meetings");
     expect(state(page, "meetings")).toMatchObject({ loaded: false, settings: null });
-    host.broadcast(listOf(2, [meeting("a"), meeting("b")], { personas: [{ id: "p", name: "Devil" }] }));
+    host.broadcast(listOf(2, [meeting("a"), meeting("b", { notesUnread: true })], { personas: [{ id: "p", name: "Devil" }] }));
     await until("it came", () => state(page, "meetings").loaded);
-    expect(state(page, "meetings")).toMatchObject({ meetings: { items: [{ id: "a" }, { id: "b" }], more: 0 }, settings: SETTINGS, personas: [{ name: "Devil" }] });
+    expect(state(page, "meetings")).toMatchObject({ meetings: { items: [{ id: "a" }, { id: "b" }], more: 0 }, unreadNotes: 1, settings: SETTINGS, personas: [{ name: "Devil" }] });
     host.broadcast(listOf(1, []));
     await settled(page);
     expect(state(page, "meetings").meetings.items).toHaveLength(2);
@@ -100,7 +100,7 @@ describe("the meetings topic", () => {
 });
 
 describe("one meeting in full", () => {
-  // parity: P11-056, P22-197
+  // parity: P11-056, P22-197, P17-166
   it("is read when a page opens it and again when the Host changed it, not for a read mark", async () => {
     const { host, page } = await started();
     let memo = "first";
@@ -171,6 +171,11 @@ describe("what a button of the meetings and the calendar sends", () => {
     ["meeting.savePersona", { personaId: "p", persona: { name: "D", description: "d", opens: "me", feedback: "" } }, { type: "saveMeetingPersona", personaId: "p", persona: { name: "D", description: "d", opens: "me", feedback: "" } }],
     ["meeting.deletePersona", { personaId: "p" }, { type: "deleteMeetingPersona", personaId: "p" }],
     ["meeting.changeSettings", { briefingAuto: true }, { type: "setMeetingSettings", briefingAuto: true }],
+    ["meeting.pauseRecording", { meetingId: "a" }, { type: "pauseMeetingRecording", meetingId: "a" }],
+    ["meeting.resumeRecording", { meetingId: "a" }, { type: "resumeMeetingRecording", meetingId: "a" }],
+    ["meeting.stopRecording", { meetingId: "a" }, { type: "stopMeetingRecording", meetingId: "a" }],
+    ["meeting.addMemo", { meetingId: "a", text: "VAT", atMs: 252_000 }, { type: "addMeetingMemo", meetingId: "a", text: "VAT", atMs: 252_000 }],
+    ["meeting.finishTranscript", { meetingId: "a" }, { type: "finishMeetingTranscriptWithApple", meetingId: "a" }],
     ["meeting.markNotesRead", { meetingId: "a" }, { type: "markMeetingNotesRead", meetingId: "a" }],
   ])("%s", async (name, args, sent) => {
     const { host, page } = await started();
@@ -193,6 +198,47 @@ describe("what a button of the meetings and the calendar sends", () => {
     await until("it was sent", () => host.commandsOf("deleteMeeting").length === 2);
     host.dropClients();
     expect(await waiting).toMatchObject({ ok: false, error: { code: "noAnswer", uncertain: true, noAnswer: "disconnected" } });
+  });
+
+  // parity: P11-010, P17-164
+  it("gives up on a command after 90 seconds without an answer, and at once on one that cannot be sent", async () => {
+    const { host, page } = await started();
+    host.answer = ({ type }) => (type === "deleteMeeting" ? "handled" : undefined);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let outcome: unknown;
+      void page.client.command("meeting.delete", { meetingId: "a" }).then((came) => { outcome = came; });
+      while (host.commandsOf("deleteMeeting").length === 0) await new Promise((resolve) => setImmediate(resolve));
+      await vi.advanceTimersByTimeAsync(89_000);
+      expect(outcome).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1_100);
+      while (outcome === undefined) await new Promise((resolve) => setImmediate(resolve));
+      expect(outcome).toMatchObject({ ok: false, error: { code: "noAnswer", uncertain: true } });
+    } finally {
+      vi.useRealTimers();
+    }
+    host.broadcast(listOf(1, []));
+    await until("the list came", () => state(page, "meetings").loaded);
+    host.refuseWith = 503;
+    host.dropClients();
+    await until("the Host is gone", () => !state(page, "meetings").loaded);
+    expect(await page.client.command("meeting.delete", { meetingId: "a" })).toMatchObject({ ok: false, error: { code: "notConnected", uncertain: false } });
+  });
+
+  // parity: P17-165
+  it("sends commands in the order they were given, and each gets its own answer", async () => {
+    const { host, page } = await started();
+    const replies: (() => void)[] = [];
+    host.answer = (command, reply) => {
+      if (command.type !== "setMeetingAutoRecord") return undefined;
+      replies.push(() => { reply({ ...result({ meeting: detail(command.meetingId as string) }), commandId: command.id }); reply({ type: "ack", commandId: command.id }); });
+      return "handled";
+    };
+    const asked = ["a", "b", "c"].map((meetingId) => run(page, "meeting.setAutoRecord", { meetingId, on: true }));
+    await until("all were sent", () => replies.length === 3);
+    expect(host.commandsOf("setMeetingAutoRecord").map(({ meetingId }) => meetingId)).toEqual(["a", "b", "c"]);
+    for (const answer of replies.reverse()) answer();
+    expect((await Promise.all(asked)).map(({ meeting: held }) => held?.meetingId)).toEqual(["a", "b", "c"]);
   });
 
   // parity: P11-018, P11-039, P11-055, P11-108, P23-266

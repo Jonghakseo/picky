@@ -25,6 +25,8 @@ export interface MeetingsState {
   loaded: boolean;
   /** The one that records first, then the newest first. */
   meetings: FirstOf<MeetingSummary>;
+  /** Meetings with notes the user has not seen, in the whole list. */
+  unreadNotes: number;
   /** Null until the Host sent them. */
   settings: MeetingSettings | null;
   personas: MeetingPersona[];
@@ -153,6 +155,13 @@ export interface MeetingChanges {
   "meeting.seedPersonas": "seedMeetingPersonas";
   "meeting.changeSettings": "setMeetingSettings";
   "meeting.markNotesRead": "markMeetingNotesRead";
+  /** Without a meeting: the one that records. */
+  "meeting.pauseRecording": "pauseMeetingRecording";
+  "meeting.resumeRecording": "resumeMeetingRecording";
+  "meeting.stopRecording": "stopMeetingRecording";
+  "meeting.addMemo": "addMeetingMemo";
+  /** Keeps what Groq transcribed and does the rest on this computer. */
+  "meeting.finishTranscript": "finishMeetingTranscriptWithApple";
 }
 
 export type MeetingChangeCommands = { [N in keyof MeetingChanges]: { args: HostArgs<MeetingChanges[N]>; result: { meeting: ChangedMeeting | null } } };

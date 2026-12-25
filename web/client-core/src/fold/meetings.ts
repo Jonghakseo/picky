@@ -34,7 +34,16 @@ export class Meetings {
   constructor(private readonly handlers: MeetingsHandlers) {}
 
   state(): MeetingsState {
-    return { loaded: this.loaded, meetings: this.list.page(), settings: this.settings, personas: this.personas };
+    return { loaded: this.loaded, meetings: this.list.page(), unreadNotes: this.list.all.filter(({ notesUnread }) => notesUnread).length, settings: this.settings, personas: this.personas };
+  }
+
+  /** Every one, in the Host's order. */
+  get all(): readonly MeetingSummary[] {
+    return this.list.all;
+  }
+
+  get hostSettings(): MeetingSettings | null {
+    return this.settings;
   }
 
   page(from: number) {

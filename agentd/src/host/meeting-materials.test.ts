@@ -156,6 +156,7 @@ describe("links in the memo and the context", () => {
     expect(await byUrl(meeting.id, SLACK)).toMatchObject({ state: "reading" });
   });
 
+  // parity: P23-273
   it("say why when a link could not be read, whatever its source, and when the primary could not be asked", async () => {
     const meeting = await planned();
     await call("setMeetingContext", { meetingId: meeting.id, text: `이슈 ${JIRA}, 스레드 ${SLACK}` });
@@ -195,6 +196,7 @@ describe("links in the memo and the context", () => {
     expect(await materials(meeting.id)).toEqual([]);
   });
 
+  // parity: P23-273
   it("cannot be removed from the materials, only from the document", async () => {
     const meeting = await planned();
     await call("setMeetingMemo", { meetingId: meeting.id, text: NOTION });
@@ -224,6 +226,7 @@ describe("links in the memo and the context", () => {
 });
 
 describe("materials the user adds", () => {
+  // parity: P23-273
   it("are a link to read when the content is one link, and otherwise a text kept as written under its first line or a given name", async () => {
     const meeting = await planned();
     const linked = (await call("addMeetingMaterial", { meetingId: meeting.id, content: `  ${JIRA}  ` })).meeting!;
@@ -242,7 +245,7 @@ describe("materials the user adds", () => {
     expect(reader.urls()).toEqual([JIRA]);
   });
 
-  // parity: P17-174
+  // parity: P17-174, P23-273
   it("can be removed, read again, and given a text of the user's own in place of a link that could not be read", async () => {
     const meeting = await planned();
     await call("addMeetingMaterial", { meetingId: meeting.id, content: JIRA });

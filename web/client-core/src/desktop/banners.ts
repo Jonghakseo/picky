@@ -107,7 +107,8 @@ export class Banners {
     return this.targets.get(noticeId);
   }
 
-  private show(notice: ShellNotice): void {
+  /** Also one that is worded elsewhere. */
+  show(notice: ShellNotice): void {
     this.targets.delete(notice.id);
     this.targets.set(notice.id, notice.about);
     if (this.targets.size > MAX_TARGETS) this.targets.delete(this.targets.keys().next().value!);

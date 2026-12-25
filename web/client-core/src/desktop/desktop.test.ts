@@ -10,6 +10,7 @@ import { until, type FakeHost } from "../testing/fake-host";
 import { FakeShell } from "../testing/fake-shell";
 import { runtimeSettings } from "../voice/testing/settings";
 import { BANNER_TEXTS, plainBlocks } from "./banners";
+import { MEETING_BANNER_TEXTS } from "./meeting-banners";
 import { firstPickyLink, parsePickyLink } from "./deep-link";
 
 const appSettings = (revision: number, changes = {}) => ({ type: "appSettingsSnapshot", revision, file: "saved", settings: { ...runtimeSettings({ appLanguage: "en" }), notifications: { notifyOnFailed: true, notifyOnWaitingForInput: true }, inbox: { arrivalNotices: true }, ...changes }, secrets: {} });
@@ -125,7 +126,7 @@ describe("notices of Pickles", () => {
 
   it("speaks the words of the app's catalog", async () => {
     const catalog = JSON.parse(await readFile(new URL("../../../../Picky/Resources/Localizable.xcstrings", import.meta.url), "utf8")) as { strings: Record<string, { localizations: Record<string, { stringUnit: { value: string } }> }> };
-    const texts = { ...BANNER_TEXTS, "hud.error.retry.continuePrompt": CONTINUE_TEXTS };
+    const texts = { ...BANNER_TEXTS, ...MEETING_BANNER_TEXTS, "hud.error.retry.continuePrompt": CONTINUE_TEXTS };
     for (const [key, text] of Object.entries(texts)) {
       expect({ en: catalog.strings[key]?.localizations.en?.stringUnit.value, ko: catalog.strings[key]?.localizations.ko?.stringUnit.value }, key).toEqual(text);
     }

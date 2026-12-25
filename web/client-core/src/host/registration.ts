@@ -31,7 +31,7 @@ import { HUB_ACTIVITY_CAPABILITY } from "@src/host/activity-ledger-protocol";
 import { APP_SETTINGS_CAPABILITY } from "@src/host/app-settings-protocol";
 import { GITHUB_CAPABILITY } from "@src/host/github/protocol";
 import { INBOX_CAPABILITY } from "@src/host/inbox-protocol";
-import { MEETINGS_CAPABILITY } from "@src/host/meeting-protocol";
+import { MEETING_WORKER_CAPABILITY, MEETINGS_CAPABILITY } from "@src/host/meeting-protocol";
 import { PICKLE_FOLDERS_CAPABILITY } from "@src/host/pickle-folders-protocol";
 import { PLUGIN_CATALOG_CAPABILITY } from "@src/host/plugin-catalog-protocol";
 import { REMOTE_ACCESS_CAPABILITY } from "@src/host/remote-access-protocol";
@@ -67,10 +67,12 @@ export interface Served {
   voice?: boolean;
   /** Some page shows waiting Vault uses. */
   vault?: boolean;
+  /** The native helper records. */
+  recorder?: boolean;
 }
 
-export function registrationFor({ presenter, shell, voice, vault }: Served): Registration {
+export function registrationFor({ presenter, shell, voice, vault, recorder }: Served): Registration {
   return presenter
-    ? { profile: "desktop", capabilities: [...SERVED_CAPABILITIES, INBOX_CAPABILITY, ...(vault ? [VAULT_CAPABILITY] : []), ...(shell ? SHELL_CAPABILITIES : []), ...(voice ? VOICE_CAPABILITIES : []), ...HUB_CAPABILITIES, REMOTE_ACCESS_CAPABILITY, ...(shell ? SHELL_VAULT_CAPABILITIES : [])] }
+    ? { profile: "desktop", capabilities: [...SERVED_CAPABILITIES, INBOX_CAPABILITY, ...(vault ? [VAULT_CAPABILITY] : []), ...(shell ? SHELL_CAPABILITIES : []), ...(voice ? VOICE_CAPABILITIES : []), ...HUB_CAPABILITIES, REMOTE_ACCESS_CAPABILITY, ...(shell ? SHELL_VAULT_CAPABILITIES : []), ...(recorder ? [MEETING_WORKER_CAPABILITY] : [])] }
     : { profile: "core", capabilities: SERVED_CAPABILITIES };
 }

@@ -4,7 +4,7 @@
  * work and answers the actions that need the shell.
  */
 import type { JSX } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { emptyDiffTitle, failureText, filesText, scopeText, shortHashOf, t } from "./copy";
 import { changeMarks, NO_MARKS } from "./model/change-marks";
 import type { LoadFailure, ReviewBranch, ReviewCommit } from "./model/documents";
@@ -14,7 +14,7 @@ import { fileMenu, sidebarWidth, SIDEBAR_WIDTH, timelineHeight, TIMELINE_HEIGHT,
 import type { RowCache } from "./model/rows";
 import * as review from "./model/state";
 import { branchPicker, buildTimeline, scopeForRows, timelineSelection, WORKING_TREE_ID, type PickleFolder, type WorkingTreeSummary } from "./model/timeline";
-import { sameRevision, scopeRevision, supportsBranchScope, type FileListing, type ReviewMode, type ReviewRepository, type ReviewScope, type Revision } from "./model/types";
+import { sameRevision, sameScope, scopeRevision, supportsBranchScope, type FileListing, type ReviewMode, type ReviewRepository, type ReviewScope, type Revision } from "./model/types";
 import type { SyntaxSource } from "./syntax/spans";
 import type { ReviewViewport } from "./view/viewport";
 import { ContextMenu, EmptyState, IconButton, Loading, ResizeHandle, SegmentedControl, type MenuEntry } from "./components/controls";
@@ -113,8 +113,16 @@ export function ReviewWindow(props: ReviewWindowProps): JSX.Element {
   latest.current = state;
 
   const places = useRef<Record<ReviewMode, ReadingPlace>>({ changes: { top: 0, codeX: 0 }, files: { top: 0, codeX: 0 } });
+  // Another scope's list, or one read again after none, starts at the top: a place kept over other rows lands in the middle.
+  const placedIn = useRef(state.diff?.scope);
+  if (!sameScope(placedIn.current, state.diff?.scope)) places.current.changes = { top: 0, codeX: 0 };
+  placedIn.current = state.diff?.scope;
   const [request, setRequest] = useState<ScrollRequest>();
-  const [currentPath, setCurrentPath] = useState<string>();
+  const [reportedPath, setCurrentPath] = useState<string>();
+  // A diff that arrived without the current file makes its first one current; an empty one leaves none (`apply(diff:)`).
+  const currentPath = !state.diff || state.diff.files.some((file) => file.path === reportedPath) ? reportedPath : state.diff.files[0]?.path;
+  // The viewer may have said meanwhile which file is at its top.
+  useLayoutEffect(() => setCurrentPath((known) => (known === reportedPath ? currentPath : known)), [state.diff]);
   const topLine = useRef(1);
   const [draftFocus, setDraftFocus] = useState<{ token: number; how: "inPlace" | "whole" }>();
   const [isSending, setSending] = useState(false);
@@ -298,6 +306,16 @@ export function ReviewWindow(props: ReviewWindowProps): JSX.Element {
   const savedHeight = dragged.timeline ?? props.timelineHeight;
   const gitHeight = savedHeight === undefined ? undefined : timelineHeight(savedHeight, size.height);
   const git = useRef<HTMLDivElement>(null);
+  /** As it was laid out: a drag from the fitted size starts there, and a screen reader hears it. */
+  const [laidOutHeight, setLaidOutHeight] = useState(0);
+  useLayoutEffect(() => {
+    if (!git.current) return;
+    const measure = (): void => setLaidOutHeight(git.current?.offsetHeight ?? 0);
+    const observer = new ResizeObserver(measure);
+    observer.observe(git.current);
+    measure();
+    return () => observer.disconnect();
+  }, [isGit]);
   const listing = props.listing.state === "loaded" ? props.listing.value : undefined;
   const emptyTree = state.mode === "files"
     ? props.listing.state === "loading" ? t("hud.review.loading") : t("hud.review.sidebar.noFiles")
@@ -319,8 +337,8 @@ export function ReviewWindow(props: ReviewWindowProps): JSX.Element {
             onSelect={(layout) => { if (layout === state.layout) return; update((known) => ({ ...known, layout })); if (currentPath !== undefined) ask(currentPath); }}
           />
         )}
-        {repository && <SegmentedControl label={t("hud.review.wrap")} selected={state.wrapsLines ? "wrap" as const : undefined} segments={[{ id: "wrap", title: t("hud.review.wrap"), symbol: "arrow.turn.down.left" }]} onSelect={() => update((known) => ({ ...known, wrapsLines: !known.wrapsLines }))} />}
-        <IconButton symbol="arrow.clockwise" size={16} class={props.hasNewChanges ? "rv-refresh rv-has-changes" : "rv-refresh"} label={t(props.hasNewChanges ? "hud.review.refresh.newChanges.help" : "hud.review.refresh")} onClick={() => actions.refresh()} />
+        {repository && <SegmentedControl label={t("hud.review.wrap")} value={t(state.wrapsLines ? "hud.review.wrap.on" : "hud.review.wrap.off")} selected={state.wrapsLines ? "wrap" as const : undefined} segments={[{ id: "wrap", title: t("hud.review.wrap"), symbol: "arrow.turn.down.left" }]} onSelect={() => update((known) => ({ ...known, wrapsLines: !known.wrapsLines }))} />}
+        <IconButton symbol="arrow.clockwise" size={16} class={props.hasNewChanges ? "rv-refresh rv-has-changes" : "rv-refresh"} label={t("hud.review.refresh")} {...(props.hasNewChanges ? { help: t("hud.review.refresh.newChanges.help"), value: t("hud.review.refresh.newChanges") } : {})} onClick={() => actions.refresh()} />
       </header>
       <div class="rv-body" ref={root}>
         <div class="rv-side" style={{ width: `${sidebar}px` }}>
@@ -337,7 +355,7 @@ export function ReviewWindow(props: ReviewWindowProps): JSX.Element {
               />
             </div>
             <ResizeHandle
-              axis="y" value={gitHeight ?? git.current?.offsetHeight ?? 0} step={TIMELINE_HEIGHT.step} label={t("hud.review.timeline.resize")} help={t("hud.review.timeline.resize.help")}
+              axis="y" value={laidOutHeight} step={TIMELINE_HEIGHT.step} label={t("hud.review.timeline.resize")} help={t("hud.review.timeline.resize.help")}
               onDrag={(height) => setDragged({ timeline: timelineHeight(height, size.height) })} onReset={() => actions.setTimelineHeight(undefined)}
               onDone={(height) => { setDragged({}); actions.setTimelineHeight(timelineHeight(height, size.height)); }}
             />

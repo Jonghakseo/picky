@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { openHarness, serveHarness } from "./browser.mjs";
 import { changesChecks } from "./changes-checks.mjs";
+import { windowChecks } from "./window-checks.mjs";
 
 const checks = [];
 const check = (name, query, run, size = [1180, 760]) => checks.push({ name, query, run, size });
@@ -740,6 +741,7 @@ check("every recorded answer of the Host draws, in both layouts", { scene: "mixe
 
 const kit = { check, at, gutter, scrollTo, state, type, CODE };
 changesChecks(kit);
+windowChecks(kit);
 
 const wanted = process.argv.slice(2);
 const site = await serveHarness();

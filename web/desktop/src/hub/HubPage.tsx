@@ -10,6 +10,7 @@ import { connectionText } from "../page/connection-text";
 import type { HubShell } from "../page/shell";
 import type { PageSource } from "../page/source";
 import { createHubHost, openHub, type HubHost } from "./host";
+import { useOnboarding } from "./onboarding";
 import { lookOf, paint, redrawWords, speak } from "./look";
 import { hubPages } from "./registry";
 import { statistics } from "./shared/statistics";
@@ -59,11 +60,12 @@ function Foot({ host, notice }: Hub): JSX.Element {
 function Window({ host, fontScale }: { host: HubHost; fontScale: number }): JSX.Element {
   const pages = useMemo(() => hubPages(host), []);
   const sidebar = useSidebar(host);
+  const onboarding = useOnboarding(host);
   const name = host.settings.value?.values["mainAgent.displayName"];
   return (
     <HubWindow
       navigator={host.navigator} modals={host.modals} pages={pages} sidebar={sidebar} fontScale={fontScale} mainAgentName={typeof name === "string" && name !== "" ? name : "Picky"}
-      onClose={() => host.shell.close()} onRefreshStatistics={() => host.shared(statistics).refreshIfNeeded()}
+      onClose={() => host.shell.close()} onRefreshStatistics={() => host.shared(statistics).refreshIfNeeded()} {...(onboarding ? { onboarding } : {})}
     />
   );
 }

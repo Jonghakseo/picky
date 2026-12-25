@@ -1,7 +1,8 @@
 /** The Settings page's data and saves (web/ui/src/hub/settings/) from what client-core has. The rest reads as not available. */
 import { t } from "@ui/i18n";
 import type { LoaderState } from "@ui/hub/statistics/loader";
-import { LOGIN_PROVIDERS, type ProviderState } from "@ui/hub/settings/model/accounts";
+import type { AccountsState } from "@ui/hub/settings/model/accounts";
+import type { PermissionRow } from "@ui/hub/settings/model/permissions";
 import type { AppSettings, ArchivedPickle, CoreSettingsPatch, CoreSettingsValues, SaveResult, SettingsData, SettingsFailure } from "@ui/hub/settings/model/types";
 import type { ConnectionResult } from "@ui/hub/settings/model/voice";
 import type { Shortcut, ShortcutRole } from "@ui/hub/settings/model/shortcuts";
@@ -24,18 +25,23 @@ export interface Archive {
 
 export const archivedPickle = ({ id, title, cwd }: ArchivedRow): ArchivedPickle => ({ id, title, ...(cwd === undefined ? {} : { folder: cwd }) });
 
+/** What has a topic of its own. */
+export interface SettingsParts {
+  accounts: AccountsState;
+  permissions: readonly PermissionRow[];
+}
+
 /** Undefined until the Host sent both halves of the settings. */
-export function settingsData(settings: SettingsState | undefined, folders: PickleFolders | undefined, archive: Archive, models: ModelsState, { load, running, consentError }: LoaderState): SettingsData | undefined {
+export function settingsData(settings: SettingsState | undefined, folders: PickleFolders | undefined, archive: Archive, models: ModelsState, { load, running, consentError }: LoaderState, { accounts, permissions }: SettingsParts): SettingsData | undefined {
   if (!settings?.app || !settings.core) return undefined;
   const app = settings.app.values as AppSettings;
   const core = settings.core.values as CoreSettingsValues;
   const unavailable = t("desktop.hub.actionPending");
-  const signIn: ProviderState = { status: { kind: "failed", message: unavailable }, accounts: [] };
   return {
     app, core, secrets: settings.app.secrets,
     identity: identityOf(settings),
     models,
-    accounts: { providers: Object.fromEntries(LOGIN_PROVIDERS.map((id) => [id, signIn])), limitsShow: "remaining" },
+    accounts, permissions,
     requiresRestart: false,
     edgeVoices: { kind: "failed", message: unavailable },
     folders: { pinned: folders?.pinned ?? [], recent: folders?.recent ?? [] },

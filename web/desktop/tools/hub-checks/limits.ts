@@ -31,11 +31,11 @@ export const checks: HubCheck[] = [
     await page.until("a fresh check", `__hub.source.sent.filter(({ name }) => name === "usage.limits").length === 2`);
     same((await reads(page))[1], { force: true });
   }],
-  ["limits: the view outlasts the window, and an account cannot be switched before client-core can", async (page, hub) => {
+  ["limits: the view outlasts the window, and an account is switched and signed in again, or it says why not", async (page, hub) => {
     const open = async (): Promise<void> => {
       await hub.open();
       await hub.settings();
-      await page.evaluate(`__hub.source.answer = (name) => name === "usage.limits" ? { ok: true, value: ${JSON.stringify(LIMITS)} } : { ok: false, error: { code: "invalid", message: "Unknown command", uncertain: false } }`);
+      await page.evaluate(`__hub.source.answer = (name) => name === "usage.limits" ? { ok: true, value: ${JSON.stringify(LIMITS)} } : name === "accounts.switch" ? globalThis.__switch ?? { ok: false, error: { code: "timedOut", message: "timedOut", uncertain: false } } : { ok: false, error: { code: "cancelled", message: "cancelled", uncertain: false } }`);
       await hub.set("connection", HOST);
       await page.evaluate(`__hub.host.navigator.send({ type: "showStatistics", anchor: "planLimits" })`);
       await page.until("the limits", `document.querySelector("${SECTION}")`);
@@ -46,8 +46,12 @@ export const checks: HubCheck[] = [
     ok(await page.evaluate(`document.querySelector("${SECTION}").textContent.includes("25% used")`), "still as used");
     await press(page, "Remaining");
     await press(page, "Switch");
-    await page.until("why not", `document.querySelector("${SECTION} [role=alert]")?.textContent === "This isn't available yet"`);
+    await page.until("why not", `document.querySelector("${SECTION} [role=alert]")?.textContent === "Sign-in timed out. Try signing in again."`);
     same(await page.evaluate(`__hub.source.sent.filter(({ name }) => name === "accounts.switch").map(({ args }) => args)`), [{ provider: "anthropic", accountId: "work" }]);
+    await page.evaluate("globalThis.__switch = { ok: true, value: null }");
+    await press(page, "Switch");
+    await page.until("the failure is gone", `!document.querySelector("${SECTION} [role=alert]")`);
+    same((await reads(page)).at(-1), { force: true });
     same(await page.evaluate(`document.querySelector("#hub-statistics-limits .pl-pin")`), null);
   }],
 ];

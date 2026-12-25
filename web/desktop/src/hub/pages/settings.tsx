@@ -11,6 +11,9 @@ import { PendingPage } from "../Pending";
 import { connectionResult, coreChanges, readArchive, saveFailure, saveSettings, settingsData, SHORTCUT_DEFAULTS, type Archive } from "../settings-data";
 import { meetingSettings } from "../shared/meeting-settings";
 import { models } from "../shared/models";
+import { permissionRows } from "../onboarding";
+import { accountActions, accountProviders } from "../shared/accounts";
+import { limits } from "../shared/limits";
 import { statistics } from "../shared/statistics";
 import { useTopic } from "../topics";
 
@@ -48,10 +51,10 @@ function settingsActions(host: HubHost): SettingsActions {
       },
       retrySync: () => {}, reload: () => {},
     },
-    accounts: { refresh: () => {}, signIn: pending, cancelSignIn: pending, signOut: pending, use: pending, rename: pending, copyCode: pending },
+    accounts: accountActions(host),
     setLoginItem: pending, setBackgroundHost: pending, restartBackgroundHost: pending,
     resetTheme: async () => (await saveSettings(source, [{ path: ["uiTheme"], value: null }])).ok,
-    runUpdate: pending, requestPermission: pending,
+    runUpdate: pending, requestPermission: (id) => void run("permissions.request", { id }),
     changeMeetings: (part) => void host.shared(meetingSettings).change(part),
     // Cards ask for these by themselves when they appear, so nothing is said.
     loadEdgeVoices: () => {}, reloadModels: () => host.shared(models).refresh(),
@@ -85,7 +88,12 @@ function Settings({ host, ...props }: HubPageProps & { host: HubHost }): JSX.Ele
     return () => reading.abort();
   }, [props.isActive, isConnected, version]);
   useEffect(() => { if (props.isActive && isConnected) host.shared(statistics).refreshIfNeeded(); }, [props.isActive, isConnected]);
-  const data = settingsData(host.settings.value, dock?.folders, archive, host.shared(models).state.value, host.shared(statistics).state.value);
+  const checks = host.shared(limits);
+  useEffect(() => (props.isActive && isConnected ? checks.follow() : undefined), [props.isActive, isConnected]);
+  const { snapshot, mode } = checks.state.value;
+  const accounts = useTopic(host, "accounts", props.isActive);
+  const permissions = useTopic(host, "permissions", props.isActive);
+  const data = settingsData(host.settings.value, dock?.folders, archive, host.shared(models).state.value, host.shared(statistics).state.value, { accounts: { providers: accountProviders(accounts, snapshot), limitsShow: mode }, permissions: permissionRows(permissions) });
   if (!data) return <PendingPage page="settings" />;
   return <SettingsPage {...props} data={{ ...data, meetings: host.shared(meetingSettings).state.value }} actions={actions} shortcutDefaults={SHORTCUT_DEFAULTS} />;
 }

@@ -12,7 +12,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hubKeys } from "../ui/tools/hub-harness/strings.mjs";
 import { buildSyntaxWorker } from "../ui/tools/syntax/build.mjs";
-import { copyGuides } from "./tools/copy-guides.mjs";
+import { copyGuides, copySamplePages } from "./tools/copy-guides.mjs";
 
 const desktopDir = dirname(fileURLToPath(import.meta.url));
 const uiDir = join(dirname(desktopDir), "ui");
@@ -111,6 +111,7 @@ export async function buildDesktop({ outDir = join(desktopDir, "dist"), dev = fa
   copyGuides(outDir);
   // What colors code in the review window, beside its page.
   await buildSyntaxWorker(join(outDir, "syntax"), { minify: !dev });
+  copySamplePages(outDir);
   const id = createHash("sha256").update(outputs.sort().join("\n")).digest("hex").slice(0, 8);
   return { outDir, id, files: outputs };
 }

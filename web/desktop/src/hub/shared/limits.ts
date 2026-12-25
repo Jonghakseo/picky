@@ -1,18 +1,13 @@
 /** The plan limits, for `host.shared`: one check for whatever shows them in the Hub. */
-import { t } from "@ui/i18n";
 import { createLimitsLoader, type LimitsLoader } from "@ui/hub/limits/loader";
 import type { LimitProviderId } from "@ui/hub/limits/rules";
 import type { HubHost } from "../host";
-import { pendingCommand } from "../topics";
+import { refusalText } from "./accounts";
 
 export function limits(host: HubHost): LimitsLoader {
-  /** client-core has no account commands yet, and refuses these. */
-  const onAccount = async (name: string, provider: LimitProviderId, accountId: string): Promise<string | undefined> => {
-    const outcome = await pendingCommand<null>(host, name, { provider, accountId });
-    if (outcome.ok) return undefined;
-    const { code, message, uncertain } = outcome.error;
-    if (uncertain) return t("desktop.action.uncertain");
-    return code === "invalid" ? t("desktop.hub.actionPending") : code === "notConnected" ? t("desktop.hub.saveOffline") : t("desktop.action.failed", message);
+  const onAccount = async (name: "accounts.switch" | "accounts.signIn", provider: LimitProviderId, accountId: string): Promise<string | undefined> => {
+    const outcome = await host.source.command(name, { provider, accountId });
+    return outcome.ok ? undefined : refusalText(outcome.error);
   };
   return createLimitsLoader({
     async read(force) {

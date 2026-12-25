@@ -102,6 +102,8 @@ function Conversation({ host, ...props }: HubPageProps & { host: HubHost }): JSX
     openFile: (path) => void sayFailure(host, source.command("shell.openFile", { sessionId: "main", path })),
     fileUrl,
     openPickle: (id) => void host.openPickle(id),
+    // The guides begin with the one about speaking.
+    openVoicePractice: () => host.navigator.send({ type: "show", page: "guides" }),
     async setNotify(sessionId, enabled) {
       const detail = await reasonOf(source.command("session.setNotify", { sessionId, channel: "system", enabled }));
       return detail === undefined ? { ok: true } : { ok: false, reason: "failed", detail };

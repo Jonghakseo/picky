@@ -1,6 +1,6 @@
 /** The mock Host of the gateway's tests on a free port and a temporary support folder. Its turns end by themselves, with an answer. */
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,9 +17,13 @@ export interface MockHost {
   resume: () => Promise<void>;
 }
 
-/** `ownsSettings`: it keeps `settings.json` itself, as on a system without the Mac app. */
-export async function startMockHost({ ownsSettings = false } = {}): Promise<MockHost> {
+/** `ownsSettings`: it keeps `settings.json` itself, as on a system without the Mac app. `isNewUser`: first-run setup is still to come. */
+export async function startMockHost({ ownsSettings = false, isNewUser = false } = {}): Promise<MockHost> {
   const supportDir = await mkdtemp(join(tmpdir(), "picky-desktop-host-"));
+  if (ownsSettings && !isNewUser) {
+    await mkdir(join(supportDir, "Settings"));
+    await writeFile(join(supportDir, "Settings", "settings.json"), JSON.stringify({ mainAgentNameSetupCompleted: false, onboardingProgress: { practiceStarted: false, completion: "skipped" } }));
+  }
   const start = () => startDevHost({
     packageRoot: fileURLToPath(new URL("../../../agentd/", import.meta.url)),
     token: randomBytes(24).toString("base64url"),

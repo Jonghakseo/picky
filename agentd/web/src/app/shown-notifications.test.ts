@@ -1,11 +1,12 @@
 /** Android's icon mark is there while a notification is, so which ones go, and which must stay, is what the user sees. */
 import { signal } from "@preact/signals";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RemoteRoom } from "../../../src/remote/protocol";
 import type { Route } from "./router";
 import type { ShownNotificationData } from "./shown-notification-data";
 import { startNotificationCleanup } from "./shown-notifications";
-import type { PairingState } from "./store";
+import { AppStore, type PairingState } from "./store";
+import type { Transport, TransportHandlers } from "./transport";
 
 const SHOWN_AT = 1_000;
 const LIST: Route = { name: "rooms" };
@@ -23,12 +24,17 @@ function phone(...notifications: ShownNotificationData[]) {
   };
   const route = signal<Route>(LIST);
   const visible = { value: true };
-  startNotificationCleanup(store, { route: () => route.value, isVisible: () => visible.value }, async () => ({ getNotifications: async () => shown }));
+  const layout = { wide: false, previewBesideRoom: false };
+  const asked = { count: 0 };
+  startNotificationCleanup(store, { route: () => route.value, layout: () => layout, isVisible: () => visible.value }, async () => {
+    asked.count += 1;
+    return { getNotifications: async () => shown };
+  });
   const left = async () => {
     await new Promise((done) => setTimeout(done, 0));
     return shown.map((held) => held.data.roomId);
   };
-  return { store, route, visible, left };
+  return { store, route, visible, layout, asked, left };
 }
 
 const unreadPush = (roomId: string): ShownNotificationData => ({ roomId, unread: true, shownAt: SHOWN_AT });
@@ -65,7 +71,53 @@ describe("notifications of Pickles that were read", () => {
   });
 });
 
+describe("a room list the phone reads late", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("does not take away the notification of news that came after the gateway made the list", async () => {
+    vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
+    let handlers!: TransportHandlers;
+    const store = new AppStore({ start: (value: TransportHandlers) => (handlers = value), stop: () => {}, send: () => {} } as unknown as Transport);
+    let shown = true;
+    const notification = { data: { roomId: "a", unread: true, shownAt: 2_000 }, close: () => void (shown = false) };
+    startNotificationCleanup(
+      store,
+      { route: () => LIST, layout: () => ({ wide: false, previewBesideRoom: false }), isVisible: () => true },
+      async () => ({ getNotifications: async () => [notification] }),
+    );
+    const settle = () => new Promise((done) => setTimeout(done, 0));
+    store.start();
+    handlers.status("connecting");
+    handlers.status("open");
+    // The list from before the news is read only after the push showed its notification.
+    vi.setSystemTime(3_000);
+    handlers.message({ type: "rooms", rooms: [room("a", false)], groups: [], folders: { pinned: [], recent: [] } });
+    await settle();
+    expect(shown).toBe(true);
+    handlers.message({ type: "rooms.update", rooms: [room("a", true)] });
+    handlers.message({ type: "pong", t: 3_000 });
+    await settle();
+    expect(shown).toBe(true);
+    handlers.message({ type: "rooms.update", rooms: [room("a", false)] });
+    await settle();
+    expect(shown).toBe(false);
+  });
+});
+
 describe("notifications whose screen is open", () => {
+  it("go in the wide layout too, where the list and the room stay beside other screens", async () => {
+    const { store, route, layout, left } = phone({ roomId: "main", open: "rooms", shownAt: SHOWN_AT }, { roomId: "blocked", shownAt: SHOWN_AT });
+    route.value = { name: "preview", roomId: "blocked", path: "/tmp/a.md" };
+    store.roomsLiveAt.value = SHOWN_AT;
+    expect(await left()).toHaveLength(2);
+    layout.wide = true;
+    store.roomsLiveAt.value = SHOWN_AT + 1;
+    expect(await left()).toEqual(["blocked"]);
+    layout.previewBesideRoom = true;
+    store.roomsLiveAt.value = SHOWN_AT + 2;
+    expect(await left()).toEqual([]);
+  });
+
   it("go for the Picky room and its inbox items when that room is opened, not while the app is in the background", async () => {
     const { store, route, visible, left } = phone({ roomId: "main", shownAt: SHOWN_AT }, { roomId: "main", shownAt: SHOWN_AT }, { roomId: "main", open: "rooms", shownAt: SHOWN_AT });
     visible.value = false;
@@ -95,4 +147,15 @@ it("a phone disconnected on the Mac keeps no notification", async () => {
   expect(await left()).toHaveLength(2);
   store.pairing.value = "revoked";
   expect(await left()).toEqual([]);
+});
+
+it("does not list the notifications again for a list change that leaves what was read as it was", async () => {
+  const { store, asked, left } = phone(unreadPush("a"));
+  store.rooms.value = [room("a", true)];
+  store.roomsLiveAt.value = SHOWN_AT;
+  await left();
+  const before = asked.count;
+  store.rooms.value = [{ ...room("a", true), updatedAt: "2026-12-25T00:00:01Z" }];
+  store.rooms.value = [{ ...room("a", true), updatedAt: "2026-12-25T00:00:02Z" }];
+  expect(asked.count).toBe(before);
 });

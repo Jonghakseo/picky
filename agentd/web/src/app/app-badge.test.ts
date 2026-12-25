@@ -92,10 +92,14 @@ function phone() {
   return {
     icon,
     connect: (...rooms: RemoteRoom[]) => {
+      handlers.status("connecting");
       handlers.status("open");
       handlers.message({ type: "rooms", rooms, groups: [], folders: { pinned: [], recent: [] } });
     },
-    reopenOnly: () => handlers.status("open"),
+    reopenOnly: () => {
+      handlers.status("connecting");
+      handlers.status("open");
+    },
     drop: () => handlers.status("offline"),
     pong: (t: number) => handlers.message({ type: "pong", t }),
     push: (badge: number) => void (icon.badge = badge),

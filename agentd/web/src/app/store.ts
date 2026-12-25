@@ -197,8 +197,10 @@ export class AppStore {
    */
   readonly savedCopyAt = signal<number | undefined>(undefined);
   /**
-   * When `rooms` was last known to be what the Mac has (epoch ms, this phone's clock): a connection's full list, then
-   * each answered ping, since the gateway sends list changes ahead of the answer on the same socket.
+   * `rooms` holds everything the Mac had by this time (epoch ms, this phone's clock). Never later than that: a list can
+   * be read long after the gateway made it (a slow network, a suspended page). So a connection's first list counts from
+   * when the connection was started, and each answered ping from when it was sent, since the gateway sends list changes
+   * ahead of the answer on the same socket.
    */
   readonly roomsLiveAt = signal<number | undefined>(undefined);
   /** How far each Pickle room was read on this device (app/read-positions.ts). */
@@ -223,6 +225,8 @@ export class AppStore {
   private connectionGeneration = 0;
   /** The connection the room list came on; an answered ping on a later one says nothing about it. */
   private roomsGeneration?: number;
+  /** When the current connection was started, before the gateway could make its first list. */
+  private connectingAt?: number;
   /** The connection each open room's `room.open` went out on, so one opening is not sent twice. */
   private readonly openedOn = new Map<string, number>();
   /** A `start` waiting for open rooms' saved copies (`OPENING_READ_WAIT_MS`); cleared when it goes or `stop` comes. */
@@ -629,6 +633,7 @@ export class AppStore {
       else if (status === "offline" && (this.connection.value === "connecting" || reason === "pongTimeout") && this.deviceOnline.value) this.failedAttempts.value += 1;
       this.connection.value = status;
     });
+    if (status === "connecting") this.connectingAt = Date.now();
     if (status !== "open") return;
     // A retry that ended while the socket was down is never announced; the gateway repeats a live one on open.
     for (const held of this.runtimes.values()) {
@@ -681,7 +686,7 @@ export class AppStore {
           this.folders.value = message.folders;
           this.roomsLoaded.value = true;
           this.savedCopyAt.value = undefined;
-          this.roomsLiveAt.value = Date.now();
+          if (this.roomsGeneration !== this.connectionGeneration && this.connectingAt !== undefined) this.roomsLiveAt.value = this.connectingAt;
         });
         this.roomsGeneration = this.connectionGeneration;
         // A deleted Pickle leaves the full list (archived ones stay in it). A list with no Pickle at all is a gateway that

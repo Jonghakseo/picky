@@ -17,6 +17,7 @@ import { setAppBadge, startAppBadge } from "./app/app-badge";
 import { phoneDiagnostics } from "./app/diagnostics";
 import { GatewayTransport, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "./app/i18n";
+import { currentLayout } from "./app/layout";
 import { launchVerdict, rememberPaired, rememberedPaired, watchReach } from "./app/launch-pairing";
 import { askMe, type MeAnswer } from "./app/me-answer";
 import { openOfflineCache } from "./app/offline-cache";
@@ -121,6 +122,7 @@ async function boot(): Promise<void> {
   startAppBadge(store);
   startNotificationCleanup(store, {
     route: () => currentLocation.value.route,
+    layout: currentLayout,
     isVisible: () => document.visibilityState === "visible",
   });
   const cache = openOfflineCache();

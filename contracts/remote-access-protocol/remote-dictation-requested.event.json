@@ -1,0 +1,9 @@
+{
+  "id": "remote-event-remote-dictation-requested",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-13T05:00:00.000Z",
+  "type": "remoteDictationRequested",
+  "requestId": "dictation-1",
+  "filePath": "/support/Remote/tmp/abc.m4a",
+  "mime": "audio/mp4"
+}

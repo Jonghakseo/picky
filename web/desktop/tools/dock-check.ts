@@ -224,7 +224,7 @@ try {
       same(await page.evaluate(`document.querySelector('${group("group")} .dock-swatch') === null && document.querySelector('${group("group")} .dock-count') === null`), true);
     }],
     ["a header folds its group on this display only, and a double click is two clicks", async (page) => {
-      // parity: P04-060, P04-062, P04-063, P04-064, P04-065, P04-066, P04-076, P05-138, P05-139
+      // parity: P22-008, P04-060, P04-062, P04-063, P04-064, P04-065, P04-066, P04-076, P05-138, P05-139
       await open(page);
       same(await page.evaluate(`document.querySelector('${group("group")} [data-folder]').dataset.folder`), "outline");
       same(await text(page, `${group("group")} .dock-lane-label`), "제품 디자인 검토2");
@@ -259,7 +259,7 @@ try {
       same(await sent(page, "ui.openCard"), []);
     }],
     ["a dropped row stays while the Host answers, and a refusal puts it back without a word", async (page) => {
-      // parity: P21-128
+      // parity: P21-128, P22-014
       const order = (): Promise<string> => page.evaluate("[...document.querySelectorAll('.dock-list [data-entry]')].map((entry) => entry.dataset.entry).join(' ')");
       await open(page);
       await hoverDock(page);
@@ -408,7 +408,7 @@ try {
       await page.until("the popover opened", "document.querySelector('.hud-popover')");
     }],
     ["a group's menu renames and colors it", async (page) => {
-      // parity: P04-071, P04-072, P05-140, P05-144
+      // parity: P04-071, P04-072, P05-140, P05-144, P22-005
       await open(page);
       await hoverDock(page);
       await page.click(`${group("group")} .dock-swatch`);
@@ -516,7 +516,7 @@ try {
       same(await sent(page, "session.archive"), [{ sessionId: "four" }]);
     }],
     ["nothing is drawn before the Host listed its Pickles, and then an empty dock offers a new one", async (page) => {
-      // parity: P04-114, P05-016
+      // parity: P04-114, P05-016, P21-096
       await open(page, "loading");
       same(await page.evaluate("document.querySelector('.dock') === null"), true);
       await open(page, "empty");
@@ -524,7 +524,7 @@ try {
       await page.until("the popover opened", "document.querySelector('.hud-popover')");
     }],
     ["a Pickle that completes while the page watches flashes twice; one that was already done does not", async (page) => {
-      // parity: P04-045, P05-148
+      // parity: P04-045, P05-148, P21-192
       await open(page);
       const flashes = (id: string): Promise<number> => page.evaluate(`document.querySelector('${row(id)} .dock-row-flash').getAnimations().length`);
       same(await flashes("one"), 0);

@@ -537,7 +537,8 @@ server = new HostServer({
 let remoteWantsAwake = false;
 /** The gateway and the tunnel a background Host runs for remote access; stopped with the Host. */
 let remoteAccess: HostRemoteAccessHandle | undefined;
-const sleepPreventer = lifetime === "background"
+// Where no Mac app runs remote access, this Host does in either lifetime, and nothing else would keep the computer awake for it.
+const sleepPreventer = lifetime === "background" || remoteControl
   ? createSleepPreventer({ watchPid: process.pid, ...(env.PICKY_HOST_CAFFEINATE_PATH?.trim() ? { command: env.PICKY_HOST_CAFFEINATE_PATH.trim() } : {}), log: logHost })
   : undefined;
 const keepAwake = sleepPreventer

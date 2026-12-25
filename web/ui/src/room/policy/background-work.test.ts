@@ -61,6 +61,23 @@ describe("background work footer", () => {
     ]);
   });
 
+  // parity: P23-181
+  it("names each state of a task by itself, so none reads as another", () => {
+    const states = ["queued", "running", "cancelling", "succeeded", "failed", "cancelled", "interrupted"] as const;
+    // Its root still works, so the finished ones are listed too.
+    const tasks = [task("root", { title: "Root" }), ...states.map((execution) => task(execution, { rootTaskId: "root", parentTaskId: "root", execution, title: `Title ${execution}` }))];
+    const [group] = backgroundWorkModel(session(tasks), NOW)!.groups;
+    expect(group!.children.map(({ title, state }) => [title, state])).toEqual([["Title queued", "queued"], ["Title running", "running"], ["Title cancelling", "stopping"], ["Title succeeded", "completed"], ["Title failed", "failed"], ["Title cancelled", "cancelled"], ["Title interrupted", "interrupted"]]);
+  });
+
+  // parity: P23-184
+  it("tells from the counts alone what runs, what waits to be read, what is uncertain and what needs a look", () => {
+    const said = (summary: object) => backgroundWorkModel(session(undefined, { activeRootCount: 0, ...summary }), NOW)?.status.text;
+    expect([said({ activeRootCount: 2 }), said({ pendingCompletionCount: 1 }), said({ uncertainExecutionCount: 1 }), said({ attentionCount: 1 }), said({})]).toEqual([
+      "hud.asyncTasks.execution.running.short", "hud.asyncTasks.result.pending", "hud.backgroundWork.statusUnknown", "hud.backgroundWork.needsAttention", undefined,
+    ]);
+  });
+
   // parity: P02-088
   it("still reports work from the counts when the task list was not sent", () => {
     expect(backgroundWorkModel(session(undefined), NOW)).toEqual({

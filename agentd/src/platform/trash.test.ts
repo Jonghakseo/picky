@@ -58,7 +58,7 @@ describe.runIf(process.platform === "win32")("the Recycle Bin", () => {
     return found;
   }
 
-  // parity: P09-073
+  // parity: P09-073, P19-178
   it("takes a folder with everything in it, and a file", async () => {
     const folder = path.join(root, "skills", "R&D 100% \uD55C\uAE00");
     await mkdir(path.join(folder, "deep"), { recursive: true });

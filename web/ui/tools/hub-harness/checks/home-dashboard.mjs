@@ -229,6 +229,12 @@ export default (check) => {
     assert.match(await page.evaluate("$('.hd-update').textContent"), /Downloaded 42%/);
     await phase("{ kind: 'ready' }");
     assert.deepEqual(await buttons(), ["Later", "What's New", "Update and Restart"]);
+    const says = async (value) => { await phase(value); return page.evaluate("$('.hd-update')?.textContent ?? null"); };
+    const texts = [await says("{ kind: 'checking' }"), await says("{ kind: 'installing' }"), await says("{ kind: 'failed' }"), await says("{ kind: 'downloading' }")];
+    assert.ok(texts.every((text) => text) && new Set(texts).size === 4, JSON.stringify(texts));
+    assert.equal(await says("{ kind: 'none' }"), null);
+    await phase("{ kind: 'available' }");
+    assert.equal(await page.evaluate("css('.hd-update', 'animation-duration')"), "0.16s");
     await phase("{ kind: 'ready' }", "{ dismissedVersion: '0.21.0' }");
     assert.equal(await page.evaluate("$('.hd-update')"), null);
     await page.evaluate("const later = setTimeout; globalThis.waits = []; globalThis.setTimeout = (run, ms, ...rest) => { waits.push(ms); return later(run, ms === 8000 ? 50 : ms, ...rest); }");

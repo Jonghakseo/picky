@@ -129,6 +129,7 @@ try {
       await page.until("it says so", "document.querySelector('.dw-missing')?.innerText.includes('found')");
     }],
     ["the tool history lists the calls of a turn or of all, reads an original, and follows the Pickle", async (page) => {
+      // parity: P21-210
       await run("shell.openWindow", { window: { kind: "toolHistory", sessionId } });
       await documents.open(page, `tool-history.html?sessionId=${sessionId}`, { width: 900, height: 720 });
       await page.until("the call", "document.querySelectorAll('.pn-entry').length === 1");

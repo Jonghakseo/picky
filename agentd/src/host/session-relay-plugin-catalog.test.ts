@@ -1,6 +1,6 @@
 /** The plugin catalog as a client meets it: through the Host's session endpoint, with real files. */
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import { PluginCatalogService } from "./plugin-catalog-service.js";
 import { PluginCatalogStore } from "./plugin-catalog-store.js";
 import { createHostPluginCatalog, bundledResourcesDir } from "./plugin-catalog-wiring.js";
 import { BundledPlugins } from "./plugins/bundled-plugins.js";
+import { PLUGIN_CATALOG } from "./plugins/catalog-data.js";
 import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint } from "./session-endpoint.js";
 
@@ -145,7 +146,7 @@ describe("a client of the plugin catalog", () => {
     expect(await readFile(agent("skills", "picky-cli", "SKILL.md"), "utf8")).toBe("new");
   });
 
-  // parity: P09-038
+  // parity: P09-038, P19-178
   it("moves only a resource to the Trash", async () => {
     const page = await connect();
     await mkdir(agent("skills", "own"), { recursive: true });
@@ -201,7 +202,7 @@ describe("what the pages keep", () => {
 describe("skills the Host looks after when it starts", () => {
   const text = (name: string): Promise<string> => readFile(agent("skills", name, "SKILL.md"), "utf8");
 
-  // parity: P10-118, P21-013
+  // parity: P10-118, P21-013, P19-184, P19-185
   it("installs missing subagent skills, updates unedited skills once per build, and tells the first client", async () => {
     const page = await connect();
     await page.ask("installBundledPlugin", { name: "picky-cli" });
@@ -227,6 +228,22 @@ describe("skills the Host looks after when it starts", () => {
     expect(await text("picky-cli")).toBe("edited");
   });
 
+  // parity: P19-184
+  it("tries a skill that could not be updated again at the next start of the same build", async () => {
+    const page = await connect();
+    await page.ask("installBundledPlugin", { name: "picky-cli" });
+    await bundle("picky-cli", "two");
+    const blocked = agent("skills", "picky-cli", "local-link");
+    await symlink(root, blocked, "junction");
+    await start();
+    await service.maintainSkills("2");
+    expect(await text("picky-cli")).toBe("# Stub\n");
+    await rm(blocked, { recursive: true });
+    await start();
+    await service.maintainSkills("2");
+    expect(await text("picky-cli")).toBe("two");
+  });
+
   it("does so only when no Mac app does it, for the Pi folder the Host was given", async () => {
     const create = (maintainsSkills: boolean) => createHostPluginCatalog({ env: { PI_CODING_AGENT_DIR: agent() }, appSupportDir: root, build: "9", maintainsSkills, resourcesDir: path.join(root, "resources"), readCoreSettings: async () => undefined, readFolders: () => ({ pinned: [], recent: [] }) });
     /** Changes run one at a time, so this one ends after whatever the start began. */
@@ -240,8 +257,17 @@ describe("skills the Host looks after when it starts", () => {
     expect(await text("self-healing")).toBe("# Stub\n");
   });
 
+  // parity: P19-179, P19-185
   it("finds the skills this repository, and so every package, puts beside agentd", () => {
-    for (const name of ["picky-cli", "self-healing"]) expect(existsSync(path.join(bundledResourcesDir(), "pi-skills", name, "SKILL.md"))).toBe(true);
+    const offered = (kind: string) => PLUGIN_CATALOG.plugins.filter(({ bundled }) => bundled === kind).map(({ id }) => id);
+    expect(offered("skill").sort()).toEqual([
+      "picky-chrome", "picky-cli", "picky-device", "picky-documents", "picky-pdf", "picky-presentations", "picky-spreadsheets", "picky-template-creator", "picky-ui-customise", "picky-visualize",
+    ]);
+    expect(offered("extension")).toEqual(["picky-handoff"]);
+    // Those Picky looks after itself have no card.
+    expect(PLUGIN_CATALOG.subagentSkills).toEqual(["self-healing", "stress-interview", "dynamic-workflow"]);
+    expect(PLUGIN_CATALOG.plugins.filter(({ id }) => PLUGIN_CATALOG.subagentSkills.includes(id))).toEqual([]);
+    for (const name of [...offered("skill"), ...PLUGIN_CATALOG.subagentSkills]) expect(existsSync(path.join(bundledResourcesDir(), "pi-skills", name, "SKILL.md")), name).toBe(true);
     expect(existsSync(path.join(bundledResourcesDir(), "pi-extensions", "picky-handoff"))).toBe(true);
   });
 });

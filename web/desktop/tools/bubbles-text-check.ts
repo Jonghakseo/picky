@@ -151,14 +151,14 @@ try {
     }],
     ["a path opens the file it names, written as Windows or as a Mac writes it", async (page) => {
       // parity: P01-072
-      await reply(page, "[a](C:\\shop\\.pi\\a.md) [b](C:/shop/b.md) [c](file:///C:/shop/my%20c.md) [d](~/d.md) [e](/tmp/e.md#part) [f](<C:\\Program Files (x86)\\f.md>)");
-      same(await page.evaluate(`${md()}.querySelectorAll('.md-file-link').length`), 6);
-      for (let index = 0; index < 6; index += 1) await page.evaluate(`${md()}.querySelectorAll('.md-file-link')[${index}].click()`);
-      same((await sent(page, "shell.openFile") as Array<{ path: string }>).map(({ path }) => path), ["C:\\shop\\.pi\\a.md", "C:/shop/b.md", "C:/shop/my c.md", "~/d.md", "/tmp/e.md", "C:\\Program Files (x86)\\f.md"]);
+      await reply(page, "[a](C:\\shop\\.pi\\a.md) [b](C:/shop/b.md) [c](file:///C:/shop/my%20c.md) [d](~/d.md) [e](/tmp/e.md#part) [f](<C:\\Program Files (x86)\\f.md>) [g](docs/my%20g.md)");
+      same(await page.evaluate(`${md()}.querySelectorAll('.md-file-link').length`), 7);
+      for (let index = 0; index < 7; index += 1) await page.evaluate(`${md()}.querySelectorAll('.md-file-link')[${index}].click()`);
+      same((await sent(page, "shell.openFile") as Array<{ path: string }>).map(({ path }) => path), ["C:\\shop\\.pi\\a.md", "C:/shop/b.md", "C:/shop/my c.md", "~/d.md", "/tmp/e.md", "C:\\Program Files (x86)\\f.md", "docs/my g.md"]);
       // With the keyboard too.
       await page.evaluate(`${md()}.querySelector('.md-file-link').focus()`);
       await page.key("Enter", { keyCode: 13 });
-      same((await sent(page, "shell.openFile")).length, 7);
+      same((await sent(page, "shell.openFile")).length, 8);
     }],
     ["a link that opens nothing says why: gone, no such place, or refused", async (page) => {
       const refuse = (code: string): string => `{ ok: false, error: { code: '${code}', message: 'm', uncertain: false } }`;
@@ -209,14 +209,27 @@ try {
       await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x + 40, y: at.y + 12, deltaX: 120, deltaY: 0 });
       await page.until("it scrolled inside its box", `${md(1)}.querySelector('pre').scrollLeft > 50`);
       same(await boxOf(page, `${md(1)}.querySelector('.md-code')`), wide);
+      // Its bar shows under the pointer, in the padding under the code.
+      const thickness = (selector: string): Promise<number> => page.evaluate(`(() => { const node = ${md(1)}.querySelector('${selector}'); return node.offsetHeight - node.clientHeight; })()`);
+      const high = (await boxOf(page, `${md(1)}.querySelector('pre')`)).height;
+      await page.move({ x: at.x + 40, y: at.y + 12 });
+      await page.until("a bar", `${md(1)}.querySelector('pre').matches('[data-hover]')`);
+      same([await thickness("pre"), (await boxOf(page, `${md(1)}.querySelector('pre')`)).height], [8, high]);
+      await page.move({ x: 5, y: 5 });
+      await page.until("no bar", `!${md(1)}.querySelector('pre').matches('[data-hover]')`);
+      same([await thickness("pre"), high], [0, 2 * 15 + 16]);
     }],
     ["code in a notice is cut after four lines and counts the rest", async (page) => {
       // parity: P01-079
-      await open(page, items(user("Go"), system({ notifyType: "info", text: `\`\`\`\n${lines(4)}\n\`\`\`` }), system({ notifyType: "info", text: `\`\`\`\n${lines(7)}\n\`\`\`` }), user(`Look\n\`\`\`\n${lines(6)}\n\`\`\``)), TALL);
+      await open(page, items(user("Go"), system({ notifyType: "info", text: `\`\`\`\n${lines(4)}\n\`\`\`` }), system({ notifyType: "info", text: `\`\`\`\n${lines(7).replace("line 2", "long ".repeat(60))}\n\`\`\`` }), user(`Look\n\`\`\`\n${lines(6)}\n\`\`\``)), TALL);
       same(await page.evaluate("[...document.querySelectorAll('.notify')].map((node) => node.querySelector('.cb-more')?.innerText ?? null)"), [null, null]);
       await page.evaluate("document.querySelectorAll('.notify')[1].querySelector('.notify-expand').click()");
       await page.until("open", "document.querySelectorAll('.notify')[1].querySelector('.cb-more')?.innerText === 'Lines not shown: 3'");
-      same(await page.evaluate("document.querySelectorAll('.notify')[1].querySelector('pre').innerText"), lines(4));
+      same(await page.evaluate("document.querySelectorAll('.notify')[1].querySelector('pre').innerText"), lines(4).replace("line 2", "long ".repeat(60)));
+      const code = await boxOf(page, "document.querySelectorAll('.notify')[1].querySelector('pre')");
+      await page.move({ x: code.x + 20, y: code.y + 12 });
+      await page.until("under the pointer", "document.querySelectorAll('.notify')[1].querySelector('pre[data-hover]')");
+      same(await page.evaluate("(() => { const node = document.querySelectorAll('.notify')[1].querySelector('pre'); return [node.scrollWidth > node.clientWidth, node.offsetHeight - node.clientHeight]; })()"), [true, 0]);
       const more = one(".bubble--user .cb-more");
       same((await boxOf(page, more)).height, 20);
       same([await page.evaluate(`${more}.innerText`), ...(await styleOf(page, more, "background-color", "color", "font-size"))], ["Lines not shown: 2", await token(page, "code-block-footer"), await token(page, "text-tertiary"), "10.5px"]);
@@ -276,6 +289,30 @@ try {
         near(width, least + (free * (natural - least)) / wanted, 3, "its part of the spare width");
       }
     }],
+    ["a grid no column of which can shrink scrolls, with a bar under the pointer alone", async (page) => {
+      // parity: P01-086
+      await reply(page, `| a | b |\n|---|---|\n| ${"x".repeat(60)} | ${"y".repeat(60)} |\n\nAfter`);
+      const grid = `${md()}.querySelector('.md-table-scroll')`;
+      const look = (): Promise<unknown[]> => page.evaluate(`(() => { const node = ${grid}; return [node.scrollWidth > node.clientWidth, node.offsetHeight - node.clientHeight, node.closest('.bubble').offsetHeight, document.querySelectorAll('.md-card').length]; })()`);
+      const [, , height] = await look();
+      same(await look(), [true, 0, height, 0]);
+      const at = await boxOf(page, grid);
+      same(at.width, 336);
+      await page.move({ x: at.x + 40, y: at.y + 12 });
+      await page.until("the pointer is there", `${grid}.matches('[data-hover]')`);
+      same(await look(), [true, 8, height, 0]);
+      await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x + 40, y: at.y + 12, deltaX: 120, deltaY: 0 });
+      await page.until("it scrolled", `${grid}.scrollLeft > 50`);
+    }],
+    ["links of a question have the hand as well, and a diagram of the user's no way to its source", async (page) => {
+      const question = { sessionId: "one", id: "q", method: "confirm", createdAt: "2026-12-20T01:00:00Z", title: "Deploy?", prompt: "See [the plan](docs/plan.md) and [web](https://a.com)" };
+      await open(page, { ...items(user("```mermaid\ngraph TD\n  A --> B\n```"), { kind: "agent_question", question }), question }, { ...TALL, recording: "waiting" });
+      // parity: P01-067
+      same(await page.evaluate("[...document.querySelectorAll('.q-bubble a')].map((node) => getComputedStyle(node).cursor)"), ["pointer", "pointer"]);
+      // parity: P01-082
+      await page.until("the diagram", "document.querySelector('.bubble--user .md-mermaid svg text')");
+      same((await styleOf(page, one(".bubble--user .md-mermaid-toggle"), "display"))[0], "none");
+    }],
     ["cards have a bold title, labels of 40% at most, and one baseline a line", async (page) => {
       // parity: P01-088
       await reply(page, "| Name | A header that is much too long for a label in a card | C | D |\n|:-:|---:|---|---|\n| First | value one | `code` | [link](https://a.com) |\n| Second | two | | x |");
@@ -295,7 +332,7 @@ try {
       same(await page.evaluate("[...document.querySelectorAll('.md-card > *')].every((node) => ['start', 'left'].includes(getComputedStyle(node).textAlign))"), true);
     }],
     ["a grid has a stronger header, half-point lines between its cells, and square corners", async (page) => {
-      const table = "| Left | Mid | Right |\n|---|:-:|---:|\n| a | b | c |\n| **d** | `e` [f](https://a.com) | |";
+      const table = "| Left | Mid | Right |\n|---|:-:|---:|\n| a | b | c |\n| **d** | `e` [f](https://a.com) | |\n| | | |";
       await reply(page, table);
       const cell = (row: number, column: number): string => `${md()}.querySelector('table').rows[${row}].cells[${column}]`;
       // parity: P01-090
@@ -307,12 +344,16 @@ try {
       same(await styleOf(page, cell(1, 0), "height"), await styleOf(page, cell(2, 2), "height"));
       const edges = async (row: number, column: number): Promise<boolean[]> => (await styleOf(page, cell(row, column), "border-top-width", "border-right-width", "border-bottom-width", "border-left-width")).map((width) => parseFloat(width) > 0 && parseFloat(width) <= 1);
       same([await edges(0, 0), await edges(1, 1), await edges(1, 2)], [[false, true, true, false], [false, true, true, false], [false, false, true, false]]);
+      const ground = `${md()}.querySelector('.md-table-scroll')`;
+      same(await styleOf(page, ground, "background-color", "box-shadow", "border-radius"), [await token(page, "surface2"), `${await token(page, "border-subtle")} 0px 0px 0px 0.8px inset`, "0px"]);
+      same(await boxOf(page, ground), await boxOf(page, `${md()}.querySelector('table')`));
       const [rule] = await page.evaluate("[...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => rule.selectorText?.includes('.md-table') && rule.style.borderWidth?.includes('0.5px 0.5px')).map((rule) => rule.style.borderWidth)") as string[];
       same(rule, "0px 0.5px 0.5px 0px");
       // parity: P01-091
       const aligned = async (row: number): Promise<string[]> => Promise.all([0, 1, 2].map(async (column) => (await styleOf(page, cell(row, column), "text-align"))[0]!));
       same([await aligned(0), await aligned(1)], [["left", "center", "right"], ["left", "center", "right"]]);
       // parity: P01-092
+      near(heights[3]!, heights[1]!, 0.5, "a row of empty cells is as high as one of a line");
       same([(await styleOf(page, `${cell(2, 0)}.querySelector('strong')`, "color", "font-weight")), (await styleOf(page, `${cell(2, 1)}.querySelector('code')`, "color", "font-size")), await styleOf(page, `${cell(2, 1)}.querySelector('a')`, "color"), await styleOf(page, cell(1, 0), "color")],
         [[await token(page, "text-primary"), "600"], [await token(page, "code-text"), "12px"], [await token(page, "link")], [await token(page, "text-body")]]);
       const look = `(() => { const node = ${cell(2, 1)}; const { width, height } = node.getBoundingClientRect(); return [width, height, getComputedStyle(node.querySelector('code')).fontSize]; })()`;

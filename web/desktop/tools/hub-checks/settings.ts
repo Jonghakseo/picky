@@ -34,6 +34,74 @@ export const checks: HubCheck[] = [
     await hub.set("dock", dock(2));
     await page.until("read again", "__hub.source.sent.filter(({ name }) => name === 'archive.list').length === 4");
   }],
+  ["settings: a change that waits for a restart is said above every group, and there and in the sidebar Picky restarts", async (page, hub) => {
+    // parity: P11-293
+    await openSettings(page, hub);
+    same(await page.evaluate("[document.querySelector('.hs-restart'), document.querySelector('#hub-quit').textContent]"), [null, "Quit"]);
+    await page.evaluate("__hub.quits = []; __hub.host.shell.quit = (choice) => { __hub.quits.push(choice); }");
+    await page.evaluate("(() => { let state; __hub.source.subscribe('settings', (next) => { state = next; })(); __hub.source.set('settings', { ...state, requiresRestart: true }); })()");
+    await page.until("the warning", "document.querySelector('.hs-restart')");
+    const warning = await page.evaluate("(() => { const node = document.querySelector('.hs-restart'); const status = node.firstElementChild; return { text: status.textContent, isAbove: node.getBoundingClientRect().bottom <= document.querySelector('.hs-group').getBoundingClientRect().top, button: node.querySelector('button').textContent }; })()");
+    same(warning, { text: "Restart Picky to apply these changes.Restart", isAbove: true, button: "Restart" });
+    await page.click(".hs-restart button");
+    same(await page.evaluate("__hub.quits"), ["restart"]);
+    same(await page.evaluate("document.querySelector('#hub-quit').textContent"), "Restart");
+  }],
+  ["settings: a change that waited and was then refused is told once, in the setting's own words", async (page, hub) => {
+    await openSettings(page, hub);
+    const refuse = (refused: object): Promise<void> => page.evaluate(`(() => { let state; __hub.source.subscribe('settings', (next) => { state = next; })(); __hub.source.set('settings', { ...state, refused: ${JSON.stringify(refused)} }); })()`);
+    const said = "(document.querySelector('#hub-notice')?.textContent ?? null)";
+    const bad = { id: 1, code: "appSettingsInvalidPiFolder", message: "Not a folder", value: "/gone" };
+    await refuse(bad);
+    await page.until("it says so", `${said}?.includes("/gone")`);
+    const words = await page.evaluate(said);
+    await page.until("for a moment", `${said} === null`, 15_000);
+    await refuse({ ...bad });
+    await page.evaluate("new Promise((resolve) => setTimeout(resolve, 1_000))");
+    same(await page.evaluate(said), null);
+    await refuse({ id: 2, code: "bad_message", message: "no such model", value: "x/y" });
+    await page.until("another one", `${said}?.includes("no such model")`);
+    ok(!String(words).includes("Not a folder"), "the page's sentence, not the Host's");
+  }],
+  ["settings: the shortcuts go back to the product's own defaults", async (page, hub) => {
+    // parity: P20-047
+    await hub.open();
+    await hub.set("connection", HOST);
+    await hub.settings({ pushToTalkShortcut: { kind: "modifierCombo", modifiers: 131_072 + 524_288, keyCode: 49 } });
+    await page.click("#hub-nav-settings");
+    await page.until("the settings", "document.querySelectorAll('.hs-group').length === 7");
+    await page.evaluate("[...document.querySelectorAll('.hb-row')].find((node) => node.querySelector('.hb-row-title')?.textContent.startsWith('Restore all defaults')).querySelector('button').click()");
+    await page.until("it was sent", "__hub.source.sent.some(({ name }) => name === 'settings.change')");
+    same(await sent(page, "settings.change"), [{ changes: [
+      { path: ["pushToTalkShortcut"], value: { kind: "modifierCombo", modifiers: 786_432 } }, { path: ["quickInputShortcut"], value: { kind: "doubleTapModifier", modifiers: 262_144 } },
+      { path: ["focusPickleShortcut"], value: { kind: "physicalModifierChord", physicalKeys: ["leftCommand", "rightCommand"] } },
+    ] }]);
+  }],
+  ["settings: Pi's program is chosen in the system's dialog, and a closed dialog changes nothing", async (page, hub) => {
+    // parity: P20-035
+    await openSettings(page, hub);
+    await page.evaluate("__hub.path = null; __hub.source.answer = (name) => name === 'shell.chooseProgram' ? { ok: true, value: { path: __hub.path } } : undefined");
+    const row = "[...document.querySelectorAll('#hub-settings-advanced .hb-row')].filter((node) => node.querySelector('input'))[0]";
+    const choose = `[...${row}.querySelectorAll('button')].find((node) => /Choose/.test(node.textContent + node.getAttribute('aria-label')))`;
+    await page.evaluate(`${choose}.click()`);
+    await page.until("it was asked", "__hub.source.sent.some(({ name }) => name === 'shell.chooseProgram')");
+    same(await page.evaluate(`${row}.querySelector('input').value`), "");
+    await page.evaluate("__hub.path = 'C:\\\\Tools\\\\pi.cmd'");
+    await page.evaluate(`${choose}.click()`);
+    await page.until("the field has it", `${row}.querySelector('input').value === 'C:\\\\Tools\\\\pi.cmd'`);
+    same(await page.evaluate("document.querySelector('#hub-notice')"), null);
+    // The dialog starts where the field points, else in Pi's folder.
+    await openSettings(page, hub);
+    await page.evaluate("__hub.source.answer = (name) => name === 'shell.chooseProgram' ? { ok: true, value: { path: null } } : undefined");
+    await hub.settings({ piCodingAgentDir: "/pi/agent" });
+    await page.evaluate(`${choose}.click()`);
+    await page.until("it was asked", "__hub.source.sent.some(({ name }) => name === 'shell.chooseProgram')");
+    await hub.settings({ piCodingAgentDir: "/pi/agent", piBinaryPath: "/tools/pi" });
+    await page.until("the saved one", `${row}.querySelector('input').value === '/tools/pi'`);
+    await page.evaluate(`${choose}.click()`);
+    await page.until("and once more", "__hub.source.sent.filter(({ name }) => name === 'shell.chooseProgram').length === 2");
+    same((await sent(page, "shell.chooseProgram")), [{ startIn: "/pi/agent" }, { startIn: "/tools/pi" }]);
+  }],
   ["settings: a refusal of the Host is shown in the card and the control goes back", async (page, hub) => {
     // parity: P10-002
     await openSettings(page, hub);

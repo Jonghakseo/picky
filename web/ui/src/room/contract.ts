@@ -9,7 +9,7 @@
  * Changing this file changes both sides: keep it small and additive.
  */
 import type { ComponentChildren, ComponentType } from "preact";
-import type { PickyAgentSession, PickyExtensionUiRequest, PickyScreenContextAttachment, PickySessionMessage, PickyToolImage } from "@src/protocol";
+import type { PickyAgentSession, PickyExtensionUiRequest, PickyScreenContextAttachment, PickySessionMessage, PickyToolImage, SessionStatus } from "@src/protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type {
   RemoteAutoRetry,
@@ -169,6 +169,9 @@ export interface RoomActions {
   /** Files shared from another app for this room (web/phone/src/screens/ShareScreen.tsx), taken once by the composer as its chips. */
   takeSharedFiles?(): File[];
   saveDraft(text: string): void;
+  /** The message the next send replies to, where it is kept with the draft. Missing: it goes when the room closes. */
+  loadReply?(): PickyReplyReference | null;
+  saveReply?(reply: PickyReplyReference | null): void;
   /** Haptic-like feedback hook (no-op where unsupported). */
   feedback?(kind: "success" | "warning" | "error"): void;
   /**
@@ -214,7 +217,16 @@ export interface RoomSlots {
   rows: RoomRowSlots;
   /** How far down a reader at the end follows what arrives; missing follows to the end. */
   followTo?(scroll: HTMLElement): number;
+  /** Whether the plan's list is open, where that outlives the room. */
+  plan?: PlanFold;
+  /** What the line under the conversation says of a command that failed; undefined for the room's own words. */
+  failureText?(command: RemoteCommand["type"], error: RemoteError): string | undefined;
   composer: ComposerSlots;
+}
+
+export interface PlanFold {
+  isOpen(): boolean;
+  set(isOpen: boolean): void;
 }
 
 export interface RoomRowSlots {
@@ -259,6 +271,12 @@ export interface ComposerSlots {
   SendTiming?: ComponentType<SendTimingMenuProps>;
   /** Grows when the Pickle's commands and completions may have changed: they are asked for again. */
   resourcesRevision?: number;
+  /** A message of this Pickle is on its way, perhaps from a room that was closed since. */
+  isSending?: boolean;
+  /** The draft after a refused send: what came back, then what was typed since. Missing: joined by a line break. */
+  rejoin?(current: string, sent: string): string;
+  /** A message sent like this is listed with those that wait, not in the conversation. */
+  waits?(kind: "steer" | "followUp", status: SessionStatus): boolean;
 }
 
 /**

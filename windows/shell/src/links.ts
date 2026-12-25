@@ -1,4 +1,5 @@
 /** What may leave the app by a click, and what a start of the app was asked to open. */
+import { existsSync, statSync } from "node:fs";
 import { win32 } from "node:path";
 
 export const SCHEME = "picky";
@@ -14,6 +15,11 @@ export function isExternalUrl(value: unknown): value is string {
   const { protocol, pathname, searchParams, hash } = new URL(value);
   if (protocol === "mailto:") return pathname.split(",").every((address) => /^[^\s"<>\\/@]+@[^\s"<>\\/@]+$/.test(address)) && hash === "" && [...searchParams.keys()].every((name) => MAIL_FIELDS.has(name.toLowerCase()));
   return ["http:", "https:"].includes(protocol);
+}
+
+/** Hands an address of a page to `system` (Electron's `shell`), or drops it. */
+export function leave(url: unknown, system: { openExternal(url: string): Promise<void> }): void {
+  if (isExternalUrl(url)) void system.openExternal(url);
 }
 
 /** The `picky://` address among a start's arguments: Windows passes one as an argument of its own. */
@@ -33,4 +39,16 @@ export function wouldRun(path: string, pathExtensions = ""): boolean {
   const name = win32.basename(path).replace(/:.*$/, "").replace(/[. ]+$/, "");
   const extension = win32.extname(name).toLowerCase();
   return RUNS.has(extension.slice(1)) || (extension !== "" && pathExtensions.toLowerCase().split(";").includes(extension));
+}
+
+export function requireFile(path: string): void {
+  if (!existsSync(path)) throw new Error("The file is not there any more.");
+}
+
+/** Opens a file in its default app. `system` is Electron's `shell`, whose answer is what went wrong. */
+export async function openInItsApp(path: string, system: { openPath(path: string): Promise<string> }, pathExtensions = ""): Promise<void> {
+  requireFile(path);
+  if (!statSync(path).isDirectory() && wouldRun(path, pathExtensions)) throw new Error("Windows would run this file instead of opening it.");
+  const problem = await system.openPath(path);
+  if (problem) throw new Error(problem);
 }

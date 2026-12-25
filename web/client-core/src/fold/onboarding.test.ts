@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FAST, fakeHost, listed, run, settled, startCore, state } from "../testing/core-page";
+import { fakeHost, FAST, listed, openSession, run, settled, startCore, state } from "../testing/core-page";
 import { until, type FakeHost } from "../testing/fake-host";
 import { FakeNative } from "../testing/fake-native";
 import { FakeShell } from "../testing/fake-shell";
@@ -189,6 +189,29 @@ describe("a request before setup is done", () => {
     native.keys.talk(false);
     expect(shell.calls).toEqual([HUB, HUB, HUB, HUB, HUB]);
     expect([native.capture.opened, native.context.requests, host.commandsOf("routeTask"), host.commandsOf("followUp")]).toEqual([0, [], [], []]);
+  });
+
+  // parity: P21-116
+  it("holds back what is typed on a Pickle, with its words still in the draft, but not New, which makes the Pickle", async () => {
+    const { host, page, shell } = await desktop({ models: [] });
+    host.answer = (command, reply) => {
+      if (command.type !== "createEmptyPickleSession") return undefined;
+      reply({ type: "ack", commandId: command.id });
+      return "handled";
+    };
+    await until("connected", () => page.client.state("connection")?.status === "connected");
+    page.client.subscribe("draft/a", () => {});
+    await run(page, "draft.set", { draftId: "a", editorRevision: 0, text: "hello" });
+    shell.calls.length = 0;
+    expect(await page.client.command("session.send", { sessionId: "a", kind: "followUp", text: "hello" })).toMatchObject({ ok: false, error: { code: "setupNeeded" } });
+    expect([shell.calls, host.commandsOf("followUp"), state(page, "draft/a").text]).toEqual([[HUB], [], "hello"]);
+    expect(await page.client.command("pickle.create", { cwd: "/work" })).toMatchObject({ ok: true, value: { firstMessage: "none" } });
+    expect([shell.calls, host.commandsOf("createEmptyPickleSession")]).toEqual([[HUB], [expect.objectContaining({ type: "createEmptyPickleSession" })]]);
+    // What the phone or the CLI sends goes to the Host by itself; here it only shows.
+    const view = openSession(page, "a");
+    host.commit("a", [{ type: "messageAppend", message: { id: "phone", kind: "user_text", createdAt: "2026-12-01T00:00:00Z", text: "from the phone" } }]);
+    await until("it shows", () => view().messages?.items.at(-1)?.id === "phone");
+    expect(shell.calls).toEqual([HUB]);
   });
 
   // parity: P19-086, P26-058

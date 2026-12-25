@@ -25,6 +25,7 @@ describe.each(readdirSync(folder).filter((name) => name.endsWith(".json")))("con
   const fixture = JSON.parse(readFileSync(folder + name, "utf8")) as MoveFixture;
   const layout: DockLayout = { entries: fixture.layout.entries.map((entry) => (entry.kind === "session" ? entry : { kind: "group", group: { id: entry.group.id, name: entry.group.name, colorRaw: entry.group.colorRaw, isCollapsed: entry.group.isCollapsed, memberIds: entry.group.memberSessionIDs } })) };
 
+  // parity: P22-016
   it("names every session move by its neighbour and previews what the Host will store", () => {
     expect(fixture.sessionMoves.length).toBeGreaterThan(0);
     for (const { sessionId, destination, anchor, expected } of fixture.sessionMoves) {

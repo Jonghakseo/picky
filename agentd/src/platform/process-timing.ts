@@ -29,6 +29,8 @@ export interface ProcessTiming {
   parentExitForceShutdownMs: number;
   /** A child that acknowledged its release exits by itself: how long the Host waits before it stops it. */
   releaseExitGraceMs: number;
+  /** The repository worker's git processes, with the hooks they started: how long a stop of the worker, or of the Host, waits for their end. */
+  repositoryEndMs: number;
 }
 
 /** Windows ends the commands of a daemon's agents with programs of its own, which a stopping daemon waits for this long, after the writes. */
@@ -47,6 +49,7 @@ const POSIX_TIMING: ProcessTiming = {
   releaseCommitWriteBarrierMs: 3_000,
   parentExitForceShutdownMs: 2_000,
   releaseExitGraceMs: 3_000,
+  repositoryEndMs: 1_000,
 };
 
 /**
@@ -64,6 +67,8 @@ const WINDOWS_TIMING: ProcessTiming = {
   releaseCommitWriteBarrierMs: 8_000,
   parentExitForceShutdownMs: 9_500,
   releaseExitGraceMs: 11_000,
+  // Git's process table takes up to 3 s, and one or two `taskkill` follow it (`process-tree.ts`). Cut off, the hooks live on.
+  repositoryEndMs: 7_000,
 };
 
 export function processTiming(platform: NodeJS.Platform = process.platform): ProcessTiming {

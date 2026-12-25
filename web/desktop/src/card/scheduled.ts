@@ -19,6 +19,8 @@ export interface ScheduledRow {
   meta?: string;
   /** Without an id nothing can address it: it is listed and that is all. */
   isActionable: boolean;
+  /** On its way: the daemon does not list it yet. */
+  isSending?: true;
 }
 export interface ScheduledGroup { id: string; title: string; detail?: string; rows: ScheduledRow[] }
 export interface CronRun { id: string; name: string; at: number; rule: string }
@@ -33,14 +35,15 @@ export function cronRunsOf(snapshot: CronJobsSnapshot | null | undefined, { id, 
 }
 
 type Waiting = Pick<PickyAgentSession, "heldInputs" | "queuedFollowUps" | "scheduledMessages">;
+type Sending = ReadonlyArray<{ id: string; text: string }>;
 
-export function scheduledGroups({ heldInputs = [], queuedFollowUps = [], scheduledMessages = [] }: Waiting, cronRuns: readonly CronRun[], now: number, locale: string): ScheduledGroup[] {
+export function scheduledGroups({ heldInputs = [], queuedFollowUps = [], scheduledMessages = [] }: Waiting, cronRuns: readonly CronRun[], now: number, locale: string, sending: Sending = []): ScheduledGroup[] {
   const groups: ScheduledGroup[] = [];
   if (heldInputs.length > 0) {
     groups.push({ id: "held", title: t("hud.scheduled.group.held"), rows: heldInputs.map(({ id, text, attachedImagesCount: images = 0 }) => ({ id, kind: "held", text, isActionable: true, ...(images > 0 ? { meta: images === 1 ? t("hud.scheduled.row.images.one", images) : t("hud.scheduled.row.images.other", images) } : {}) })) });
   }
-  if (queuedFollowUps.length > 0) {
-    groups.push({ id: "followUp", title: t("hud.scheduled.group.afterCurrentReply"), rows: queuedFollowUps.map((item, index) => ({ id: item.id ?? `follow-up-${index}`, kind: "followUp", text: queueItemText(item), isActionable: item.id !== undefined })) });
+  if (queuedFollowUps.length + sending.length > 0) {
+    groups.push({ id: "followUp", title: t("hud.scheduled.group.afterCurrentReply"), rows: queuedFollowUps.map((item, index) => ({ id: item.id ?? `follow-up-${index}`, kind: "followUp", text: queueItemText(item), isActionable: item.id !== undefined }) as ScheduledRow).concat(sending.map(({ id, text }) => ({ id, kind: "followUp", text, isActionable: false, isSending: true }))) });
   }
   const timed = [
     ...scheduledMessages.map(({ id, text, dueAt }) => ({ at: Date.parse(dueAt), row: { id, kind: "timed" as const, text, isActionable: true } })),

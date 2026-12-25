@@ -2,7 +2,8 @@
  * The PWA over a real socket: the compressed copy the browser accepts, the same bytes once decoded, and a 304 for a
  * shell file that did not change, so a phone on a tunnel downloads less on every open.
  */
-import { request } from "node:http";
+import { createServer, request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +11,7 @@ import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from "
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parseGatewayConfig } from "../config.js";
 import { GatewayServer } from "../server.js";
-import { chooseContentCoding } from "./static-files.js";
+import { chooseContentCoding, StaticSite } from "./static-files.js";
 
 const INDEX = `<!doctype html><meta name="picky-build" content="abc12345"><title>Picky</title>${"<!-- shell -->".repeat(80)}`;
 const SCRIPT = `console.log(${JSON.stringify("x".repeat(4_000))});`;
@@ -180,5 +181,37 @@ describe("chooseContentCoding", () => {
     expect(chooseContentCoding("*, br;q=0", both)).toBe("gzip");
     expect(chooseContentCoding("identity", both)).toBeUndefined();
     expect(chooseContentCoding("br", new Set(["gzip"] as const))).toBeUndefined();
+  });
+});
+
+// parity: P24-045
+describe("the page of the app", () => {
+  const PAGE = `<!doctype html>\n<html lang="ko">\n${"<!-- shell -->".repeat(80)}</html>`;
+  async function served(computer: "Mac" | "PC", encoding?: string): Promise<{ text: string; etag: string; files: string }> {
+    const root = await mkdtemp(join(tmpdir(), "picky-static-page-"));
+    try {
+      await writeWithCopies(join(root, "index.html"), PAGE);
+      await writeWithCopies(join(root, "app.js"), "'<html >'");
+      const site = new StaticSite(root, computer);
+      const server = createServer((incoming, response) => void site.serve(response, incoming.url!, "x", "GET", incoming.headers));
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const { port: at } = server.address() as AddressInfo;
+      const headers = { "accept-encoding": encoding ?? "identity" };
+      const [answer, script] = [await fetch(`http://127.0.0.1:${at}/room/x`, { headers }), await fetch(`http://127.0.0.1:${at}/app.js`, { headers })];
+      const read = { text: await answer.text(), etag: answer.headers.get("etag")!, files: await script.text() };
+      server.close();
+      return read;
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  it("says that it comes from a PC, in every coding, and goes out as it was built from a Mac", async () => {
+    const marked = PAGE.replace("<html ", '<html data-computer="pc" ');
+    for (const encoding of [undefined, "gzip", "br"]) {
+      const [mac, pc] = [await served("Mac", encoding), await served("PC", encoding)];
+      expect([mac.text, pc.text, mac.files, pc.files]).toEqual([PAGE, marked, "'<html >'", "'<html >'"]);
+      expect(mac.etag).not.toBe(pc.etag);
+    }
   });
 });

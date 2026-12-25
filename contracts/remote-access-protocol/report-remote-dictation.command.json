@@ -1,0 +1,6 @@
+{
+  "id": "remote-cmd-report-remote-dictation",
+  "protocolVersion": "2026-08-25",
+  "type": "reportRemoteDictation",
+  "readiness": "ready"
+}

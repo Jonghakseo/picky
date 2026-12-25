@@ -1,4 +1,5 @@
 /** The Hub's window on client-core and a shell. Its navigator, dialogs and pages last as long as the page does, also while it is hidden. */
+import { failureText } from "@ui/hub/settings/model/failure";
 import { effect, signal, type Signal } from "@preact/signals";
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useState } from "preact/hooks";
@@ -12,6 +13,7 @@ import type { HubShell } from "../page/shell";
 import type { PageSource } from "../page/source";
 import { systemLanguage } from "../page/system-language";
 import { createHubHost, openHub, type HubHost } from "./host";
+import { useFront } from "./front";
 import { useOnboarding } from "./onboarding";
 import { useLook } from "../page/look";
 import { isTextSizeAction, textSize } from "../page/text-size";
@@ -34,6 +36,15 @@ export function createHub(source: PageSource, shell: HubShell): Hub {
   const notice: Hub["notice"] = signal(undefined);
   const navigator = createNavigator({ isWindowVisible: shell.isVisible.peek() });
   const host = createHubHost({ source, shell, navigator, modals: createModalHost(), say: (text) => { notice.value = { text }; } });
+  // A change that waited for the Host did not hold: whoever made it was told that it was saved.
+  let told = 0;
+  effect(() => {
+    const refused = host.settings.value?.refused;
+    if (!refused || refused.id === told) return;
+    told = refused.id;
+    const { code, message, value } = refused;
+    host.say(failureText({ ...saveFailure({ code, message, uncertain: false }), ...(typeof value === "string" ? { path: value } : {}) }));
+  });
   effect(() => navigator.send({ type: "windowVisible", visible: shell.isVisible.value }));
   shell.onOpen((opening) => openHub(host, opening));
   return { host, notice };
@@ -94,6 +105,7 @@ export function HubPage({ hub }: { hub: Hub }): JSX.Element {
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
   }, []);
+  useFront(host);
   const { fontScale, images } = useLook(settings, size.value.value);
   // As the Mac's window: another language changes the words and nothing else.
   useLayoutEffect(redrawWords, [locale]);

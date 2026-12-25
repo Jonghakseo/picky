@@ -22,7 +22,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[document.querySelectorAll('.hr-off[inert]').length, css('.hr-off', 'opacity'), Boolean(row('How your phone connects').closest('[inert]'))]"), [2, "0.45", false]);
   });
 
-  // parity: P10-134, P10-135, P10-136, P10-137, P10-141, P10-143
+  // parity: P10-134, P10-135, P10-136, P10-137, P10-141, P10-143, P19-218, P19-219, P19-226
   check("remote access: the entrance decides the rows, and a bad address stays to be corrected", REMOTE, async (page) => {
     const field = "row('Tunnel address').querySelector('input')";
     await page.press(field);
@@ -36,6 +36,13 @@ export default (check) => {
     await page.settle();
     assert.deepEqual(await page.evaluate("[asked('change'), document.body.textContent.includes('Saved the address.')]"), [[[[{ path: ["cloudflareURL"], value: "https://x.example.com" }]]], true]);
     assert.equal(await page.evaluate(`${control("Connect on trusted networks without confirming", "switch")}.disabled`), true);
+    await page.press(control("How your phone connects", "combobox"));
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hb-menu-row')].map((node) => node.textContent).sort()"), ["Cloudflare Tunnel", "Off", "Tailscale Serve"]);
+    await page.key("Escape");
+    const mode = "[...document.querySelectorAll('#hub-page-remote [role=combobox]')].find((node) => ['Temporary address', 'My domain'].includes(node.textContent))";
+    await page.press(mode);
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hb-menu-row')].map((node) => [node.textContent, node.getAttribute('aria-selected')])"), [["Temporary address", "false"], ["My domain", "true"]]);
+    await page.key("Escape");
     await page.pick(control("How your phone connects", "combobox"), "Tailscale Serve");
     await page.settle();
     assert.deepEqual(await page.evaluate(`[row('Tunnel address'), ${control("Connect on trusted networks without confirming", "switch")}.disabled]`), [null, false]);
@@ -45,11 +52,13 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("asked('tailscale.serve')"), [[true]]);
   });
 
-  // parity: P10-148, P10-149, P10-150, P10-151, P10-153, P10-154, P10-155
+  // parity: P10-148, P10-149, P10-150, P10-151, P10-153, P10-154, P10-155, P24-068, P24-070
   check("remote access: pairing goes from the code to the question in one sheet", REMOTE, async (page) => {
     await page.press("$('#hub-remote-pair')");
     await page.until("the sheet stands still", "document.querySelector('.hr-qr')?.getBoundingClientRect().width === 176");
     assert.deepEqual(await page.evaluate("[asked('pairing.start').length, $('.hr-code strong').textContent, box('.hr-qr').width, css('.hr-qr', 'background-color'), $('.hr-countdown time').textContent.length]"), [1, "ABCD-2345", 176, "rgb(255, 255, 255)", 4]);
+    const drawn = await page.evaluate("(() => { const code = $('.hr-qr'); return { crisp: code.getAttribute('shape-rendering'), isVector: code.tagName, cells: code.viewBox.baseVal.width === code.viewBox.baseVal.height, quiet: code.viewBox.baseVal.x }; })()");
+    assert.deepEqual(drawn, { crisp: "crispEdges", isVector: "svg", cells: true, quiet: -1 });
     await set(page, "{ pairing: { kind: 'approval', request: { requestId: 'request-1', deviceName: 'Phone', browser: 'Safari', ip: '100.1.2.3', ingress: 'cloudflare', confirmCode: '42', isContested: true } } }");
     assert.deepEqual(await page.evaluate("[$('.hr-question').textContent, $('.hr-number strong').textContent, Boolean($('.hb-dialog .hb-inline'))]"), ["Connect this device?", "42", true]);
     // A Return pressed by habit lets nobody in.
@@ -82,7 +91,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[asked('releaseLock').length, Boolean($('.hr-lock .hb-spinner')), $('.hb-dialog')]"), [1, true, null]);
   });
 
-  // parity: P10-160, P10-161, P10-164, P10-167, P10-168
+  // parity: P10-160, P10-161, P10-164, P10-167, P10-168, P19-224
   check("remote access: Telegram is asked about each time, and its token is not shown again", REMOTE, async (page) => {
     const isOn = () => page.evaluate("settings.value.app.remoteAccess.telegram.enabled");
     assert.equal(await page.evaluate("row('Where Pickle notifications go')"), null);
@@ -92,6 +101,9 @@ export default (check) => {
     await gone(page);
     assert.equal(await isOn(), true);
     assert.equal(await page.evaluate("Boolean(row('Where Pickle notifications go'))"), true);
+    await page.press(control("Where Pickle notifications go", "combobox"));
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hb-menu-row')].map((node) => node.textContent)"), ["Both", "Phone app", "Telegram"]);
+    await page.key("Escape");
     await page.press("row('Bot token').querySelector('input')");
     await page.type("nonsense");
     await page.key("Enter", { text: "\r" });
@@ -139,7 +151,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[asked('activity.filter'), asked('activity.reload').length]"), [[["device-1"], [null]], before + 1]);
   });
 
-  // parity: P10-127, P10-144, P10-130, P10-132, P10-158
+  // parity: P10-127, P10-144, P10-130, P10-132, P10-158, P19-227
   check("remote access: plain switches, speech permission, the local address, a lock not written down", REMOTE, async (page) => {
     await page.press(control("Prevent sleep", "switch"));
     await page.settle();

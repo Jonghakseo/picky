@@ -1,11 +1,10 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { PickyAgentSession } from "@src/protocol";
 import type { InProcessPage } from "./bridge/in-process";
 import { MAX_FILE_PART_BYTES } from "./files";
-import { fakeHost, listed, run, settled, startCore } from "./testing/core-page";
+import { fakeHost, listed, run, settled, startCore, testFolder } from "./testing/core-page";
 import { until, type FakeHost } from "./testing/fake-host";
 
 const AT = "2026-12-01T00:00:00.000Z";
@@ -13,11 +12,10 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 let folder: string;
 
 beforeEach(async () => {
-  folder = await mkdtemp(join(tmpdir(), "picky-files-"));
+  folder = await testFolder("picky-files-");
   await writeFile(join(folder, "shown.png"), PNG);
   await writeFile(join(folder, "secret.txt"), "never mentioned");
 });
-afterEach(() => rm(folder, { recursive: true, force: true }));
 
 async function pickle(session: Partial<PickyAgentSession>): Promise<{ host: FakeHost; page: InProcessPage }> {
   const host = await fakeHost();
@@ -30,7 +28,7 @@ async function pickle(session: Partial<PickyAgentSession>): Promise<{ host: Fake
 const describeFile = (page: InProcessPage, path: string, sessionId = "a") => page.client.command("file.describe", { sessionId, path });
 
 describe("files a conversation names", () => {
-  // parity: P23-051, P22-141
+  // parity: P01-073, P23-051, P22-141
   it("opens an image a tool read, a linked file, an artifact and a changed file, and nothing else", async () => {
     for (const name of ["linked.md", "report.html", "changed.ts"]) await writeFile(join(folder, name), `# ${name}`);
     const { page } = await pickle({
@@ -58,6 +56,13 @@ describe("files a conversation names", () => {
     await writeFile(join(folder, "sized.png"), Buffer.concat([PNG.subarray(0, 8), Buffer.from([0, 0, 0, 13]), Buffer.from("IHDR"), Buffer.from([0, 0, 4, 0x60, 0, 0, 2, 0xbc])]));
     const { page } = await pickle({ messages: [{ id: "m", kind: "agent_text", createdAt: AT, text: "[a](sized.png)" }] });
     expect(await describeFile(page, "sized.png")).toMatchObject({ ok: true, value: { mime: "image/png", pixels: { width: 1120, height: 700 } } });
+  });
+
+  // parity: P01-073
+  it("opens a file whose name has a space, linked with %20", async () => {
+    await writeFile(join(folder, "my plan.md"), "# plan");
+    const { page } = await pickle({ messages: [{ id: "m", kind: "agent_text", createdAt: AT, text: "[plan](my%20plan.md)" }] });
+    expect(await describeFile(page, "my plan.md")).toMatchObject({ ok: true, value: { name: "my plan.md" } });
   });
 
   it("is not fooled by a link planted beside a named file", async () => {

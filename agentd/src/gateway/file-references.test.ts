@@ -53,6 +53,12 @@ describe("session file references", () => {
     expect(references).not.toContain("https://example.com");
   });
 
+  it("knows a linked file by its name and by the way the link writes it, and no other", () => {
+    const linked = (text: string) => extractFileReferences(session({ messages: [{ id: "m1", kind: "agent_text", createdAt: "2026-01-01T00:00:00Z", text }] }));
+    expect(linked("[a](docs/a%20b.md#part) [b](/tmp/100%.md) [c](plain.md)")).toEqual(["docs/a%20b.md", "docs/a b.md", "/tmp/100%.md", "plain.md"]);
+    expect(linked("[a](file:///tmp/a%2520b.md)")).toEqual(["/tmp/a%20b.md"]);
+  });
+
   it("collects the screenshots a user message sent, so the phone can show them under the bubble", () => {
     const references = extractFileReferences(session({
       messages: [{

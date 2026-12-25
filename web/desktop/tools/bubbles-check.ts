@@ -34,6 +34,8 @@ try {
       // parity: P01-003
       same([usual.agent, narrow.agent, wide.agent], [416 - 60, 336 - 60, 720 - 60]);
       same([usual.left, narrow.left, wide.left], [12, 12, 12]);
+      const [frame, composer] = [await boxOf(page, one("[data-card]")), await boxOf(page, one(".composer"))];
+      same([composer.x - frame.x, frame.right - composer.right], [12, 12]);
       // parity: P01-005
       const short = await boxOf(page, one(".bubble--user"));
       const words = await page.evaluate("(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('.bubble--user p')); return range.getBoundingClientRect().width; })()") as number;
@@ -41,7 +43,7 @@ try {
       ok((await boxOf(page, one(".bubble--user", 1))).height > 60, "a long one wraps");
     }],
     ["everything about a bubble that is text grows with the text size, at once", async (page) => {
-      // parity: P01-006
+      // parity: P01-006, P01-054
       const table = "| a | b | c | d |\n|---|---|---|---|\n| 1111 | 2 | 3 | 4 |";
       await open(page, items(user("/skill:release Go"), agent(`One\n\nTwo\n\n- a\n- b\n\n## Head\n\nText \`code\`\n\n${fence(2)}\n\nEnd`), agent(table), system({ notifyType: "info", text: "x" })), TALL);
       await card(page, 600);
@@ -167,7 +169,12 @@ try {
       await press(page, REPORT);
       await page.evaluate(`${theirs}.click()`);
       await page.until("the extension's", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('line 12')");
+      // It has no lit state of its own, and closes the report all the same.
+      await page.evaluate("document.activeElement.blur()");
+      await page.move({ x: 5, y: 5 });
+      await page.until("hidden again", `${hidden(theirs)} && ${theirs}.title === ${JSON.stringify(beside)}`);
       await page.evaluate(`${theirs}.click()`);
+      await page.until("closed", "document.querySelector('.hud-side-panel') === null");
       await page.size(900, 760);
       await page.until("no room beside the card", `${own}.dataset.side === 'none'`);
       const [[[, first], [, second]], ...drawn] = await look("macwindow") as [string[][], boolean, boolean];
@@ -287,6 +294,10 @@ try {
       await page.evaluate(`${one(".bubble--user", 2)}.querySelector('.bubble-expand').click()`);
       await frames(page);
       same(await page.evaluate(cut), [lines(4), "Lines not shown: 1"]);
+      // parity: P01-027
+      await menuOn(page, one(".bubble--user", 2));
+      await choose(page, "Open as Report");
+      await page.until("the whole code", `document.querySelector('.pn-report')?.innerText.includes(${JSON.stringify(lines(5))})`);
       // parity: P01-026
       const run = { duration: 160, easing: "ease-in-out", grows: true };
       same(await unfolding(page, button, bubble), run);

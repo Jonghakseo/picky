@@ -8,7 +8,7 @@
  * controls and sends commands.
  */
 import type { JSX, TargetedClipboardEvent, TargetedEvent, TargetedKeyboardEvent } from "preact";
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PickyAgentSession, ThinkingLevel } from "@src/protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
@@ -174,7 +174,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   const uploading = attachments.some((item) => !item.uploadId && !item.failed);
   const hasContent = slots?.hasContent === true;
   const canSend = draft.trim().length > 0 || hasContent || attachments.some((item) => item.uploadId);
-  const sendEnabled = canSend && props.online && props.macConnected && !uploading && !sending;
+  const sendEnabled = canSend && props.online && props.macConnected && !uploading && !sending && !slots?.isSending;
 
   const dictation = useDictation({
     availability: props.dictationAvailability,
@@ -206,7 +206,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     }
   }, [draft]);
 
-  useEffect(() => setSlashIndex(0), [draft, auto.items]);
+  // With the list, not a frame after it: an arrow pressed in between would be set back to the first row.
+  useLayoutEffect(() => setSlashIndex(0), [draft, auto.items]);
 
   function acceptSlash(command: SlashCommand): void {
     const next = slashCompletion(draft, caret, command);
@@ -283,6 +284,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     props.onCancelEdit();
   }, [onDraft, props]);
 
+  const rejoin = slots?.rejoin ?? draftAfterFailedSend;
   const submit = useCallback(
     async (kind: SubmitKind) => {
       const text = draft.trim();
@@ -314,7 +316,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
             .filter((item) => item.uploadId)
             .map((item) => (item.previewUrl ? { name: item.name, previewUrl: item.previewUrl } : { name: item.name }));
           // The bubble shows the moment the text leaves, not when the Mac's copy of it comes back.
-          const pendingId = showsPendingBubble(text, images.length, isMain) ? props.onSendStart?.(text, images) : undefined;
+          const pendingId = showsPendingBubble(text, images.length, isMain) && !slots?.waits?.(kind, sendStatus) ? props.onSendStart?.(text, images) : undefined;
           const snapshot = { command, draft, attachments, pendingId, replyTo };
           // Clear before the round trip so Return visibly worked.
           onDraft("");
@@ -334,17 +336,17 @@ function ComposerBody(props: ComposerProps): JSX.Element {
         onFailure: (snapshot) => {
           if (!alive.current) {
             // The person has moved to another room: keep the text for this one without touching that room's draft.
-            actions.saveDraft(draftAfterFailedSend(actions.loadDraft(), snapshot.draft));
+            actions.saveDraft(rejoin(actions.loadDraft(), snapshot.draft));
             return;
           }
-          onDraft(draftAfterFailedSend(latestDraft.current, snapshot.draft));
+          onDraft(rejoin(latestDraft.current, snapshot.draft));
           setAttachments((list) => [...snapshot.attachments, ...list]);
           const failedReply = snapshot.replyTo;
           if (failedReply) props.onReplyChange?.((current) => current ?? failedReply);
         },
       });
     },
-    [attachments, clear, draft, hasContent, isMain, onDraft, props, send, sessionId, submitter, uploadIds],
+    [attachments, clear, draft, hasContent, isMain, onDraft, props, rejoin, send, sendStatus, sessionId, submitter, uploadIds],
   );
 
   // A bubble's "답장" puts its quote above the field: the person writes the reply next.
@@ -611,7 +613,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
                         class="send-chevron"
                         type="button"
                         aria-label={t("hud.composer.sendTiming.accessibilityLabel")}
-                        disabled={!canSend || !props.online || !props.macConnected || sending || uploading}
+                        disabled={!canSend || !props.online || !props.macConnected || sending || slots?.isSending || uploading}
                         onClick={() => setTimingOpen(true)}
                       >
                         <ChevronDownSmall />

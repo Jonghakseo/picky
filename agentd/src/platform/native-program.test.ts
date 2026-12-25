@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -34,6 +34,23 @@ describe("linkProgram", () => {
     await linkProgram(program("2"), link, "win32");
     expect(readFileSync(link, "utf8")).toBe("2");
     expect(readdirSync(path.dirname(link))).toEqual(["tool.exe"]);
+  });
+
+  it("tells a new version of the same size and time from a copy of the old one, which it leaves alone", async () => {
+    const link = path.join(root, "bin", "tool.exe");
+    const written = new Date("2026-12-01T00:00:00Z");
+    // Over the piece that is compared at once, and different only at the very end.
+    const content = "x".repeat(2 * 1024 * 1024);
+    const [first, second] = [program("1", `${content}1`), program("2", `${content}2`)];
+    mkdirSync(path.dirname(link));
+    copyFileSync(first, link);
+    for (const file of [first, second, link]) utimesSync(file, written, written);
+    const copy = statSync(link).ino;
+
+    await linkProgram(first, link, "win32");
+    expect(statSync(link).ino).toBe(copy);
+    await linkProgram(second, link, "win32");
+    expect(readFileSync(link, "utf8").at(-1)).toBe("2");
   });
 
   it.runIf(process.platform === "win32")("replaces a program that is running, and removes its file once it has ended", async () => {

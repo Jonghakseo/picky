@@ -8,6 +8,7 @@ const unresolved = (path: string) => ({ kind: "unresolved", path });
 it("takes everything without a scheme for a path, a Windows drive as well", () => {
   for (const path of ["C:\\shop\\a.md", "c:/shop/a.md", "/tmp/a.md", "~/a.md", "docs/a.md", "./a.md", "../a.md", "README", "\\shop\\a.md"]) expect(linkTarget(path), path).toEqual(file(path));
   expect(linkTarget(" docs/a.md?raw#L3 ")).toEqual(file("docs/a.md"));
+  for (const [written, path] of [["docs/a%20b.md", "docs/a b.md"], ["C:/My%20Docs/a%23b.md#part", "C:/My Docs/a#b.md"], ["100%.md", "100%.md"]]) expect(linkTarget(written!)).toEqual(file(path!));
 });
 
 // parity: P01-072

@@ -9,19 +9,19 @@ describe("the runtime recovery banner", () => {
     expect(recoveryBanner(undefined, undefined, true)).toBeNull();
   });
 
-  // parity: P03-169
+  // parity: P03-169, P23-027
   it("informs while restarting, with nothing to press", () => {
     expect(recoveryBanner({ phase: "restarting", updatedAt: at }, undefined, true)).toMatchObject({ tone: "progress", dismissible: false, offersDuplicate: false });
   });
 
-  // parity: P03-170
+  // parity: P03-170, P23-027
   it("can be closed once restarted, and shows again for a later restart", () => {
     expect(recoveryBanner({ phase: "restarted", updatedAt: at }, undefined, true)).toMatchObject({ tone: "notice", dismissible: true });
     expect(recoveryBanner({ phase: "restarted", updatedAt: at }, at, true)).toBeNull();
     expect(recoveryBanner({ phase: "restarted", updatedAt: "2026-11-09T11:00:00.000Z" }, at, true)).not.toBeNull();
   });
 
-  // parity: P03-171
+  // parity: P03-171, P23-027
   it("offers duplicating after a failed restart only when there is a session file to copy", () => {
     expect(recoveryBanner({ phase: "failed", updatedAt: at }, undefined, true)).toMatchObject({
       tone: "warning",

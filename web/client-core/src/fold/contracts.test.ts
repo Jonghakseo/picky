@@ -131,7 +131,7 @@ function sessionsHolding(...projections: Array<Partial<PickyAgentSession> & { id
 describe("the dock from the Host's frames", () => {
   // parity: P22-001, P22-029
   it("draws the layout and folder snapshots of contracts/", () => {
-    const dock = new Dock(sessionsHolding({ id: "session-1" }, { id: "session-2" }, { id: "session-3", archived: true }, { id: "session-4" }), () => false);
+    const dock = new Dock(sessionsHolding({ id: "session-1" }, { id: "session-2" }, { id: "session-3", archived: true }, { id: "session-4" }), { isUnread: () => false });
     dock.setLive(true);
     const layout = fixtures("dock-layout-protocol").find(({ name }) => name === "dock-layout-snapshot.event.json")!.value;
     const folders = fixtures("pickle-folders-protocol").find(({ name }) => name === "pickle-folders-snapshot.event.json")!.value;
@@ -143,7 +143,7 @@ describe("the dock from the Host's frames", () => {
       { kind: "group", group: { id: "7B1D2C3E-0000-4000-8000-000000000001", name: "Release work", colorRaw: 2, isCollapsed: true, memberIds: ["session-2"] } },
       { kind: "session", id: "session-4" },
     ]);
-    expect(Object.keys(state.rows)).toEqual(["session-1", "session-2", "session-4"]);
+    expect(Object.keys(state.rows).sort()).toEqual(["session-1", "session-2", "session-4"]);
     expect(state.folders).toEqual({ pinned: ["/Users/example/work/picky"], recent: ["/Users/example/scratch", "/tmp/demo"], frequent: ["/Users/example/work/site", "/Users/example/scratch"] });
   });
 
@@ -160,7 +160,7 @@ describe("the dock from the Host's frames", () => {
     }, {
       id: "b",
       pendingExtensionUiRequest: { id: "n", sessionId: "b", method: "notify", createdAt: at },
-    }), () => false);
+    }), { isUnread: () => false });
     expect(dock.state().rows.a).toMatchObject({ pendingQuestion: true, todo: { done: 1, total: 2 }, backgroundWork: true, backgroundAttention: 2, nextScheduledAt: "2026-12-25T12:00:00.000Z" });
     expect(dock.state().rows.b).toMatchObject({ pendingQuestion: false, backgroundWork: false });
   });
@@ -173,7 +173,7 @@ describe("the dock from the Host's frames", () => {
       { id: "first", archived: true, archivedAt: "2026-12-01T00:00:00.000Z" },
       { id: "last", archived: true, archivedAt: "2026-12-02T00:00:00.000Z" },
     );
-    const dock = new Dock(sessions, () => false);
+    const dock = new Dock(sessions, { isUnread: () => false });
     const { count, version } = dock.state().archived;
     expect(count).toBe(4);
     const page = dock.archivedPage(undefined, 3)!;

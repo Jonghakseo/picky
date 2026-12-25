@@ -14,8 +14,9 @@ import type { HostRemoteAccessState } from "../../remote/host-remote-access.js";
 import { HUB_PROTOCOL_VERSION, type GatewayToHubMessage, type HubDevice, type HubRemoteLockActor, type HubRequest } from "../../remote/hub-protocol.js";
 import { tailscaleDownloadUrl } from "../../platform/tailscale.js";
 import type { z } from "zod";
-import type { RemoteAccessAttentionEventSchema, RemoteAccessCommand, RemoteAccessErrorCode, RemoteAccessOpenEventSchema, RemoteAccessState, RemoteMainInputEventSchema } from "../remote-access-protocol.js";
+import type { RemoteAccessAttentionEventSchema, RemoteAccessCommand, RemoteAccessErrorCode, RemoteAccessOpenEventSchema, RemoteAccessState, RemoteDictationRequest, RemoteMainInputEventSchema } from "../remote-access-protocol.js";
 import type { HubTransport } from "./hub-client.js";
+import { PhoneDictation } from "./phone-dictation.js";
 import type { ReachabilityCheck } from "./reachability.js";
 import { normalizedPublicUrl, needsGateway, type RemoteAccessSettings } from "./settings.js";
 import { TailscaleEntrance } from "./tailscale-entrance.js";
@@ -36,6 +37,7 @@ export interface RemoteAccessClient {
   sendRemoteAccessAttention(attention: RemoteAttention): void;
   sendRemoteAccessPageRequested(): void;
   sendRemoteMainInput(input: RemoteMainInput): void;
+  sendRemoteDictation(request: RemoteDictationRequest): void;
 }
 
 /** The gateway and the tunnel this Host runs (`HostRemoteAccess`). */
@@ -109,6 +111,7 @@ export class HostRemoteControl {
   private readonly tailscale: TailscaleEntrance;
   private readonly address: TunnelAddress;
   private readonly telegram: TelegramChannel;
+  private readonly dictation = new PhoneDictation(() => this.sendConfig());
 
   constructor(private readonly options: HostRemoteControlOptions) {
     this.settings = options.settings;
@@ -152,6 +155,7 @@ export class HostRemoteControl {
     this.options.hub.disconnect();
     this.address.stop();
     this.telegram.stop();
+    this.dictation.stop();
     this.finishBrowserRequest();
     this.clients.clear();
   }
@@ -167,6 +171,7 @@ export class HostRemoteControl {
 
   detach(client: RemoteAccessClient): void {
     this.clients.delete(client);
+    this.dictation.detach(client);
     if (this.browserRequest?.client === client) this.finishBrowserRequest();
   }
 
@@ -238,6 +243,8 @@ export class HostRemoteControl {
     reloadRemoteActivity: () => undefined,
     loadMoreRemoteActivity: () => undefined,
     filterRemoteActivity: () => undefined,
+    reportRemoteDictation: ({ readiness }, client) => this.dictation.report(client, readiness),
+    answerRemoteDictation: ({ requestId, outcome }, client) => this.dictation.answer(client, requestId, outcome),
   };
 
   // MARK: What changed around it
@@ -337,8 +344,7 @@ export class HostRemoteControl {
     const config = {
       type: "hub.config" as const,
       ...(publicUrl === undefined ? {} : { publicUrl }),
-      // Speech recognition is the desktop client's, and there is no way yet to ask it.
-      dictation: { available: false as const, reason: "macUnavailable" as const },
+      dictation: this.dictation.availability(),
       ...(this.agentName === undefined ? {} : { mainAgentDisplayName: this.agentName }),
     };
     const text = JSON.stringify(config);
@@ -386,7 +392,7 @@ export class HostRemoteControl {
       for (const client of this.clients) client.sendRemoteMainInput(input);
     };
     try {
-      const data = await this.options.runRequest(request, announce);
+      const data = await (request.type === "dictation.transcribe" ? this.dictation.transcribe(request) : this.options.runRequest(request, announce));
       this.options.hub.send({ type: "hub.response", requestId, ok: true, ...(data === undefined ? {} : { data }) });
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;

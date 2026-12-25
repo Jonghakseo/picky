@@ -124,8 +124,22 @@ try {
       const chosen = (): Promise<string | null> => page.evaluate("document.querySelector('.slash-row.is-selected .slash-name')?.textContent ?? null");
       const key = async (name: string, keyCode: number): Promise<void> => { await page.key(name, { keyCode }); await pause(50); };
       await page.click(".composer-editor");
+      // The first arrow comes in the turn the list is drawn: it moves in the list for good, and nothing sets the list back a frame later.
+      await page.evaluate(`(globalThis.__drawn = new Promise((resolve) => {
+        new MutationObserver((_, observer) => {
+          if (document.querySelectorAll('.slash-row').length !== 2) return;
+          observer.disconnect();
+          const first = document.querySelector('.slash-row.is-selected .slash-name')?.textContent ?? null;
+          document.querySelector('.composer-editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+          resolve(first);
+        }).observe(document.body, { childList: true, subtree: true });
+      }), 1)`);
       await page.type("@ca");
       await page.until("the list", "document.querySelectorAll('.slash-row').length === 2");
+      same(await page.evaluate("globalThis.__drawn"), "cart.ts");
+      await pause(300);
+      same([await chosen(), await words()], ["card.ts", "@ca"]);
+      await key("ArrowUp", 38);
       same(await chosen(), "cart.ts");
       await key("ArrowDown", 40);
       same([await chosen(), await words()], ["card.ts", "@ca"]);

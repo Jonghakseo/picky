@@ -173,6 +173,7 @@ describe("the speech services' API keys", () => {
     expect(elsewhere(bystander.client)).not.toContain(KEY);
   });
 
+  // parity: P19-229, P19-230
   it("stores a key without its blanks, tells every client only that it is set, and deletes it for a blank one", async () => {
     const endpoint = await startEndpoint();
     const [writer, bystander] = [connect(endpoint), connect(endpoint)];
@@ -222,6 +223,7 @@ describe("the speech services' API keys", () => {
     expect(elsewhere(client)).not.toContain(KEY);
   });
 
+  // parity: P19-231, P19-232
   it("names neither the key nor the store's own words in an error or the log", async () => {
     const fail = (): Promise<never> => Promise.reject(new Error(`add-generic-password -w ${NEW_KEY} failed`));
     failingStore = { read: fail, write: fail, delete: fail };
@@ -235,6 +237,18 @@ describe("the speech services' API keys", () => {
     expect(await ask({ type: "readAppSecret", account: "TELEGRAM_BOT_TOKEN" })).toMatchObject({ type: "error", code: "invalidCommand" });
     expect(await ask({ type: "writeAppSecret", account: "TELEGRAM_BOT_TOKEN", value: NEW_KEY })).toMatchObject({ type: "error", code: "invalidCommand" });
     expect(await ask({ type: "writeAppSecret", account: "GROQ_STT_API_KEY", value: NEW_KEY.repeat(200) })).toMatchObject({ type: "error", code: "invalidCommand" });
+    expect(elsewhere(client)).not.toContain(NEW_KEY);
+    expect(logged.join()).toContain("GROQ_STT_API_KEY");
+  });
+
+  // parity: P19-231
+  it("calls a key stored only when it can be read back", async () => {
+    failingStore = { read: async () => "an older one", write: async () => {}, delete: async () => {} };
+    const { client, send, ask } = connect(await startEndpoint());
+    send(register("A"));
+    await network.quiesce();
+    expect(await ask({ type: "writeAppSecret", account: "GROQ_STT_API_KEY", value: NEW_KEY })).toMatchObject({ type: "error", code: "appSecretUnavailable" });
+    expect(await ask({ type: "writeAppSecret", account: "GROQ_STT_API_KEY", value: "" })).toMatchObject({ type: "error", code: "appSecretUnavailable" });
     expect(elsewhere(client)).not.toContain(NEW_KEY);
   });
 });

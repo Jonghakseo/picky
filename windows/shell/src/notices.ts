@@ -16,7 +16,7 @@ export function toastXml({ title, subtitle, body, silent }: ShellNotice, launch:
 
 /** client-core knows what its own notices are about for as long as it runs. After a restart only the toast is left, so it says it too. */
 export function launchArgument({ id, about }: Pick<ShellNotice, "id" | "about">): string {
-  return `picky://notice?${new URLSearchParams({ id, ...(about.kind === "session" ? { session: about.sessionId } : about.kind === "inbox" ? { inbox: about.itemId } : { meeting: about.meetingId }) }).toString()}`;
+  return `picky://notice?${new URLSearchParams({ id, ...(about.kind === "session" ? { session: about.sessionId } : about.kind === "inbox" ? { inbox: about.itemId } : about.kind === "meeting" ? { meeting: about.meetingId } : { remote: "1" }) }).toString()}`;
 }
 
 export function readLaunchArgument(argument: string): { noticeId: string; target: NoticeTarget } | undefined {
@@ -26,5 +26,6 @@ export function readLaunchArgument(argument: string): { noticeId: string; target
   if (protocol !== "picky:" || hostname !== "notice" || !noticeId) return undefined;
   if (sessionId) return { noticeId, target: { kind: "session", sessionId } };
   if (itemId) return { noticeId, target: { kind: "inbox", itemId } };
+  if (searchParams.has("remote")) return { noticeId, target: { kind: "remote" } };
   return meetingId ? { noticeId, target: { kind: "meeting", meetingId } } : undefined;
 }

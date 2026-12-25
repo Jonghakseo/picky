@@ -76,8 +76,10 @@ async function main() {
   let tab;
   const failures = [];
   const evaluate = async (expression) => (await tab.send("Runtime.evaluate", { expression, returnByValue: true })).result.value;
+  // The page asks for ⌘K on a Mac and for Ctrl+K elsewhere (src/app/shortcuts.ts). 4 is Meta, 2 is Ctrl.
+  const chord = process.platform === "darwin" ? 4 : 2;
   const press = async (key, { shift = false } = {}) => {
-    const event = key === "k" ? { key, code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 4 }
+    const event = key === "k" ? { key, code: "KeyK", windowsVirtualKeyCode: 75, modifiers: chord }
       : key === "?" ? { key, code: "Slash", windowsVirtualKeyCode: 191, modifiers: 8 }
       : { key, code: key, windowsVirtualKeyCode: KEY_CODES[key], modifiers: shift ? 8 : 0 };
     const { modifiers } = event;
@@ -87,7 +89,10 @@ async function main() {
     await sleep(300);
   };
   const open = async (path) => {
+    await evaluate("window.isPageBefore = true");
     await tab.send("Page.navigate", { url: `http://127.0.0.1:${port}${path}${path.includes("?") ? "&" : "?"}demo=1` });
+    // A slow machine takes seconds to draw it; what is still missing after 20 s fails below.
+    for (let round = 0; round < 200 && !(await evaluate("!window.isPageBefore && document.querySelector('main') !== null")); round += 1) await sleep(100);
     await sleep(1200);
   };
   const expect = (label, ok, detail = "") => {

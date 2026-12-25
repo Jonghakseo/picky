@@ -1,7 +1,7 @@
 /** What the main agent and Picky itself ask, for the question panel's scene. */
 import type { PickyExtensionUiRequest } from "@src/protocol";
 
-const createdAt = new Date().toISOString();
+export const createdAt = new Date().toISOString();
 const ask = (id: string, rest: Partial<PickyExtensionUiRequest>): PickyExtensionUiRequest => ({ id, sessionId: "main", method: "askUserQuestion", createdAt, ...rest });
 const options = (...labels: string[]) => labels.map((label) => ({ value: label.toLowerCase(), label }));
 const vault = (id: string, scopes: ("once" | "session" | "always")[], more: object = {}): PickyExtensionUiRequest => ask(id, {

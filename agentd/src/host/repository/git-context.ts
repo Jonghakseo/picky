@@ -16,7 +16,7 @@ import {
   type ProcessRequest,
   type ProcessResult,
 } from "./process-runner.js";
-import { readUntrackedFile, type UntrackedFileContent } from "./plain-files.js";
+import { readUntrackedFileBelow, type UntrackedFileContent } from "./plain-files.js";
 import { MAX_DOCUMENT_BYTES } from "./repository-document.js";
 import { RepositoryQueryError, type RepositoryServiceDeps } from "./repository-types.js";
 
@@ -60,8 +60,8 @@ export class GitContext {
   }
 
   /** An untracked file as a diff shows it (`deps.readUntrackedFile` stands in for tests). */
-  readUntracked(absolutePath: string): Promise<UntrackedFileContent> {
-    return (this.deps.readUntrackedFile ?? readUntrackedFile)(absolutePath);
+  readUntracked(root: string, relativePath: string): Promise<UntrackedFileContent> {
+    return readUntrackedFileBelow(root, relativePath, this.deps.readUntrackedFile);
   }
 
   /** Ends the query when it was cancelled; the file loops call it between files. */

@@ -8,10 +8,9 @@ import type { Screen } from "electron";
 import type { ShellWindow } from "../../../web/client-core/src/page/protocol";
 import type { HubOpening, HubWindowState } from "../../../web/desktop/src/page/shell";
 import { colorRef } from "../../../web/desktop/src/page/window-colors";
-import { centered, restoredFrame, type Size } from "./geometry";
-import { displaysOf } from "./hud-windows";
+import { centered, displaysOf, restoredFrame, type Size } from "./geometry";
 import type { Log } from "./log";
-import { PageWindow, refusePermissionsOf, type PageAddress, type PageMessages } from "./page-windows";
+import type { PageAddress, PageMessages, PageWindow, PageWindowOptions } from "./page-windows";
 import { asArgument } from "./preload/channels";
 import type { StateFile } from "./state-file";
 
@@ -42,7 +41,9 @@ export interface AppWindowsOptions {
   version: string;
   screen: Screen;
   state: StateFile;
-  messages: PageMessages;
+  messages: Pick<PageMessages, "add">;
+  /** Makes a window with its page, which gets no permission of the browser's. */
+  newPage(options: PageWindowOptions): PageWindow;
   /** Of a window of this kind, behind its page and in its title bar. */
   background(kind: string): string;
   /** Absent where Windows does not color title bars. */
@@ -62,6 +63,12 @@ export class AppWindows {
 
   async showHub(opening?: HubOpening): Promise<void> {
     await this.show("hub", "hub", opening);
+  }
+
+  /** Its taskbar button flashes and stays lit until the user comes to it. A closed Hub has none, as a Mac's Dock icon goes with it. */
+  requestAttention(isWanted: boolean): void {
+    const window = this.open.get("hub")?.page.window;
+    if (window && !window.isDestroyed() && window.isVisible() && !(isWanted && window.isFocused())) window.flashFrame(isWanted);
   }
 
   /** The one the user works in now. */
@@ -127,14 +134,13 @@ export class AppWindows {
     const saved = options.state.frame(kind);
     const near = options.screen.getDisplayNearestPoint(options.screen.getCursorScreenPoint()).workArea;
     const frame = restoredFrame(saved, minimum, displaysOf(options.screen).map(({ workArea }) => workArea)) ?? centered(size, near);
-    const page = new PageWindow({
+    const page = options.newPage({
       name: key.replace(/[^\w-]/g, "_"),
       document,
       preload: options.preload,
       arguments: [asArgument("version", options.version), asArgument("state", JSON.stringify(this.stateOf()))],
       window: { ...frame, minWidth: minimum.width, minHeight: minimum.height, show: false, autoHideMenuBar: true, title: "Picky", backgroundColor: options.background(kind) },
-    }, options.log);
-    refusePermissionsOf(page);
+    });
     this.paint(page.window, kind);
     const { window } = page;
     if (saved?.isMaximized) window.maximize();

@@ -35,9 +35,9 @@ function settingsActions(host: HubHost): SettingsActions {
       return outcome.ok;
     },
     async choosePath(kind, from) {
-      // The shell only has a dialog for folders.
-      if (kind === "piProgram") return void pending();
-      const outcome = await source.command("shell.chooseFolder", from === "" ? {} : { startIn: from });
+      const piFolder = (host.settings.peek()?.values.piCodingAgentDir ?? "") as string;
+      const startIn = from || (kind === "piProgram" ? piFolder : "");
+      const outcome = await source.command(kind === "piProgram" ? "shell.chooseProgram" : "shell.chooseFolder", startIn === "" ? {} : { startIn });
       if (outcome.ok) return outcome.value.path ?? undefined;
       say(outcome.error.code === "noShell" ? t("desktop.hub.needsApp") : saveFailure(outcome.error).detail!);
       return undefined;

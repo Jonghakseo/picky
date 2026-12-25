@@ -81,6 +81,7 @@ describe("daemon answers", () => {
     expect(parseAppliedCompletion(null)).toBeNull();
   });
 
+  // parity: P23-071
   it("treats an unreadable capabilities answer as no autocomplete", () => {
     expect(parseAutocompleteCapabilities(undefined)).toEqual({ generation: 0, triggerCharacters: [] });
     expect(parseAutocompleteCapabilities({ generation: 2, triggerCharacters: ["#", 4] })).toEqual({ generation: 2, triggerCharacters: ["#"] });

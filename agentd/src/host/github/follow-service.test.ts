@@ -516,6 +516,7 @@ describe("while gh is not usable", () => {
 });
 
 describe("new activity", () => {
+  // parity: P23-221
   it("shows a human review and comment, and leaves out approvals, bots, and what came before the link", async () => {
     const pr = await h.linked();
     pr.reviews.push({ id: 1, state: "CHANGES_REQUESTED", author: "alice", atMs: h.nowMs + 1_000 });
@@ -668,6 +669,7 @@ describe("auto-management", () => {
     expect(h.handOffs).toHaveLength(1);
   });
 
+  // parity: P23-221
   it("raises a CI failure once per head commit, and stops handing a job over after 5 failures in a row", async () => {
     const pr = await h.linked();
     h.service.setAutoManage("s1", REF, true, { styleId: "act" });
@@ -1050,6 +1052,7 @@ describe("auto-management", () => {
     expect(h.summary("s1")?.activity?.handling).toBe("acting");
   });
 
+  // parity: P23-230
   it("pauses itself after 30 hand-offs in a day, until the user turns it on again", async () => {
     const pr = await h.linked();
     h.service.setAutoManage("s1", REF, true, { styleId: "ask" });
@@ -1698,6 +1701,7 @@ describe("reading", () => {
     expect(h.summary("s1")).toMatchObject({ number: 812 });
   });
 
+  // parity: P23-223
   it("answers the popover's detail with at most 3 unresolved threads, the rest as a count, and the CI jobs that fail or run", async () => {
     await h.linked("s1", {
       threads: [1, 2, 3, 4, 5].map((n) => ({ isResolved: false, path: `file${n}.ts`, line: n, author: "alice", body: `first line ${n}\nsecond line` })).concat([{ isResolved: true, path: "done.ts", line: 1, author: "alice", body: "done" }]),

@@ -28,7 +28,7 @@ try {
       same(await page.evaluate("[document.querySelectorAll('.bubble--user').length, document.querySelectorAll('.reference-links.is-grouped').length]"), [1, 1]);
     }],
     ["a message on its way is dimmed in place, and only its strength changes when it arrives", async (page) => {
-      // parity: P02-188
+      // parity: P02-188, P21-134, P22-104
       await open(page, items(user("Before"), agent("Fine.")));
       await answers(page, { "session.send": "() => new Promise((resolve) => { globalThis.__answer = resolve; })" });
       await compose(page, "On its way");
@@ -126,7 +126,7 @@ try {
       ok(gaps[1]! < gaps[0]! && gaps[0] === gaps[3], `a request stands apart from its answer: ${gaps}`);
     }],
     ["unfinished work sums up its agents, its troubles and its results", async (page) => {
-      // parity: P02-087, P02-089, P02-090, P02-092, P02-094, P02-096, P03-184
+      // parity: P02-087, P02-089, P02-090, P02-092, P02-094, P02-096, P03-184, P23-184
       await open(page, {}, { recording: "working" });
       const at = new Date(Date.now() - 3_725_000).toISOString();
       const task = (taskId: string, more: object = {}): object => ({ sessionId: "one", piSessionId: "p", runtimeInstanceId: "r", providerId: "pi.async-tasks", providerInstanceId: "i", taskId, rootTaskId: "root", kind: "subagent", title: taskId, execution: "running", presence: "active", registration: "spawned", providerRevision: 1, controlGeneration: 1, createdAt: at, updatedAt: at, details: { startedAt: at }, ...more });
@@ -462,10 +462,10 @@ try {
       await open(page, items(user("Go"), agent("Done")), { table: { "session.send": REFUSED } });
       await compose(page, "Hello");
       await page.key("Enter", { keyCode: 13, text: "\r" });
-      await page.until("it failed", "document.querySelector('.room-foot').innerText.includes(\"Couldn't\")");
+      await page.until("it failed", "document.querySelector('.room-foot').innerText.includes('Message not sent: no')");
       await page.click('[data-row="two"]');
       await page.until("the other card", "document.querySelector('[data-card=two]:not(.is-opening) .room-foot')");
-      ok(!(await page.evaluate("document.querySelector('.room-foot').innerText")).includes("Couldn't"), "nothing to say here");
+      ok(!(await page.evaluate("document.querySelector('.room-foot').innerText")).includes("not sent"), "nothing to say here");
       same(await page.evaluate("document.querySelector('.composer-editor').value"), "");
     }],
     ["each state of a Pickle has its color in the dock, and a waiting schedule its clock", async (page) => {
@@ -513,7 +513,7 @@ try {
       same(await page.evaluate("[document.querySelector('.dock-name-title') !== null, document.querySelector('.dock-name-notice')]"), [true, null]);
     }],
     ["beside a bubble its room is kept: the time, a report, a reply, and no jump when they show", async (page) => {
-      // parity: P01-044
+      // parity: P01-044, P01-045
       await open(page, items(user("Ok"), agent("Fine."), agent("word ".repeat(60)), user("x ".repeat(280))), TALL);
       const widths = await page.evaluate("[...document.querySelectorAll('.by')].map((node) => Math.round(node.getBoundingClientRect().width))") as number[];
       ok(new Set(widths).size === 1 && await page.evaluate("[...document.querySelectorAll('.by-time')].every((node) => node.offsetWidth <= node.parentElement.clientWidth)"), `one gutter for all, wide enough for every time: ${widths}`);

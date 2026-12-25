@@ -11,6 +11,8 @@ import type { ConnectorsState, ConnectorStatus, GithubConnectorState, McpProposa
 import type { MemoryCleanup, MemoryState } from "../page/protocol-memory";
 import type { PluginsState } from "../page/protocol-plugins";
 import type { RemoteAccessState, RemoteActivityState, RemoteTopicState } from "../page/protocol-remote";
+import type { RemoteAttention } from "../desktop/remote-banners";
+import type { PhoneDictation } from "./phone-dictation";
 import { PluginReload } from "./plugin-reload";
 import { Plugins } from "./plugins";
 
@@ -42,6 +44,8 @@ export interface ExtensionsOptions {
   openRemotePage?(): void;
   /** A phone or a messenger started this turn of the main agent: nothing is drawn or said for it here. */
   onRemoteTurn(contextId: string, channel: string): void;
+  onRemoteAttention(attention: RemoteAttention): void;
+  dictation: PhoneDictation;
   log: Log;
 }
 
@@ -96,6 +100,9 @@ export class Extensions {
     this.states.memory = { ...this.states.memory, cleanup: null };
     this.states.remote = { access: null };
     this.states.remoteActivity = { activity: null };
+    this.options.dictation.disconnected();
+    // What waited there cannot be answered any more.
+    this.options.onRemoteAttention({ kind: "pairingSettled" });
     for (const topic of ["githubConnector", "memory", "remote", "remoteActivity"] as const) this.options.onChanged(topic);
   }
 
@@ -170,6 +177,7 @@ export class Extensions {
     switch (frame.type) {
       case "remoteAccessSnapshot":
         this.set("remote", { access: frame.state as RemoteAccessState });
+        this.options.dictation.served();
         return true;
       case "remoteAccessActivity": {
         const { entries, hasMore, isLoading, deviceFilter } = frame as HostFrame & RemoteActivity;
@@ -183,6 +191,12 @@ export class Extensions {
       }
       case "remoteAccessPageRequested":
         this.options.openRemotePage?.();
+        return true;
+      case "remoteAccessAttention":
+        this.options.onRemoteAttention(frame.attention as RemoteAttention);
+        return true;
+      case "remoteDictationRequested":
+        this.options.dictation.receive(frame);
         return true;
       case "remoteMainInput":
         this.noteRemoteTurn(String(frame.contextId), typeof frame.channel === "string" ? frame.channel : "phone");

@@ -26,7 +26,8 @@ export const canOpenAsReport = (message: PickySessionMessage): boolean =>
 export function asideOf(context: RowContext): (props: BubbleAsideProps) => JSX.Element {
   return function Aside({ message, side, time, onReply, onOpenAsReport }) {
     const panel = context.reportSide.value;
-    const isShown = context.reportId.value === message.id;
+    // Only a reply's button knows that its report is open.
+    const isShown = message.kind === "agent_text" && context.reportId.value === message.id;
     const help = isShown ? t("hud.report.sidePanel.close") : openReportHelp(panel);
     const report = side === "agent" && canOpenAsReport(message) ? (
       <button

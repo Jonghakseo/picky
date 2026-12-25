@@ -15,7 +15,7 @@ const WIDE = "| # | Proposal | Effect | Cost |\n|:-:|---|---|:-:|\n| 1 | Measure
 const cards = "[...document.querySelectorAll('.md-card')].map((card) => [...card.children].map((node) => node.textContent))";
 const inside = "[...document.querySelectorAll('.bubble--agent .md > *')].every((node) => { const [box, own] = [node.closest('.bubble').getBoundingClientRect(), node.getBoundingClientRect()]; return own.right <= box.right + 0.5 && own.bottom <= box.bottom + 0.5; })";
 
-// parity: P01-087, P01-089, P01-093
+// parity: P01-087, P01-089, P01-092, P01-093
 check("a wide table is cards while the bubble is narrow, and a grid once it is not", { markdown: "mac" }, async (page) => {
   await reply(page, WIDE);
   assert.deepEqual(await page.evaluate(cards), [["1. Measure with cellSize", "Effect", "One line per row", "Cost", "Small"], ["2. Break between words", "Effect", "No broken words", "Cost", "\u00a0"]]);
@@ -52,6 +52,30 @@ check("a quote in a reply is the text that was written, with its lines", { markd
 check("without the option the room keeps its lists, quotes and grids, and shows line breaks", {}, async (page) => {
   await reply(page, `1. one\n2. two\n\n> a\n> b\n\nc\nd\n\n${WIDE}`);
   assert.deepEqual(await page.evaluate("[document.querySelectorAll('.bubble--agent ol li').length, document.querySelector('blockquote').innerText, document.querySelector('.bubble--agent .md > p').innerText, document.querySelectorAll('.md-card').length]"), [2, "a\nb", "c\nd", 0]);
+});
+
+// parity: P24-045
+check("the microphone follows what the desktop can do: each reason has its words, nothing is recorded, and a change counts at once", {}, async (page) => {
+  await page.evaluate("globalThis.__asked = 0; Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: () => { globalThis.__asked += 1; return Promise.reject(new Error('denied')); } } })");
+  const mic = "[...document.querySelectorAll('.composer .toolbar-icon, .toolbar-icon')].find((node) => /voice|dictat|speech/i.test(node.getAttribute('aria-label') ?? ''))";
+  const press = async (dictation) => {
+    await page.evaluate(`harness.show({ dictation: ${JSON.stringify(dictation)} })`);
+    await page.settle();
+    if (!(await page.evaluate(`Boolean(${mic})`))) return "no button";
+    await page.evaluate(`${mic}.click()`);
+    await page.until("the row", "document.querySelector('.voice-row')");
+    await page.settle();
+    return page.evaluate("[...document.querySelector('.voice-text').children].map((node) => node.textContent)");
+  };
+  const told = [];
+  for (const reason of ["macPermission", "macService", "macUnavailable", "appClosed"]) told.push(await press({ available: false, reason }));
+  const title = "Can't transcribe on your Mac";
+  assert.deepEqual(told, [
+    [title, "Allow speech recognition for Picky in System Settings on your Mac"], [title, "Check the speech recognition service in Picky settings on your Mac"], [title], [title, "Open Picky on your Mac to use dictation"],
+  ]);
+  assert.equal(await page.evaluate("globalThis.__asked"), 0);
+  await press({ available: true });
+  await page.until("now it records", "globalThis.__asked === 1");
 });
 
 check("the working line says that a reply or a tool call is being written", { markdown: "mac" }, async (page) => {

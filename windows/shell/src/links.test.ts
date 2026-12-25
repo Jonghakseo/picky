@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
-import { isExternalUrl, linkIn, wouldRun } from "./links";
+import { isExternalUrl, leave, linkIn, openInItsApp, wouldRun } from "./links";
 
 it("only web addresses leave the app", () => {
   for (const url of ["https://example.com/a?b", "http://127.0.0.1:8080"]) expect(isExternalUrl(url)).toBe(true);
@@ -23,4 +26,29 @@ it("does not open what Windows would run", () => {
   for (const path of ["C:\\a\\report.pdf", "C:\\exe\\notes.md", "C:\\a\\README", "C:\\a\\한글.docx", "C:\\a\\page.html"]) expect(wouldRun(path), path).toBe(false);
   expect(wouldRun("C:\\a\\x.rb", ".COM;.EXE;.RB")).toBe(true);
   expect(wouldRun("C:\\a\\README", ".COM;;.RB")).toBe(false);
+});
+
+// parity: P01-070
+it("hands a web or a mail address to the system, and nothing else", () => {
+  const opened: string[] = [];
+  const system = { openExternal: async (url: string) => { opened.push(url); } };
+  for (const url of ["https://example.com/guide", "mailto:mina@example.com?subject=Hi", "vscode://file/a", "ms-msdt:/id", "C:\\a.exe", undefined]) leave(url, system);
+  expect(opened).toEqual(["https://example.com/guide", "mailto:mina@example.com?subject=Hi"]);
+});
+
+// parity: P01-072
+it("opens a file in its default app, unless Windows would run it or it is gone", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "picky-links-"));
+  const opened: string[] = [];
+  const answering = (problem: string) => ({ openPath: async (path: string) => { opened.push(path); return problem; } });
+  try {
+    for (const name of ["my plan.md", "build.js"]) writeFileSync(join(folder, name), "x");
+    await openInItsApp(join(folder, "my plan.md"), answering(""));
+    await expect(openInItsApp(join(folder, "build.js"), answering(""))).rejects.toThrow("would run");
+    await expect(openInItsApp(join(folder, "gone.md"), answering(""))).rejects.toThrow("not there");
+    expect(opened).toEqual([join(folder, "my plan.md")]);
+    await expect(openInItsApp(folder, answering("No application is associated."))).rejects.toThrow("No application");
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { createRepository } from "../__tests__/repository-fixture.js";
-import { listPlainFolder } from "./plain-files.js";
+import { listPlainFolder, walkPlainFolder } from "./plain-files.js";
 import { ProcessRunner } from "./process-runner.js";
 import { queryRepository } from "./repository-service.js";
 import type { RepositoryQuery } from "./repository-types.js";
@@ -45,4 +45,18 @@ it.runIf(process.platform !== "win32")("lists at most 50,000 files of a folder",
   const run = async () => ({ exitCode: 0, signal: null, stdout: printed, stderr: "", timedOut: false, cancelled: false, outputTruncated: false });
   const { paths, isTruncated } = await listPlainFolder("/folder", { runner: { run } });
   expect([paths.length, isTruncated]).toEqual([50_000, true]);
+});
+
+// Windows has no program that lists a folder, and a Mac's `find` may not run: Picky then reads the folders itself.
+// parity: P06-031
+it("lists at most 50,000 files of a folder that Picky walks itself, the first of them in order", async () => {
+  const entry = (name: string, isFolder: boolean) => ({ name, isDirectory: () => isFolder });
+  const list = (groups: number) => walkPlainFolder("/folder", async (folder) => (folder === "/folder"
+    ? Array.from({ length: groups }, (_, index) => entry(`group-${index + 10}`, true)).reverse()
+    : Array.from({ length: 1_000 }, (_, index) => entry(String(index + 1_000), false)).reverse()));
+
+  const { paths, isTruncated } = await list(51);
+  expect([paths.length, isTruncated, paths[0], paths.at(-1)]).toEqual([50_000, true, "group-10/1000", "group-59/1999"]);
+  const whole = await list(50);
+  expect([whole.paths.length, whole.isTruncated]).toEqual([50_000, false]);
 });

@@ -1,4 +1,4 @@
-/* The inbox, on top of hub.css, calendar/calendar.css (.hc-link, .hc-hint) and conversation/reading.css. A number is a size its Swift view writes itself (Picky/Hub/Inbox/). */
+/* The inbox, on top of hub.css, calendar/calendar.css (.hc-link, .hc-hint). A number is a size its Swift view writes itself (Picky/Hub/Inbox/). */
 
 .hin-page { position: relative; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; padding: var(--picky-hub-layout-content-top-padding) var(--picky-hub-layout-content-horizontal-padding) var(--picky-hub-layout-content-horizontal-padding); }
 .hin-page > * { flex: none; }
@@ -121,3 +121,4 @@
 .hin-next[data-hover] > svg { color: var(--picky-hub-color-action); }
 
 .hin-page > .hin-undo { position: absolute; left: 50%; bottom: calc(var(--picky-hub-layout-content-horizontal-padding) + var(--picky-hub-space-field)); translate: -50%; max-width: 420px; min-height: calc(var(--picky-hub-control-minimum-height) + 8px); display: flex; align-items: center; gap: var(--picky-hub-space-field); padding: 0 var(--picky-hub-space-field); border-radius: var(--picky-hub-radius-control); background: var(--picky-hub-color-surface); box-shadow: inset 0 0 0 1px var(--picky-hub-color-border), var(--picky-hub-shadow-subtle); --hb-size: var(--picky-hub-size-body-small); font-size: var(--hb-size); line-height: var(--hb-line); font-weight: 500; }
+.hin-reading { max-width: var(--picky-hub-layout-reading-max-width); }

@@ -1,4 +1,142 @@
 {
+  "addresses" : [
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b",
+    "https://a.com/b전자",
+    "https://a.com/b에서까지",
+    "https://a.com/b의의",
+    "https://a.com/b께서",
+    "https://a.com/b이가",
+    "https://a.com/b하고는",
+    "https://a.com/?q=의",
+    "https://a.com/?q#의",
+    "https://a.com/?q?의",
+    "https://a.com/?q&의",
+    "https://a.com/?q_의",
+    "https://a.com/?q-의",
+    "https://a.com/?q+의",
+    "https://a.com/?q(의",
+    "https://a.com/?q~의",
+    "https://a.com/?q%의",
+    "https://a.com/?q:의",
+    "https://a.com/?q@의",
+    "https://a.com/?q/",
+    "https://a.com/?q",
+    "https://a.com/?q",
+    "https://a.com/?qa",
+    "https://a.com/?q9",
+    "https://a.com/?q",
+    "https://a.com/b",
+    "https://a.com/Foo_(bar)",
+    "https://a.com/Foo_(bar)",
+    "https://a.com/a)b)c",
+    "https://a.com/(x)",
+    "https://localhost:3000",
+    "https://picky.day",
+    "https://www.한국.kr/",
+    "https://한국.kr",
+    "https://www.예시.com/경로/문서",
+    "https://a.com",
+    "https://a.com/「x」",
+    "https://a.com/「x」",
+    "https://a.com/x",
+    "https://a.com/x",
+    "https://a.com/x",
+    "https://a.com/x",
+    "https://a.com/x",
+    "https://a.com/((x)",
+    "https://a.com/x에서",
+    "www.picky.day",
+    "https://a.com/%EC%84%9C"
+  ],
   "documents" : [
     [
       {
@@ -591,6 +729,593 @@
 
     ]
   ],
+  "labelled" : {
+    "compact" : [
+      {
+        "gap" : 0,
+        "indent" : 0,
+        "runs" : [
+          [
+            "Instructions\n",
+            10.5,
+            600,
+            "",
+            "ds-color-text-tertiary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 0,
+        "indent" : 0,
+        "runs" : [
+          [
+            "one\n",
+            11.5,
+            500,
+            "",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 0,
+        "runs" : [
+          [
+            "two **as written**\n",
+            11.5,
+            500,
+            "",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 10,
+        "indent" : 0,
+        "runs" : [
+          [
+            "Checks\n",
+            10.5,
+            600,
+            "",
+            "ds-color-text-tertiary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 0,
+        "indent" : 0,
+        "runs" : [
+          [
+            "$ ls\n",
+            11.5,
+            400,
+            "c",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 0,
+        "runs" : [
+          [
+            "$ pwd\n",
+            11.5,
+            400,
+            "c",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 6,
+        "indent" : 12,
+        "runs" : [
+          [
+            "•\t",
+            11.5,
+            600,
+            "",
+            "ds-color-text-secondary",
+            ""
+          ],
+          [
+            "a decision\n",
+            11.5,
+            500,
+            "",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2.5,
+        "indent" : 12,
+        "runs" : [
+          [
+            "•\t",
+            11.5,
+            600,
+            "",
+            "ds-color-text-secondary",
+            ""
+          ],
+          [
+            "another",
+            11.5,
+            500,
+            "",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      }
+    ],
+    "hubReading" : [
+      {
+        "gap" : 0,
+        "indent" : 0,
+        "runs" : [
+          [
+            "Instructions\n",
+            12,
+            600,
+            "",
+            "picky-hub-color-text-tertiary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 0,
+        "indent" : 0,
+        "runs" : [
+          [
+            "one\n",
+            14,
+            400,
+            "",
+            "picky-hub-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 0,
+        "runs" : [
+          [
+            "two **as written**\n",
+            14,
+            400,
+            "",
+            "picky-hub-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 18,
+        "indent" : 0,
+        "runs" : [
+          [
+            "Checks\n",
+            12,
+            600,
+            "",
+            "picky-hub-color-text-tertiary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 0,
+        "indent" : 0,
+        "runs" : [
+          [
+            "$ ls\n",
+            14,
+            400,
+            "c",
+            "picky-hub-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 0,
+        "runs" : [
+          [
+            "$ pwd\n",
+            14,
+            400,
+            "c",
+            "picky-hub-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 7.5,
+        "indent" : 16,
+        "runs" : [
+          [
+            "•\t",
+            14,
+            600,
+            "",
+            "picky-hub-color-text-secondary",
+            ""
+          ],
+          [
+            "a decision\n",
+            14,
+            400,
+            "",
+            "picky-hub-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 3,
+        "indent" : 16,
+        "runs" : [
+          [
+            "•\t",
+            14,
+            600,
+            "",
+            "picky-hub-color-text-secondary",
+            ""
+          ],
+          [
+            "another",
+            14,
+            400,
+            "",
+            "picky-hub-color-text-body",
+            ""
+          ]
+        ]
+      }
+    ],
+    "report" : [
+      {
+        "gap" : 0,
+        "indent" : 0,
+        "runs" : [
+          [
+            "Instructions\n",
+            12,
+            600,
+            "",
+            "ds-color-text-tertiary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 0,
+        "indent" : 0,
+        "runs" : [
+          [
+            "one\n",
+            15,
+            400,
+            "",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 0,
+        "runs" : [
+          [
+            "two **as written**\n",
+            15,
+            400,
+            "",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 18,
+        "indent" : 0,
+        "runs" : [
+          [
+            "Checks\n",
+            12,
+            600,
+            "",
+            "ds-color-text-tertiary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 0,
+        "indent" : 0,
+        "runs" : [
+          [
+            "$ ls\n",
+            15,
+            400,
+            "c",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 0,
+        "runs" : [
+          [
+            "$ pwd\n",
+            15,
+            400,
+            "c",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 9,
+        "indent" : 18,
+        "runs" : [
+          [
+            "•\t",
+            15,
+            600,
+            "",
+            "ds-color-text-secondary",
+            ""
+          ],
+          [
+            "a decision\n",
+            15,
+            400,
+            "",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 4,
+        "indent" : 18,
+        "runs" : [
+          [
+            "•\t",
+            15,
+            600,
+            "",
+            "ds-color-text-secondary",
+            ""
+          ],
+          [
+            "another",
+            15,
+            400,
+            "",
+            "ds-color-text-body",
+            ""
+          ]
+        ]
+      }
+    ],
+    "taskDetails" : [
+      {
+        "gap" : 0,
+        "indent" : 0,
+        "runs" : [
+          [
+            "Instructions\n",
+            12,
+            600,
+            "",
+            "picky-hub-color-text-tertiary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 0,
+        "runs" : [
+          [
+            "one\n",
+            12,
+            400,
+            "",
+            "picky-hub-color-text-secondary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 0,
+        "runs" : [
+          [
+            "two **as written**\n",
+            12,
+            400,
+            "",
+            "picky-hub-color-text-secondary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 8,
+        "indent" : 0,
+        "runs" : [
+          [
+            "Checks\n",
+            12,
+            600,
+            "",
+            "picky-hub-color-text-tertiary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 0,
+        "runs" : [
+          [
+            "$ ls\n",
+            12,
+            400,
+            "c",
+            "picky-hub-color-text-secondary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 0,
+        "runs" : [
+          [
+            "$ pwd\n",
+            12,
+            400,
+            "c",
+            "picky-hub-color-text-secondary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 14,
+        "runs" : [
+          [
+            "•\t",
+            12,
+            600,
+            "",
+            "picky-hub-color-text-tertiary",
+            ""
+          ],
+          [
+            "a decision\n",
+            12,
+            400,
+            "",
+            "picky-hub-color-text-secondary",
+            ""
+          ]
+        ]
+      },
+      {
+        "gap" : 2,
+        "indent" : 14,
+        "runs" : [
+          [
+            "•\t",
+            12,
+            600,
+            "",
+            "picky-hub-color-text-tertiary",
+            ""
+          ],
+          [
+            "another",
+            12,
+            400,
+            "",
+            "picky-hub-color-text-secondary",
+            ""
+          ]
+        ]
+      }
+    ]
+  },
+  "lineHeights" : {
+    "9.0" : 11,
+    "9.5" : 11,
+    "10.0" : 12,
+    "10.5" : 12,
+    "11.0" : 13,
+    "11.5" : 13,
+    "12.0" : 15,
+    "12.5" : 15,
+    "13.0" : 16,
+    "13.5" : 16,
+    "14.0" : 17,
+    "14.5" : 17,
+    "15.0" : 18,
+    "15.5" : 18,
+    "16.0" : 18,
+    "16.5" : 19,
+    "17.0" : 20,
+    "17.5" : 21,
+    "18.0" : 21,
+    "18.5" : 22,
+    "19.0" : 22,
+    "19.5" : 23,
+    "20.0" : 23,
+    "20.5" : 24,
+    "21.0" : 24,
+    "21.5" : 26,
+    "22.0" : 26,
+    "22.5" : 27,
+    "23.0" : 27,
+    "23.5" : 28,
+    "24.0" : 28,
+    "24.5" : 29,
+    "25.0" : 29,
+    "25.5" : 30,
+    "26.0" : 30,
+    "26.5" : 32,
+    "27.0" : 32,
+    "27.5" : 33,
+    "28.0" : 33,
+    "28.5" : 34,
+    "29.0" : 34,
+    "29.5" : 35,
+    "30.0" : 35,
+    "30.5" : 35,
+    "31.0" : 37,
+    "31.5" : 37,
+    "32.0" : 38,
+    "32.5" : 38,
+    "33.0" : 39,
+    "33.5" : 39,
+    "34.0" : 40,
+    "34.5" : 40,
+    "35.0" : 41,
+    "35.5" : 41,
+    "36.0" : 43,
+    "36.5" : 43,
+    "37.0" : 44,
+    "37.5" : 44,
+    "38.0" : 45,
+    "38.5" : 45,
+    "39.0" : 46,
+    "39.5" : 46,
+    "40.0" : 47
+  },
   "lines" : [
     [
       [
@@ -2428,6 +3153,3507 @@
 
     ]
   ],
+  "readings" : [
+    {
+      "compact" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "One\n",
+              15,
+              600,
+              "",
+              "ds-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 3.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Text\n",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 16,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Two\n",
+              13.5,
+              600,
+              "",
+              "ds-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 16,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Three\n",
+              12.5,
+              600,
+              "",
+              "ds-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 16,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Four\n",
+              12.5,
+              600,
+              "",
+              "ds-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 3.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "After\n",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 9,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Next\nsame paragraph\n",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 6,
+          "indent" : 12,
+          "runs" : [
+            [
+              "•\t",
+              11.5,
+              600,
+              "",
+              "ds-color-text-secondary",
+              ""
+            ],
+            [
+              "first\n",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2.5,
+          "indent" : 12,
+          "runs" : [
+            [
+              "•\t",
+              11.5,
+              600,
+              "",
+              "ds-color-text-secondary",
+              ""
+            ],
+            [
+              "second\n",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 9,
+          "indent" : 0,
+          "runs" : [
+            [
+              "End",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        }
+      ],
+      "hubReading" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "One\n",
+              18.5,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 4.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Text\n",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 19.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Two\n",
+              16.5,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 19.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Three\n",
+              15,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 19.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Four\n",
+              15,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 4.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "After\n",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 11,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Next\nsame paragraph\n",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 7.5,
+          "indent" : 16,
+          "runs" : [
+            [
+              "•\t",
+              14,
+              600,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "first\n",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 3,
+          "indent" : 16,
+          "runs" : [
+            [
+              "•\t",
+              14,
+              600,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "second\n",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 11,
+          "indent" : 0,
+          "runs" : [
+            [
+              "End",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        }
+      ],
+      "report" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "One\n",
+              26,
+              600,
+              "",
+              "ds-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 6,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Text\n",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 26,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Two\n",
+              20,
+              500,
+              "",
+              "ds-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 26,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Three\n",
+              17,
+              500,
+              "",
+              "ds-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 26,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Four\n",
+              15.5,
+              500,
+              "",
+              "ds-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 6,
+          "indent" : 0,
+          "runs" : [
+            [
+              "After\n",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 14,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Next\nsame paragraph\n",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 9,
+          "indent" : 18,
+          "runs" : [
+            [
+              "•\t",
+              15,
+              600,
+              "",
+              "ds-color-text-secondary",
+              ""
+            ],
+            [
+              "first\n",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 4,
+          "indent" : 18,
+          "runs" : [
+            [
+              "•\t",
+              15,
+              600,
+              "",
+              "ds-color-text-secondary",
+              ""
+            ],
+            [
+              "second\n",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 14,
+          "indent" : 0,
+          "runs" : [
+            [
+              "End",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        }
+      ],
+      "taskDetails" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "One\n",
+              13,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Text\n",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Two\n",
+              13,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Three\n",
+              13,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Four\n",
+              13,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "After\n",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Next\nsame paragraph\n",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 14,
+          "runs" : [
+            [
+              "•\t",
+              12,
+              600,
+              "",
+              "picky-hub-color-text-tertiary",
+              ""
+            ],
+            [
+              "first\n",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 14,
+          "runs" : [
+            [
+              "•\t",
+              12,
+              600,
+              "",
+              "picky-hub-color-text-tertiary",
+              ""
+            ],
+            [
+              "second\n",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "End",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "compact" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Before\n",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "ds-color-code-block-border",
+            "cell" : [
+
+            ],
+            "fill" : "ds-color-code-block-background",
+            "padding" : [
+              8,
+              8
+            ]
+          },
+          "gap" : 7,
+          "indent" : 0,
+          "runs" : [
+            [
+              "let a = 1\n",
+              10.5,
+              400,
+              "c",
+              "ds-color-code-block-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "ds-color-code-block-border",
+            "cell" : [
+
+            ],
+            "fill" : "ds-color-code-block-background",
+            "padding" : [
+              8,
+              8
+            ]
+          },
+          "gap" : 7,
+          "indent" : 0,
+          "runs" : [
+            [
+              "  b\n",
+              10.5,
+              400,
+              "c",
+              "ds-color-code-block-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 7,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Between\n",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              0,
+              0
+            ],
+            "fill" : "ds-color-surface2",
+            "padding" : [
+              5,
+              6
+            ]
+          },
+          "gap" : 7,
+          "indent" : 0,
+          "runs" : [
+            [
+              "a",
+              10.5,
+              600,
+              "",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              "\n",
+              10.5,
+              600,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              0,
+              1
+            ],
+            "fill" : "ds-color-surface2",
+            "padding" : [
+              5,
+              6
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "long header",
+              10.5,
+              600,
+              "",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              "\n",
+              10.5,
+              600,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              1,
+              0
+            ],
+            "fill" : "",
+            "padding" : [
+              5,
+              6
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "1",
+              10.5,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              10.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              1,
+              1
+            ],
+            "fill" : "",
+            "padding" : [
+              5,
+              6
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "two",
+              10.5,
+              700,
+              "",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              "\n",
+              10.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              2,
+              0
+            ],
+            "fill" : "",
+            "padding" : [
+              5,
+              6
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "3",
+              10.5,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              10.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              2,
+              1
+            ],
+            "fill" : "",
+            "padding" : [
+              5,
+              6
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              " ",
+              10.5,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              10.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              3,
+              0
+            ],
+            "fill" : "",
+            "padding" : [
+              5,
+              6
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "5",
+              10.5,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              10.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              3,
+              1
+            ],
+            "fill" : "",
+            "padding" : [
+              5,
+              6
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "6",
+              10.5,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              10.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 7,
+          "indent" : 12,
+          "runs" : [
+            [
+              "•\t",
+              11.5,
+              600,
+              "",
+              "ds-color-text-secondary",
+              ""
+            ],
+            [
+              "after\n",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 9,
+          "indent" : 0,
+          "runs" : [
+            [
+              "quoted ",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "code",
+              10.619999999999999,
+              400,
+              "c",
+              "ds-color-code-text",
+              ""
+            ],
+            [
+              "\nmore",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        }
+      ],
+      "hubReading" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Before\n",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "picky-hub-color-border",
+            "cell" : [
+
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              10,
+              10
+            ]
+          },
+          "gap" : 8.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "let a = 1\n",
+              12,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "picky-hub-color-border",
+            "cell" : [
+
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              10,
+              10
+            ]
+          },
+          "gap" : 8.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "  b\n",
+              12,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 8.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Between\n",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              0,
+              0
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 8.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "a",
+              12.5,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ],
+            [
+              "\n",
+              12.5,
+              600,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              0,
+              1
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "long header",
+              12.5,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ],
+            [
+              "\n",
+              12.5,
+              600,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              1,
+              0
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "1",
+              12.5,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              12.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              1,
+              1
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "two",
+              12.5,
+              700,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ],
+            [
+              "\n",
+              12.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              2,
+              0
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "3",
+              12.5,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              12.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              2,
+              1
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              " ",
+              12.5,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              12.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              3,
+              0
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "5",
+              12.5,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              12.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              3,
+              1
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "6",
+              12.5,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              12.5,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 8.5,
+          "indent" : 16,
+          "runs" : [
+            [
+              "•\t",
+              14,
+              600,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "after\n",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 11,
+          "indent" : 0,
+          "runs" : [
+            [
+              "quoted ",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "code",
+              12.92,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ],
+            [
+              "\nmore",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        }
+      ],
+      "report" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Before\n",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              1,
+              1
+            ],
+            "borderColor" : "ds-color-code-block-border",
+            "cell" : [
+
+            ],
+            "fill" : "ds-color-code-block-background",
+            "padding" : [
+              12,
+              12
+            ]
+          },
+          "gap" : 14,
+          "indent" : 0,
+          "runs" : [
+            [
+              "let a = 1\n",
+              14,
+              400,
+              "c",
+              "ds-color-code-block-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              1,
+              1
+            ],
+            "borderColor" : "ds-color-code-block-border",
+            "cell" : [
+
+            ],
+            "fill" : "ds-color-code-block-background",
+            "padding" : [
+              12,
+              12
+            ]
+          },
+          "gap" : 14,
+          "indent" : 0,
+          "runs" : [
+            [
+              "  b\n",
+              14,
+              400,
+              "c",
+              "ds-color-code-block-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 14,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Between\n",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              0,
+              0
+            ],
+            "fill" : "ds-color-surface3 0.72",
+            "padding" : [
+              8,
+              10
+            ]
+          },
+          "gap" : 14,
+          "indent" : 0,
+          "runs" : [
+            [
+              "a",
+              14,
+              600,
+              "",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              "\n",
+              14,
+              600,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              0,
+              1
+            ],
+            "fill" : "ds-color-surface3 0.72",
+            "padding" : [
+              8,
+              10
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "long header",
+              14,
+              600,
+              "",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              "\n",
+              14,
+              600,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              1,
+              0
+            ],
+            "fill" : "ds-color-surface2 0.45",
+            "padding" : [
+              8,
+              10
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "1",
+              14,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              14,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              1,
+              1
+            ],
+            "fill" : "ds-color-surface2 0.45",
+            "padding" : [
+              8,
+              10
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "two",
+              14,
+              700,
+              "",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              "\n",
+              14,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              2,
+              0
+            ],
+            "fill" : "ds-color-surface2 0.18",
+            "padding" : [
+              8,
+              10
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "3",
+              14,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              14,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              2,
+              1
+            ],
+            "fill" : "ds-color-surface2 0.18",
+            "padding" : [
+              8,
+              10
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              " ",
+              14,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              14,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              3,
+              0
+            ],
+            "fill" : "ds-color-surface2 0.45",
+            "padding" : [
+              8,
+              10
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "5",
+              14,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              14,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "ds-color-border-subtle",
+            "cell" : [
+              3,
+              1
+            ],
+            "fill" : "ds-color-surface2 0.45",
+            "padding" : [
+              8,
+              10
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "6",
+              14,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "\n",
+              14,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 14,
+          "indent" : 18,
+          "runs" : [
+            [
+              "•\t",
+              15,
+              600,
+              "",
+              "ds-color-text-secondary",
+              ""
+            ],
+            [
+              "after\n",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              3,
+              0
+            ],
+            "borderColor" : "ds-color-border-strong",
+            "cell" : [
+
+            ],
+            "fill" : "",
+            "padding" : [
+              0,
+              12
+            ]
+          },
+          "gap" : 14,
+          "indent" : 0,
+          "runs" : [
+            [
+              "quoted ",
+              15,
+              400,
+              "",
+              "ds-color-text-secondary",
+              ""
+            ],
+            [
+              "code",
+              13.85,
+              400,
+              "c",
+              "ds-color-code-text",
+              ""
+            ],
+            [
+              "\nmore",
+              15,
+              400,
+              "",
+              "ds-color-text-secondary",
+              ""
+            ]
+          ]
+        }
+      ],
+      "taskDetails" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Before\n",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "picky-hub-color-border",
+            "cell" : [
+
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              8,
+              8
+            ]
+          },
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "let a = 1\n",
+              11,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "picky-hub-color-border",
+            "cell" : [
+
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              8,
+              8
+            ]
+          },
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "  b\n",
+              11,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Between\n",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              0,
+              0
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "a",
+              11,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ],
+            [
+              "\n",
+              11,
+              600,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              0,
+              1
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "long header",
+              11,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ],
+            [
+              "\n",
+              11,
+              600,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              1,
+              0
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "1",
+              11,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "\n",
+              11,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              1,
+              1
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "two",
+              11,
+              700,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "\n",
+              11,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              2,
+              0
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "3",
+              11,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "\n",
+              11,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              2,
+              1
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              " ",
+              11,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "\n",
+              11,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              3,
+              0
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "5",
+              11,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "\n",
+              11,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.5,
+              0.5
+            ],
+            "borderColor" : "picky-hub-color-border-soft",
+            "cell" : [
+              3,
+              1
+            ],
+            "fill" : "",
+            "padding" : [
+              7,
+              7
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "6",
+              11,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "\n",
+              11,
+              400,
+              "",
+              "",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 14,
+          "runs" : [
+            [
+              "•\t",
+              12,
+              600,
+              "",
+              "picky-hub-color-text-tertiary",
+              ""
+            ],
+            [
+              "after\n",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "quoted ",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "code",
+              11.08,
+              400,
+              "c",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "\nmore",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "compact" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Some ",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "bold",
+              11.5,
+              700,
+              "",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              ", ",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "italic",
+              11.5,
+              500,
+              "i",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              ", ",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "both",
+              11.5,
+              700,
+              "i",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              ", ",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "code",
+              10.619999999999999,
+              400,
+              "c",
+              "ds-color-code-text",
+              ""
+            ],
+            [
+              ", ",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "a link",
+              11.5,
+              500,
+              "",
+              "ds-color-link",
+              "https://example.com"
+            ],
+            [
+              " and ",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "strong",
+              11.5,
+              700,
+              "",
+              "ds-color-link",
+              "https://a.com"
+            ],
+            [
+              "\nnext",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        }
+      ],
+      "hubReading" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Some ",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "bold",
+              14,
+              700,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ],
+            [
+              ", ",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "italic",
+              14,
+              400,
+              "i",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              ", ",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "both",
+              14,
+              700,
+              "i",
+              "picky-hub-color-text-primary",
+              ""
+            ],
+            [
+              ", ",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "code",
+              12.92,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ],
+            [
+              ", ",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "a link",
+              14,
+              400,
+              "",
+              "picky-hub-color-link",
+              "https://example.com"
+            ],
+            [
+              " and ",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "strong",
+              14,
+              700,
+              "",
+              "picky-hub-color-link",
+              "https://a.com"
+            ],
+            [
+              "\nnext",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        }
+      ],
+      "report" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Some ",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "bold",
+              15,
+              700,
+              "",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              ", ",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "italic",
+              15,
+              400,
+              "i",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              ", ",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "both",
+              15,
+              700,
+              "i",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              ", ",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "code",
+              13.85,
+              400,
+              "c",
+              "ds-color-code-text",
+              ""
+            ],
+            [
+              ", ",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "a link",
+              15,
+              400,
+              "",
+              "ds-color-link",
+              "https://example.com"
+            ],
+            [
+              " and ",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "strong",
+              15,
+              700,
+              "",
+              "ds-color-link",
+              "https://a.com"
+            ],
+            [
+              "\nnext",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        }
+      ],
+      "taskDetails" : [
+        {
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Some ",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "bold",
+              12,
+              700,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              ", ",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "italic",
+              12,
+              400,
+              "i",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              ", ",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "both",
+              12,
+              700,
+              "i",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              ", ",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "code",
+              11.08,
+              400,
+              "c",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              ", ",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "a link",
+              12,
+              400,
+              "",
+              "picky-hub-color-link",
+              "https://example.com"
+            ],
+            [
+              " and ",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "strong",
+              12,
+              700,
+              "",
+              "picky-hub-color-link",
+              "https://a.com"
+            ],
+            [
+              "\nnext",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "compact" : [
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "ds-color-code-block-border",
+            "cell" : [
+
+            ],
+            "fill" : "ds-color-code-block-background",
+            "padding" : [
+              8,
+              8
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "graph TD\n",
+              10.5,
+              400,
+              "c",
+              "ds-color-code-block-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "ds-color-code-block-border",
+            "cell" : [
+
+            ],
+            "fill" : "ds-color-code-block-background",
+            "padding" : [
+              8,
+              8
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "A-->B\n",
+              10.5,
+              400,
+              "c",
+              "ds-color-code-block-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 16,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Bold",
+              13.5,
+              700,
+              "",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              " head\n",
+              13.5,
+              600,
+              "",
+              "ds-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 3.5,
+          "indent" : 12,
+          "runs" : [
+            [
+              "•\t",
+              11.5,
+              600,
+              "",
+              "ds-color-text-secondary",
+              ""
+            ],
+            [
+              "item ",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "x\n",
+              10.619999999999999,
+              400,
+              "c",
+              "ds-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "ds-color-code-block-border",
+            "cell" : [
+
+            ],
+            "fill" : "ds-color-code-block-background",
+            "padding" : [
+              8,
+              8
+            ]
+          },
+          "gap" : 7,
+          "indent" : 0,
+          "runs" : [
+            [
+              " \n",
+              10.5,
+              400,
+              "c",
+              "ds-color-code-block-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 7,
+          "indent" : 0,
+          "runs" : [
+            [
+              "end",
+              11.5,
+              500,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        }
+      ],
+      "hubReading" : [
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "picky-hub-color-border",
+            "cell" : [
+
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              10,
+              10
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "graph TD\n",
+              12,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "picky-hub-color-border",
+            "cell" : [
+
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              10,
+              10
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "A-->B\n",
+              12,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 19.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Bold",
+              16.5,
+              700,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ],
+            [
+              " head\n",
+              16.5,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 4.5,
+          "indent" : 16,
+          "runs" : [
+            [
+              "•\t",
+              14,
+              600,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "item ",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ],
+            [
+              "x\n",
+              12.92,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "picky-hub-color-border",
+            "cell" : [
+
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              10,
+              10
+            ]
+          },
+          "gap" : 8.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              " \n",
+              12,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 8.5,
+          "indent" : 0,
+          "runs" : [
+            [
+              "end",
+              14,
+              400,
+              "",
+              "picky-hub-color-text-body",
+              ""
+            ]
+          ]
+        }
+      ],
+      "report" : [
+        {
+          "box" : {
+            "border" : [
+              1,
+              1
+            ],
+            "borderColor" : "ds-color-code-block-border",
+            "cell" : [
+
+            ],
+            "fill" : "ds-color-code-block-background",
+            "padding" : [
+              12,
+              12
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "graph TD\n",
+              14,
+              400,
+              "c",
+              "ds-color-code-block-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              1,
+              1
+            ],
+            "borderColor" : "ds-color-code-block-border",
+            "cell" : [
+
+            ],
+            "fill" : "ds-color-code-block-background",
+            "padding" : [
+              12,
+              12
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "A-->B\n",
+              14,
+              400,
+              "c",
+              "ds-color-code-block-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 26,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Bold",
+              20,
+              600,
+              "",
+              "ds-color-text-primary",
+              ""
+            ],
+            [
+              " head\n",
+              20,
+              500,
+              "",
+              "ds-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 6,
+          "indent" : 18,
+          "runs" : [
+            [
+              "•\t",
+              15,
+              600,
+              "",
+              "ds-color-text-secondary",
+              ""
+            ],
+            [
+              "item ",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ],
+            [
+              "x\n",
+              13.85,
+              400,
+              "c",
+              "ds-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              1,
+              1
+            ],
+            "borderColor" : "ds-color-code-block-border",
+            "cell" : [
+
+            ],
+            "fill" : "ds-color-code-block-background",
+            "padding" : [
+              12,
+              12
+            ]
+          },
+          "gap" : 14,
+          "indent" : 0,
+          "runs" : [
+            [
+              " \n",
+              14,
+              400,
+              "c",
+              "ds-color-code-block-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 14,
+          "indent" : 0,
+          "runs" : [
+            [
+              "end",
+              15,
+              400,
+              "",
+              "ds-color-text-body",
+              ""
+            ]
+          ]
+        }
+      ],
+      "taskDetails" : [
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "picky-hub-color-border",
+            "cell" : [
+
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              8,
+              8
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "graph TD\n",
+              11,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "picky-hub-color-border",
+            "cell" : [
+
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              8,
+              8
+            ]
+          },
+          "gap" : 0,
+          "indent" : 0,
+          "runs" : [
+            [
+              "A-->B\n",
+              11,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "Bold",
+              13,
+              700,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              " head\n",
+              13,
+              600,
+              "",
+              "picky-hub-color-text-primary",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 14,
+          "runs" : [
+            [
+              "•\t",
+              12,
+              600,
+              "",
+              "picky-hub-color-text-tertiary",
+              ""
+            ],
+            [
+              "item ",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ],
+            [
+              "x\n",
+              11.08,
+              400,
+              "c",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        },
+        {
+          "box" : {
+            "border" : [
+              0.80000000000000004,
+              0.80000000000000004
+            ],
+            "borderColor" : "picky-hub-color-border",
+            "cell" : [
+
+            ],
+            "fill" : "picky-hub-color-nav-highlight",
+            "padding" : [
+              8,
+              8
+            ]
+          },
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              " \n",
+              11,
+              400,
+              "c",
+              "picky-hub-color-code-text",
+              ""
+            ]
+          ]
+        },
+        {
+          "gap" : 2,
+          "indent" : 0,
+          "runs" : [
+            [
+              "end",
+              12,
+              400,
+              "",
+              "picky-hub-color-text-secondary",
+              ""
+            ]
+          ]
+        }
+      ]
+    }
+  ],
   "sources" : [
     [
       [
@@ -2791,5 +7017,175 @@
     [
 
     ]
-  ]
+  ],
+  "styles" : {
+    "compact" : {
+      "body" : 11.5,
+      "code" : [
+        10.5,
+        8
+      ],
+      "gaps" : {
+        "bullet" : 2.5,
+        "embedded" : 7,
+        "headingLeading" : 16,
+        "headingTrailing" : 3.5,
+        "listLeading" : 6,
+        "paragraph" : 9
+      },
+      "hasQuoteBar" : false,
+      "headings" : [
+        15,
+        13.5,
+        12.5
+      ],
+      "headingWeights" : [
+        600
+      ],
+      "indent" : 12,
+      "isReport" : false,
+      "isRounded" : false,
+      "label" : [
+        10.5,
+        10,
+        0
+      ],
+      "leading" : {
+        "multiple" : 1.3
+      },
+      "lineGap" : 2,
+      "table" : [
+        10.5,
+        6,
+        5
+      ],
+      "weight" : 500
+    },
+    "hubReading" : {
+      "body" : 14,
+      "code" : [
+        12,
+        10
+      ],
+      "gaps" : {
+        "bullet" : 3,
+        "embedded" : 8.5,
+        "headingLeading" : 19.5,
+        "headingTrailing" : 4.5,
+        "listLeading" : 7.5,
+        "paragraph" : 11
+      },
+      "hasQuoteBar" : false,
+      "headings" : [
+        18.5,
+        16.5,
+        15
+      ],
+      "headingWeights" : [
+        600
+      ],
+      "indent" : 16,
+      "isReport" : false,
+      "isRounded" : false,
+      "label" : [
+        12,
+        18,
+        0
+      ],
+      "leading" : {
+        "multiple" : 1.3
+      },
+      "lineGap" : 2,
+      "table" : [
+        12.5,
+        7,
+        7
+      ],
+      "weight" : 400
+    },
+    "report" : {
+      "body" : 15,
+      "code" : [
+        14,
+        12
+      ],
+      "gaps" : {
+        "bullet" : 4,
+        "embedded" : 14,
+        "headingLeading" : 26,
+        "headingTrailing" : 6,
+        "listLeading" : 9,
+        "paragraph" : 14
+      },
+      "hasQuoteBar" : true,
+      "headings" : [
+        26,
+        20,
+        17,
+        15.5
+      ],
+      "headingWeights" : [
+        600,
+        500
+      ],
+      "indent" : 18,
+      "isReport" : true,
+      "isRounded" : true,
+      "label" : [
+        12,
+        18,
+        0
+      ],
+      "leading" : {
+        "extra" : 6
+      },
+      "lineGap" : 2,
+      "table" : [
+        14,
+        10,
+        8
+      ],
+      "weight" : 400
+    },
+    "taskDetails" : {
+      "body" : 12,
+      "code" : [
+        11,
+        8
+      ],
+      "gaps" : {
+        "bullet" : 2,
+        "embedded" : 2,
+        "headingLeading" : 2,
+        "headingTrailing" : 2,
+        "listLeading" : 2,
+        "paragraph" : 2
+      },
+      "hasQuoteBar" : false,
+      "headings" : [
+        13
+      ],
+      "headingWeights" : [
+        600
+      ],
+      "indent" : 14,
+      "isReport" : false,
+      "isRounded" : false,
+      "label" : [
+        12,
+        8,
+        2
+      ],
+      "leading" : {
+        "extra" : 0
+      },
+      "lineGap" : 2,
+      "table" : [
+        11,
+        7,
+        7
+      ],
+      "weight" : 400
+    }
+  }
 }

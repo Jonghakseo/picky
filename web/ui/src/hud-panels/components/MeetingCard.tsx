@@ -6,7 +6,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon, type SymbolName } from "../../icon/Icon";
-import { Markdown } from "../../room/markdown/Markdown";
+import { ReadingDocument } from "../../reading/ReadingDocument";
 import { t } from "../copy";
 import {
   actionLeading, actionReason, actionTime, actionTrailing, briefingPreview, canHandOff, canRemoveAction, checkedAtFirst, composerText, COMPOSER_SENT_MS, conversationBanners, conversationControls, conversationStatus, elapsedText,
@@ -135,7 +135,7 @@ function Upcoming({ phase, actions }: { phase: Extract<MeetingPhase, { kind: "up
       {phase.briefing === "off" ? null : <h3 class="pn-meeting-caption">{t("meeting.card.upcoming.briefing")}</h3>}
       {phase.briefing === "ready" ? (
         <>
-          {preview === undefined ? null : <Markdown class="md pn-compact" text={preview} onOpenExternal={actions.openUrl} />}
+          {preview === undefined ? null : <ReadingDocument preset="compact" text={preview} onOpenLink={actions.openUrl} />}
           <button type="button" class="pn-link is-strong" onClick={actions.openBriefing}>{t("meeting.card.upcoming.openBriefing")}<Icon name="arrow.up.right" size={11} /></button>
         </>
       ) : null}
@@ -232,8 +232,8 @@ function Done({ phase, place, actions }: { phase: Extract<MeetingPhase, { kind: 
   return (
     <>
       <div class="pn-meeting-scroll" tabIndex={0}>
-        {conversation?.hasNotes === false ? <p class="pn-meeting-note is-quiet">{t("meeting.virtual.card.noNotes")}</p> : <Markdown class="md pn-compact" text={phase.summary} onOpenExternal={actions.openUrl} />}
-        {feedback ? <><h3 class="pn-meeting-section">{t("meeting.virtual.card.feedback")}</h3><Markdown class="md pn-compact" text={feedback} onOpenExternal={actions.openUrl} /></> : null}
+        {conversation?.hasNotes === false ? <p class="pn-meeting-note is-quiet">{t("meeting.virtual.card.noNotes")}</p> : <ReadingDocument preset="compact" text={phase.summary} onOpenLink={actions.openUrl} />}
+        {feedback ? <><h3 class="pn-meeting-section">{t("meeting.virtual.card.feedback")}</h3><ReadingDocument preset="compact" text={feedback} onOpenLink={actions.openUrl} /></> : null}
         {phase.actions.length === 0 ? null : (
           <>
             <div class="pn-meeting-row is-list-head">

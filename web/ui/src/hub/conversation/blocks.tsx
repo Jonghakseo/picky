@@ -10,10 +10,10 @@ import { hubTokens } from "../../desktop/tokens/hub";
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { memo } from "../../memo";
+import { ReadingDocument, type ReadingBlock } from "../../reading/ReadingDocument";
 import { decisionCreatingPickle, decisionFailed, decisionNeedsUser, taskDetailNoteKey, taskDetailSections, taskElapsedSince, taskElapsedText, taskModelText, taskNoteKey, TASK_TIER_KEY } from "../../room/policy/main-tasks";
 import { pickleCardOpensPrimary, pickleCardSessionId } from "../../room/policy/pickle-card";
 import { HubButton, HubTextLink } from "../components/buttons";
-import { classes } from "../components/environment";
 import { HubBadgePill, HubInlineStatus, HubLoadingRow } from "../components/states";
 import { pickleCardView, taskLook, type HandedPickle, type PickleCardView } from "./model";
 
@@ -58,7 +58,9 @@ function TaskDetails({ task }: { task: RemoteMainTask }): JSX.Element {
   return (
     <div class="hv-task-details">
       {note !== null && <p>{t(note)}</p>}
-      <div class="hb-selectable">{taskDetailSections(task).map(({ labelKey, lines, emptyKey, monospaced }) => <section key={labelKey}><h4>{t(labelKey)}</h4>{(lines.length > 0 ? lines : emptyKey ? [t(emptyKey)] : []).map((line, index) => <p key={index} class={classes(monospaced && "hv-mono")}>{line}</p>)}</section>)}</div>
+      <ReadingDocument preset="taskDetails" text={taskDetailSections(task).flatMap(({ labelKey, lines, emptyKey, monospaced = false }): ReadingBlock[] => [
+        { kind: "label", text: t(labelKey) }, { kind: "lines", lines: lines.length > 0 ? lines : emptyKey ? [t(emptyKey)] : [], isMonospaced: monospaced && lines.length > 0 },
+      ])} />
       {task.readonly && <p class="hb-tone-tertiary">{t("hub.tasks.detail.readonly")}</p>}
     </div>
   );

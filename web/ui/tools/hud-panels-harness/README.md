@@ -12,8 +12,8 @@ the hosting page, `scenes.ts` has the data.
 
 ## What a page that hosts the panels does
 
-- It imports `styles/tokens.css`, `desktop-tokens.css`, `desktop-fonts.css`, `room/styles/room.css` (reports and summaries are the
-  room's Markdown) and `hud-panels/hud-panels.css`, in that order.
+- It imports `styles/tokens.css`, `desktop-tokens.css`, `desktop-fonts.css`, `room/styles/room.css` (a report's diagrams are the
+  room's) and `hud-panels/hud-panels.css`, in that order.
 - It marks what is under the pointer with `data-hover`, as `web/desktop/src/page/hover.ts` does. The panels never say `:hover`.
 - It gives `place` (home and session folder); paths come back absolute, in the system's own form.
 - It places windows with the frame functions of `model/` and keeps `ToolDetails`, `ToastSlot`, `ArchiveQueue` and the panel's path.

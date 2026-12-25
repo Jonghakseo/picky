@@ -18,6 +18,7 @@ import { meetingsScenes } from "./scenes-hub-meetings";
 import { hubPluginsPages } from "./scenes-hub-plugins";
 import { expose } from "./expose";
 import { homePageScenes, homePartScenes } from "./scenes-hub-home";
+import { readingScenes } from "./scenes-reading";
 
 expose({ settings, change, answers, remote, changeRemote, entries });
 
@@ -61,4 +62,5 @@ export const partScenes: Record<string, () => JSX.Element> = {
   disclosure: () => <div class="part" style={{ width: "100vw", height: "100vh" }}><div style={{ margin: "0 -16px" }}><HubDisclosureRow title={t("settings.mainAgent.details")} isExpanded onToggle={() => undefined}><p class="hb-caption">{t("settings.field.piModel.helpText")}</p></HubDisclosureRow></div></div>,
   login: () => <div class="part"><LoginItemChecklistRow state={{ isOn: true, needsApproval: true, error: "denied" }} onChange={() => undefined} onOpenSettings={() => undefined} /></div>,
   ...homePartScenes,
+  ...readingScenes,
 };

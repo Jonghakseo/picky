@@ -1,4 +1,3 @@
-import "@ui/hub/conversation/reading.css";
 import "@ui/hub/conversation/conversation.css";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";

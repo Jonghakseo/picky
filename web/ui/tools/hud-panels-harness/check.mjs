@@ -360,7 +360,7 @@ check("search marks blocks, steps around the ends, and leaves nothing behind", {
   await page.key("f", { modifiers: CTRL });
   await page.settle();
   await page.type("shop_sid");
-  assert.deepEqual(await page.evaluate("[document.querySelector('.pn-search-count').textContent, [...document.querySelectorAll('[data-match]')].map((node) => [node.tagName, node.dataset.match])]"), ["1 / 2", [["P", "current"], ["DIV", "other"]]]);
+  assert.deepEqual(await page.evaluate("[document.querySelector('.pn-search-count').textContent, [...document.querySelectorAll('[data-match]')].map((node) => [node.tagName, node.dataset.match])]"), ["1 / 2", [["P", "current"], ["PRE", "other"]]]);
   await page.key("Enter", { modifiers: SHIFT });
   assert.equal((await text(page, ".pn-search-count"))[0], "2 / 2");
   await page.until("the match is in the middle", "(() => { const node = document.querySelector('[data-match=current]').getBoundingClientRect(); return Math.abs(node.top + node.height / 2 - 360) < 80; })()");
@@ -453,6 +453,86 @@ check("a report draws fences and diagrams, and shows the source of what it canno
   assert.equal(await fades(), false);
   await press(page, "Show source");
   assert.match((await text(page, ".md-mermaid"))[0], /Show diagram[^]*flowchart LR/);
+});
+
+// parity: P07-226, P07-225
+check("a diagram may be wider than the words, follows the zoom, and shows its source by itself", { scene: "report", lang: "en" }, async (page) => {
+  const row = (name) => `flowchart LR\n${Array.from({ length: 6 }, (_, index) => `${name}${index}[Step number ${index}] -->|then| ${name}${index + 1}[Step number ${index + 1}]`).join("\n")}`;
+  const markdown = `# Head\n\n${"Words of a paragraph. ".repeat(30)}\n\n\`\`\`mermaid\n${row("A")}\n\`\`\`\n\n\`\`\`mermaid\n${row("B")}\n\`\`\`\n\nEnd`;
+  await page.evaluate(`(harness.set({ report: { ...harness.data.reports[0], markdown: ${JSON.stringify(markdown)} } }), 0)`);
+  await page.until("both are drawn", "document.querySelectorAll('.md-mermaid svg').length === 2");
+  const widths = () => page.evaluate("['.rd > p', '.md-mermaid', '.md-mermaid svg'].map((part) => Math.round(document.querySelector(part).getBoundingClientRect().width))");
+  const [words, diagram, drawing] = await widths();
+  assert.equal(words, 720);
+  assert.ok(diagram > 1000 && diagram >= drawing, String([words, diagram, drawing]));
+  const [paragraph, frame, scroll] = [await page.box(".rd > p"), await page.box(".md-mermaid"), await page.box(".pn-report-scroll")];
+  assert.ok(Math.abs(paragraph.x - frame.x) < 1 && Math.abs(frame.x - scroll.x - (scroll.x + scroll.width - frame.x - frame.width)) < 12, JSON.stringify([paragraph, frame, scroll]));
+  await press(page, "Show source", ".rd-diagram");
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.md-mermaid')].map((node) => Boolean(node.querySelector('svg')))"), [false, true]);
+  await press(page, "Show diagram", ".rd-diagram");
+  await page.key("=", { modifiers: CTRL });
+  await page.settle();
+  assert.ok(Math.abs((await widths())[2] - drawing * 1.1) < 2);
+  const colors = await page.evaluate(`(() => { const color = (name) => { const node = document.createElement("i"); node.style.color = "var(--ds-color-text-" + name + ")"; document.body.append(node); const found = getComputedStyle(node).color; node.remove(); return found; }; const of = (part, property) => getComputedStyle(document.querySelector(".md-mermaid svg " + part))[property]; const label = [...document.querySelectorAll(".md-mermaid svg text")].find((node) => node.textContent === "then"); return { label: of("text.mm-text", "fill") === color("primary"), line: of(".mm-stroke.mm-edge", "stroke") === color("secondary"), word: getComputedStyle(label).fill === color("secondary"), border: of(".mm-stroke.mm-border", "stroke") === color("tertiary") }; })()`);
+  assert.deepEqual(colors, { label: true, line: true, word: true, border: true });
+}, [1500, 700]);
+
+// parity: P07-222, P07-223
+check("a diagram's lines meet, and Korean stands in the middle of its boxes", { scene: "report" }, async (page) => {
+  const show = async (source) => {
+    await page.evaluate(`(harness.set({ report: { ...harness.data.reports[0], markdown: ${JSON.stringify(`\`\`\`mermaid\n${source}\n\`\`\``)} } }), 0)`);
+    await page.until("it is drawn", "document.querySelector('.md-mermaid svg') && document.querySelectorAll('.rd > *').length === 1");
+    await page.settle();
+  };
+  await show("flowchart LR\n  A[로그인 화면] --> B(세션 만들기)\n  B -.-> C[끝]\n  A ==> D[저장]");
+  // Every stroke's end is on another stroke (or an arrow's), so no box and no line has a gap.
+  const loose = await page.evaluate(`(() => {
+    const strokes = [...document.querySelectorAll(".md-mermaid svg path.mm-stroke")].flatMap((path) => path.getAttribute("d").split(/(?=M)/)).map((d) => {
+      const [x, y] = d.slice(1).split(/[HVQ]/)[0].split(" ").map(Number); const end = [x, y];
+      for (const [, command, rest] of d.matchAll(/([HVQ])([^HVQ]+)/g)) { const numbers = rest.trim().split(" ").map(Number); if (command === "H") end[0] = numbers[0]; else if (command === "V") end[1] = numbers[0]; else [end[0], end[1]] = numbers.slice(2); }
+      return [[x, y], end];
+    });
+    const ends = strokes.flatMap((stroke, index) => stroke.map((at) => ({ at, index })));
+    const near = ([x, y], [[a, b], [c, d]]) => x >= Math.min(a, c) - 0.15 && x <= Math.max(a, c) + 0.15 && y >= Math.min(b, d) - 0.15 && y <= Math.max(b, d) + 0.15;
+    const glyphs = [...document.querySelectorAll(".md-mermaid svg text:not(.mm-label)")].map((node) => [Number(node.getAttribute("x")), Number(node.getAttribute("y")) - 4]);
+    return { count: strokes.length, loose: ends.filter(({ at, index }) => !strokes.some((stroke, other) => other !== index && near(at, stroke)) && !glyphs.some(([x, y]) => Math.abs(x - at[0]) <= 8 && Math.abs(y - at[1]) <= 8)).length, curves: document.querySelector(".md-mermaid svg").outerHTML.includes("Q"), dashed: Boolean(document.querySelector(".mm-dashed")), heavy: Boolean(document.querySelector(".mm-heavy, .mm-double")) };
+  })()`);
+  assert.deepEqual([loose.count > 40, loose.loose, loose.curves, loose.dashed], [true, 0, true, true], JSON.stringify(loose));
+  // A label's middle is the middle between the sides of its box.
+  const off = await page.evaluate(`(() => {
+    const svg = document.querySelector(".md-mermaid svg").getBoundingClientRect(); const scale = svg.width / document.querySelector(".md-mermaid svg").viewBox.baseVal.width;
+    const sides = [...document.querySelectorAll(".md-mermaid svg path.mm-stroke.mm-border")].flatMap((path) => [...path.getAttribute("d").matchAll(/M([\\d.]+) ([\\d.]+)V([\\d.]+)/g)]).map(([, x, from, to]) => ({ x: Number(x) * scale + svg.x, top: Math.min(from, to) * scale + svg.y, bottom: Math.max(from, to) * scale + svg.y }));
+    return [...document.querySelectorAll(".md-mermaid svg text.mm-text")].map((node) => { const box = node.getBoundingClientRect(); const [middle, y] = [box.x + box.width / 2, box.y + box.height / 2]; const level = sides.filter(({ top, bottom }) => y >= top - 4 && y <= bottom + 4); const left = Math.max(...level.filter(({ x }) => x < middle).map(({ x }) => x)); const right = Math.min(...level.filter(({ x }) => x > middle).map(({ x }) => x)); return { text: node.textContent, off: Math.round(Math.abs(middle - (left + right) / 2) * 10) / 10, fits: box.x > left && box.right < right }; });
+  })()`);
+  assert.equal(off.length, 4);
+  assert.ok(off.every(({ off, fits }) => off <= 4 && fits), JSON.stringify(off));
+  await show("pie\n  \"가\" : 30\n  \"나\" : 70");
+  const [bars, track] = await page.evaluate("[document.querySelector('.md-mermaid svg .mm-fill:not(.mm-shade)'), document.querySelector('.md-mermaid svg .mm-fill.mm-shade')].map((node) => [node.getAttribute('d').split('M').length - 1, getComputedStyle(node).opacity])");
+  // One piece a bar.
+  assert.deepEqual([bars, track], [[2, "1"], [2, "0.35"]]);
+});
+
+// parity: P26-160
+check("what the outline and the search know about a report's blocks holds after a new width and a new zoom", { scene: "report", lang: "en" }, async (page) => {
+  await page.size(900, 640);
+  await page.key("o", { modifiers: CTRL + SHIFT });
+  const goes = async () => {
+    await page.evaluate("document.querySelector('.pn-report-scroll').scrollTop = 0");
+    await press(page, "코드", ".pn-outline");
+    await page.until("the heading is at the top", "Math.abs([...document.querySelectorAll('.rd h2')][1].getBoundingClientRect().top - document.querySelector('.pn-report-scroll').getBoundingClientRect().top) < 12");
+    assert.equal(await page.evaluate("document.querySelector('.pn-outline [aria-current]').textContent"), "코드");
+  };
+  await goes();
+  await page.size(760, 500);
+  await page.key("=", { modifiers: CTRL });
+  await page.key("=", { modifiers: CTRL });
+  await page.settle();
+  await goes();
+  await page.key("f", { modifiers: CTRL });
+  await page.type("SESSION_COOKIE");
+  await page.settle();
+  // The mark lies on the block itself, wherever that is now.
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[data-match]')].map((node) => [node.tagName, node.textContent.includes('SESSION_COOKIE'), getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)'])"), [["LI", true, true], ["PRE", true, true]]);
 });
 
 // parity: P07-187, P07-190, P07-191, P07-192, P07-193

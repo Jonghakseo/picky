@@ -287,9 +287,9 @@ export default (check) => {
   check("meetings: the notes in their order, one selectable text", MEETINGS, async (page) => {
     await open(page);
     await change(page, "price", "{ interrupted: true }");
-    assert.deepEqual(await page.evaluate("[...$('.hm-scroll').children].map((node) => node.className.split(' ').at(-1))"), ["hb-inline-warning", "hb-selectable", "hm-actions", "hb-focus"]);
-    assert.deepEqual(await page.evaluate("[$('.hm-reading strong').textContent, document.querySelectorAll('.hm-reading li').length, $('.hm-reading td').textContent, $('.hm-notes > .hm-label').textContent]"), ["20%", 2, "Yearly", "Decisions"]);
-    assert.ok(await page.evaluate("(() => { const range = document.createRange(); range.setStart($('.hm-reading p').firstChild, 0); range.setEndAfter($('.hm-decisions li')); getSelection().removeAllRanges(); getSelection().addRange(range); const text = getSelection().toString(); return text.includes('We settled') && text.includes('Decisions') && text.includes('plan B'); })()"));
+    assert.deepEqual(await page.evaluate("[...$('.hm-scroll').children].map((node) => node.className.split(' ').at(-1))"), ["hb-inline-warning", "hm-notes", "hm-actions", "hb-focus"]);
+    assert.deepEqual(await page.evaluate("[$('.hm-notes strong').textContent, document.querySelectorAll('.hm-notes li').length, $('.hm-notes td').textContent, $('.hm-notes .rd-label').textContent]"), ["20%", 3, "Yearly", "Decisions"]);
+    assert.ok(await page.evaluate("(() => { const range = document.createRange(); range.setStart($('.hm-notes p').firstChild, 0); range.setEndAfter($('.hm-notes .rd-label + ul li')); getSelection().removeAllRanges(); getSelection().addRange(range); const text = getSelection().toString(); return text.includes('We settled') && text.includes('Decisions') && text.includes('plan B'); })()"));
     await open(page, "Kick-off");
     assert.equal(await page.evaluate("$('.hm-empty-note').textContent"), "No notes yet.");
     await open(page, "Weekly sync");

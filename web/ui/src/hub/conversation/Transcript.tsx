@@ -6,7 +6,6 @@ import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import { hubTokens } from "../../desktop/tokens/hub";
 import { Icon } from "../../icon/Icon";
 import { t } from "../../i18n";
-import { markdownRendererState } from "../../room/markdown/Markdown";
 import { HubButton } from "../components/buttons";
 import { useHub } from "../components/environment";
 import { HubEmptyState } from "../components/states";
@@ -109,15 +108,13 @@ export function Transcript({ data, now, isActive, navigator, actions, onReply }:
     setQuestionReachable(isQuestionInView({ top: own.top - view.top, bottom: own.bottom - view.top }, view.height));
   };
 
-  // Before the first paint, and once more when the Markdown renderer has come: the oldest message never flashes by.
+  // Before the first paint: the oldest message never flashes by.
   const request = navigator.state.value.requests.conversation;
-  const renderer = markdownRendererState.value;
   const isOpening = useRef(true);
   useLayoutEffect(() => {
     if (!request && (isOpening.current || isAtEnd.current)) toEnd(false);
-    // Without an answer of the agent there is nothing to render, and the renderer is not asked for.
-    if (isLoaded && (renderer !== "loading" || !messages.some(({ role }) => role === "assistant"))) isOpening.current = false;
-  }, [renderer, isLoaded]);
+    if (isLoaded) isOpening.current = false;
+  }, [isLoaded]);
   // A request wins over following the end. It is kept until the transcript can answer it.
   useLayoutEffect(() => {
     if (!isActive || !request) return;

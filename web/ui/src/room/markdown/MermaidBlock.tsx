@@ -28,7 +28,8 @@ function loadEngine(): Promise<Engine> {
   return engine;
 }
 
-function cachedLayout(loaded: Engine, source: string): MermaidLayout | null {
+/** A source is laid out once, and the last 64 are kept: a bubble or a report that is drawn again costs nothing. */
+export function cachedLayout(loaded: Pick<Engine, "layoutMermaid">, source: string): MermaidLayout | null {
   if (!layoutCache.has(source)) {
     if (layoutCache.size >= 64) layoutCache.delete(layoutCache.keys().next().value as string);
     layoutCache.set(source, loaded.layoutMermaid(source));
@@ -36,7 +37,7 @@ function cachedLayout(loaded: Engine, source: string): MermaidLayout | null {
   return layoutCache.get(source) ?? null;
 }
 
-export function MermaidBlock({ source }: { source: string }): JSX.Element {
+export function MermaidBlock({ source, fallback }: { source: string; /** What shows where the diagram cannot; the room's code block without one. */ fallback?: JSX.Element }): JSX.Element {
   const [loaded, setLoaded] = useState<Engine | null>(() => loadedEngine);
   const [showsSource, setShowsSource] = useState(false);
 
@@ -55,7 +56,7 @@ export function MermaidBlock({ source }: { source: string }): JSX.Element {
   }, [loaded]);
 
   const layout = loaded ? cachedLayout(loaded, source) : null;
-  if (!loaded || !layout) return <MermaidFallback source={source} />;
+  if (!loaded || !layout) return fallback ?? <MermaidFallback source={source} />;
   const { MermaidFrame } = loaded;
   return (
     <MermaidFrame

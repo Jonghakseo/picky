@@ -1,4 +1,4 @@
-/* The Hub's conversation, on top of hub.css and reading.css. A number is a size its Swift view writes itself (Picky/Hub/Pages/PickyHubConversationPage.swift, PickyHubMainTaskBlocks.swift, Picky/Hub/Conversation/). */
+/* The Hub's conversation, on top of hub.css. A number is a size its Swift view writes itself (Picky/Hub/Pages/PickyHubConversationPage.swift, PickyHubMainTaskBlocks.swift, Picky/Hub/Conversation/). */
 
 .hv-page { height: 100%; display: flex; flex-direction: column; background: var(--picky-hub-color-canvas); }
 .hv-page strong { font-weight: 600; }
@@ -19,7 +19,7 @@
 .hv-message, .hv-content { display: flex; flex-direction: column; align-items: flex-start; }
 .hv-message[data-role="user"], .hv-message[data-role="user"] .hv-content { align-items: flex-end; }
 .hv-content { max-width: 100%; gap: var(--picky-hub-space-related); }
-.hv-message .hv-reading { max-width: var(--picky-hub-conversation-entry-layout-max-width); }
+.hv-message .hb-reading { max-width: var(--picky-hub-conversation-entry-layout-max-width); }
 .hv-meta { --hb-size: var(--picky-hub-size-glyph); font-size: var(--hb-size); line-height: var(--hb-line); font-weight: 500; color: var(--picky-hub-color-text-tertiary); }
 .hv-bubble { box-sizing: border-box; max-width: var(--picky-hub-conversation-entry-layout-max-width); padding: var(--picky-hub-space-row-vertical) var(--picky-hub-space-field); border-radius: var(--picky-hub-radius-card); background: var(--picky-hub-color-nav-highlight); white-space: pre-wrap; overflow-wrap: anywhere; }
 .hv-quote { max-width: var(--picky-hub-conversation-entry-layout-max-width); margin-bottom: var(--picky-hub-space-related); padding-left: 8px; box-sizing: border-box; background: linear-gradient(var(--picky-hub-color-border) 0 0) 0 / 2px 100% no-repeat; --hb-size: var(--picky-hub-size-caption); font-size: var(--hb-size); line-height: var(--hb-line); color: var(--picky-hub-color-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -61,10 +61,6 @@
 .hv-question { background: var(--picky-hub-color-action-tint); }
 .hv-question[data-pending], .hv-bar > div { box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--picky-hub-color-action) 45%, transparent), inset 0 0 0 0.5px color-mix(in srgb, var(--picky-hub-color-action) 45%, transparent); }
 .hv-task-details { padding-top: var(--picky-hub-space-related); display: flex; flex-direction: column; gap: var(--picky-hub-space-related); --hb-size: var(--picky-hub-size-caption); font-size: var(--hb-size); line-height: var(--hb-line); color: var(--picky-hub-color-text-secondary); overflow-wrap: anywhere; }
-.hv-task-details section + section { margin-top: var(--picky-hub-space-related); }
-.hv-task-details h4 { font-weight: 600; color: var(--picky-hub-color-text-tertiary); }
-.hv-task-details section p { margin-top: 2px; white-space: pre-wrap; }
-.hv-mono { font-family: var(--picky-font-code); }
 .hv-record { max-width: var(--picky-hub-conversation-entry-layout-max-width); box-sizing: border-box; min-height: var(--picky-hub-control-minimum-height); display: flex; align-items: center; gap: 6px; padding: 0 var(--picky-hub-space-row-horizontal); --hb-size: var(--picky-hub-size-caption); font-size: var(--hb-size); line-height: var(--hb-line); color: var(--picky-hub-color-text-secondary); white-space: nowrap; }
 .hv-record svg { color: var(--picky-hub-color-text-tertiary); }
 .hv-record strong { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

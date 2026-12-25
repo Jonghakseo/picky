@@ -6,7 +6,7 @@ import type { RemoteMainDelegation, RemoteMainMessage, RemoteMainTask } from "@s
 import { quickInputTokens } from "../desktop/tokens/quick-input";
 import { currentLocale, t } from "../i18n";
 import { Icon, type SymbolName } from "../icon/Icon";
-import { Markdown } from "../room/markdown/Markdown";
+import { ReadingDocument } from "../reading/ReadingDocument";
 import { decisionCreatingPickle, decisionFailed, decisionNeedsUser, TASK_TIER_KEY, taskDisplayState, taskElapsedSince, taskElapsedText, taskStatusKey, type MainTimelineEntry, type TaskDisplayState } from "../room/policy/main-tasks";
 import { replyReference } from "../room/policy/reply";
 import { css } from "../overlay/view/css";
@@ -31,12 +31,16 @@ export interface QuickInputHistoryProps {
   readonly refusals: ReadonlyMap<string, string>;
   readonly onNewConversation: () => void;
   readonly onReply: (reply: PickyReplyReference) => void;
+  /** An address of the web, or one of Picky's own (`picky://`). */
+  readonly onOpenLink?: (url: string) => void;
+  /** A path as the answer names it. */
+  readonly onOpenFile?: (path: string) => void;
   readonly onResolve: (decisionID: string, choice: DelegationChoice) => void;
   /** Undefined where no page can open a Pickle. The page closes Quick Input. */
   readonly onOpenPickle?: (sessionID: string) => void;
 }
 
-function Message({ message: { role, text, createdAt }, agentName, onReply }: { message: RemoteMainMessage; agentName: string; onReply: QuickInputHistoryProps["onReply"] }): JSX.Element {
+function Message({ message: { role, text, createdAt }, agentName, onReply, ...links }: { message: RemoteMainMessage } & Pick<QuickInputHistoryProps, "agentName" | "onReply" | "onOpenLink" | "onOpenFile">): JSX.Element {
   const time = new Intl.DateTimeFormat(currentLocale(), { hour: "numeric", minute: "2-digit" }).format(new Date(createdAt));
   const reply = replyReference(role, text);
   return (
@@ -46,7 +50,7 @@ function Message({ message: { role, text, createdAt }, agentName, onReply }: { m
         {reply && <button type="button" class="qi-message-reply" title={t("hud.message.reply")} aria-label={t("hud.message.reply")} onClick={() => onReply(reply)}><Icon name="arrowshape.turn.up.left" size={11} /></button>}
         <time dateTime={createdAt}>{time}</time>
       </header>
-      {role === "user" ? <p>{text}</p> : <Markdown text={text} class="qi-markdown" />}
+      {role === "user" ? <p>{text}</p> : <ReadingDocument preset="compact" text={text} {...links} onReply={(selection) => { const quoted = replyReference(role, selection ?? text); if (quoted) onReply(selection === undefined ? quoted : { ...quoted, partial: true }); }} />}
     </article>
   );
 }
@@ -119,7 +123,7 @@ function Answered({ decision: { state, title, pickle }, onOpenPickle }: { decisi
 }
 
 function Entry({ entry, props }: { entry: MainTimelineEntry; props: QuickInputHistoryProps }): JSX.Element {
-  if (entry.kind === "message") return <Message message={entry.message} agentName={props.agentName} onReply={props.onReply} />;
+  if (entry.kind === "message") return <Message message={entry.message} agentName={props.agentName} onReply={props.onReply} {...(props.onOpenLink ? { onOpenLink: props.onOpenLink } : {})} {...(props.onOpenFile ? { onOpenFile: props.onOpenFile } : {})} />;
   if (entry.kind === "task") return <Task task={entry.task} now={props.now} />;
   const { decision } = entry;
   if (decisionNeedsUser(decision) || decisionFailed(decision) || decisionCreatingPickle(decision)) return <Question decision={decision} isPending={props.pending.has(decision.id)} refusal={props.refusals.get(decision.id)} onResolve={props.onResolve} />;

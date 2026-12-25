@@ -69,6 +69,21 @@ describe("a line of a Hub note", () => {
   });
 });
 
+describe("an address written without marks", () => {
+  // parity: P26-162, P26-163, P26-164, P26-165, P26-166
+  it.each(cases.addresses.map((address, index) => ({ address, mac: expected.addresses[index]! })))("ends where the Mac ends it: $address", ({ address, mac }) => {
+    expect(address.slice(0, bareLinkLength(address))).toBe(mac);
+  });
+
+  // parity: P26-167
+  it("is left as it is between angle brackets and as a link's words, and shortening one changes nothing around it", () => {
+    const seenAs = (line: string): Run[] => seen(runs(lexLine(line)));
+    expect(seenAs("<https://a.com/b)의>")).toEqual([["https://a.com/b)의", "", address("https://a.com/b)의")]]);
+    expect(seenAs("[https://a.com/b에서](https://a.com/b에서)")).toEqual([["https://a.com/b에서", "", address("https://a.com/b에서")]]);
+    expect(seenAs("앞 https://a.com/%EC%84%9C%20x에서 **뒤**")).toEqual([["앞 ", "", ""], ["https://a.com/%EC%84%9C%20x", "", "https://a.com/%EC%84%9C%20x"], ["에서 ", "", ""], ["뒤", "b", ""]]);
+  });
+});
+
 describe("the blocks of a message", () => {
   // parity: P07-210, P07-211, P07-212, P07-215, P07-216, P01-061, P01-091
   it.each(cases.documents.map((text, index) => ({ text, mac: expected.documents[index] })))("are the Mac's: $text", ({ text, mac }) => {

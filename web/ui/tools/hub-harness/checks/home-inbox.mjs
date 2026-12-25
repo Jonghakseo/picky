@@ -156,9 +156,9 @@ export default (check) => {
     assert.deepEqual([await text(page, ".hin-title h2"), await page.evaluate("Boolean($('.hin-body .hb-spinner'))")], ["Weekly dependency report", true]);
     await page.evaluate("answersInbox.bodies = true; inboxActions.mailbox({ type: 'quietlyFailed', command: 'read', id: 'deps-4' })");
     await fill(page);
-    await page.until("the text is rendered", "$('.hv-reading table')");
-    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hv-reading li')].map((node) => node.textContent)"), ["esbuild 0.28", "vitest 5"]);
-    await page.press("$('.hv-reading a')");
+    await page.until("the text is rendered", "$('.hb-reading table')");
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hb-reading li')].map((node) => node.textContent)"), ["esbuild 0.28", "vitest 5"]);
+    await page.press("$('.hb-reading a')");
     await page.press("$('.hin-file')");
     await page.evaluate("$('.hin-file').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 500, clientY: 400 }))");
     await page.settle();
@@ -168,7 +168,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("(() => { const [head, tail] = $('.hin-file strong').children; return [tail.textContent, tail.scrollWidth <= tail.clientWidth + 1, getComputedStyle(head).textOverflow]; })()"), ["report.csv", true, "ellipsis"]);
     await page.size(1600, 700);
     await settled(page);
-    assert.equal(await page.evaluate("$('.hv-reading').offsetWidth"), 600);
+    assert.equal(await page.evaluate("$('.hb-reading').offsetWidth"), 600);
     const fixed = await page.evaluate("[box('.hin-title').y, box('.hin-buttons').y]");
     await page.evaluate("$('.hin-body').scrollTop = 200");
     assert.deepEqual(await page.evaluate("[box('.hin-title').y, box('.hin-buttons').y]"), fixed);

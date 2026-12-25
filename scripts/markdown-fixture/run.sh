@@ -15,18 +15,21 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/picky-markdown-fixture.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 CASES=contracts/markdown/cases.json
 EXPECTED=contracts/markdown/expected.json
-SOURCES=(Picky/HUD/Artifacts/PickyReportMarkdownModel.swift Picky/Markdown/PickyBareLinkBounds.swift Picky/Hub/Components/Markdown/PickyMarkdownDocument.swift)
+SOURCES=(Picky/HUD/Artifacts/PickyReportMarkdownModel.swift Picky/Markdown/PickyBareLinkBounds.swift Picky/Hub/Components/Markdown/PickyMarkdownDocument.swift
+  Picky/Markdown/PickyReadingDocument.swift Picky/HUD/PickyMarkdownRhythm.swift Picky/HUD/PickyMarkdownBlockSpacing.swift)
 
 python3 scripts/interaction-fixture/extract.py "Picky/Hub/Components/Markdown/PickyMarkdownEditor.swift::nonisolated enum PickyMarkdownSourceStyle" \
   | sed 's/^import Foundation$/import AppKit; import SwiftUI/' > "$WORK/Extracted.swift"
-hash="$(cat "$HERE"/run.sh "$HERE"/*.swift "$WORK/Extracted.swift" "${SOURCES[@]}" "$CASES" "$EXPECTED" | shasum -a 256 | cut -c1-24)"
+# The Hub's type sizes, under a name of their own: the file they are in needs the whole design system.
+python3 scripts/interaction-fixture/extract.py "Picky/Hub/PickyHubTheme.swift::    enum Typography" | sed 's/enum Typography/enum HubTypography/' > "$WORK/Typography.swift"
+hash="$(cat "$HERE"/run.sh "$HERE"/*.swift "$WORK"/*.swift "${SOURCES[@]}" "$CASES" "$EXPECTED" | shasum -a 256 | cut -c1-24)"
 if [ "${1:-}" = --check ] && [ -e "$CACHE/$hash" ]; then
   echo "✅ $EXPECTED matches the Swift Markdown code (checked before)"
   exit 0
 fi
 
 "$(xcrun --find swiftc)" -sdk "$(xcrun --sdk macosx --show-sdk-path)" -j 2 -swift-version 5 -default-isolation MainActor -suppress-warnings -parse-as-library \
-  -module-cache-path "$WORK/modules" -o "$WORK/record" "${SOURCES[@]}" "$HERE"/*.swift "$WORK/Extracted.swift"
+  -module-cache-path "$WORK/modules" -o "$WORK/record" "${SOURCES[@]}" "$HERE"/*.swift "$WORK"/*.swift
 "$WORK/record" "$CASES" > "$WORK/expected.json"
 if [ "${1:-}" = --check ]; then
   if ! diff -u "$EXPECTED" "$WORK/expected.json"; then

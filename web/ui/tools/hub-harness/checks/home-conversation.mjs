@@ -47,7 +47,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[harness.navigator.state.value.page, moves[0]]"), ["settings", { type: "showSettings", leaf: "mainAgentName" }]);
   });
 
-  // parity: P11-212
+  // parity: P11-212, P21-234
   check("conversation: opens at its newest message, also when the page is seen for the first time", { ...TALK, page: "inbox" }, async (page) => {
     await set(page, long(60));
     await page.evaluate("globalThis.tops = []; new MutationObserver(() => { const box = $('.hv-scroll'); if (box) tops.push(box.scrollTop > 0); }).observe(document.body, { childList: true, subtree: true }); harness.navigator.send({ type: 'show', page: 'conversation' })");
@@ -97,20 +97,25 @@ export default (check) => {
   check("conversation: the user's words stand right in a bubble, the agent's are reading text", TALK, async (page) => {
     await set(page, "{ messages: [{ ...longConversation(2)[0], text: 'word '.repeat(200) }, longConversation(2)[1]], tasks: [], decisions: [] }");
     await page.size(1020, 760);
-    assert.deepEqual(await page.evaluate("[$('.hv-bubble').offsetWidth, $('.hv-reading').offsetWidth, css('.hv-reading', 'background-color')]"), [560, 560, "rgba(0, 0, 0, 0)"]);
-    assert.ok(await page.evaluate("Math.abs(box('.hv-bubble').right - box('.hv-entries > div').right) < 1 && Math.abs(box('.hv-reading').x - box('.hv-entries > div').x) < 1"));
+    assert.deepEqual(await page.evaluate("[$('.hv-bubble').offsetWidth, $('.hb-reading').offsetWidth, css('.hb-reading', 'background-color')]"), [560, 560, "rgba(0, 0, 0, 0)"]);
+    assert.ok(await page.evaluate("Math.abs(box('.hv-bubble').right - box('.hv-entries > div').right) < 1 && Math.abs(box('.hb-reading').x - box('.hv-entries > div').x) < 1"));
     assert.deepEqual([await text(page, ".hv-message[data-role=user] .hv-meta"), await text(page, ".hv-message[data-role=assistant] .hv-meta")], ["You · Jul 14, 2026 at 12:33 PM", "Picky · Jul 14, 2026 at 12:34 PM"]);
   });
 
   // parity: P11-217, P12-214
   check("conversation: a right click quotes a message, which goes along with the next one", TALK, async (page) => {
-    await page.evaluate("$('.hv-message[data-role=assistant] .hv-content').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }))");
+    await page.evaluate("$('.hv-message[data-role=assistant] .rd').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }))");
     await page.settle();
     await page.press(menu("Reply"));
     await page.settle();
     assert.deepEqual(await page.evaluate("[$('.hv-reply span').textContent.slice(0, 20), document.activeElement.tagName]"), ["You agreed to ship t", "TEXTAREA"]);
     await page.press("$('.hv-reply button')");
     assert.equal(await page.evaluate("$('.hv-reply')"), null);
+    // Of a selection only that part is quoted, and the agent is told that it is one.
+    await page.evaluate("(() => { const node = $('.hv-message[data-role=assistant] .rd'); const range = document.createRange(); range.setStart(node.querySelector('p').firstChild, 0); range.setEnd(node.querySelector('p').firstChild, 3); getSelection().removeAllRanges(); getSelection().addRange(range); node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 })); })()");
+    await page.settle();
+    await page.press(menu("Reply to Selection"));
+    assert.deepEqual(await page.evaluate("draft.state.value.replyTo"), { role: "assistant", excerpt: "You", partial: true });
     await page.evaluate("draft.reply({ role: 'assistant', excerpt: 'Quoted' })");
     await page.settle();
     await page.type("Why?");
@@ -133,6 +138,21 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("asked('conversation.openFile')"), [["/tmp/a.png"]]);
     await page.press("$('.screen-context-info')");
     assert.match(await text(page, ".screen-context-details"), /Safari/);
+  });
+
+  // parity: P23-046
+  check("conversation: a message shows what was on the screen, and nothing for a screenshot that is gone", TALK, async (page) => {
+    const shot = (path) => `{ path: '${path}', widthInPixels: 800, heightInPixels: 500 }`;
+    await set(page, `{ tasks: [], decisions: [], messages: [{ id: 'x', role: 'user', text: 'Look', createdAt: conversation.value.messages[0].createdAt, screenContext: { screenshots: [${shot("/tmp/a.png")}, ${shot("/tmp/b.png")}], appName: 'Safari', windowTitle: 'Shop', url: 'https://example.com/cart', selectedText: 'the total' } }] }`);
+    assert.equal(await page.evaluate("document.querySelectorAll('.screen-context-thumb').length"), 2);
+    await page.press("$('.screen-context-info')");
+    const details = await text(page, ".screen-context-details");
+    for (const part of ["Safari", "Shop", "https://example.com/cart", "the total"]) assert.ok(details.includes(part), details);
+    const gone = () => page.evaluate("$('.screen-context img').dispatchEvent(new Event('error'))").then(() => page.settle());
+    await gone();
+    assert.equal(await page.evaluate("document.querySelectorAll('.screen-context-thumb').length"), 1);
+    await gone();
+    assert.deepEqual(await page.evaluate("[$('.screen-context'), $('.hv-bubble').textContent]"), [null, "Look"]);
   });
 
   // parity: P11-219
@@ -184,9 +204,9 @@ export default (check) => {
     await set(page, task("{ status: 'completed', canStop: false, report: { status: 'success', summary: 'Done', artifacts: ['/tmp/a.csv'], verification: [], blockers: [] } }"));
     assert.deepEqual([await place(), await page.evaluate("$('.hv-scroll').scrollTop"), await page.evaluate("$('.hv-block time')"), await text(page, ".hv-block em")], [before, top, null, "Completed"]);
     await page.press(button("Details"));
-    const details = await page.evaluate("[...document.querySelectorAll('.hv-task-details section')].map((node) => [...node.children].map((line) => line.textContent).join(': '))");
+    const details = await page.evaluate("[...document.querySelectorAll('.hv-task-details .rd-label')].map((node) => `${node.textContent}: ${node.nextElementSibling.textContent}`)");
     assert.deepEqual(details, ["Instructions: Run scripts/monthly_report.py and find out why it fails.", "Summary: Done", "Artifacts: /tmp/a.csv", "Verification: No verification run", "Model: openai/gpt-5 · High reasoning", "Working folder: /Users/you/shop"]);
-    assert.deepEqual(await page.evaluate("[css('.hv-task-details section p', 'user-select'), css('.hv-block-head strong', '-webkit-line-clamp')]"), ["text", "2"]);
+    assert.deepEqual(await page.evaluate("[css('.hv-task-details .rd-lines p', 'user-select'), css('.hv-block-head strong', '-webkit-line-clamp')]"), ["text", "2"]);
     await set(page, task("{ status: 'failed', error: 'It ran out of time', report: { status: 'blocked', summary: 'Stuck', artifacts: [], verification: [], blockers: ['No key'] } }"));
     assert.match(await text(page, ".hv-task-details"), /No key[^]*It ran out of time|It ran out of time[^]*No key/);
   });

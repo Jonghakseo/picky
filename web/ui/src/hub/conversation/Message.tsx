@@ -12,7 +12,7 @@ import { HubMenu, menuPoint } from "../components/menu";
 import type { PopoverPoint } from "../components/popover";
 import { inboxItemLink } from "../model/deep-link";
 import { messageText, messageTime, type ConversationMessage } from "./model";
-import { Reading } from "./Reading";
+import { Reading } from "../markdown/Reading";
 
 const LINK_ICON: Record<ReferenceKind, SymbolName> = { inboxItem: "envelope", meeting: "waveform", settings: "gearshape", hubPage: "list.bullet" };
 
@@ -38,32 +38,31 @@ const Reference = ({ icon, title, onOpen }: { icon: SymbolName; title: string; o
 
 /** Drawn again only when its own message changes: a long conversation does not pay for a new entry. */
 export const Message = memo(function Message({ message, mainAgentName, today, actions, onReply }: MessageProps): JSX.Element {
-  const [menu, setMenu] = useState<{ place: PopoverPoint; selection: string }>();
+  const [menu, setMenu] = useState<PopoverPoint>();
   const isUser = message.role === "user";
   const text = messageText(message);
   const { body, links } = isUser ? splitReferenceText(text) : { body: text, links: [] };
-  const reply = (quoted: string) => (): void => {
-    const reference = replyReference(message.role, quoted);
-    if (reference) onReply(reference);
+  /** To the whole message, or to the part of it that is selected. */
+  const reply = (selection?: string): void => {
+    const reference = replyReference(message.role, selection ?? body);
+    if (reference) onReply(selection === undefined ? reference : { ...reference, partial: true });
   };
   const onContextMenu = (event: MouseEvent): void => {
-    const selection = getSelection();
-    const isInside = selection?.anchorNode != null && (event.currentTarget as Node).contains(selection.anchorNode);
-    if (body.trim() !== "") setMenu({ place: menuPoint(event), selection: isInside ? selection!.toString().trim() : "" });
+    if (body.trim() !== "") setMenu(menuPoint(event));
   };
   return (
     <article class="hv-message" data-role={message.role}>
       {isUser && message.replyTo && <div class="hv-quote" title={message.replyTo.excerpt} aria-label={t("hud.message.replyQuote.accessibilityLabel", replyPreview(message.replyTo.excerpt))}>{replyPreview(message.replyTo.excerpt)}</div>}
       <div class="hv-content" onContextMenu={onContextMenu}>
         <div class="hv-meta">{isUser ? t("hub.conversation.you") : mainAgentName} {"\u00b7"} <time dateTime={message.createdAt}>{messageTime(Date.parse(message.createdAt), today)}</time></div>
-        {isUser ? body !== "" && <div class="hv-bubble hb-selectable">{body}</div> : <Reading text={body} onOpenLink={actions.openLink} onOpenFile={actions.openFile} />}
+        {isUser ? body !== "" && <div class="hv-bubble hb-selectable">{body}</div> : <Reading text={body} onOpenLink={actions.openLink} onOpenFile={actions.openFile} onReply={reply} />}
       </div>
       {isUser && message.screenContext && <ScreenContextThumbnails screenContext={message.screenContext} fileUrl={actions.fileUrl} onOpen={actions.openFile} />}
       {isUser && message.inboxItem && <Reference icon="envelope" title={message.inboxItem.title} onOpen={() => actions.openLink(inboxItemLink(message.inboxItem!.id))} />}
       {isUser && message.meeting && <Reference icon="waveform" title={message.meeting.title} onOpen={() => actions.openLink(`picky://meeting/${encodeURIComponent(message.meeting!.id)}`)} />}
       {/* A message of links alone has no bubble: they share one. */}
       {links.length > 0 && <div class="hv-links" data-grouped={body === "" || undefined}>{links.map((link) => <Reference key={link.id} icon={LINK_ICON[link.kind]} title={referenceLabel(link)} onOpen={() => actions.openLink(link.link)} />)}</div>}
-      {menu && <HubMenu anchor={menu.place} label={t("hud.message.reply")} onClose={() => setMenu(undefined)} items={[...(menu.selection === "" || isUser ? [] : [{ title: t("hud.message.replyToSelection"), onSelect: reply(menu.selection) }]), { title: t("hud.message.reply"), onSelect: reply(body) }]} />}
+      {menu && <HubMenu anchor={menu} label={t("hud.message.reply")} onClose={() => setMenu(undefined)} items={[{ title: t("hud.message.reply"), onSelect: () => reply() }]} />}
     </article>
   );
 });

@@ -70,7 +70,14 @@ function lexOrNull(text: string): TokensList | Token[] | null {
   }
 }
 
+/** Draws a link where the text is a document of its own (`src/reading/`). */
+export type DrawLink = (href: string, label: ComponentChildren, key: number) => ComponentChildren;
+
+/** One line or paragraph of the Mac's Markdown, for a reader that lays the blocks out by itself. */
+export const inlineMarkdown = (text: string, link: DrawLink): ComponentChildren[] => renderInline(lexLine(text), { breaks: true, link });
+
 interface RenderContext {
+  link?: DrawLink;
   onOpenExternal?: (url: string) => void;
   onOpenFile?: (path: string) => void;
   /** A line break inside a paragraph shows as one, instead of as the space CommonMark makes of it. */
@@ -274,6 +281,7 @@ function renderInlineToken(token: Token, context: RenderContext, key: number): C
 
 function renderLink(link: Tokens.Link, context: RenderContext, key: number): ComponentChildren {
   const label = isBareLink(link) ? withoutJoiners(link.text) : link.tokens && link.tokens.length > 0 ? renderInline(link.tokens, context) : link.text || link.href;
+  if (context.link) return context.link(withoutJoiners(link.href), label, key);
   const target = classifyLink(withoutJoiners(link.href));
   if (target.kind === "external") {
     return (

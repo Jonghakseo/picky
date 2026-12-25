@@ -1,4 +1,3 @@
-import "@ui/hub/conversation/reading.css";
 import "@ui/hub/inbox/inbox.css";
 import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";

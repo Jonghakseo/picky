@@ -4,7 +4,6 @@ import type { JSX } from "preact";
 import "../../src/hub/calendar/calendar.css";
 import "../../src/hub/guides/guides.css";
 import "../../src/hub/dashboard/dashboard.css";
-import "../../src/hub/conversation/reading.css";
 import "../../src/hub/conversation/conversation.css";
 import "../../src/hub/inbox/inbox.css";
 import { CalendarPage } from "../../src/hub/calendar/CalendarPage";

@@ -11,7 +11,7 @@ import { HubMenu, useContextMenu } from "../components/menu";
 import { HubPopover } from "../components/popover";
 import { HubInlineStatus } from "../components/states";
 import { HubSwitch } from "../components/toggles";
-import { Reading } from "../conversation/Reading";
+import { Reading } from "../markdown/Reading";
 import { latestArrived, metadata, openTitle, scheduledTime, sizeText, sourceIcon, stateAction, topicTime } from "./presentation";
 import { ReminderMenu } from "./ReminderMenu";
 
@@ -168,7 +168,7 @@ export function ItemDetail({ item, topic, content, source, now, recipient, canOp
       <div class="hin-body" tabIndex={-1}>
         {content ? (
           <>
-            <Reading text={content.body} onOpenLink={actions.openLink} />
+            <Reading class="hin-reading" text={content.body} onOpenLink={actions.openLink} />
             {item.source.kind === "meeting" && !canOpenSource && <p class="hc-hint">{t("hub.inbox.meeting.noNewBriefing")}</p>}
             {content.attachments.length > 0 && <div class="hin-files">{content.attachments.map((file) => <Attachment key={file.path} file={file} onOpen={actions.openAttachment} />)}</div>}
           </>

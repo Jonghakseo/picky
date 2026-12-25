@@ -1,12 +1,12 @@
 /**
  * A message as a report, in the side panel or as the tabs of a Pickle's report window
- * (Picky/HUD/Artifacts/PickyReportViewer.swift, PickyReportWindowComponents.swift). The text is the room's Markdown; search, outline
+ * (Picky/HUD/Artifacts/PickyReportViewer.swift, PickyReportWindowComponents.swift). The text is a reading document (src/reading/); search, outline
  * and the reading place work on the blocks it drew, so they follow whatever it draws.
  */
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../icon/Icon";
-import { Markdown } from "../../room/markdown/Markdown";
+import { ReadingDocument } from "../../reading/ReadingDocument";
 import { t } from "../copy";
 import { matchingBlocks, OUTLINE_PUSHED_FROM, outlineOf, sameBlock, sectionSummary, stepMatch, tabTitle, zoomed, type OutlineEntry, type ReportBlock, type ReportDocument } from "../model/report";
 import { panelStyle } from "../pending-tokens";
@@ -98,7 +98,7 @@ const NOWHERE = { current: null };
 
 /** A list's items are blocks of their own, as on the Mac. */
 const BLOCKS = ":scope > :not(ul, ol), :scope > :is(ul, ol) > li";
-const blockNodes = (body: HTMLElement | null): HTMLElement[] => [...(body?.querySelector(".md")?.querySelectorAll<HTMLElement>(BLOCKS) ?? [])];
+const blockNodes = (body: HTMLElement | null): HTMLElement[] => [...(body?.querySelector(".rd")?.querySelectorAll<HTMLElement>(BLOCKS) ?? [])];
 const blockOf = (node: HTMLElement): ReportBlock => ({ text: node.textContent ?? "", ...(/^H[1-3]$/.test(node.tagName) ? { level: Number(node.tagName[1]) } : {}) });
 
 function ReportViewer({ document: report, preferences, onPreferences, actions, onRevealFile, onOpenPath, onClose, isWindow = false, chrome }: ViewerProps & { onClose(): void; isWindow?: boolean; chrome: (tools: JSX.Element, outline: OutlineEntry[]) => JSX.Element }): JSX.Element {
@@ -132,7 +132,7 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
     setActive((headings.at(-1) ?? outline[0])?.block);
   };
 
-  // The renderer and the diagrams arrive after the first drawing, so blocks are read from what is drawn, whenever it changes.
+  // The diagrams arrive after the first drawing, so blocks are read from what is drawn, whenever it changes.
   useLayoutEffect(() => {
     const read = (): void => setBlocks((held) => {
       const next = blockNodes(body.current).map(blockOf);
@@ -237,7 +237,7 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
         ) : null}
         <div ref={scroller} class="pn-scroll pn-report-scroll" tabIndex={0} onScroll={track}>
           <div ref={body} class="pn-report-text">
-            {report.markdown.trim() === "" ? <p class="pn-report-empty">{t("hud.report.empty")}</p> : <Markdown class="md md--report" text={report.markdown} onOpenExternal={actions.openUrl} onOpenFile={onOpenPath} />}
+            {report.markdown.trim() === "" ? <p class="pn-report-empty">{t("hud.report.empty")}</p> : <ReadingDocument preset="report" text={report.markdown} onOpenLink={actions.openUrl} onOpenFile={onOpenPath} />}
           </div>
         </div>
       </div>

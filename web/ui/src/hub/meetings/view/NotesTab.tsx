@@ -8,13 +8,15 @@ import { HubFramedField } from "../../components/fields";
 import { HubInlineStatus } from "../../components/states";
 import { HubSwitch } from "../../components/toggles";
 import { TICK_MS } from "../constants";
+import { Reading } from "../../markdown/Reading";
+import { readingBlocks } from "../../../reading/ReadingDocument";
 import { useMeetings, useSelected } from "../context";
 import { banner, isCapturing, isWorking, recordControl, retryStep } from "../model/detail";
 import { briefingLine, canOpenBriefing, canPrepareBriefing } from "../model/list";
 import { isVirtual, virtualBanner } from "../model/virtual";
 import { ActionItems } from "./ActionItems";
 import { Documents } from "./Documents";
-import { Label, Reading, useNow } from "./parts";
+import { Label, useNow } from "./parts";
 
 /** The notes are written again because a speaker got a name. */
 export const RewritingLine = (): JSX.Element => <p class="hm-working" role="status"><Spinner size={14} />{t("hub.meetings.speaker.rewriting")}</p>;
@@ -100,11 +102,8 @@ function Notes(): JSX.Element | null {
   const feedback = isVirtual(meeting) ? notes.feedback?.trim() : undefined;
   return (
     <>
-      <div class="hm-notes hb-selectable">
-        <Reading text={notes.summary} onOpenLink={actions.openLink} />
-        {notes.decisions.length > 0 && <><Label text={t("hub.meetings.decisions")} /><ul class="hm-decisions">{notes.decisions.map((decision, index) => <li key={index}>{decision}</li>)}</ul></>}
-      </div>
-      {feedback && <div class="hm-notes hb-selectable"><Label text={t("hub.meetings.virtual.feedback")} /><Reading text={feedback} onOpenLink={actions.openLink} /></div>}
+      <Reading class="hm-notes" text={[...readingBlocks(notes.summary), ...(notes.decisions.length > 0 ? [{ kind: "label" as const, text: t("hub.meetings.decisions") }] : []), ...notes.decisions.map((text) => ({ kind: "bullet" as const, text }))]} onOpenLink={actions.openLink} />
+      {feedback && <div class="hm-notes"><Label text={t("hub.meetings.virtual.feedback")} /><Reading text={feedback} onOpenLink={actions.openLink} /></div>}
     </>
   );
 }

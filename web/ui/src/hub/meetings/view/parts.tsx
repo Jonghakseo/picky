@@ -2,7 +2,6 @@
 import type { ComponentChildren, JSX, Ref } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon, type SymbolName } from "../../../icon/Icon";
-import { Markdown } from "../../../room/markdown/Markdown";
 import { onRadioGroupKeyDown } from "../../../use-dialog";
 import { classes } from "../../components/environment";
 import { HubTextArea, isComposingKey } from "../../components/fields";
@@ -32,11 +31,6 @@ export function useCopied(): [isCopied: boolean, mark: () => void] {
     return () => clearTimeout(timer);
   }, [copies]);
   return [isCopied, () => setCopies((count) => count + 1)];
-}
-
-/** Written text (notes, feedback, a report) as Markdown with tables and links. Selecting crosses its blocks. */
-export function Reading({ text, onOpenLink }: { text: string; onOpenLink: (url: string) => void }): JSX.Element {
-  return <Markdown class="hm-reading hb-selectable" text={text} onOpenExternal={onOpenLink} />;
 }
 
 export function Marked({ text, query }: { text: string; query: string }): JSX.Element {

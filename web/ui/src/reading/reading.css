@@ -1,0 +1,83 @@
+/* A document to read (ReadingDocument.tsx). The sizes come from styles.ts as `--rd-*`; the colors are PickyReadingStyle's. */
+
+.rd {
+  --rd-scale: var(--hud-font-scale, 1);
+  --rd-size: var(--rd-body);
+  max-width: 100%;
+  font-family: var(--hud-font-family);
+  font-weight: var(--rd-weight);
+  font-synthesis-weight: none;
+  color: var(--rd-text);
+  text-align: start;
+  /* Korean breaks between words, and a word wider than the line anywhere. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.rd, .rd * { user-select: text; }
+.rd-hubReading, .rd-taskDetails { --rd-text: var(--picky-hub-color-text-body); --rd-emphasis: var(--picky-hub-color-text-primary); --rd-bullet: var(--picky-hub-color-text-secondary); --rd-inline-code: var(--picky-hub-color-code-text); --rd-link: var(--picky-hub-color-link); --rd-heading: var(--picky-hub-color-text-primary); --rd-label-color: var(--picky-hub-color-text-tertiary); --rd-code-fill: var(--picky-hub-color-nav-highlight); --rd-code-border: var(--picky-hub-color-border); --rd-code-text: var(--picky-hub-color-code-text); --rd-table-border: var(--picky-hub-color-border-soft); --rd-header-fill: var(--picky-hub-color-nav-highlight); --rd-header-text: var(--picky-hub-color-text-primary); }
+.rd-taskDetails { --rd-text: var(--picky-hub-color-text-secondary); --rd-emphasis: var(--picky-hub-color-text-secondary); --rd-bullet: var(--picky-hub-color-text-tertiary); --rd-inline-code: inherit; }
+.rd-compact, .rd-report { --rd-text: var(--ds-color-text-body); --rd-emphasis: var(--ds-color-text-primary); --rd-bullet: var(--ds-color-text-secondary); --rd-inline-code: var(--ds-color-code-text); --rd-link: var(--ds-color-link); --rd-heading: var(--ds-color-text-primary); --rd-label-color: var(--ds-color-text-tertiary); --rd-code-fill: var(--ds-color-code-block-background); --rd-code-border: var(--ds-color-code-block-border); --rd-code-text: var(--ds-color-code-block-text); --rd-table-border: var(--ds-color-border-subtle); --rd-header-fill: var(--ds-color-surface2); --rd-header-text: var(--ds-color-text-primary); }
+
+.rd :is(p, h1, h2, h3, h4, h5, h6, ul, li, pre, blockquote, table) { margin: 0; padding: 0; }
+/* `--rd-line` is the font's own line on a Mac (NSLayoutManager.defaultLineHeight). A Mac puts what a line has more all above or all below
+   its letters, a browser half on each side: `top` moves the words to where they are there. */
+.rd :is(p, h1, h2, h3, h4, h5, h6, li) {
+  --rd-font: calc(var(--rd-size) * var(--rd-scale));
+  --rd-line: calc(round(calc(var(--rd-font) * 0.9668), 1px) + round(calc(var(--rd-font) * 0.21094), 1px));
+  position: relative;
+  top: calc(var(--rd-line) * (var(--rd-multiple) - 1) / 2 - var(--rd-extra) * var(--rd-scale) / 2);
+  font-size: var(--rd-font);
+  line-height: calc(var(--rd-line) * var(--rd-multiple) + var(--rd-extra) * var(--rd-scale));
+}
+.rd :is(h1, h2, h3, h4, h5, h6) { color: var(--rd-heading); }
+.rd .rd-rounded { font-family: var(--hud-font-family-rounded); }
+.rd .rd-label { --rd-size: var(--rd-label); font-weight: 600; color: var(--rd-label-color); }
+.rd .rd-lines > p + p { margin-top: calc(var(--rd-line-gap) * var(--rd-scale)); }
+.rd .rd-lines > p { white-space: pre-wrap; }
+.rd .rd-mono > p { font-family: var(--hud-font-family-mono); font-weight: 400; }
+.rd ul { list-style: none; }
+.rd li { padding-left: calc(var(--rd-indent) * var(--rd-scale)); }
+.rd li::before { content: "\2022"; position: absolute; left: 0; font-weight: 600; color: var(--rd-bullet); }
+
+.rd strong { font-weight: 700; color: var(--rd-emphasis); }
+.rd-report :is(h2, h3, h4, h5, h6) strong { font-weight: 600; }
+.rd em { font-style: italic; }
+.rd code { font-family: var(--hud-font-family-mono); font-weight: 400; font-size: calc(1em * 12 / 13); color: var(--rd-inline-code); }
+.rd a { color: var(--rd-link); text-decoration: none; cursor: pointer; }
+.rd a :is(strong, code) { color: inherit; }
+
+.rd pre {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: calc(var(--rd-code-padding) * var(--rd-scale));
+  border: 0.8px solid var(--rd-code-border);
+  background: var(--rd-code-fill);
+  font: 400 calc(var(--rd-code) * var(--rd-scale)) var(--hud-font-family-mono);
+  line-height: calc(1.18em + 2px * var(--rd-scale));
+  white-space: pre-wrap;
+  color: var(--rd-code-text);
+}
+.rd-report pre { border-width: 1px; }
+
+.rd table { max-width: 100%; border-collapse: collapse; table-layout: fixed; }
+.rd :is(th, td) { padding: calc(var(--rd-cell-y) * var(--rd-scale)) calc(var(--rd-cell-x) * var(--rd-scale)); border: 0.5px solid var(--rd-table-border); font-size: calc(var(--rd-table) * var(--rd-scale)); font-weight: 400; line-height: 1.2; text-align: start; vertical-align: top; }
+.rd th { font-weight: 600; background: var(--rd-header-fill); color: var(--rd-header-text); }
+.rd-report :is(th, td) { line-height: calc(1.2em + 4px * var(--rd-scale)); }
+.rd-report th { background: color-mix(in srgb, var(--ds-color-surface3) 72%, transparent); }
+.rd-report tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--ds-color-surface2) 45%, transparent); }
+.rd-report tbody tr:nth-child(even) { background: color-mix(in srgb, var(--ds-color-surface2) 18%, transparent); }
+
+.rd blockquote { padding-left: calc(12px * var(--rd-scale)); border-left: 3px solid var(--ds-color-border-strong); }
+.rd blockquote > p { color: var(--ds-color-text-secondary); }
+
+/* A report's words keep to a column. A diagram may be wider: both then start at its left, and the whole stands in the middle. */
+.rd-report { --rd-column: calc(720px * var(--rd-scale)); width: fit-content; min-width: min(100%, var(--rd-column)); margin: 0 auto; }
+.rd-report > :not(table) { max-width: var(--rd-column); }
+.rd-report > .rd-diagram { --hud-font-scale: var(--rd-scale); max-width: 100%; }
+.rd .rd-diagram .md-mermaid { margin: 0; }
+
+/* Its menu, where the window has none of its own (text-menu.tsx) */
+.rd-menu { position: fixed; inset: auto; box-sizing: border-box; min-width: 140px; max-width: calc(100vw - 16px); margin: 0; padding: 4px; border: 1px solid var(--ds-color-border-subtle); border-radius: 8px; background: var(--ds-color-surface1); box-shadow: var(--picky-hud-shadow-floating-panel); font: 400 calc(12px * var(--hud-font-scale, 1)) var(--hud-font-family); color: var(--ds-color-text-primary); }
+.rd-menu button { display: block; box-sizing: border-box; width: 100%; margin: 0; padding: 5px 8px; border: 0; border-radius: 4px; background: none; font: inherit; color: inherit; text-align: start; outline: none; }
+.rd-menu button:focus { background: var(--ds-color-accent); color: #fff; }
+.rd-menu hr { height: 1px; margin: 4px 8px; border: 0; background: var(--ds-color-border-subtle); }

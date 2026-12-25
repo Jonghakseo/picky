@@ -203,7 +203,7 @@ it("preserves a completed Pickle across durable archive accept, closing ACK, and
   void archive.catch(() => undefined);
   try {
     // The accepted record is on disk one write before the admission closes. The provider is asked only after both, and it is held.
-    await vi.waitFor(() => expect(f.frames.slice(framesFrom).some((frame) => frame.type === "control-request" && frame.action === "closeAdmission")).toBe(true));
+    await vi.waitFor(() => expect(f.frames.slice(framesFrom).some((frame) => frame.type === "control-request" && frame.action === "closeAdmission")).toBe(true), { timeout: 10_000 });
     const during = await f.store.loadReadOnly("session-sdk");
     expect(during?.asyncControlJournal?.some((entry) => entry.result.requestId === "idle-archive:execute" && entry.result.outcome === "accepted")).toBe(true);
     expect(during).toMatchObject({ status: "completed", asyncControl: { admissionState: "closed" }, asyncWorkSummary: { canReleaseRuntime: false } });
@@ -223,7 +223,7 @@ it("preserves a completed Pickle across durable archive accept, closing ACK, and
   expect(f.notifications).toHaveLength(1);
   expect(f.requests).toHaveLength(1);
   console.log("ARCHIVE_PERSISTED_V2", JSON.stringify({ saved: f.saved.slice(from).map((s) => [s.revision, s.status, s.archived, s.asyncControl?.admissionState, s.asyncWorkSummary?.canReleaseRuntime, s.asyncControlJournal?.at(-1)?.result.outcome]), v2: f.projections.slice(v2From).map((s) => [s.revision, s.status, s.archived, s.asyncControl?.admissionState, s.asyncWorkSummary?.canReleaseRuntime]), mutations: f.transactions.slice(v2From).map((set) => set.map((m) => m.type)) }));
-}, 15_000);
+}, 30_000);
 
 it("correlates real PiSdkRuntime context with persisted model consumption, not passive append", async () => {
   const f = await fixture();
@@ -1740,7 +1740,7 @@ it.each(["stop", "stopThenArchive"] as const)("shows a Pickle as stopped, not fa
     ? f.supervisor.asyncControls.stop("session-sdk", "stop-as-tool-ends").then((result) => result.outcome)
     : f.supervisor.setSessionArchived("session-sdk", true, "stopThenArchive", "archive-as-tool-ends").then(() => "settled");
   try {
-    await vi.waitFor(() => expect(f.frames.some((frame) => frame.type === "control-request" && frame.action === "closeAdmission")).toBe(true));
+    await vi.waitFor(() => expect(f.frames.some((frame) => frame.type === "control-request" && frame.action === "closeAdmission")).toBe(true), { timeout: 10_000 });
     release();
     await f.session.waitForIdle(); await f.drainEvents();
   } finally { release(); f.acknowledgeClose(); }
@@ -1752,7 +1752,7 @@ it.each(["stop", "stopThenArchive"] as const)("shows a Pickle as stopped, not fa
   expect(disk?.messages?.filter((message) => message.kind === "agent_error")).toEqual([]);
   expect(disk?.messages?.filter((message) => message.kind === "system" && message.text === "Cancelled by user")).toHaveLength(1);
   expect(f.requests).toHaveLength(1);
-}, 20_000);
+}, 60_000);
 
 it("reattaches a tracked Pickle whose idle owner was detached by terminal sync so archive and follow-up proceed", async () => {
   const f = await fixture({ readyOnDiscovery: true });

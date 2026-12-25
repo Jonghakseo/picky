@@ -924,91 +924,91 @@
 {"id": "P05-209", "verdict": "partial", "inProduct": true, "missing": "only at the start of the draft, only the word up to the caret, a space ends it"}
 {"id": "P05-210", "verdict": "partial", "inProduct": true, "missing": "an exact name first, letters in order, ties in list order, at most 20 (no test anywhere), and the cap of 4 rows: the list has exactly four, so :177 holds without it"}
 {"id": "P05-211", "verdict": "partial", "inProduct": true, "missing": "Down from the last to the first: it is pressed at :181 and nothing is read"}
-{"id": "P06-001", "verdict": "partial", "inProduct": true, "missing": "the clicks on chip, branch label and header icon; the existing window coming to the front (windows/shell/src/app-windows.ts:105-122 has no test)"}
+{"id": "P06-001", "verdict": "proves", "inProduct": true}
 {"id": "P06-002", "verdict": "proves", "inProduct": true}
-{"id": "P06-003", "verdict": "partial", "inProduct": true, "missing": "a repository without a base (supportsBranchScope false) goes to the file tree"}
-{"id": "P06-004", "verdict": "partial", "inProduct": true, "missing": "a range outside Git; that a window opened with ?show=branch and no base shows uncommitted changes"}
-{"id": "P06-005", "verdict": "wrong-layer", "inProduct": true, "missing": "one follow-up is delivered; queued behind a running response, started at once otherwise; the status is read when sending"}
+{"id": "P06-003", "verdict": "proves", "inProduct": true}
+{"id": "P06-004", "verdict": "proves", "inProduct": true}
+{"id": "P06-005", "verdict": "proves", "inProduct": true}
 {"id": "P06-006", "verdict": "proves", "inProduct": true}
 {"id": "P06-007", "verdict": "proves", "inProduct": true}
-{"id": "P06-008", "verdict": "partial", "inProduct": true, "missing": "that the Files viewer and new comments use that version"}
+{"id": "P06-008", "verdict": "proves", "inProduct": true}
 {"id": "P06-009", "verdict": "proves", "inProduct": true}
 {"id": "P06-010", "verdict": "proves", "inProduct": true}
 {"id": "P06-011", "verdict": "proves", "inProduct": true}
-{"id": "P06-012", "verdict": "partial", "inProduct": true, "missing": "the sidebar shows the same order (it calls the same buildTree, components/Sidebar.tsx:63)"}
+{"id": "P06-012", "verdict": "proves", "inProduct": true}
 {"id": "P06-013", "verdict": "proves", "inProduct": true}
-{"id": "P06-014", "verdict": "partial", "inProduct": true, "missing": "numbers by walking the markers"}
+{"id": "P06-014", "verdict": "proves", "inProduct": true}
 {"id": "P06-015", "verdict": "proves", "inProduct": true}
-{"id": "P06-016", "verdict": "partial", "inProduct": true, "missing": "a line missing inside a frame (only an empty frame fails, :301); comments and the draft in the snapshot"}
-{"id": "P06-017", "verdict": "partial", "inProduct": true, "missing": "commits, commit hashes, branches, working tree summary, file list, file; that the client runs no git"}
-{"id": "P06-018", "verdict": "does-not-prove", "inProduct": true, "missing": "parts joined in order; the sha256 on the last part; one parsed document"}
-{"id": "P06-019", "verdict": "partial", "inProduct": true, "missing": "the review window's own questions carry root and facts (web/desktop/src/review/reads.ts:167-172; controller.test.ts records the queries but never reads `repository`)"}
-{"id": "P06-020", "verdict": "partial", "inProduct": true, "missing": "\"Picky didn't answer...\" after the limit; probe, branches and commit hashes are not in the list"}
+{"id": "P06-016", "verdict": "proves", "inProduct": true}
+{"id": "P06-017", "verdict": "proves", "inProduct": true}
+{"id": "P06-018", "verdict": "proves", "inProduct": true}
+{"id": "P06-019", "verdict": "proves", "inProduct": true}
+{"id": "P06-020", "verdict": "proves", "inProduct": true}
 {"id": "P06-021", "verdict": "proves", "inProduct": true}
-{"id": "P06-022", "verdict": "partial", "inProduct": true, "missing": "that the view is empty (the listing is not read for this case)"}
-{"id": "P06-023", "verdict": "partial", "inProduct": true, "missing": "the sentences for not a repository, no base branch and a git failure"}
+{"id": "P06-022", "verdict": "proves", "inProduct": true}
+{"id": "P06-023", "verdict": "proves", "inProduct": true}
 {"id": "P06-024", "verdict": "proves", "inProduct": true}
-{"id": "P06-025", "verdict": "partial", "inProduct": true, "missing": "the blank second line of the timeline row and the sentence \"Couldn't read this file\" on screen"}
+{"id": "P06-025", "verdict": "partial", "inProduct": true, "missing": "'or nothing without changes' after a failed listing: both cited tests have changed files (small; the clause came with this pass)"}
 {"id": "P06-026", "verdict": "proves", "inProduct": true}
-{"id": "P06-027", "verdict": "partial", "inProduct": true, "missing": "a newer answer of a kind replaces the older one; without a fingerprint the full answer is read and compared (reads.ts:121)"}
+{"id": "P06-027", "verdict": "proves", "inProduct": true}
 {"id": "P06-028", "verdict": "proves", "inProduct": true}
-{"id": "P06-029", "verdict": "partial", "inProduct": true, "missing": "closing the window calls it (controller.ts:689-694, reads.ts:134)"}
+{"id": "P06-029", "verdict": "proves", "inProduct": true}
 {"id": "P06-030", "verdict": "proves", "inProduct": true}
 {"id": "P06-031", "verdict": "proves", "inProduct": true}
-{"id": "P06-032", "verdict": "partial", "inProduct": true, "missing": "the sentence on screen, and that the page calls unreachable() without a connection (main.tsx:64-68)"}
-{"id": "P06-033", "verdict": "partial", "inProduct": true, "missing": "hunks, lines and comments in the stream; the gap is 12"}
+{"id": "P06-032", "verdict": "proves", "inProduct": true}
+{"id": "P06-033", "verdict": "proves", "inProduct": true}
 {"id": "P06-034", "verdict": "proves", "inProduct": true}
-{"id": "P06-035", "verdict": "partial", "inProduct": true, "missing": "Viewed, document button and Code/Preview work while the header is stuck"}
-{"id": "P06-036", "verdict": "partial", "inProduct": true, "missing": "old number on a removed line and both on an unchanged one; right alignment; width of five digits plus 8"}
-{"id": "P06-037", "verdict": "partial", "inProduct": true, "missing": "the red of removed rows, none on unchanged rows, across the full width"}
-{"id": "P06-038", "verdict": "partial", "inProduct": true, "missing": "one number column per half, divider of 1 pt in the middle, shaded empty cells"}
-{"id": "P06-039", "verdict": "wrong-layer", "inProduct": true, "missing": "the stronger tint on screen, in unified and in split (no check reads .rv-changed or its color)"}
+{"id": "P06-035", "verdict": "proves", "inProduct": true}
+{"id": "P06-036", "verdict": "proves", "inProduct": true}
+{"id": "P06-037", "verdict": "proves", "inProduct": true}
+{"id": "P06-038", "verdict": "proves", "inProduct": true}
+{"id": "P06-039", "verdict": "proves", "inProduct": true}
 {"id": "P06-040", "verdict": "proves", "inProduct": true}
 {"id": "P06-041", "verdict": "proves", "inProduct": true}
-{"id": "P06-042", "verdict": "partial", "inProduct": true, "missing": "only the visible rows of that hunk are drawn again"}
-{"id": "P06-043", "verdict": "does-not-prove", "inProduct": true, "missing": "the ellipsis mark, the whole @@ header, tertiary text, the control surface (no check reads .rv-ellipsis or .rv-hunk-header)"}
-{"id": "P06-044", "verdict": "partial", "inProduct": true, "missing": "the Expand button; the reason for a large file (\"Large diff collapsed\")"}
-{"id": "P06-045", "verdict": "partial", "inProduct": true, "missing": "package-lock.json, bun.lockb, Cargo.lock, Podfile.lock, Gemfile.lock, composer.lock, poetry.lock, Package.resolved, .min.js (the code's list equals Swift's, policies.ts:19-23)"}
-{"id": "P06-046", "verdict": "partial", "inProduct": true, "missing": "the header shows it as collapsed; no Expand"}
+{"id": "P06-042", "verdict": "proves", "inProduct": true}
+{"id": "P06-043", "verdict": "proves", "inProduct": true}
+{"id": "P06-044", "verdict": "proves", "inProduct": true}
+{"id": "P06-045", "verdict": "proves", "inProduct": true}
+{"id": "P06-046", "verdict": "proves", "inProduct": true}
 {"id": "P06-047", "verdict": "proves", "inProduct": true}
 {"id": "P06-048", "verdict": "proves", "inProduct": true}
-{"id": "P06-049", "verdict": "partial", "inProduct": true, "missing": "a language switch and a theme change with the reading position"}
+{"id": "P06-049", "verdict": "proves", "inProduct": true}
 {"id": "P06-050", "verdict": "proves", "inProduct": true}
-{"id": "P06-051", "verdict": "does-not-prove", "inProduct": true, "missing": "the order of the parts, the Generated tag, comment count, counts, switch, open button, Viewed at the right edge"}
-{"id": "P06-052", "verdict": "does-not-prove", "inProduct": true, "missing": "the four symbols and the four colors in the header"}
-{"id": "P06-053", "verdict": "partial", "inProduct": true, "missing": "semibold monospace; the arrow in the drawn title"}
-{"id": "P06-054", "verdict": "partial", "inProduct": true, "missing": "a second click unfolds; a click on a control does not fold"}
-{"id": "P06-055", "verdict": "partial", "inProduct": true, "missing": "green box with a check, dimmed path, progress on screen"}
+{"id": "P06-051", "verdict": "proves", "inProduct": true}
+{"id": "P06-052", "verdict": "proves", "inProduct": true}
+{"id": "P06-053", "verdict": "proves", "inProduct": true}
+{"id": "P06-054", "verdict": "proves", "inProduct": true}
+{"id": "P06-055", "verdict": "proves", "inProduct": true}
 {"id": "P06-056", "verdict": "proves", "inProduct": true}
-{"id": "P06-057", "verdict": "partial", "inProduct": true, "missing": "no button for binary and deleted files"}
-{"id": "P06-058", "verdict": "partial", "inProduct": true, "missing": "binary and unreadable Markdown files"}
+{"id": "P06-057", "verdict": "proves", "inProduct": true}
+{"id": "P06-058", "verdict": "proves", "inProduct": true}
 {"id": "P06-059", "verdict": "proves", "inProduct": true}
-{"id": "P06-060", "verdict": "does-not-prove", "inProduct": true, "missing": "the right click on a header (cells.tsx:53), its entries, the separator"}
-{"id": "P06-061", "verdict": "partial", "inProduct": true, "missing": "the expanded value; the action between Code and Preview"}
-{"id": "P06-062", "verdict": "partial", "inProduct": true, "missing": "the row on screen reads \"N hidden lines\" followed by the section text"}
+{"id": "P06-060", "verdict": "proves", "inProduct": true}
+{"id": "P06-061", "verdict": "proves", "inProduct": true}
+{"id": "P06-062", "verdict": "proves", "inProduct": true}
 {"id": "P06-063", "verdict": "proves", "inProduct": true}
-{"id": "P06-064", "verdict": "partial", "inProduct": true, "missing": "revealed lines can be selected, found, commented and colored"}
+{"id": "P06-064", "verdict": "proves", "inProduct": true}
 {"id": "P06-065", "verdict": "proves", "inProduct": true}
 {"id": "P06-066", "verdict": "proves", "inProduct": true}
-{"id": "P06-067", "verdict": "partial", "inProduct": true, "missing": "a last hunk with one or two unchanged lines at its end offers nothing: the only counterexample ends with an added line, so \"at least 1\" would pass"}
+{"id": "P06-067", "verdict": "proves", "inProduct": true}
 {"id": "P06-068", "verdict": "proves", "inProduct": true}
-{"id": "P06-069", "verdict": "partial", "inProduct": true, "missing": "the line that says it shows the whole file and where comments go; the code lines are gone"}
-{"id": "P06-070", "verdict": "wrong-layer", "inProduct": true, "missing": "spinner, \"Loading preview...\" and \"Couldn't show a preview...\" on screen"}
+{"id": "P06-069", "verdict": "proves", "inProduct": true}
+{"id": "P06-070", "verdict": "proves", "inProduct": true}
 {"id": "P06-071", "verdict": "proves", "inProduct": true}
-{"id": "P06-072", "verdict": "partial", "inProduct": true, "missing": "round and blue; it replaces the marker; only the half under the pointer in split"}
-{"id": "P06-073", "verdict": "partial", "inProduct": true, "missing": "a drag that runs into another file keeps to the first one"}
-{"id": "P06-074", "verdict": "partial", "inProduct": true, "missing": "a drag in split layout passes the half it began in (selection-controller.ts:158-169): no check drags a gutter in split layout"}
+{"id": "P06-072", "verdict": "proves", "inProduct": true}
+{"id": "P06-073", "verdict": "proves", "inProduct": true}
+{"id": "P06-074", "verdict": "proves", "inProduct": true}
 {"id": "P06-075", "verdict": "proves", "inProduct": true}
-{"id": "P06-076", "verdict": "partial", "inProduct": true, "missing": "ends when the diff or the layout changes"}
-{"id": "P06-077", "verdict": "partial", "inProduct": true, "missing": "the order of the layers, the dimmed selection, the sliver of half a character"}
-{"id": "P06-078", "verdict": "partial", "inProduct": true, "missing": "blue tint and the 3 pt bar; only the comment's half in split"}
+{"id": "P06-076", "verdict": "proves", "inProduct": true}
+{"id": "P06-077", "verdict": "proves", "inProduct": true}
+{"id": "P06-078", "verdict": "proves", "inProduct": true}
 {"id": "P06-079", "verdict": "proves", "inProduct": true}
 {"id": "P06-080", "verdict": "proves", "inProduct": true}
 {"id": "P06-081", "verdict": "proves", "inProduct": true}
-{"id": "P06-082", "verdict": "partial", "inProduct": true, "missing": "returning to an existing editor scrolls it fully into view"}
+{"id": "P06-082", "verdict": "proves", "inProduct": true}
 {"id": "P06-083", "verdict": "proves", "inProduct": true}
-{"id": "P06-084", "verdict": "partial", "inProduct": true, "missing": "Escape clears a selection"}
-{"id": "P06-085", "verdict": "partial", "inProduct": true, "missing": "it is sent with the comment"}
+{"id": "P06-084", "verdict": "proves", "inProduct": true}
+{"id": "P06-085", "verdict": "proves", "inProduct": true}
 {"id": "P06-086", "verdict": "proves", "inProduct": true}
 {"id": "P06-087", "verdict": "partial", "inProduct": true, "missing": "every line together; both halves in split; comments and the editor stay still"}
 {"id": "P06-088", "verdict": "partial", "inProduct": true, "missing": "the minimum of 80 characters (rows.ts:44): no test reads it"}
@@ -1099,80 +1099,80 @@
 {"id": "P06-173", "verdict": "partial", "inProduct": true, "missing": "an unsent comment alone is enough: canSend(1, \"\", idle) is not asked"}
 {"id": "P06-174", "verdict": "partial", "inProduct": true, "missing": "the sheet can show this text"}
 {"id": "P06-175", "verdict": "proves", "inProduct": true}
-{"id": "P07-001", "verdict": "partial", "inProduct": true, "missing": "one window per Pickle, reuse and bringing it to the front: they are in windows/shell/src/app-windows.ts showDocument/show (map by `review:<id>`, show, focus), which has no test"}
+{"id": "P07-001", "verdict": "proves", "inProduct": true}
 {"id": "P07-008", "verdict": "proves", "inProduct": true}
 {"id": "P07-010", "verdict": "proves", "inProduct": true}
-{"id": "P07-011", "verdict": "partial", "inProduct": true, "missing": "colors and find are dropped; scope stays (the reopen asks for the same scope, so losing it would pass); the overall comment back in the window (only read from the store); until Picky quits"}
-{"id": "P07-012", "verdict": "partial", "inProduct": true, "missing": "the Files viewer starts at the top; controller.test.ts:447 reads no scroll position"}
+{"id": "P07-011", "verdict": "partial", "inProduct": true, "missing": "that the window drops its colors: the new citation (syntax.test.ts:138) calls SyntaxService.clear(), which nothing in the product calls (service.ts:93, main.tsx:49). The colors go because each window is a new page, so nothing differs for a "}
+{"id": "P07-012", "verdict": "proves", "inProduct": true}
 {"id": "P07-013", "verdict": "proves", "inProduct": true}
-{"id": "P07-014", "verdict": "partial", "inProduct": true, "missing": "a quit: nothing cited or uncited closes the shell or client-core with typing pending"}
-{"id": "P07-015", "verdict": "partial", "inProduct": true, "missing": "light/dark; that the setting reaches the open window"}
+{"id": "P07-014", "verdict": "partial", "inProduct": true, "missing": "that a quit waits for the page: only on merge/next"}
+{"id": "P07-015", "verdict": "proves", "inProduct": true}
 {"id": "P07-017", "verdict": "proves", "inProduct": true}
-{"id": "P07-018", "verdict": "partial", "inProduct": true, "missing": "that the window reads and lands there; the tree at today's files after a commit was left open"}
+{"id": "P07-018", "verdict": "proves", "inProduct": true}
 {"id": "P07-019", "verdict": "proves", "inProduct": true}
-{"id": "P07-020", "verdict": "partial", "inProduct": true, "missing": "the late answer does not fill the cache: no pick is visited again after a late answer (the Mac's test aLateAutomaticOpenCannotMoveTheWindowOffANewerRequestOrFillItsCache does)"}
+{"id": "P07-020", "verdict": "proves", "inProduct": true}
 {"id": "P07-021", "verdict": "proves", "inProduct": true}
-{"id": "P07-022", "verdict": "partial", "inProduct": true, "missing": "the folder's files are shown; Changes offers Files"}
-{"id": "P07-023", "verdict": "partial", "inProduct": true, "missing": "that the reader sees the error"}
+{"id": "P07-022", "verdict": "proves", "inProduct": true}
+{"id": "P07-023", "verdict": "proves", "inProduct": true}
 {"id": "P07-024", "verdict": "proves", "inProduct": true}
-{"id": "P07-025", "verdict": "partial", "inProduct": true, "missing": "not a repository, no branch base, Could not load changes: ..."}
+{"id": "P07-025", "verdict": "proves", "inProduct": true}
 {"id": "P07-026", "verdict": "proves", "inProduct": true}
 {"id": "P07-027", "verdict": "proves", "inProduct": true}
 {"id": "P07-028", "verdict": "proves", "inProduct": true}
-{"id": "P07-029", "verdict": "partial", "inProduct": true, "missing": "the open file is read again; the empty-state button; scroll and selection on screen after a refresh"}
-{"id": "P07-030", "verdict": "partial", "inProduct": true, "missing": "stops when the window closes (release() is never followed by a tick)"}
-{"id": "P07-031", "verdict": "partial", "inProduct": true, "missing": "the check itself never reloads, and it stops until a refresh"}
+{"id": "P07-029", "verdict": "proves", "inProduct": true}
+{"id": "P07-030", "verdict": "proves", "inProduct": true}
+{"id": "P07-031", "verdict": "proves", "inProduct": true}
 {"id": "P07-032", "verdict": "proves", "inProduct": true}
-{"id": "P07-033", "verdict": "partial", "inProduct": true, "missing": "before loading: folder name, else the Pickle's title; one line; cut in the middle"}
-{"id": "P07-034", "verdict": "partial", "inProduct": true, "missing": "which sentence the toolbar shows in Changes and in Files; the full folder path outside Git; the uncommitted and full range sentences"}
+{"id": "P07-033", "verdict": "proves", "inProduct": true}
+{"id": "P07-034", "verdict": "proves", "inProduct": true}
 {"id": "P07-035", "verdict": "proves", "inProduct": true}
-{"id": "P07-036", "verdict": "partial", "inProduct": true, "missing": "Files comes back to its own place"}
-{"id": "P07-037", "verdict": "does-not-prove", "inProduct": true, "missing": "the first switch opens the file being read, else the diff's first file"}
-{"id": "P07-038", "verdict": "partial", "inProduct": true, "missing": "that the layout is Split (never read); the control only in Changes and only inside Git"}
-{"id": "P07-039", "verdict": "partial", "inProduct": true, "missing": "the toggle in Files; tooltip; On/Off for a screen reader"}
-{"id": "P07-040", "verdict": "partial", "inProduct": true, "missing": "accent color; the dot at the top right; the height of 28"}
-{"id": "P07-041", "verdict": "does-not-prove", "inProduct": true, "missing": "every clause"}
+{"id": "P07-036", "verdict": "proves", "inProduct": true}
+{"id": "P07-037", "verdict": "proves", "inProduct": true}
+{"id": "P07-038", "verdict": "proves", "inProduct": true}
+{"id": "P07-039", "verdict": "proves", "inProduct": true}
+{"id": "P07-040", "verdict": "proves", "inProduct": true}
+{"id": "P07-041", "verdict": "proves", "inProduct": true}
 {"id": "P07-042", "verdict": "proves", "inProduct": true}
 {"id": "P07-043", "verdict": "proves", "inProduct": true}
-{"id": "P07-044", "verdict": "partial", "inProduct": true, "missing": "fits its commits up to 45%; double-click fits again"}
-{"id": "P07-045", "verdict": "partial", "inProduct": true, "missing": "the lower divider; the spoken \"N points\" (aria-valuetext)"}
+{"id": "P07-044", "verdict": "proves", "inProduct": true}
+{"id": "P07-045", "verdict": "proves", "inProduct": true}
 {"id": "P07-046", "verdict": "proves", "inProduct": true}
-{"id": "P07-047", "verdict": "partial", "inProduct": true, "missing": "the ending \"Branched from <base>\"; without the uncommitted row on another branch (timeline.test.ts:45, not cited)"}
-{"id": "P07-048", "verdict": "partial", "inProduct": true, "missing": "that the history is listed when there is a base but nothing new (the rows of `nothingNew` are never read)"}
-{"id": "P07-049", "verdict": "partial", "inProduct": true, "missing": "the mark the reader sees: \"Older commits aren't shown\" (GitPanel.tsx rv-timeline-end)"}
+{"id": "P07-047", "verdict": "proves", "inProduct": true}
+{"id": "P07-048", "verdict": "proves", "inProduct": true}
+{"id": "P07-049", "verdict": "proves", "inProduct": true}
 {"id": "P07-050", "verdict": "proves", "inProduct": true}
 {"id": "P07-051", "verdict": "proves", "inProduct": true}
-{"id": "P07-052", "verdict": "wrong-layer", "inProduct": true, "missing": "that those rows are highlighted: no check reads data-picked or aria-selected of a timeline row in Changes"}
+{"id": "P07-052", "verdict": "proves", "inProduct": true}
 {"id": "P07-053", "verdict": "proves", "inProduct": true}
-{"id": "P07-054", "verdict": "partial", "inProduct": true, "missing": "the diff loads only after the rest; the highlight moves at once"}
-{"id": "P07-055", "verdict": "partial", "inProduct": true, "missing": "the wording for uncommitted alone and for \"N commits\"; screen reader text (the Mac has none either, see notes)"}
-{"id": "P07-056", "verdict": "partial", "inProduct": true, "missing": "the diff starts at its first file; \"Loading\" on screen"}
-{"id": "P07-057", "verdict": "partial", "inProduct": true, "missing": "its newest commit when it has none; its commits show without a checkout"}
+{"id": "P07-054", "verdict": "proves", "inProduct": true}
+{"id": "P07-055", "verdict": "proves", "inProduct": true}
+{"id": "P07-056", "verdict": "proves", "inProduct": true}
+{"id": "P07-057", "verdict": "proves", "inProduct": true}
 {"id": "P07-058", "verdict": "proves", "inProduct": true}
-{"id": "P07-059", "verdict": "partial", "inProduct": true, "missing": "files as of that row; the newest end returns to following the pick"}
+{"id": "P07-059", "verdict": "proves", "inProduct": true}
 {"id": "P07-060", "verdict": "proves", "inProduct": true}
 {"id": "P07-061", "verdict": "proves", "inProduct": true}
 {"id": "P07-062", "verdict": "proves", "inProduct": true}
 {"id": "P07-063", "verdict": "proves", "inProduct": true}
-{"id": "P07-064", "verdict": "partial", "inProduct": true, "missing": "this Pickle (only in search results); the words on screen (GitPanel.tsx detailText)"}
-{"id": "P07-065", "verdict": "partial", "inProduct": true, "missing": "that a pin is added at the end and an unpin removes it"}
-{"id": "P07-066", "verdict": "partial", "inProduct": true, "missing": "small spinner; centered"}
-{"id": "P07-067", "verdict": "partial", "inProduct": true, "missing": "warning icon; the reason can be selected; the button refreshes"}
-{"id": "P07-068", "verdict": "partial", "inProduct": true, "missing": "check icon"}
-{"id": "P07-069", "verdict": "partial", "inProduct": true, "missing": "sentences for branch and commit; the scope description; the Files button"}
-{"id": "P07-070", "verdict": "partial", "inProduct": true, "missing": "folder icon; the hint; the button leads to Files"}
-{"id": "P07-071", "verdict": "partial", "inProduct": true, "missing": "files already viewed start collapsed: state.test.ts:57 reads it on a path that was still in collapsedPaths, so the rule could be missing"}
-{"id": "P07-072", "verdict": "partial", "inProduct": true, "missing": "folding hides the lines; expanding"}
+{"id": "P07-064", "verdict": "proves", "inProduct": true}
+{"id": "P07-065", "verdict": "proves", "inProduct": true}
+{"id": "P07-066", "verdict": "proves", "inProduct": true}
+{"id": "P07-067", "verdict": "proves", "inProduct": true}
+{"id": "P07-068", "verdict": "proves", "inProduct": true}
+{"id": "P07-069", "verdict": "proves", "inProduct": true}
+{"id": "P07-070", "verdict": "proves", "inProduct": true}
+{"id": "P07-071", "verdict": "proves", "inProduct": true}
+{"id": "P07-072", "verdict": "proves", "inProduct": true}
 {"id": "P07-073", "verdict": "proves", "inProduct": true}
-{"id": "P07-074", "verdict": "partial", "inProduct": true, "missing": "status: no variant changes it, so a fingerprint without the status would pass"}
-{"id": "P07-075", "verdict": "partial", "inProduct": true, "missing": "expanding a collapsed file; Show in Changes"}
-{"id": "P07-076", "verdict": "partial", "inProduct": true, "missing": "which file is highlighted: the name is not read"}
+{"id": "P07-074", "verdict": "proves", "inProduct": true}
+{"id": "P07-075", "verdict": "proves", "inProduct": true}
+{"id": "P07-076", "verdict": "proves", "inProduct": true}
 {"id": "P07-077", "verdict": "proves", "inProduct": true}
-{"id": "P07-078", "verdict": "partial", "inProduct": true, "missing": "the dot in the product: the harness page sets hasNewChanges itself (page.tsx readNewSide), and controller.ts readNewSide has no test"}
+{"id": "P07-078", "verdict": "proves", "inProduct": true}
 {"id": "P07-079", "verdict": "proves", "inProduct": true}
-{"id": "P07-080", "verdict": "partial", "inProduct": true, "missing": "the lines are gone while it shows; what loading and unavailable look like; the read by the product's controller"}
-{"id": "P07-081", "verdict": "does-not-prove", "inProduct": true, "missing": "the sentence \"Choose a file on the left\"; no test in web/ names hud.review.file.noSelection"}
-{"id": "P07-082", "verdict": "partial", "inProduct": true, "missing": "an asked line (no caller on the Mac passes one, see notes)"}
+{"id": "P07-080", "verdict": "proves", "inProduct": true}
+{"id": "P07-081", "verdict": "proves", "inProduct": true}
+{"id": "P07-082", "verdict": "proves", "inProduct": true}
 {"id": "P07-083", "verdict": "partial", "inProduct": true, "missing": "another version shows Loading first"}
 {"id": "P07-084", "verdict": "proves", "inProduct": true}
 {"id": "P07-085", "verdict": "partial", "inProduct": true, "missing": "the icons; the sentences for 'not in this commit' and for an unreadable file"}
@@ -3275,7 +3275,6 @@
 {"id": "P19-043", "verdict": "partial", "inProduct": true, "missing": "that text is undone or redone: a synthetic event does nothing, and no text is read after it"}
 {"id": "P19-044", "verdict": "partial", "inProduct": true, "missing": "that anything is cut, copied, pasted or selected; the shell removes the menu (windows/shell/src/main.ts:45), so nothing else shows that the keys act"}
 {"id": "P19-045", "verdict": "partial", "inProduct": true, "missing": "the report, review and tool history windows"}
-{"id": "P19-046", "verdict": "partial", "inProduct": true, "missing": "app-check.ts:47-54 always sends code KeyW (line 23), so only the physical key is proven. `w` or `ㅈ` from another key is not, and is not built everywhere (Defect 4)."}
 {"id": "P19-047", "verdict": "partial", "inProduct": true, "missing": "the other windows"}
 {"id": "P19-048", "verdict": "partial", "inProduct": true, "missing": "a detached panel"}
 {"id": "P19-050", "verdict": "proves", "inProduct": true}
@@ -3878,7 +3877,6 @@
 {"id": "P22-122", "verdict": "wrong-layer", "inProduct": true, "missing": "what this client does: waits for the owner's saved title and until it shows it, 4 s and 3 s"}
 {"id": "P22-123", "verdict": "partial", "inProduct": true, "missing": "that it is saved as the user's name; that automatic naming leaves it alone afterwards"}
 {"id": "P22-124", "verdict": "partial", "inProduct": true, "missing": "without waking a sleeping Pickle (the scripted Host has no children); a steer"}
-{"id": "P22-125", "verdict": "partial", "inProduct": true, "missing": "while it is released: pickle-messages.test.ts:74-80 answers with a code that no Host sends"}
 {"id": "P22-126", "verdict": "proves", "inProduct": true}
 {"id": "P22-127", "verdict": "proves", "inProduct": true}
 {"id": "P22-128", "verdict": "partial", "inProduct": true, "missing": "the row above the input, its words and its button"}

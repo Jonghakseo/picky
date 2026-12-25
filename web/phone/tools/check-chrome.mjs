@@ -90,7 +90,10 @@ export async function openCheckTab() {
       socket.on("message", receive);
       return () => socket.off("message", receive);
     };
-    return { send, evaluate, close, listen };
+    const tab = { send, evaluate, close, listen };
+    // Asked for by the desktop pages' checks: which fonts drew the text (web/ui/tools/font-audit.mjs).
+    if (process.env.PICKY_FONT_AUDIT) return (await import("../../ui/tools/font-audit.mjs")).withFontAudit(tab, process.env.PICKY_FONT_AUDIT);
+    return tab;
   } catch (error) {
     await close();
     throw error;

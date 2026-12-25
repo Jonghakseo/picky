@@ -15,6 +15,12 @@ import type { DisplayInfo } from "./ports";
 
 export type OverlayDrawing = Omit<AgentAnnotation, "displayFrame">;
 
+/** Picky at work in an app, for the card beside the pointer. */
+export interface DeviceControlLine {
+  readonly app: string;
+  readonly label: string;
+}
+
 export interface OverlayPointer {
   readonly id: string;
   readonly at: Point;
@@ -41,6 +47,8 @@ export interface OverlayState {
   readonly pointer: OverlayPointer | null;
   /** The pill that stops the turn, and whether it may still close the reply. */
   readonly isTurnInFlight: boolean;
+  /** A device control run, whoever started it. The pill stands for it too, and stops it. */
+  readonly deviceControl: DeviceControlLine | null;
   readonly isReplyDismissed: boolean;
   /** Reply text is in the bubble while its sentences still arrive. */
   readonly isStreaming: boolean;
@@ -61,6 +69,7 @@ export interface OverlayExtras {
   readonly guide?: GuidePill;
   readonly hold?: DeviceHold;
   readonly effect?: MascotEffect;
+  readonly deviceControl?: DeviceControlLine;
   /** A drawing with what is known of its look by now. */
   readonly look?: (annotation: AgentAnnotation) => AgentAnnotation;
 }
@@ -76,7 +85,7 @@ function isOn(frame: Rect, display: Rect): boolean {
   return frame.x === display.x && frame.y === display.y && frame.width === display.width && frame.height === display.height;
 }
 
-export function overlayState(view: TurnView, pointer: PointerTarget | undefined, { frame }: DisplayInfo, isVisible: boolean, { guide, hold, effect, look = (annotation) => annotation }: OverlayExtras = {}): OverlayState {
+export function overlayState(view: TurnView, pointer: PointerTarget | undefined, { frame }: DisplayInfo, isVisible: boolean, { guide, hold, effect, deviceControl, look = (annotation) => annotation }: OverlayExtras = {}): OverlayState {
   const local = ({ x, y }: Point): Point => ({ x: x - frame.x, y: frame.y + frame.height - y });
   const localPath = (command: AnnotationPathCommand): AnnotationPathCommand =>
     command.type === "cubic" ? { type: "cubic", to: local(command.to), control1: local(command.control1), control2: local(command.control2) } : { type: command.type, to: local(command.to) };
@@ -100,7 +109,8 @@ export function overlayState(view: TurnView, pointer: PointerTarget | undefined,
     pointer: pointer && isOn(pointer.displayFrame, frame)
       ? { id: pointer.id, at: local(pointer.screenLocation), label: pointer.bubbleText, seconds: pointer.duration, returnsToCursor: pointer.returnsToCursor, parksAtTarget: pointer.parksAtTarget, ...(isHeldByDevice && hold.pace ? { pace: hold.pace } : {}) }
       : null,
-    isTurnInFlight,
+    isTurnInFlight: isTurnInFlight || deviceControl !== undefined,
+    deviceControl: deviceControl ?? null,
     isReplyDismissed,
     isStreaming: isProgressive(projection),
     isWaiting: projection.isWaitingForCursorResponse,

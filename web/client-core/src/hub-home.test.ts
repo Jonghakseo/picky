@@ -373,6 +373,7 @@ describe("the conversation page", () => {
     expect(state(page, "handedPickles").pickles.p1?.lastSummary).toBe("Done");
   });
 
+  // parity: P23-091
   it("gives the command that continues it in a terminal, once Pi has a session", async () => {
     const { host, page } = await started();
     expect(await page.client.command("main.resumeCommand", {})).toMatchObject({ ok: false, error: { code: "notFound" } });

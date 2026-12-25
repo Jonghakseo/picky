@@ -5,6 +5,7 @@
  * A turn ends on a `quickReply` that is not a Pickle's own report, or on `mainTurnSettled` for a turn without a reply. Both are
  * also sent for a step in the middle of a turn, marked by `isFinal` (P23-083): such a step does not end it.
  */
+import { createHash } from "node:crypto";
 import type { MainDelegationDecision, MainTask } from "@src/features/main-tasks/schema";
 import { quickReplyEndsMainTurn } from "@src/gateway/main-conversation";
 import type { PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage } from "@src/protocol";
@@ -13,29 +14,37 @@ import type { HostFrame } from "../host/host-client";
 import type { MainMessage, MainState } from "../page/protocol";
 import { MAIN_MESSAGES_SHARE, MAX_MAIN_MESSAGES } from "../topics/budget";
 import { newest } from "../topics/newest";
+import { MainActivities } from "./main-activities";
+import { MainQuestions } from "./main-questions";
 
 export class MainConversation {
+  readonly questions: MainQuestions;
+  private readonly activities: MainActivities;
   private messages: MainMessage[] = [];
-  /** Messages seen since the last whole list, for ids that stay the same while old messages leave. */
-  private count = 0;
   private loaded = false;
   private activity?: PickyMainActivity;
   /** Of the images the conversation showed since client-core started. */
   private imagePaths: readonly string[] = [];
   private turnInFlight = false;
   private turnStarts = 0;
-  private question?: PickyExtensionUiRequest;
   private tasks: MainTask[] = [];
   private decisions: MainDelegationDecision[] = [];
   private piSession: MainState["piSession"] = null;
+
+  /** `changed`: something moved without a frame of the Host. */
+  constructor(changed?: () => void) {
+    this.questions = new MainQuestions(changed);
+    this.activities = new MainActivities(changed);
+  }
 
   state(): MainState {
     return {
       loaded: this.loaded,
       messages: newest(this.messages, MAIN_MESSAGES_SHARE),
       activity: this.activity ?? null,
+      activityCard: this.activities.state(),
       busy: this.turnInFlight || this.activity !== undefined,
-      question: this.question ?? null,
+      question: this.questions.shown,
       tasks: this.tasks,
       decisions: this.decisions,
       piSession: this.piSession,
@@ -75,12 +84,19 @@ export class MainConversation {
   /** The turn is over without an event saying so: it was stopped. */
   turnEnded(): void {
     this.turnInFlight = false;
+    this.activityCleared();
+  }
+
+  private turnSettled(): void {
+    this.turnInFlight = false;
     this.activity = undefined;
+    this.activities.settle();
   }
 
   /** What the agent was doing is not shown any more; the turn's own events still end it. */
   activityCleared(): void {
     this.activity = undefined;
+    this.activities.clear();
   }
 
   /** A new conversation starts empty at once. Tasks belong to the daemon and stay until it says otherwise. */
@@ -88,13 +104,17 @@ export class MainConversation {
     this.replaceMessages([]);
     this.imagePaths = [];
     this.turnEnded();
-    this.question = undefined;
+    this.questions.dropAgents();
   }
 
   /** What was live is unknown now. The daemon sends an open question and a running activity again to a client that connects. */
   disconnected(): void {
     this.turnEnded();
-    this.question = undefined;
+    this.questions.dropAgents();
+  }
+
+  stop(): void {
+    this.activities.clear();
   }
 
   /** Takes a frame about the main conversation; returns false for any other. */
@@ -110,17 +130,18 @@ export class MainConversation {
         this.showActivity(frame.activity as PickyMainActivity | undefined);
         return true;
       case "mainExtensionUiRequested":
-        this.question = frame.request as PickyExtensionUiRequest;
+        this.questions.asked(frame.request as PickyExtensionUiRequest);
         return true;
       case "mainExtensionUiCancelled":
-        // A cancel for an older question must not close a newer one.
-        if (this.question?.id === frame.requestId) this.question = undefined;
+        this.questions.settled(frame.requestId);
         return true;
       case "mainTurnSettled":
-        if (frame.isFinal === true) this.turnEnded();
+        // A step of a turn that goes on also rests its card, until the next step wakes it.
+        if (frame.isFinal === true) this.turnSettled();
+        else this.activities.settle();
         return true;
       case "quickReply":
-        if (quickReplyEndsMainTurn(frame) && frame.isFinal !== false) this.turnEnded();
+        if (quickReplyEndsMainTurn(frame) && frame.isFinal !== false) this.turnSettled();
         return true;
       case "mainTasksUpdated":
         this.tasks = frame.tasks as MainTask[];
@@ -139,16 +160,22 @@ export class MainConversation {
 
   private showActivity(activity: PickyMainActivity | undefined): void {
     this.activity = activity;
+    if (activity) this.activities.apply(activity);
+    else this.activities.settle();
     if (activity?.imagePath) this.imagePaths = [...this.imagePaths, activity.imagePath].slice(-MAX_MAIN_MESSAGES);
   }
 
   private replaceMessages(messages: readonly PickyMainAgentMessage[]): void {
-    this.count = 0;
     this.loaded = true;
-    this.messages = messages.map((message) => this.identified(message)).slice(-MAX_MAIN_MESSAGES);
+    this.messages = [];
+    for (const message of messages.slice(-MAX_MAIN_MESSAGES)) this.messages.push(this.identified(message));
   }
 
+  /** The same message keeps its id when the whole list is sent again, for example after a reconnect. */
   private identified(message: PickyMainAgentMessage): MainMessage {
-    return { ...message, id: `${message.createdAt}#${this.count++}` };
+    const id = `${message.createdAt}#${message.role}#${createHash("sha256").update(message.text).digest("hex").slice(0, 12)}`;
+    let twins = 0;
+    while (this.messages.some((held) => held.id === (twins === 0 ? id : `${id}#${twins}`))) twins += 1;
+    return { ...message, id: twins === 0 ? id : `${id}#${twins}` };
   }
 }

@@ -36,6 +36,10 @@ export class FakeShell implements ShellPort, ShellVault {
     return this.file;
   }
 
+  playSound(sound: "alarm"): void {
+    this.calls.push(["playSound", sound]);
+  }
+
   readClipboardText(): Promise<string> {
     return Promise.resolve(this.clipboard);
   }

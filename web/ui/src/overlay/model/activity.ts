@@ -1,7 +1,9 @@
 /**
- * The lines of the activity card: `PickyMainActivityConcisePolicy`, `PickyMainActivityStack` and the presentation cache. What a step
- * works on is named by the room's policy (`room/policy/main-activity.ts`), which the phone shows one line of; stacking is the card's.
+ * The lines of the activity card: `PickyMainActivityConcisePolicy`, `PickyMainActivityStack` and the presentation cache. The steps
+ * come stacked from client-core (`main.activityCard`). What a step
+ * works on is named by the room's policy (`room/policy/main-activity.ts`), which the phone shows one line of.
  */
+import type { DeviceControlLine } from "@picky/client-core/voice/overlay-state";
 import type { PickyMainActivity } from "@src/protocol";
 import type { MarkName } from "../../icon/Mark";
 import type { SymbolName } from "../../icon/Icon";
@@ -91,22 +93,6 @@ export function activityLines(activities: readonly PickyMainActivity[], since: R
   // tool in it means that Picky works, and the card does not blink between calls.
   if (lines.length > 0) return hidesRunning && !lines.some(({ isRunning }) => isRunning) ? [...lines, working()] : lines;
   return activities.some(({ kind }) => kind === "tool") ? [working()] : [];
-}
-
-/** The last tool and the one before it; a thought replaces them. */
-export function stackActivity(next: PickyMainActivity, current: readonly PickyMainActivity[]): PickyMainActivity[] {
-  if (next.kind !== "tool") return [next];
-  const known = next.toolCallId === undefined ? -1 : current.findIndex(({ toolCallId }) => toolCallId === next.toolCallId);
-  if (known >= 0) return current.map((activity, index) => (index === known ? { ...activity, status: next.status } : activity));
-  if (next.status !== "running") return [...current];
-  const last = current.at(-1);
-  return last?.kind === "tool" ? [last, next] : [next];
-}
-
-/** Picky at work in an app, as the device control run reports it. */
-export interface DeviceControlLine {
-  readonly app: string;
-  readonly label: string;
 }
 
 export interface ActivityCardState {

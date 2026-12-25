@@ -48,6 +48,7 @@ import type { MeetingSideCommands, MeetingSideTopicStates } from "./protocol-mee
 import type { ConnectorsState, GithubConnectorState, IntegrationCommands, McpState } from "./protocol-integrations";
 import type { MemoryCommands, MemoryState } from "./protocol-memory";
 import type { PluginCommands, PluginsState } from "./protocol-plugins";
+import type { MainActivityCard, MainAgentCommands } from "./protocol-main-agent";
 import type { RemoteActivityState, RemoteCommands, RemoteTopicState } from "./protocol-remote";
 
 export type * from "./protocol-hub-home";
@@ -56,6 +57,7 @@ export type { InboxItemSummary, OverlayState, PickyAutocompleteItem, PickyRewind
 export type * from "./protocol-statistics";
 export type * from "./protocol-vault-items";
 export type * from "./protocol-documents";
+export type * from "./protocol-main-agent";
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
@@ -371,8 +373,10 @@ export interface MainState {
   loaded: boolean;
   messages: Newest<MainMessage>;
   activity: PickyMainActivity | null;
+  activityCard: MainActivityCard;
   /** A turn is under way. */
   busy: boolean;
+  /** This app's own questions come before the agent's; `main.answer` answers either. */
   question: PickyExtensionUiRequest | null;
   tasks: MainTask[];
   decisions: MainDelegationDecision[];
@@ -558,7 +562,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a

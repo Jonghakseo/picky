@@ -4,6 +4,7 @@
  */
 import { LITERAL_DEFAULTS, type AppSettings } from "@src/features/app-settings/catalog.generated";
 import type { AppSettingsSnapshotEvent } from "@src/host/app-settings-protocol";
+import { mainAgentDisplayName } from "@src/domain/main-agent-name";
 import { systemPreferredLanguages } from "@src/platform/system-language";
 import type { HostFrame } from "./host/host-client";
 import type { SettingsState } from "./page/protocol";
@@ -19,7 +20,6 @@ const UNTIL_KNOWN = {
   inbox: { arrivalNotices: true },
   cursor: { showPiCursor: false, enableFollowSpringAnimation: true, enableIdleAnimations: true },
 } as AppSettings;
-const DEFAULT_AGENT_NAME = "Picky";
 
 export class Settings {
   private core: SettingsState["core"] = null;
@@ -56,7 +56,6 @@ export class Settings {
   }
 
   get agentName(): string {
-    const name = this.core?.values["mainAgent.displayName"];
-    return typeof name === "string" && name !== "" ? name : DEFAULT_AGENT_NAME;
+    return mainAgentDisplayName(this.core?.values["mainAgent.displayName"]);
   }
 }

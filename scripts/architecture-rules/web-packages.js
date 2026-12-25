@@ -126,6 +126,7 @@ const CLIENT_CORE_MODULES = new Set([
   "domain/meeting",
   "domain/repository/answer-assembler",
   "domain/session-projection-reducer",
+  "domain/main-agent-name",
   "domain/slash-commands",
   "domain/user-bash-format",
   "domain/vault",

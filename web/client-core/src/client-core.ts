@@ -13,6 +13,7 @@ import { Desktop } from "./desktop/desktop";
 import { DocumentSide } from "./documents/side";
 import { Drafts, MAIN_DRAFT_ID } from "./drafts";
 import { FileAccess, type Conversation } from "./files";
+import { AlarmRings } from "./fold/alarm-rings";
 import { Dock } from "./fold/dock";
 import { HubRecords } from "./fold/hub-records";
 import { HubHome, type HubHomeTopic } from "./fold/hub-home";
@@ -114,7 +115,10 @@ export class ClientCore {
   private readonly stores: ClientStores;
   private readonly sessions: Sessions;
   private readonly dock: Dock;
-  private readonly main = new MainConversation();
+  private readonly main = new MainConversation(() => this.hub.touch("main"));
+  /** For what of Picky has to ask the user itself: its questions come before the agent's. */
+  readonly mainQuestions = this.main.questions;
+  private readonly alarmRings: AlarmRings;
   private readonly ui: UiSelection;
   private readonly notices: NoticeDesk;
   private readonly boards: NoticeBoards;
@@ -189,7 +193,12 @@ export class ClientCore {
       withdraw: (completionId) => options.shell!.withdrawNotice(completionId),
       isCardVisible: (sessionId) => this.desktop!.isCardVisible(sessionId),
     }, noticeAcknowledgeMs, this.log);
+    this.alarmRings = new AlarmRings((alarm, isReminder) => {
+      options.shell?.playSound("alarm");
+      if (!isReminder) this.voice.running?.announce(alarm.message);
+    });
     this.boards = new NoticeBoards({
+      onAlarms: (alarms) => this.alarmRings.apply(alarms),
       send: (command) => this.sendQuietly(command),
       onChanged: (topic) => this.hub.touch(topic),
       onArrived: (item) => this.desktop?.arrived(item) ?? true,
@@ -235,6 +244,7 @@ export class ClientCore {
     this.meetings.setPresenting(options.presenter !== undefined, undefined);
     this.voice = this.makeVoice();
     this.voice.setPresenting(options.presenter !== undefined);
+    this.alarmRings.listen(options.presenter !== undefined);
     this.extensions = this.makeExtensions();
     this.documents = new DocumentSide({
       supportDir: options.supportDir, stores: this.stores, touch: (topic) => this.hub.touch(topic),
@@ -296,6 +306,8 @@ export class ClientCore {
     this.host.stop();
     this.notices.stop();
     this.boards.stop();
+    this.alarmRings.listen(false);
+    this.main.stop();
     this.presentation.stop();
     this.meetings.stop();
     this.voice.stop();
@@ -326,6 +338,7 @@ export class ClientCore {
     this.presentationChanged();
     this.meetings.setPresenting(presenter !== undefined, this.native);
     this.voice.setPresenting(presenter !== undefined);
+    this.alarmRings.listen(presenter !== undefined);
     if (!presenter) this.desktop?.presenterLeft();
     if (changesRegistration) this.host.reconnect("presenter changed");
   }

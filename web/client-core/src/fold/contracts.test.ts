@@ -147,7 +147,7 @@ describe("the dock from the Host's frames", () => {
     expect(state.folders).toEqual({ pinned: ["/Users/example/work/picky"], recent: ["/Users/example/scratch", "/tmp/demo"], frequent: ["/Users/example/work/site", "/Users/example/scratch"] });
   });
 
-  // parity: P22-055, P22-058
+  // parity: P22-055, P22-058, P21-157
   it("summarizes a Pickle's question, plan, background work, and next timed message", () => {
     const at = "2026-12-24T10:00:00.000Z";
     const dock = new Dock(sessionsHolding({

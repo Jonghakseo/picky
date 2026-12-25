@@ -24,6 +24,7 @@ import { integrationRows } from "./commands/integrations";
 import { MAILBOX_ROWS } from "./commands/mailbox";
 import { MEETING_ROWS } from "./commands/meetings";
 import { MEETING_SIDE_ROWS } from "./commands/meeting-side";
+import { MAIN_AGENT_ROWS } from "./commands/main-agent";
 import { MEMORY_ROWS } from "./commands/memory";
 import { PLUGIN_ROWS } from "./commands/plugins";
 import { REMOTE_ROWS } from "./commands/remote";
@@ -124,6 +125,7 @@ const ROWS: Rows<CommandName> = {
   ...PLUGIN_ROWS,
   ...integrationRows(createPickle),
   ...MEMORY_ROWS,
+  ...MAIN_AGENT_ROWS,
   ...REMOTE_ROWS,
   ...DOCUMENT_ROWS,
   ...MEETING_SIDE_ROWS,
@@ -379,7 +381,13 @@ const ROWS: Rows<CommandName> = {
   },
   "main.answer": {
     args: z.object({ requestId: Id, value: z.unknown().optional() }),
-    run: (args, context) => sendToHost(context, { type: "answerMainExtensionUi", ...args }, MAIN_TIMEOUT_MS),
+    run: async (args, context) => {
+      if (context.main.questions.answerOwn(args.requestId, args.value)) return null;
+      await sendToHost(context, { type: "answerMainExtensionUi", ...args }, MAIN_TIMEOUT_MS);
+      context.main.questions.settled(args.requestId);
+      context.touch("main");
+      return null;
+    },
   },
   "main.new": {
     args: Nothing,

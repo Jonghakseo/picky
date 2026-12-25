@@ -33,10 +33,10 @@ export const SURROUNDINGS_ROWS: Rows<Exclude<Extract<CommandName, `file.${string
   },
   "file.read": { args: z.object({ fileId: Id, offset: z.number().int().nonnegative() }), run: ({ fileId, offset }, context) => context.files.read(fileId, offset) },
 
-  "alarm.dismiss": { args: z.object({ alarmId: Id }), run: (args, context) => sendToHost(context, { type: "removeAlarm", ...args }) },
+  "alarm.dismiss": { args: z.object({ alarmId: Id }), run: (args, context) => context.boards.actOnAlarm(args.alarmId, () => sendToHost(context, { type: "removeAlarm", ...args })) },
   "alarm.snooze": {
     args: z.object({ alarmId: Id, minutes: z.number().int().min(1).max(ALARM_SNOOZE_MAX_MINUTES) }),
-    run: (args, context) => sendToHost(context, { type: "snoozeAlarm", ...args }),
+    run: (args, context) => context.boards.actOnAlarm(args.alarmId, () => sendToHost(context, { type: "snoozeAlarm", ...args })),
   },
   "inbox.dismissArrival": {
     args: z.object({ itemId: Id }),

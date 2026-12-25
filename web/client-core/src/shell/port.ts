@@ -54,6 +54,8 @@ export interface ShellPort {
   writeClipboardText(text: string): Promise<void>;
   /** The system's warning sound: what was asked for cannot be done here. */
   beep?(): void;
+  /** The system's own sound for it, over whatever plays. */
+  playSound(sound: "alarm"): void;
 }
 
 /** A conversation card the user can really see: not on a hidden or minimized dock, not on another virtual desktop. */

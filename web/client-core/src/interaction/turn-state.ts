@@ -172,6 +172,8 @@ export type TurnInput =
   | { readonly type: "summaryChanged"; readonly text: string }
   /** Something the user has to see now, whatever is in the bubble. */
   | { readonly type: "noticeShown"; readonly text: string }
+  /** Picky's own words that belong to no request: shown, and said when replies are read. */
+  | { readonly type: "announced"; readonly text: string }
   | { readonly type: "agentFailed"; readonly message: string }
   | { readonly type: "disconnected" }
   // The voice that reads.

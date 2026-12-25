@@ -25,4 +25,6 @@ export const systemPort: Omit<ShellPort, "openWindow" | "showNotice" | "withdraw
   },
   readClipboardText: async () => clipboard.readText(),
   writeClipboardText: async (text) => clipboard.writeText(text),
+  // The sound the user chose in Windows. A file of its own comes with the overlay windows.
+  playSound: () => shell.beep(),
 };

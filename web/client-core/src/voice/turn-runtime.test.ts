@@ -614,3 +614,57 @@ it("does nothing after it was stopped", async () => {
   await world.hostSends({ type: "quickReply", contextId: "c", text: "늦은 답", originSource: "cli", replyKind: "main" });
   expect([world.microphone.isOpen, world.voice.spoken, world.overlay.isVisible]).toEqual([false, [], false]);
 });
+
+describe("Picky at work in an app", () => {
+  // parity: P16-032, P23-090
+  it("keeps the stop pill for as long as the run lasts, over the ends of turns, and is stopped by it", async () => {
+    const world = new VoiceWorld();
+    const pill = () => [world.overlay.isTurnInFlight, world.overlay.deviceControl?.label];
+    expect(pill()).toEqual([false, undefined]);
+    let stops = 0;
+    world.runtime.deviceRunChanged({ app: "Notes", label: "Notes 조작 중", stop: () => { stops += 1; } });
+    expect(pill()).toEqual([true, "Notes 조작 중"]);
+    await world.hostSends({ type: "mainActivityUpdated" });
+    await world.hostSends({ type: "mainTurnSettled", contextId: "c", isFinal: true });
+    expect(pill()).toEqual([true, "Notes 조작 중"]);
+    world.runtime.stopTurn();
+    await settle();
+    expect(stops).toBe(1);
+    world.runtime.deviceRunChanged(undefined);
+    expect(pill()).toEqual([false, undefined]);
+  });
+
+  // parity: P16-032, P23-089
+  it("is not what listening alone is, while an activity, a wait and a reply are", async () => {
+    const world = new VoiceWorld();
+    const isUp = () => world.overlay.isTurnInFlight;
+    await world.press();
+    expect([world.overlay.cursor, isUp()]).toEqual(["listening", false]);
+    world.keys.talk(false);
+    await settle();
+    await world.clock.pass(5);
+    await world.hostSends({ type: "mainActivityUpdated", activity: { kind: "thinking" } });
+    expect(isUp()).toBe(true);
+    await world.hostSends({ type: "mainActivityUpdated" });
+    expect([world.overlay.cursor, isUp()]).toEqual(["idle", false]);
+    await world.say("안녕");
+    expect([world.overlay.cursor, isUp()]).toEqual(["processing", true]);
+  });
+});
+
+// parity: P16-052
+it("a stop reaches the Pickle a request is still on its way to, and a later one leaves the finished Pickle alone", async () => {
+  const world = new VoiceWorld();
+  world.armed = { sessionId: "p", sticky: false, revision: 1 };
+  await world.say("고쳐줘");
+  // Every press stops what the main agent does; only a Pickle that still waits for its request is stopped with it.
+  const aborts = () => world.sentLines.filter((line) => line === "abort p").length;
+  expect(aborts()).toBe(0);
+  world.runtime.stopTurn();
+  await settle();
+  expect(aborts()).toBe(1);
+  world.runtime.sessionChanged({ id: "p", title: "P", status: "completed" });
+  await world.clock.pass(5);
+  await world.press();
+  expect([aborts(), world.sentLines.at(-1)]).toEqual([1, "abortMainAgent"]);
+});

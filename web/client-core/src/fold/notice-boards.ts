@@ -17,6 +17,7 @@ export type BoardTopic = "alarms" | "inbox" | "vault" | "github";
 export interface NoticeBoardsHandlers {
   send(command: HostCommand): void;
   onChanged(topic: BoardTopic): void;
+  onAlarms(alarms: readonly Alarm[]): void;
   /** New mail. False when the dock does not show it. */
   onArrived(item: InboxItemSummary): boolean;
   /** A Vault use waits and no page showed it. */
@@ -32,6 +33,8 @@ interface FollowedSession extends Omit<GithubSession, "unread"> {
 
 export class NoticeBoards {
   private alarms: Alarm[] = [];
+  /** Alarms with a button's command on its way. */
+  private readonly acting = new Set<string>();
   private inbox: InboxState = { loaded: false, newCount: 0, arrivals: [] };
   private vaultNotices: VaultNotice[] = [];
   private readonly vaultTimers = new Map<string, NodeJS.Timeout>();
@@ -61,6 +64,7 @@ export class NoticeBoards {
       case "alarmCommandResult":
         this.alarms = frame.alarms as Alarm[];
         this.handlers.onChanged("alarms");
+        this.handlers.onAlarms(this.alarms);
         return true;
       case "inboxSnapshot":
         this.inbox = { ...this.inbox, loaded: true, newCount: (frame.items as InboxItemSummary[]).filter(({ state }) => state === "new").length };
@@ -107,6 +111,17 @@ export class NoticeBoards {
   stop(): void {
     clearTimeout(this.trackTimer);
     for (const timer of this.vaultTimers.values()) clearTimeout(timer);
+  }
+
+  /** One command at a time for an alarm: a second click is ignored. */
+  async actOnAlarm(alarmId: string, act: () => Promise<null>): Promise<null> {
+    if (this.acting.has(alarmId)) return null;
+    this.acting.add(alarmId);
+    try {
+      return await act();
+    } finally {
+      this.acting.delete(alarmId);
+    }
   }
 
   dismissArrival(itemId: string): void {

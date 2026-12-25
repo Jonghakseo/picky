@@ -89,6 +89,10 @@ export class StdioShell implements ShellPort, ShellVault {
     this.send({ type: "beep" });
   }
 
+  playSound(sound: "alarm"): void {
+    this.send({ type: "call", method: "playSound", args: { sound } });
+  }
+
   private call(method: ShellCall | keyof ShellVault, args: unknown, timeoutMs: number | null = this.answerTimeoutMs): Promise<unknown> {
     if (this.ended) return Promise.reject(new Error("The shell is gone."));
     const id = (this.nextId += 1);

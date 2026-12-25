@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PickyMainActivity } from "@src/protocol";
 import { setLocale, t, type Locale, type StringTables } from "../../i18n";
-import { activityCard, activityLines, elapsedLabel, stackActivity, type ActivityIcon, type ActivityLine } from "./activity";
+import { activityCard, activityLines, elapsedLabel, type ActivityIcon, type ActivityLine } from "./activity";
 
 interface Entry { readonly localizations?: Readonly<Record<string, { readonly stringUnit?: { readonly value: string } }>> }
 
@@ -72,17 +72,6 @@ describe("the activity card's lines", () => {
     expect(labels(activityLines([read, bash("pnpm test")]))).toEqual([t("overlay.activity.readingFiles"), t("hud.liveStep.working")]);
     expect(labels(activityLines([tool("todo_write", {}, { status: "succeeded" })]))).toEqual([t("hud.liveStep.working")]);
     expect(activityLines([])).toEqual([]);
-  });
-
-  // parity: P16-026
-  it("keeps the last tool and the one before it", () => {
-    const [first, second, third] = ["1", "2", "3"].map((id) => tool("read", { path: id }, { toolCallId: id }));
-    const done = stackActivity({ kind: "tool", toolCallId: "1", status: "succeeded" }, stackActivity(first, []));
-    expect(done).toEqual([{ ...first, status: "succeeded" }]);
-    expect(stackActivity(third, stackActivity(second, done)).map(({ toolCallId }) => toolCallId)).toEqual(["2", "3"]);
-    expect(stackActivity({ kind: "tool", toolCallId: "9", status: "succeeded" }, done)).toEqual(done);
-    expect(stackActivity(first, [{ kind: "thinking" }])).toEqual([first]);
-    expect(stackActivity({ kind: "thinking" }, done)).toEqual([{ kind: "thinking" }]);
   });
 
   // parity: P16-027

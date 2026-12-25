@@ -385,6 +385,7 @@ export const TURN_INPUTS: { readonly [Type in TurnInput["type"]]: (pass: TurnPas
     if (pass.cursor !== "responding") pass.showText(text);
   },
   noticeShown: (pass, { text }) => pass.showText(text),
+  announced: (pass, { text }) => pass.finishWait(text, pass.state.speech.isEnabled ? sanitizedTextForSpeech(text) : undefined),
   agentFailed: (pass, { message }) => loseAgent(pass, message),
   disconnected: (pass) => {
     // The answer to a stop under way decides about that turn.

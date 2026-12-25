@@ -26,7 +26,7 @@ import { DrawingLooks } from "./drawing-looks";
 import { GuideMode } from "./guide-mode";
 import type { HostInputOptions } from "./host-inputs";
 import { isOfRemoteTurn, turnInputOf } from "./host-inputs";
-import type { OverlayState } from "./overlay-state";
+import type { DeviceControlLine, OverlayState } from "./overlay-state";
 import { overlayState } from "./overlay-state";
 import { OverlayVisibility } from "./overlay-visibility";
 import { Player } from "./player";
@@ -100,6 +100,12 @@ export interface VoiceRuntimeOptions extends Omit<HostInputOptions, "styles">, P
   readonly makeTranscriber?: (settings: VoiceSettings) => Transcriber;
 }
 
+/** Picky at work in an app. It belongs to no turn: a Pickle can start one. */
+export interface DeviceRun extends DeviceControlLine {
+  /** The user pressed the pill, or Escape twice. */
+  stop(): void;
+}
+
 export type SessionPresence = { readonly id: string; readonly title: string; readonly status: SessionStatus; readonly lastSummary?: string };
 export type SubmitOutcome = { readonly isDelivered: boolean; readonly message?: string };
 
@@ -145,6 +151,7 @@ export class VoiceRuntime {
   private readonly guide: GuideMode;
   /** For whoever operates apps for Picky. */
   readonly mascot: DeviceMascot;
+  private deviceRun?: DeviceRun;
   /** The words of the newest request the user made; a guide that starts serves it. */
   private goal?: string;
   /** Turns of a phone or a messenger, by context id. */
@@ -236,6 +243,7 @@ export class VoiceRuntime {
       guide: this.guide.pill(displayID),
       hold: this.mascot.hold,
       effect: this.mascot.effect,
+      ...(this.deviceRun ? { deviceControl: { app: this.deviceRun.app, label: this.deviceRun.label } } : {}),
       look: (annotation) => this.looks.with(annotation),
     });
   }
@@ -593,7 +601,20 @@ export class VoiceRuntime {
   /** The pill or Escape. What is said stops now; the turn ends when the daemon agrees. */
   stopTurn(): void {
     this.guide.turnCancelled();
+    this.deviceRun?.stop();
     this.apply({ type: "stopRequested" });
+  }
+
+  /** A run started, went on to another step, or ended (undefined). The end of a turn does not end it. */
+  deviceRunChanged(run: DeviceRun | undefined): void {
+    this.deviceRun = run;
+    this.options.overlayChanged();
+  }
+
+  /** Something Picky says by itself, such as an alarm's message. It interrupts neither a reply nor the user: then it is not said. */
+  announce(text: string): void {
+    const { cursor } = this.view;
+    if (cursor === "idle" && this.state.waitingSince === undefined && !this.state.isKeyHeld && this.dictation.phase === "idle") this.apply({ type: "announced", text });
   }
 
   /** Closes the reply and lets its work go on. */

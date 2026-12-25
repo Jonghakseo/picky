@@ -164,7 +164,7 @@ describe("the reply", () => {
   // parity: P14-067
   proves("holds until its own timer", "StateMachine", "speechFailedBeforeMinimumDisplaySetsFinishPendingTrue", "speechFailedAfterMinimumDisplayTransitionsSpeakingToIdle", "minDisplayTimerOnShowingTextReplyTransitionsToIdle");
 
-  // parity: P14-068
+  // parity: P14-068, P13-105
   proves("says which sentence is read and which follow", "Reducer", "readingPositionFollowsTheSentenceBeingSpoken");
 
   // parity: P14-070

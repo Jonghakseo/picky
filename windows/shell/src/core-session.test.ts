@@ -95,7 +95,7 @@ it("every question of client-core's end is answered, with a refusal where the sh
     showNotice: (notice) => { asked.push(notice); }, withdrawNotice: (id) => { asked.push(id); },
     openUrl: async (url) => { asked.push(url); }, openFile: async (path) => { asked.push(path); }, revealFile: async (path) => { asked.push(path); },
     chooseFolder: async ({ startIn }) => startIn ?? null, chooseFile: async ({ extensions }) => extensions.join(),
-    readClipboardText: async () => "한글\n둘째 줄", writeClipboardText: async (text) => { asked.push(text); },
+    readClipboardText: async () => "한글\n둘째 줄", writeClipboardText: async (text) => { asked.push(text); }, playSound: (sound) => { asked.push(sound); },
   };
   toShell.setEncoding("utf8").on("data", (lines: string) => {
     for (const line of lines.trim().split("\n")) {
@@ -117,6 +117,7 @@ it("every question of client-core's end is answered, with a refusal where the sh
   expect(await core.readClipboardText()).toBe("한글\n둘째 줄");
   core.showNotice({ id: "n", title: "t", body: "b", about: { kind: "session", sessionId: "s" } });
   core.withdrawNotice("n");
-  await until("the notices arrived", () => asked.length === 8);
-  expect(asked).toEqual([{ kind: "hub", page: "vault" }, { kind: "review", sessionId: "s" }, "https://example.com", "C:\\a.pdf", "C:\\b.pdf", "copied", { id: "n", title: "t", body: "b", about: { kind: "session", sessionId: "s" } }, "n"]);
+  core.playSound("alarm");
+  await until("the notices arrived", () => asked.length === 9);
+  expect(asked).toEqual([{ kind: "hub", page: "vault" }, { kind: "review", sessionId: "s" }, "https://example.com", "C:\\a.pdf", "C:\\b.pdf", "copied", { id: "n", title: "t", body: "b", about: { kind: "session", sessionId: "s" } }, "n", "alarm"]);
 });

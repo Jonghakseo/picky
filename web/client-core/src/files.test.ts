@@ -1,11 +1,10 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { PickyAgentSession } from "@src/protocol";
 import type { InProcessPage } from "./bridge/in-process";
 import { MAX_FILE_PART_BYTES } from "./files";
-import { fakeHost, listed, run, settled, startCore } from "./testing/core-page";
+import { fakeHost, listed, run, settled, startCore, testFolder } from "./testing/core-page";
 import { until, type FakeHost } from "./testing/fake-host";
 
 const AT = "2026-12-01T00:00:00.000Z";
@@ -13,11 +12,10 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 let folder: string;
 
 beforeEach(async () => {
-  folder = await mkdtemp(join(tmpdir(), "picky-files-"));
+  folder = await testFolder("picky-files-");
   await writeFile(join(folder, "shown.png"), PNG);
   await writeFile(join(folder, "secret.txt"), "never mentioned");
 });
-afterEach(() => rm(folder, { recursive: true, force: true }));
 
 async function pickle(session: Partial<PickyAgentSession>): Promise<{ host: FakeHost; page: InProcessPage }> {
   const host = await fakeHost();

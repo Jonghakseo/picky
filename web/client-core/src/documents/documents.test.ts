@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, utimes, writeFile, readFile, readdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, utimes, writeFile, readFile, readdir } from "node:fs/promises";
 import { join, posix, win32 } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +9,7 @@ import type { DocumentWindow, SavedReview, WindowTopic } from "../page/protocol"
 import { StdioShell } from "../shell/stdio";
 import { openClientStores } from "../sqlite-stores";
 import { memoryStores, type ClientStores } from "../stores";
-import { fakeHost, listed, run, startCore, state } from "../testing/core-page";
+import { fakeHost, listed, run, startCore, state, testFolder } from "../testing/core-page";
 import { until, type FakeHost } from "../testing/fake-host";
 import { FakeShell } from "../testing/fake-shell";
 import { fileInside } from "./local-file";
@@ -18,11 +17,8 @@ import { pruneReports } from "./report-files";
 import { repositoryKey } from "./reviews";
 
 let folder: string;
-beforeEach(async () => { folder = await realpath(await mkdtemp(join(tmpdir(), "picky-documents-"))); });
-afterEach(async () => {
-  vi.useRealTimers();
-  await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-});
+beforeEach(async () => { folder = await testFolder("picky-documents-"); });
+afterEach(() => { vi.useRealTimers(); });
 
 const review: SavedReview = {
   comments: [{ id: "c1", anchor: { path: "src/a.ts", side: "new", startLine: 3, endLine: 4, revision: "workingTree" }, excerpt: "const a = 1;", text: "Why one?" }],

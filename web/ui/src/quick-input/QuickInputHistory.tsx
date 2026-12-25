@@ -7,8 +7,9 @@ import { quickInputTokens } from "../desktop/tokens/quick-input";
 import { currentLocale, t } from "../i18n";
 import { Icon, type SymbolName } from "../icon/Icon";
 import { ReadingDocument } from "../reading/ReadingDocument";
+import { ReadingMenu, useTextMenu } from "../reading/text-menu";
 import { decisionCreatingPickle, decisionFailed, decisionNeedsUser, TASK_TIER_KEY, taskDisplayState, taskElapsedSince, taskElapsedText, taskStatusKey, type MainTimelineEntry, type TaskDisplayState } from "../room/policy/main-tasks";
-import { replyReference } from "../room/policy/reply";
+import { replyPreview, replyReference } from "../room/policy/reply";
 import { css } from "../overlay/view/css";
 import { hasEarlier, historyAnchor, type HistorySurface } from "./history";
 
@@ -40,9 +41,26 @@ export interface QuickInputHistoryProps {
   readonly onOpenPickle?: (sessionID: string) => void;
 }
 
-function Message({ message: { role, text, createdAt }, agentName, onReply, ...links }: { message: RemoteMainMessage } & Pick<QuickInputHistoryProps, "agentName" | "onReply" | "onOpenLink" | "onOpenFile">): JSX.Element {
+/** The user's own words, plain, with the message they reply to and the menu of a text (`PickyReplyQuoteView`, `contextMenu`). */
+function UserText({ text, replyTo, onReply }: { text: string; replyTo: PickyReplyReference | undefined; onReply: (selection?: string) => void }): JSX.Element {
+  const { open, menu } = useTextMenu(onReply);
+  const preview = replyTo && replyPreview(replyTo.excerpt);
+  return (
+    <>
+      {preview && <div class="qi-message-quote" title={replyTo.excerpt} role="note" aria-label={t("hud.message.replyQuote.accessibilityLabel", preview)}>{preview}</div>}
+      <p onContextMenu={open}>{text}</p>
+      {menu && <ReadingMenu {...menu} />}
+    </>
+  );
+}
+
+function Message({ message: { role, text, createdAt, replyTo }, agentName, onReply, ...links }: { message: RemoteMainMessage } & Pick<QuickInputHistoryProps, "agentName" | "onReply" | "onOpenLink" | "onOpenFile">): JSX.Element {
   const time = new Intl.DateTimeFormat(currentLocale(), { hour: "numeric", minute: "2-digit" }).format(new Date(createdAt));
   const reply = replyReference(role, text);
+  const quote = (selection?: string): void => {
+    const quoted = replyReference(role, selection ?? text);
+    if (quoted) onReply(selection === undefined ? quoted : { ...quoted, partial: true });
+  };
   return (
     <article class="qi-message" data-role={role}>
       <header>
@@ -50,7 +68,7 @@ function Message({ message: { role, text, createdAt }, agentName, onReply, ...li
         {reply && <button type="button" class="qi-message-reply" title={t("hud.message.reply")} aria-label={t("hud.message.reply")} onClick={() => onReply(reply)}><Icon name="arrowshape.turn.up.left" size={11} /></button>}
         <time dateTime={createdAt}>{time}</time>
       </header>
-      {role === "user" ? <p>{text}</p> : <ReadingDocument preset="compact" text={text} {...links} onReply={(selection) => { const quoted = replyReference(role, selection ?? text); if (quoted) onReply(selection === undefined ? quoted : { ...quoted, partial: true }); }} />}
+      {role === "user" ? <UserText text={text} replyTo={replyTo} onReply={quote} /> : <ReadingDocument preset="compact" text={text} {...links} onReply={quote} />}
     </article>
   );
 }

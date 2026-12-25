@@ -60,6 +60,7 @@
 .qi-message time { font: var(--hud-type-minimum-medium); line-height: 13px; color: var(--ds-color-text-tertiary); }
 .qi .qi-message-reply { display: flex; align-self: center; color: var(--ds-color-text-tertiary); opacity: 0; }
 .qi-message[data-hover] .qi-message-reply, .qi .qi-message-reply:focus-visible { opacity: 1; }
+.qi-message-quote { padding-left: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: linear-gradient(var(--ds-color-border-strong) 0 0) 0 / 2px 100% no-repeat; font: var(--hud-type-status); color: var(--ds-color-text-tertiary); }
 .qi-message > p { font: var(--hud-type-label-medium); line-height: 1.22; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
 
 .qi-task { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--ds-color-surface2) 80%, transparent); font: var(--hud-type-status-medium); line-height: 15px; white-space: nowrap; }

@@ -21,7 +21,7 @@ import {
 import { createPickleWorktree, findPickleWorktree, removePickleWorktree, type PickleWorktree, type PickleWorktreeRequest } from "./pickle-worktree.js";
 import { PickleNotCreatedError } from "../domain/pickle-creation-outcome.js";
 import { buildContextSnapshot, type TaskRequestContext } from "../runtime/task/context.js";
-import { REMOTE_CONTEXT_WARNING } from "../domain/remote-context.js";
+import { PHONE_CHANNEL, remoteContextChannel } from "../domain/remote-context.js";
 import { TaskManager } from "../runtime/task/manager.js";
 import { TaskStore, writePrivateJson } from "../runtime/task/store.js";
 import type { EvaluationResult, TaskContextSnapshot, TaskOrigin, TaskRecord, TaskTier, WorkerFactory } from "../runtime/task/types.js";
@@ -751,12 +751,12 @@ function requireWorkingFolder(cwd: string): string {
 function originFromContext(context: PickyContextPacket | undefined): TaskOrigin | undefined {
   if (!context) return undefined;
   const text = context.transcript?.trim();
+  const channel = remoteContextChannel(context);
   return {
     contextId: context.id,
     ...(context.source ? { source: context.source } : {}),
     ...(text ? { text } : {}),
-    // Optional chaining: a context built outside the schema parse may lack the defaulted array.
-    ...(context.warnings?.includes(REMOTE_CONTEXT_WARNING) ? { remote: true as const } : {}),
+    ...(channel === undefined ? {} : { remote: true as const, ...(channel === PHONE_CHANNEL ? {} : { remoteChannel: channel }) }),
   };
 }
 

@@ -9,6 +9,9 @@ import type { PickyReplyReference } from "../protocol-reply-reference.js";
 /** A paired phone or a messenger channel submitted the context. */
 export const REMOTE_CONTEXT_WARNING = "remote=true";
 
+/** The channel of a remote context that names none: Picky's phone web app. */
+export const PHONE_CHANNEL = "phone";
+
 const CHANNEL_WARNING_PREFIX = "channel=";
 const CHANNEL_NAME_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 
@@ -26,7 +29,7 @@ export function remoteContextChannel(context: Pick<PickyContextPacket, "warnings
   const warnings = context.warnings ?? [];
   if (!warnings.includes(REMOTE_CONTEXT_WARNING)) return undefined;
   const named = warnings.find((warning) => warning.startsWith(CHANNEL_WARNING_PREFIX))?.slice(CHANNEL_WARNING_PREFIX.length);
-  return named && CHANNEL_NAME_PATTERN.test(named) ? named : "phone";
+  return named && CHANNEL_NAME_PATTERN.test(named) ? named : PHONE_CHANNEL;
 }
 
 /**

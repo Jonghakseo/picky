@@ -1,0 +1,18 @@
+{
+  "id": "event-pointer-remote-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:06.000Z",
+  "type": "pointerOverlayRequested",
+  "request": {
+    "id": "pointer-001",
+    "contextId": "context-route-001",
+    "contextGeneration": 1,
+    "screenId": "screen1",
+    "x": 640,
+    "y": 360,
+    "label": "Start here",
+    "screenBounds": { "x": 0, "y": 0, "width": 1728, "height": 1117 },
+    "screenshotSize": { "width": 1280, "height": 827 }
+  },
+  "remoteChannel": "phone"
+}

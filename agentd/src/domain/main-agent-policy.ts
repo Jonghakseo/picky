@@ -1,9 +1,10 @@
-import type { EventEnvelope, PickyMainAgentState } from "../protocol.js";
+import type { EventEnvelope, PickyContextPacket, PickyMainAgentState } from "../protocol.js";
 import { MAIN_CONVERSATION_HISTORY_TOOL } from "./main-conversation-text.js";
+import { remoteContextChannel } from "./remote-context.js";
 import { sliceUtf16Safe } from "./safe-truncate.js";
 
 export type QuickReplyEvent = Extract<EventEnvelope, { type: "quickReply" }>;
-export type QuickReplyMetadata = Pick<QuickReplyEvent, "originSource" | "replyKind" | "sessionId" | "inputId" | "didStreamNarration" | "presentation" | "isError" | "isFinal">;
+export type QuickReplyMetadata = Pick<QuickReplyEvent, "originSource" | "replyKind" | "sessionId" | "inputId" | "didStreamNarration" | "presentation" | "isError" | "isFinal" | "remoteChannel">;
 
 export const MAIN_AGENT_MESSAGE_LIMIT = 100;
 export const MAIN_AGENT_ROLLOVER_TURN_LIMIT = 20;
@@ -150,4 +151,10 @@ export function quickReplyOriginFromContextSource(source: string | undefined): Q
     default:
       return "unknown";
   }
+}
+
+/** What the task router's own reply says about the request it answers. */
+export function routerReplyMetadata(context: PickyContextPacket): Partial<QuickReplyMetadata> {
+  const remoteChannel = remoteContextChannel(context);
+  return { originSource: quickReplyOriginFromContextSource(context.source), replyKind: "router", ...(remoteChannel ? { remoteChannel } : {}) };
 }

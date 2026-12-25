@@ -1,0 +1,9 @@
+{
+  "id": "event-main-turn-settled-remote-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-07-19T00:00:00.000Z",
+  "type": "mainTurnSettled",
+  "contextId": "context-overlay-only-001",
+  "isFinal": true,
+  "remoteChannel": "phone"
+}

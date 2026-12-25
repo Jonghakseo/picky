@@ -92,8 +92,8 @@ function setup(root = mkdtempSync(path.join(os.tmpdir(), "main-task-delivery-"))
   const mainRuntime = new MainRuntime();
   const supervisor = new SessionSupervisor(mainRuntime, new SessionStore(path.join(root, "store")), { mainRuntime, mainTasks: service });
   cleanups.push(() => service.close());
-  const replies: Array<{ contextId: string; text: string; originSource?: string; replyKind?: string; isError?: boolean }> = [];
-  supervisor.on("quickReply", (contextId: string, text: string, metadata: { originSource?: string; replyKind?: string; isError?: boolean } = {}) => replies.push({ contextId, text, originSource: metadata.originSource, replyKind: metadata.replyKind, isError: metadata.isError }));
+  const replies: Array<{ contextId: string; text: string; originSource?: string; replyKind?: string; isError?: boolean; remoteChannel?: string }> = [];
+  supervisor.on("quickReply", (contextId: string, text: string, metadata: { originSource?: string; replyKind?: string; isError?: boolean; remoteChannel?: string } = {}) => replies.push({ contextId, text, originSource: metadata.originSource, replyKind: metadata.replyKind, isError: metadata.isError, ...(metadata.remoteChannel ? { remoteChannel: metadata.remoteChannel } : {}) }));
   // The sentences the Mac speaks while the reply streams; they decide whether it is spoken at all.
   const narration: Array<{ contextId: string; replyKind?: string }> = [];
   supervisor.on("mainNarrationChunk", (chunk: { contextId: string; replyKind?: string }) => narration.push({ contextId: chunk.contextId, replyKind: chunk.replyKind }));
@@ -210,6 +210,26 @@ describe("main Task result delivery", () => {
     handle.emit({ type: "status", status: "completed", summary: "Completed" });
     await vi.waitFor(() => expect(replies.some((reply) => reply.text === "You have five unread threads.")).toBe(true));
     expect(replies.find((reply) => reply.text === "You have five unread threads.")).toMatchObject({ contextId: "context-phone", replyKind: "main" });
+  });
+
+  it.each([["phone", ["remote=true"]], ["telegram", ["remote=true", "channel=telegram"]]] as const)("names %s on a Task result its request asked for, also when a desktop turn ran in between", async (channel, warnings) => {
+    const first = setup();
+    await first.supervisor.route({ ...context("context-remote", "Summarize my unread mail", "text"), warnings: [...warnings] });
+    first.service.createTask({ title: "Inbox", instruction: "Summarize unread mail" });
+    await vi.waitFor(() => expect(first.workers).toHaveLength(1));
+    first.mainRuntime.handle!.emit({ type: "status", status: "completed", summary: "Completed" });
+    await first.supervisor.route(context("context-desk", "Open my notes", "text"));
+    const handle = first.mainRuntime.handle!;
+    handle.emit({ type: "assistant_delta", delta: "Opened." });
+    handle.emit({ type: "status", status: "completed", summary: "Completed" });
+    await vi.waitFor(() => expect(first.replies.some((reply) => reply.text === "Opened.")).toBe(true));
+    expect(first.replies.find((reply) => reply.text === "Opened.")).not.toHaveProperty("remoteChannel");
+
+    first.workers[0].report("Five unread threads");
+    await vi.waitFor(() => expect(resultFollowUps(handle)).toHaveLength(1));
+    handle.emit({ type: "assistant_delta", delta: "You have five unread threads." });
+    handle.emit({ type: "status", status: "completed", summary: "Completed" });
+    await vi.waitFor(() => expect(first.replies.at(-1)).toMatchObject({ contextId: "context-remote", text: "You have five unread threads.", remoteChannel: channel }));
   });
 
   it("knows a main turn came from the phone until it ends, including the turn that reports a phone Task's result", async () => {

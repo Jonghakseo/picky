@@ -7,6 +7,7 @@ import { PICKY_CLIENT_PROFILES } from "./domain/client-profile.js";
 import { CronSessionDelegateInfoSchema } from "./domain/cron-session-delegate.js";
 import { normalizeMainAgentName } from "./domain/main-agent-name.js";
 import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema, PickyCliIdentitySchema, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
+import { MainTurnEventSchema } from "./protocol-main-turn.js";
 import { PickyGithubActivityReferenceSchema } from "./protocol-github-activity.js";
 import { PickyInboxItemReferenceSchema } from "./protocol-inbox-item.js";
 import { PickyReplyReferenceSchema } from "./protocol-reply-reference.js";
@@ -1114,7 +1115,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   EventBaseSchema.extend({ type: z.literal("asyncTaskCommandResult"), result: AsyncTaskCommandResultSchema }),
   EventBaseSchema.extend({ type: z.literal("asyncControlContext"), requiresArchiveChoice: z.boolean().optional(), noRuntimeOwner: z.boolean().optional(), releasesRuntime: z.boolean().optional(), archiveIntentId: z.string().optional(), releasePrepared: ReleaseApprovalSchema.optional(), requestId: z.string(), sessionId: z.string(), daemonInstanceId: z.string(), runtimeInstanceId: z.string().optional(), workRevision: z.number().int().nonnegative(), controlGeneration: z.number().int().nonnegative(), admissionState: z.enum(["open", "closing", "closed"]), tracking: z.enum(["ready", "reconciling", "unsupported"]), expectedProviders: z.array(z.string()), readyProviders: z.array(z.string()) }),
   EventBaseSchema.extend({ type: z.literal("hello"), serverName: z.literal("picky-agentd"), supportedProtocolVersions: z.array(z.string()), instance: DaemonInstanceSchema.optional() }),
-  EventBaseSchema.extend({
+  MainTurnEventSchema.extend({
     type: z.literal("quickReply"),
     contextId: z.string(),
     text: z.string().min(1),
@@ -1129,8 +1130,8 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     // Same meaning as on PickyMainAgentMessage: the app shows and speaks its own sentence.
     presentation: PickyMessagePresentationSchema.optional().catch(undefined),
   }),
-  EventBaseSchema.extend({ type: z.literal("mainTurnSettled"), contextId: z.string(), isFinal: z.boolean().optional() }),
-  EventBaseSchema.extend({
+  MainTurnEventSchema.extend({ type: z.literal("mainTurnSettled"), contextId: z.string(), isFinal: z.boolean().optional() }),
+  MainTurnEventSchema.extend({
     type: z.literal("mainNarrationChunk"),
     contextId: z.string(),
     text: z.string().min(1),
@@ -1140,12 +1141,12 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     replyKind: QuickReplyKindSchema.optional(),
     sessionId: z.string().optional(),
   }),
-  EventBaseSchema.extend({
+  MainTurnEventSchema.extend({
     type: z.literal("mainVisualNarrationSegmentPrepared"),
     identity: PickyVisualNarrationSegmentIdentitySchema,
     visual: PickyPreparedVisualNarrationVisualSchema,
   }),
-  EventBaseSchema.extend({
+  MainTurnEventSchema.extend({
     type: z.literal("mainVisualNarrationSegmentSentence"),
     identity: PickyVisualNarrationSegmentIdentitySchema,
     index: z.number().int().nonnegative(),
@@ -1154,7 +1155,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     replyKind: QuickReplyKindSchema.optional(),
     sessionId: z.string().optional(),
   }),
-  EventBaseSchema.extend({
+  MainTurnEventSchema.extend({
     type: z.literal("mainVisualNarrationSegmentCommitted"),
     identity: PickyVisualNarrationSegmentIdentitySchema,
     text: z.string().min(1).optional(),
@@ -1223,8 +1224,8 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   ...cronJobsEventSchemas,
   ...packageEventSchemas,
   EventBaseSchema.extend({ type: z.literal("extensionUiRequest"), request: PickyExtensionUiRequestSchema }),
-  EventBaseSchema.extend({ type: z.literal("pointerOverlayRequested"), request: PickyPointerOverlayRequestSchema }),
-  EventBaseSchema.extend({ type: z.literal("annotationOverlayRequested"), request: PickyAnnotationOverlayRequestSchema }),
+  MainTurnEventSchema.extend({ type: z.literal("pointerOverlayRequested"), request: PickyPointerOverlayRequestSchema }),
+  MainTurnEventSchema.extend({ type: z.literal("annotationOverlayRequested"), request: PickyAnnotationOverlayRequestSchema }),
   // To the holder of `pickleCreation` (the Host): create a Pickle in a child daemon of its own. The primary resolved the context,
   // the folder, and the notification defaults; the Host mints the session id. `empty` is a blank Pickle that waits for a first message.
   EventBaseSchema.extend({

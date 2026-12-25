@@ -366,6 +366,8 @@ export type MainReplyMetadata = {
   originSource: ReturnType<typeof quickReplyOriginFromContextSource> | "system";
   replyKind: "pickleCompletion" | "taskCompletion" | "main";
   sessionId?: string;
+  /** Set for a turn a phone or a messenger started (`remoteContextChannel`). */
+  remoteChannel?: string;
 };
 
 export function projectMainReplyMetadata(

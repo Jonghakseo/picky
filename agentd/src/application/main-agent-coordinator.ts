@@ -6,7 +6,7 @@ import type { SessionSupervisorOptions } from "./session-supervisor-options.js";
 import type { MainTurnOverlayContext } from "./overlay-context-resolver.js";
 import { MainVisualNarrationCoordinator } from "./main-visual-narration-coordinator.js";
 import { MainTaskCompletionDelivery } from "./main-task-completion-delivery.js";
-import { REMOTE_CONTEXT_WARNING } from "../domain/remote-context.js";
+import { PHONE_CHANNEL, REMOTE_CONTEXT_WARNING, remoteContextChannel } from "../domain/remote-context.js";
 import type { MainTaskCompletion, MainTurnOrigin } from "./main-task-service.js";
 import { mapExtensionUiRequest } from "./extension-ui-request-mapper.js";
 import type { MainQuestionOutcome } from "./main-question-queue.js";
@@ -163,7 +163,7 @@ export class MainAgentCoordinator {
   private readonly taskCompletions?: MainTaskCompletionDelivery;
   // The original request's source for a Task result reply, so a voice request is answered aloud.
   // `announce` marks a result the Mac presents at the cursor whatever surface the request came from.
-  private taskReplyOrigin?: { contextId: string; source?: string; announce: boolean };
+  private taskReplyOrigin?: { contextId: string; source?: string; announce: boolean; remoteChannel?: string };
 
   constructor(private readonly deps: MainAgentCoordinatorDependencies) {
     this.mainDisplayName = deps.options.mainAgentDisplayName ?? DEFAULT_MAIN_AGENT_DISPLAY_NAME;
@@ -225,7 +225,7 @@ export class MainAgentCoordinator {
     // the Hub. The startup notice about Tasks a quit stopped stays with the request's source, and a
     // phone request's result never plays on the Mac.
     const announce = completion.interruption !== true && completion.origin?.remote !== true;
-    this.taskReplyOrigin = { contextId, announce, ...(completion.origin?.source ? { source: completion.origin.source } : {}) };
+    this.taskReplyOrigin = { contextId, announce, ...(completion.origin?.source ? { source: completion.origin.source } : {}), ...(completion.origin?.remote ? { remoteChannel: completion.origin.remoteChannel ?? PHONE_CHANNEL } : {}) };
     this.mainTurnOverlayContext = undefined;
     this.mainDraft = "";
     this.mainAssistantDeltaSeen = false;
@@ -242,13 +242,32 @@ export class MainAgentCoordinator {
    * playing instead of treating it as a silent answer to a Hub message.
    */
   private replyMetadata(contextId: string, didStreamNarration = false): MainReplyMetadata & { didStreamNarration?: true } {
-    const metadata = projectMainReplyMetadata(contextId, this.mainContext, this.deps.pickleSessionIds, this.externalPickleReplyContexts, didStreamNarration);
+    const remoteChannel = this.remoteChannelOf(contextId);
+    const metadata = { ...projectMainReplyMetadata(contextId, this.mainContext, this.deps.pickleSessionIds, this.externalPickleReplyContexts, didStreamNarration), ...(remoteChannel ? { remoteChannel } : {}) };
     if (this.taskReplyOrigin?.contextId !== contextId || metadata.replyKind !== "main") return metadata;
     return {
       ...metadata,
       ...(this.taskReplyOrigin.announce ? { replyKind: "taskCompletion" as const } : {}),
       originSource: quickReplyOriginFromContextSource(this.taskReplyOrigin.source) ?? "system",
     };
+  }
+
+  /**
+   * Where the request a reply answers came from, when not from the desktop. `isMainTurnRemote` ends with the turn; the reply goes out
+   * after that, so this reads the context the reply belongs to.
+   */
+  private remoteChannelOf(contextId: string): string | undefined {
+    if (this.taskReplyOrigin?.contextId === contextId) return this.taskReplyOrigin.remoteChannel;
+    return this.mainContext?.id === contextId ? remoteContextChannel(this.mainContext) : undefined;
+  }
+
+  /**
+   * The remote channel of the turn an overlay belongs to. A Pickle's own daemon has no main turn: there it is the channel of the context
+   * the overlay draws on.
+   */
+  overlayRemoteChannel(context: PickyContextPacket | undefined): string | undefined {
+    if (this.mainContext) return this.remoteChannelOf(this.mainReplyContextId);
+    return context && remoteContextChannel(context);
   }
 
   async load(): Promise<void> {
@@ -1357,7 +1376,7 @@ export class MainAgentCoordinator {
             }
           }
         } else {
-          this.deps.emit("mainTurnSettled", this.mainReplyContextId, true);
+          this.deps.emit("mainTurnSettled", this.mainReplyContextId, true, this.remoteChannelOf(this.mainReplyContextId));
         }
         this.pickleCompletionCoordinator.scheduleLocalDrain();
         this.taskCompletions?.schedule();
@@ -1391,7 +1410,7 @@ export class MainAgentCoordinator {
     const reply = cleanFinalAnswer(this.mainVisualNarration.hasAnnotationDslTag ? normalizeDslWhitespace(draftSnapshot) : draftSnapshot);
     if (!reply) {
       logAgentd("main turn text complete with empty draft", { contextId: this.mainReplyContextId, turnId: this.mainTurnId, eventTextChars: fallbackText?.length ?? 0 });
-      this.deps.emit("mainTurnSettled", this.mainReplyContextId, false);
+      this.deps.emit("mainTurnSettled", this.mainReplyContextId, false, this.remoteChannelOf(this.mainReplyContextId));
       this.mainVisualNarration.reset();
       this.mainAssistantDeltaSeen = false;
       return;

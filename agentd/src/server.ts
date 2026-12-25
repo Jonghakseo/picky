@@ -332,7 +332,7 @@ export class AgentdServer {
     this.options.supervisor.on("sessionRewound", (sessionId: string, editorText: string | undefined, removedIds: string[], outcome?: { removedMessageCount: number; undoAvailable: boolean }) => this.broadcast({ type: "sessionRewound", sessionId, ...(editorText !== undefined ? { editorText } : {}), removedIds, ...(outcome ?? {}) }));
     this.options.supervisor.on("sessionRewindUndone", (sessionId: string, restoredIds: string[]) => this.broadcast({ type: "sessionRewindUndone", sessionId, restoredIds }));
     this.options.supervisor.on("quickReply", (contextId, text, metadata = {}) => this.broadcast({ type: "quickReply", contextId, text, ...metadata }));
-    this.options.supervisor.on("mainTurnSettled", (contextId, isFinal) => this.broadcast({ type: "mainTurnSettled", contextId, isFinal }));
+    this.options.supervisor.on("mainTurnSettled", (contextId, isFinal, remoteChannel) => this.broadcast({ type: "mainTurnSettled", contextId, isFinal, ...(remoteChannel ? { remoteChannel } : {}) }));
     this.options.supervisor.on("mainNarrationChunk", (chunk) => this.broadcast({ type: "mainNarrationChunk", ...chunk }));
     this.options.supervisor.on("mainVisualNarrationSegmentPrepared", (segment) => this.broadcast({ type: "mainVisualNarrationSegmentPrepared", ...segment }));
     this.options.supervisor.on("mainVisualNarrationSegmentSentence", (sentence) => this.broadcast({ type: "mainVisualNarrationSegmentSentence", ...sentence }));
@@ -357,8 +357,8 @@ export class AgentdServer {
       ...(info.cwd ? { cwd: info.cwd } : {}),
     }));
 
-    this.options.supervisor.on("pointerOverlayRequested", (request) => this.broadcast({ type: "pointerOverlayRequested", request }));
-    this.options.supervisor.on("annotationOverlayRequested", (request) => this.broadcast({ type: "annotationOverlayRequested", request }));
+    this.options.supervisor.on("pointerOverlayRequested", (request, remoteChannel) => this.broadcast({ type: "pointerOverlayRequested", request, ...(remoteChannel ? { remoteChannel } : {}) }));
+    this.options.supervisor.on("annotationOverlayRequested", (request, remoteChannel) => this.broadcast({ type: "annotationOverlayRequested", request, ...(remoteChannel ? { remoteChannel } : {}) }));
     this.options.supervisor.on("replyWriting", (sessionId: string, writing: boolean) => this.broadcast({
       type: "sessionReplyWritingUpdated",
       sessionId,

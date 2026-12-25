@@ -14,6 +14,7 @@ export type MainNarrationMetadata = {
   originSource?: "voice" | "text" | "voiceFollowUp" | "textFollowUp" | "system" | "cli" | "unknown";
   replyKind: "pickleCompletion" | "taskCompletion" | "main";
   sessionId?: string;
+  remoteChannel?: string;
 };
 
 export interface MainVisualNarrationCoordinatorDeps {
@@ -163,7 +164,8 @@ export class MainVisualNarrationCoordinator {
           this.emitNarrationChunk(sentence);
         }
       } else if (action.kind === "prepared") {
-        this.deps.emit("mainVisualNarrationSegmentPrepared", action.segment);
+        const { remoteChannel } = this.deps.narrationMetadata();
+        this.deps.emit("mainVisualNarrationSegmentPrepared", { ...action.segment, ...(remoteChannel ? { remoteChannel } : {}) });
         this.deps.log("visual narration segment prepared", {
           contextId: action.segment.identity.contextId,
           turnToken: action.segment.identity.turnToken,

@@ -59,6 +59,8 @@ export interface TaskOrigin {
   text?: string;
   /** Sent from a paired phone. Saved with the Task because the app forgets it when it restarts. */
   remote?: true;
+  /** The messenger a remote request came through (`telegram`). Absent for the phone web app. */
+  remoteChannel?: string;
 }
 export interface TaskHandoff {
   decisionId: string;

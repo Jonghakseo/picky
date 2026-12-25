@@ -77,7 +77,7 @@ import { parseUserBashInput, type UserBashInput } from "./domain/user-bash-forma
 import { isNonSkillSlashCommand, isNoTurnStateRestoringSlashCommand, isReloadSlashCommand } from "./domain/slash-commands.js";
 import { piSessionFilePathForSession, piSessionFilePathFromLogLine } from "./domain/pi-session-files.js";
 import { buildPinnedPickleSessionLogs, piSessionFilePathFromHandoffTranscript, titleForEmptyPickleSession } from "./domain/pickle-handoff-context.js";
-import { quickReplyOriginFromContextSource, type QuickReplyMetadata } from "./domain/main-agent-policy.js";
+import { routerReplyMetadata, type QuickReplyMetadata } from "./domain/main-agent-policy.js";
 import type { ToolCategory } from "./domain/tool-categorizer.js";
 import { logAgentd } from "./local-log.js";
 import { SessionMessageBuilder, type SessionMessageSyncPatch } from "./session-message-builder.js";
@@ -465,7 +465,7 @@ export class SessionSupervisor extends EventEmitter {
 
   private requestPointerOverlayForContext(captured: MainTurnOverlayContext, request: PickyShowPointerRequest): PickyShowPointerResult {
     const overlayRequest = makePointerOverlayRequestForContext(captured.context, request, captured.generation);
-    this.emit("pointerOverlayRequested", overlayRequest);
+    this.emit("pointerOverlayRequested", overlayRequest, this.mainAgent.overlayRemoteChannel(captured.context));
     return { request: overlayRequest };
   }
 
@@ -476,7 +476,7 @@ export class SessionSupervisor extends EventEmitter {
         mode: "clear",
         annotations: [],
       };
-      this.emit("annotationOverlayRequested", overlayRequest);
+      this.emit("annotationOverlayRequested", overlayRequest, this.mainAgent.overlayRemoteChannel(this.contextForPointerRequest()?.context));
       return { request: overlayRequest };
     }
 
@@ -487,7 +487,7 @@ export class SessionSupervisor extends EventEmitter {
 
   private requestAnnotationOverlayForContext(captured: MainTurnOverlayContext, request: PickyShowAnnotationsRequest): PickyShowAnnotationsResult {
     const overlayRequest = makeAnnotationOverlayRequestForContext(captured.context, request, captured.generation);
-    this.emit("annotationOverlayRequested", overlayRequest);
+    this.emit("annotationOverlayRequested", overlayRequest, this.mainAgent.overlayRemoteChannel(captured.context));
     return { request: overlayRequest };
   }
 
@@ -533,7 +533,7 @@ export class SessionSupervisor extends EventEmitter {
     const decision = await this.options.taskRouter.route(context);
     if (decision.route === "quick_reply") {
       logAgentd("quick reply routed", { contextId: context.id, textChars: decision.reply.length });
-      this.emitQuickReply(context.id, decision.reply, { originSource: quickReplyOriginFromContextSource(context.source), replyKind: "router" });
+      this.emitQuickReply(context.id, decision.reply, routerReplyMetadata(context));
       return undefined;
     }
     return this.create(context);

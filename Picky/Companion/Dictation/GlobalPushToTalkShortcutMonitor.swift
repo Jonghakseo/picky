@@ -48,12 +48,10 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
         }
     }
 
-    /// True while the user paused Picky's shortcuts (PickyShortcutPause.swift). Unlike
-    /// `isCapturePaused` the events still reach the recognizers, so a press of a paused shortcut is known and can
-    /// be announced; only its effect is dropped. A recording already in progress keeps its release.
+    /// True while the user paused Picky's shortcuts (PickyShortcutPause.swift). Unlike `isCapturePaused` the
+    /// events still reach the recognizers and only their effect is dropped, so a press that began before the pause
+    /// keeps its release and a recording in progress ends as usual.
     var isShortcutPaused = false
-    /// A Push to Talk press was dropped because shortcuts are paused.
-    var onBlockedPress: (() -> Void)?
     private var shortcutPauseGate = PickyShortcutPauseGate()
 
     private var globalEventTap: CFMachPort?
@@ -241,13 +239,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
             spec: currentShortcutSpec
         )
 
-        switch shortcutPauseGate.resolve(shortcutTransition, isPaused: isShortcutPaused) {
-        case .deliver:
-            break
-        case .blockedPress:
-            onBlockedPress?()
-            return Unmanaged.passUnretained(event)
-        case .dropped:
+        guard shortcutPauseGate.delivers(shortcutTransition, isPaused: isShortcutPaused) else {
             return Unmanaged.passUnretained(event)
         }
 

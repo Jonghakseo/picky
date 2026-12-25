@@ -84659,55 +84659,6 @@
         }
       }
     },
-    "shortcutPause.reminder.title": {
-      "comment": "Toast shown when a Picky shortcut is pressed while the user's own pause is on.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shortcuts are paused"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "단축키를 잠시 멈춘 상태예요"
-          }
-        }
-      }
-    },
-    "shortcutPause.reminder.detail": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The shortcut you pressed did not run."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "방금 누른 단축키는 실행하지 않았어요."
-          }
-        }
-      }
-    },
-    "shortcutPause.reminder.resume": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resume"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다시 켜기"
-          }
-        }
-      }
-    },
     "shortcutPause.status": {
       "comment": "Shown while the user paused Picky's global shortcuts.",
       "localizations": {

@@ -283,7 +283,7 @@ final class PickyHUDOverlayManager {
         startScreenParametersObserver()
         startSettingsObserver()
         startHUDPanelFrameObservers()
-        shortcutPauseNotices.attach(noticePanels: noticePanels)
+        shortcutPauseNotices.attach()
         actionFailureCancellable = viewModel.actionFailures
             .receive(on: DispatchQueue.main)
             .sink { [weak self] failure in

@@ -109,8 +109,6 @@ final class PickyHUDNoticePanelsController {
     private var vaultNoticeResolutionsShown: [String: PickyVaultNoticeResolution] = [:]
     private var vaultNoticeAction: ((String, PickyVaultNoticeAction) -> Void)?
     private var dictationRecoveryCancellable: AnyCancellable?
-    /// The toast about paused shortcuts, if it was the last one shown in the error slot.
-    private var shortcutPauseToastID: UUID?
 
     init(environment: Environment) {
         self.environment = environment
@@ -156,33 +154,6 @@ final class PickyHUDNoticePanelsController {
         )
     }
 
-    // MARK: - Paused shortcuts
-
-    /// A shortcut was pressed during a pause the user may have forgotten. Takes the error toast's slot.
-    func showShortcutPauseReminder(onResume: @escaping () -> Void) {
-        let id = UUID()
-        shortcutPauseToastID = id
-        showErrorToast(
-            id: id,
-            title: L10n.t("shortcutPause.reminder.title"),
-            detail: L10n.t("shortcutPause.reminder.detail"),
-            action: PickyHUDToastView.Action(title: "shortcutPause.reminder.resume") { [weak self] in
-                onResume()
-                self?.hideAllErrors(expectedID: id)
-            },
-            preferredDisplayID: environment.pointerDisplayID(),
-            tone: .neutral,
-            systemImage: "pause.fill"
-        )
-    }
-
-    /// The pause a toast was about is over.
-    func hideShortcutPauseToast() {
-        guard let id = shortcutPauseToastID else { return }
-        shortcutPauseToastID = nil
-        hideAllErrors(expectedID: id)
-    }
-
     private func hideAllErrors(expectedID: UUID) {
         for displayID in errorToastsByDisplayID.keys { hideError(on: displayID, expectedID: expectedID) }
     }
@@ -192,9 +163,7 @@ final class PickyHUDNoticePanelsController {
         title: String,
         detail: String,
         action: PickyHUDToastView.Action?,
-        preferredDisplayID: CGDirectDisplayID?,
-        tone: PickyHUDNoticeTone = .error,
-        systemImage: String = "exclamationmark.circle.fill"
+        preferredDisplayID: CGDirectDisplayID?
     ) {
         // No `current`: a newer toast is a new card and goes where its action happened.
         guard let displayID = PickyHUDNoticeDisplayPolicy.cardDisplay(
@@ -205,8 +174,8 @@ final class PickyHUDNoticePanelsController {
         let panel = errorToastsByDisplayID[displayID]?.panel ?? PickyHUDArchiveUndoToastPanelFactory.makePanel()
         errorToastsByDisplayID[displayID]?.dismissTask?.cancel()
         let content = PickyHUDToastView(
-            tone: tone,
-            systemImage: systemImage,
+            tone: .error,
+            systemImage: "exclamationmark.circle.fill",
             title: Text(verbatim: title),
             detail: Text(verbatim: detail),
             // The action pill narrows the text column, so a toast with one gets more lines.

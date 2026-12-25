@@ -272,12 +272,15 @@
 .rv-window .rv-file-name[data-viewed] { color: var(--picky-hud-review-palette-text-tertiary); }
 .rv-chevron { flex: none; width: 10px; display: grid; place-items: center; color: var(--picky-hud-review-palette-text-secondary); }
 .rv-path { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+/* The switch, the counts, the comments, the tag and the path have 12 points between them, the controls at the edge 8. */
+.rv-file-header > :is(.rv-comment-count, .rv-counts), .rv-counts + .rv-preview-switch { margin-left: 4px; }
 .rv-generated { flex: none; margin-left: 4px; font: var(--hud-type-meta); color: var(--picky-hud-review-palette-text-tertiary); }
 .rv-file-header .rv-comment-count, .rv-counts { flex: none; font: var(--hud-type-meta-monospaced-medium); }
 .rv-window .rv-button { flex: none; border-radius: var(--ds-radius-compact); color: var(--picky-hud-review-palette-text-secondary); }
 .rv-window .rv-button:hover { background: var(--picky-hud-review-palette-surface-hover); }
 .rv-window .rv-open { display: grid; place-items: center; width: 24px; height: 24px; }
-.rv-window .rv-viewed { display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 2px 0 4px; margin-right: -2px; font: var(--hud-type-supporting-medium); }
+.rv-window .rv-viewed { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 4px; font: var(--hud-type-supporting-medium); }
+.rv-viewed .rv-checkbox { width: 14px; height: 14px; border-radius: 3.5px; }
 .rv-preview-switch { display: flex; flex: none; gap: 2px; padding: 2px; border-radius: var(--ds-radius-control); background: var(--picky-hud-review-palette-surface-hover); }
 .rv-window .rv-preview-switch .rv-segment { height: 20px; }
 .rv-window .rv-preview-switch .rv-segment[aria-pressed="false"]:hover { background: var(--picky-hud-review-palette-surface-pressed); }

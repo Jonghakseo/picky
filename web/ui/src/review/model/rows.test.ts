@@ -62,6 +62,21 @@ describe("files that start folded", () => {
   });
 });
 
+describe("a path of a generated file", () => {
+  // parity: P06-045
+  it.each([
+    "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "Cargo.lock", "Podfile.lock", "Gemfile.lock", "composer.lock", "poetry.lock", "Package.resolved", "go.sum",
+    "Localizable.xcstrings", "app.min.js", "app.min.css", "app.js.map", "Generated/a.swift", "dist/a.js",
+  ])("is %s, at the root and deeper", (path) => {
+    for (const at of [path, `deep/folder/${path}`]) expect([collapseReason(changed(at, 1)), startsCollapsed(changed(at, 1))], at).toEqual(["generated", true]);
+  });
+
+  // parity: P06-045
+  it.each(["package-lock.json.ts", "my-yarn.lock", "yarn.lock.md", "a.xcstrings.txt", "min.js", "map", "generated/a.swift", "Generated", "dist", "distribution/a.js", "cargo.lock"])("is not %s", (path) => {
+    expect(startsCollapsed(changed(path, 1))).toBe(false);
+  });
+});
+
 describe("comments in the diff", () => {
   // parity: P06-079, P06-009
   it("follow the last line they cover, on their side", () => {
@@ -147,6 +162,9 @@ describe("where a new comment points", () => {
   // parity: P06-085
   it("quotes the first three lines, trimmed", () => {
     expect(draftExcerpt(["  let a = 1", "\tb  ", "", "d"])).toBe("let a = 1\nb\n");
+    // Every character of `CharacterSet.whitespaces`, and nothing inside the line.
+    for (const space of [..."\t \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u200b\u202f\u205f\u3000"]) expect(draftExcerpt([`${space}${space}a${space}b${space}`]), space.codePointAt(0)!.toString(16)).toBe(`a${space}b`);
+    for (const other of [..."\n\r\v\f\u2028\ufeff"]) expect(draftExcerpt([`${other}a${other}`])).toBe(`${other}a${other}`);
   });
 
   // parity: P06-009, P06-010

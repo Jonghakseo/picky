@@ -254,7 +254,9 @@ export function ReviewWindow(props: ReviewWindowProps): JSX.Element {
     openFile,
     setPreview: (target, isOn) => {
       update((known) => review.setPreview(known, target, isOn));
-      if (isOn) readNewSide(target);
+      // From either viewer: Changes shows the same preview, and nothing else would read the file for it.
+      const file = review.diffFile(latest.current, target);
+      if (isOn && file && review.canPreview(file)) readNewSide(target);
     },
     expand: (target, first, direction) => {
       if (state.newSides.get(target)?.state === "text") return update((known) => review.revealLines(known, target, first, direction));
@@ -357,7 +359,7 @@ export function ReviewWindow(props: ReviewWindowProps): JSX.Element {
             <FilePane
               revision={filesRevision} marks={marks} isPreview={path !== undefined && state.previewPaths.has(path)} topLine={() => topLine.current} renderMarkdown={props.renderMarkdown}
               {...(path === undefined ? {} : { path })} {...(state.openFile?.content ? { content: state.openFile.content } : {})} {...(openDiffFile ? { diffFile: openDiffFile } : {})}
-              onPreview={(isOn) => update((known) => review.setPreview(known, path!, isOn))} onLine={(line) => ask(path!, line)}
+              onPreview={(isOn) => viewerActions.setPreview(path!, isOn)} onLine={(line) => ask(path!, line)}
               onShowInChanges={(atTopLine) => showChanges(path!, atTopLine && sameRevision(review.changesNumbering(state).newSide, filesRevision) ? topLine.current : undefined)}
               onOpenInApp={() => actions.fileAction("openInDefaultApp", path!)} onReveal={() => actions.fileAction("revealInFinder", path!)} onMenu={(at) => openMenu({ path: path!, isKnownMissing: openDiffFile?.status === "deleted" }, at)}
             >{viewer}</FilePane>

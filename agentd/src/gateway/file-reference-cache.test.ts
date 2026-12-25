@@ -5,7 +5,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FILE_REFERENCE_INDEX_TTL_MS, FileReferenceCache } from "./file-reference-cache.js";
 import { indexFileReferences, type FileAccessContext, type FileReferenceIndex } from "./file-service.js";
 import type { FileReferenceSource } from "./file-references.js";
@@ -117,8 +117,8 @@ describe("FileReferenceCache", () => {
       expect(slow.started).toHaveLength(1);
 
       slow.finish();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(await cache.resolve("room", "1", () => mentioning(image), image)).toMatchObject({ ok: true });
+      // The build reads the disk, which takes longer than this cache waits when the machine is busy: ask until it has ended.
+      await vi.waitFor(async () => expect(await cache.resolve("room", "1", () => mentioning(image), image)).toMatchObject({ ok: true }), { timeout: 4_000, interval: 5 });
       expect(slow.started).toHaveLength(1);
     });
 

@@ -220,7 +220,7 @@ function Details({ source, sessionId, cwd, git, artifacts, links, chip, shown, u
       ) : null}
       {tray ? (
         <Layer at={tray} side="top" role="dialog" label={t("hud.artifactTray.title")} class="cx-tray-layer" onClose={() => setTray(undefined)}>
-          <ArtifactList kind="links" artifacts={artifacts} place={place} exists={(path) => !missing?.has(path)} siteIcon={(url, size) => <SiteIcon source={source} url={url} size={size} />} actions={{ copyText, openUrl, revealFile: async (path) => (await files.reveal(path)).ok }} />
+          <ArtifactList artifacts={artifacts} place={place} exists={(path) => !missing?.has(path)} siteIcon={(url, size) => <SiteIcon source={source} url={url} size={size} />} actions={{ copyText, openUrl, revealFile: async (path) => (await files.reveal(path)).ok }} />
         </Layer>
       ) : null}
     </div>

@@ -1,23 +1,12 @@
-/** PickyTests/PickySessionArtifactsViewTests.swift and the badges of PickyArtifactPresentation. */
-import type { PickyArtifact } from "@src/protocol";
-import { describe, expect, it } from "vitest";
+/** The file behind a report in the tray, and the badges of PickyArtifactPresentation. */
+import { expect, it } from "vitest";
 import { linkBadgeKind, linkBadgeReference } from "../../room/policy/artifact-links";
-import { fileArtifacts, fileRow } from "./artifacts";
+import { linkedFile } from "./artifacts";
 
-const artifact = (id: string, minute: number, more: Partial<PickyArtifact> = {}): PickyArtifact => ({ id, kind: "file", title: id, updatedAt: new Date(Date.UTC(2026, 11, 6, 10, minute)).toISOString(), ...more });
-
-describe("a Pickle's files", () => {
-  const all = [artifact("b", 1), artifact("a", 1), artifact("new", 5), artifact("link", 9, { kind: "link", url: "https://a.b" })];
-  it("are listed newest first, links left out", () => {
-    expect(fileArtifacts(all).map((file) => file.id)).toEqual(["new", "a", "b"]);
-  });
-
-  it("show their folder and whether they are there", () => {
-    const row = (path: string | undefined, home = "/Users/kim") => fileRow(artifact("x", 1, path === undefined ? {} : { path }), { home }, (at) => !at.includes("gone"));
-    expect(row("/Users/kim/out/a.pdf")).toMatchObject({ folder: "~/out", availability: "available" });
-    expect([row("/tmp/gone.pdf").availability, row(undefined).availability, row("  ").availability]).toEqual(["missing", "unavailable", "unavailable"]);
-    expect(row("C:\\Users\\kim\\산출물\\a.pdf", "C:\\Users\\kim")).toMatchObject({ folder: "~\\산출물", path: "C:\\Users\\kim\\산출물\\a.pdf" });
-  });
+it("a report's file is there, gone, or has no path", () => {
+  const file = (path: string | undefined, home = "/Users/kim") => linkedFile(path === undefined ? {} : { path }, { home }, (at) => !at.includes("gone"));
+  expect([file("/Users/kim/out/a.pdf"), file("/tmp/gone.pdf"), file(undefined), file("  ")]).toEqual([{ path: "/Users/kim/out/a.pdf", availability: "available" }, { path: "/tmp/gone.pdf", availability: "missing" }, { availability: "unavailable" }, { availability: "unavailable" }]);
+  expect(file("C:\\Users\\kim\\산출물\\a.pdf", "C:\\Users\\kim")).toEqual({ path: "C:\\Users\\kim\\산출물\\a.pdf", availability: "available" });
 });
 
 // parity: P07-229

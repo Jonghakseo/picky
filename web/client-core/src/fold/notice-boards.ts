@@ -20,7 +20,7 @@ export interface NoticeBoardsHandlers {
   /** New mail. False when the dock does not show it. */
   onArrived(item: InboxItemSummary): boolean;
   /** A Vault use waits and no page showed it. */
-  onVaultUnseen(waiting: readonly VaultNotice[]): void;
+  onVaultUnseen(): void;
   /** For the texts the Host writes itself (built-in GitHub response styles). */
   language(): "ko" | "en";
 }
@@ -204,10 +204,10 @@ export class NoticeBoards {
       const time = Math.min(this.acknowledgeMs, Math.max((Date.parse(firesAt) - Date.now()) / 2, 0));
       this.vaultTimers.set(id, setTimeout(() => {
         this.vaultTimers.delete(id);
-        this.handlers.onVaultUnseen(this.vaultNotices);
+        this.handlers.onVaultUnseen();
       }, time));
     }
-    this.vaultNotices = notices;
+    this.vaultNotices = [...notices].sort((one, other) => Date.parse(one.firesAt) - Date.parse(other.firesAt));
     this.handlers.onChanged("vault");
   }
 }

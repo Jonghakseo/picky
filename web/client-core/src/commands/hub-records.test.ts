@@ -8,7 +8,6 @@ import { FakeShell } from "../testing/fake-shell";
 const AT = "2026-12-01T00:00:00.000Z";
 const login = (id: string, more: Record<string, unknown> = {}) => ({ id, kind: "login", name: id, enabled: false, subject: "both", approval: "notify", notifySeconds: 5, createdAt: AT, updatedAt: AT, target: { hosts: ["example.com"], username: "me" }, ...more });
 const vault = (revision: number, items: unknown[], more: Record<string, unknown> = {}) => ({ type: "vaultSnapshot", revision, items, grants: [], notices: [], ...more });
-const capabilities = (commands: SentCommand[]) => commands.at(-1)?.capabilities as string[];
 const sentWithout = ({ id: _id, protocolVersion: _version, ...command }: SentCommand) => command;
 
 /** A desktop client whose Host answers the given commands, before the ack. */
@@ -152,6 +151,18 @@ describe("the Vault's list", () => {
     expect(page.received.slice(before).join("")).not.toContain("hunter2-secret");
   });
 
+  // parity: P25-027, P25-028
+  it("sends changes in the order they were made, past one that is held, and tells of a refusal only its asker", async () => {
+    const { host, page } = await desktop({ updateVaultItem: ({ itemId }) => (itemId === "1" ? { type: "error", code: "vaultNotFound" } : undefined) });
+    const answered = host.answer!;
+    host.answer = (command, reply) => (command.type === "updateVaultItem" && command.itemId === "0" ? "handled" : answered(command, reply));
+    const before = page.received.length;
+    const outcomes = ["0", "1", "2"].map((itemId) => page.client.command("vaultItems.update", { itemId, patch: { enabled: true } }));
+    expect([await outcomes[1], await outcomes[2]]).toMatchObject([{ ok: false, error: { code: "vaultNotFound" } }, { ok: true }]);
+    expect(host.commandsOf("updateVaultItem").map(({ itemId }) => itemId)).toEqual(["0", "1", "2"]);
+    expect(page.received.slice(before).filter((text) => text.includes("vaultNotFound"))).toHaveLength(1);
+  });
+
   // parity: P25-022, P25-023
   it("changes many items 500 at a time, stops at the first refused batch, and counts a missing item as neither", async () => {
     let batches = 0;
@@ -181,16 +192,25 @@ describe("the Vault's list", () => {
     expect(host.commandsOf("removeVaultItems").map((command) => (command.itemIds as string[]).length)).toEqual([500, 1]);
   });
 
-  it("stays away until a use that no page showed is over, and then comes back by itself", async () => {
-    const { host, page } = await desktop({}, ["vaultItems"], { noticeAcknowledgeMs: 50 });
-    const registrations = () => host.commandsOf("registerAppCapabilities");
-    const firesAt = Date.now() + 1_000;
-    host.broadcast(vault(1, [login("a")], { notices: [{ id: "n", itemId: "a", itemName: "a", target: "x", startedAt: AT, firesAt: new Date(firesAt).toISOString() }] }));
-    await until("it stopped claiming to show uses", () => registrations().length === 2);
-    expect(capabilities(registrations())).not.toContain("vault");
-    await until("it is a client of the Vault again", () => registrations().length === 3);
-    expect(capabilities(registrations())).toContain("vault");
-    expect(Date.now()).toBeGreaterThan(firesAt);
+  // parity: P25-007
+  it("has the waiting uses soonest first", async () => {
+    const { host, page } = await desktop({}, ["vault"]);
+    const notice = (id: string, inMs: number) => ({ id, itemId: "a", itemName: "a", target: "x", startedAt: AT, firesAt: new Date(Date.now() + inMs).toISOString() });
+    host.broadcast(vault(1, [], { notices: [notice("late", 60_000), notice("soon", 30_000)] }));
+    await until("they wait", () => state(page, "vault").notices.length === 2);
+    expect(state(page, "vault").notices.map(({ id }) => id)).toEqual(["soon", "late"]);
+  });
+
+  // parity: P25-012
+  it("warns of missing values as the newest list does, and of none before somebody looked", async () => {
+    const { host, page } = await desktop({}, ["vaultItems"]);
+    host.broadcast(vault(1, [login("a")]));
+    await until("it arrived", () => state(page, "vaultItems").loaded);
+    expect(state(page, "vaultItems")).not.toHaveProperty("withoutValue");
+    host.broadcast(vault(3, [login("a")], { withoutValue: [], withoutOtp: [] }));
+    host.broadcast(vault(2, [login("a")], { withoutValue: ["a"], withoutOtp: [] }));
+    await settled(page);
+    expect(state(page, "vaultItems").withoutValue).toEqual([]);
   });
 });
 

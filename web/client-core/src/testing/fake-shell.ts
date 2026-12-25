@@ -1,8 +1,8 @@
 import type { ShellWindow } from "../page/protocol";
-import type { FolderUse, ShellNotice, ShellPort } from "../shell/port";
+import type { FolderUse, ShellNotice, ShellPort, ShellVault } from "../shell/port";
 
 /** A shell that writes down what it was asked. */
-export class FakeShell implements ShellPort {
+export class FakeShell implements ShellPort, ShellVault {
   readonly notices: ShellNotice[] = [];
   readonly withdrawn: string[] = [];
   readonly calls: Array<[name: string, value: unknown]> = [];
@@ -42,6 +42,21 @@ export class FakeShell implements ShellPort {
 
   writeClipboardText(text: string): Promise<void> {
     this.clipboard = text;
+    return Promise.resolve();
+  }
+
+  /** What the system says of the user. */
+  isVerified = false;
+  /** What a paste would give, and no clipboard history shows. */
+  secret = "";
+
+  async verifyUser(request: Parameters<ShellVault["verifyUser"]>[0]): Promise<boolean> {
+    await this.note("verifyUser", request);
+    return this.isVerified;
+  }
+
+  copySecret(text: string): Promise<void> {
+    this.secret = text;
     return Promise.resolve();
   }
 

@@ -6,7 +6,7 @@ import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
 import { PAGE_ADDRESS } from "../bridge/page-server";
 import type { HostServiceState, CompletionNotice, ShellWindow } from "../page/protocol";
-import type { FolderUse, ShellNotice, ShellPort } from "./port";
+import type { FolderUse, ShellNotice, ShellPort, ShellVault } from "./port";
 
 const ANSWER_TIMEOUT_MS = 10_000;
 /** A clipboard can hold a lot; nothing else is long. */
@@ -41,7 +41,7 @@ export interface StdioHandlers {
   onUnreadable(reason: string): void;
 }
 
-export class StdioShell implements ShellPort {
+export class StdioShell implements ShellPort, ShellVault {
   private readonly waiting = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   private nextId = 0;
   private buffer = "";
@@ -70,6 +70,8 @@ export class StdioShell implements ShellPort {
   readClipboardText = async (): Promise<string> => z.string().parse(await this.call("readClipboardText", {}));
   chooseFolder = async (options: { startIn?: string; use?: FolderUse }): Promise<string | null> => z.string().nullable().parse(await this.call("chooseFolder", options, null) ?? null);
   chooseFile = async (options: { extensions: string[] }): Promise<string | null> => z.string().nullable().parse(await this.call("chooseFile", options, null) ?? null);
+  verifyUser = async (request: { purpose: "show" | "copy"; itemName: string }): Promise<boolean> => await this.call("verifyUser", request, null) === true;
+  copySecret = async (text: string): Promise<void> => { await this.call("copySecret", { text }); };
 
   showNotice(notice: ShellNotice): void {
     this.send({ type: "call", method: "showNotice", args: notice });
@@ -79,7 +81,7 @@ export class StdioShell implements ShellPort {
     this.send({ type: "call", method: "withdrawNotice", args: { id: noticeId } });
   }
 
-  private call(method: keyof ShellPort, args: unknown, timeoutMs: number | null = this.answerTimeoutMs): Promise<unknown> {
+  private call(method: keyof ShellPort | keyof ShellVault, args: unknown, timeoutMs: number | null = this.answerTimeoutMs): Promise<unknown> {
     if (this.ended) return Promise.reject(new Error("The shell is gone."));
     const id = (this.nextId += 1);
     return new Promise<unknown>((resolve, reject) => {
@@ -90,7 +92,8 @@ export class StdioShell implements ShellPort {
         act();
       };
       this.waiting.set(id, { resolve: (value) => settle(() => resolve(value)), reject: (error) => settle(() => reject(error)) });
-      this.send({ type: "call", id, method, args });
+      // A shell answers a method it does not know with an error (`ShellVault`), so its own list need not name every one.
+      this.send({ type: "call", id, method: method as keyof ShellPort, args });
     });
   }
 

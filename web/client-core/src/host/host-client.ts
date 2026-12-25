@@ -162,6 +162,21 @@ export class HostClient {
     void this.connect();
   }
 
+  /**
+   * Says again what this client serves, on the same connection: the Host changes what it sends, and nothing on screen comes anew. Before
+   * the first registration was taken it makes a new connection, whose registration is the new one.
+   */
+  registerAgain(reason: string): void {
+    if (!this.running) return;
+    const socket = this.readySocket();
+    if (!socket || !this.registered) return this.reconnect(reason);
+    this.log("host registration changes", { reason });
+    this.exchange(socket, { type: "registerAppCapabilities", ...this.options.registration() }, {}).catch((error: unknown) => {
+      this.log("host registration did not change", { error: errorMessage(error) });
+      if (this.socket === socket) this.reconnect(reason);
+    });
+  }
+
   /** Resolves on the Host's `ack`. `onLateAck` runs when that comes on this connection after the time limit. */
   async send(command: HostCommand, options: { id?: string; timeoutMs?: number; onLateAck?: () => void } = {}): Promise<void> {
     await this.dispatch(command, options);

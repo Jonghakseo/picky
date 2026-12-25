@@ -9,7 +9,9 @@ export async function readVaultOtpQr(png: Uint8Array): Promise<VaultTotp | Vault
   const picture = decodePng(png);
   if (!picture) return "noQr";
   // Loaded for the rare registration only.
-  const { default: { default: scan } } = await import("jsqr");
+  // Read as `unknown` first: whether the types show the inner default depends on who compiles this file.
+  const { default: loaded }: { default: unknown } = await import("jsqr");
+  const { default: scan } = loaded as { default: (data: Uint8ClampedArray, width: number, height: number) => { data: string } | null };
   // A whole tab on a dense screen holds millions of pixels, and the scan holds the Host up: a smaller copy is tried first.
   for (let shrink = Math.ceil(Math.max(picture.width, picture.height) / FIRST_SCAN_SIDE); shrink >= 1; shrink = Math.floor(shrink / 2)) {
     const { data, width, height } = shrunk(picture, shrink);

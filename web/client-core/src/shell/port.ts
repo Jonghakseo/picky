@@ -72,3 +72,17 @@ export interface ShellEvents {
   /** The user closed it. */
   noticeDismissed(noticeId: string): void;
 }
+
+/**
+ * For the values of the Vault. Apart from `ShellPort`, because a shell without them is still whole: one that does not know a call
+ * refuses it, and then no value is shown or copied.
+ */
+export interface ShellVault {
+  /**
+   * Has the system verify the user now (Windows Hello), for one use of one item, and waits as long as the user takes. False when the user
+   * declined or the system cannot ask. Never true without a check that was just made.
+   */
+  verifyUser(request: { purpose: "show" | "copy"; itemName: string }): Promise<boolean>;
+  /** Puts a secret on the clipboard, marked so that clipboard histories and clouds leave it out. */
+  copySecret(text: string): Promise<void>;
+}

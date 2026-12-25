@@ -22,7 +22,7 @@ import type { NoticeBoards } from "../fold/notice-boards";
 import type { CommandArgs, CommandName, CommandValue } from "../page/protocol";
 import type { Presentation } from "../presentation";
 import type { Settings } from "../settings";
-import type { ShellPort } from "../shell/port";
+import type { ShellPort, ShellVault } from "../shell/port";
 import type { DisplayStore, PositionStore } from "../stores";
 import type { UiSelection } from "../ui-state";
 import type { VoiceSide } from "../voice/voice-side";
@@ -56,7 +56,7 @@ export interface CommandContext {
   /** Meetings, the mailbox, and the rest of what the Hub's home pages show. */
   hubHome: HubHome;
   /** Both absent without a desktop shell. */
-  shell?: ShellPort;
+  shell?: ShellPort & Partial<ShellVault>;
   desktop?: { openLink(url: string): Promise<void> };
   /** Absent when this client only attaches to a Host. */
   hostService?: HostService;

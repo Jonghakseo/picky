@@ -32,11 +32,11 @@ import { HostControl } from "./host/host-control";
 import { registrationFor } from "./host/registration";
 import { errorMessage, silentLog, type Log } from "./log";
 import { NoticeDesk, type Presenter } from "./notices";
-import type { ConnectionState, HostConnectionStatus, HostServiceState, SessionState, Topic, VaultNotice } from "./page/protocol";
+import type { ConnectionState, HostConnectionStatus, HostServiceState, SessionState, Topic } from "./page/protocol";
 import type { NativeEvents, NativePort } from "./native/port";
 import { Presentation } from "./presentation";
 import { Settings } from "./settings";
-import type { ShellEvents, ShellPort } from "./shell/port";
+import type { ShellEvents, ShellPort, ShellVault } from "./shell/port";
 import { memoryStores, type ClientStores } from "./stores";
 import { PageConnection, type PageTransport } from "./topics/page-connection";
 import { TopicHub } from "./topics/topic-hub";
@@ -66,7 +66,7 @@ export interface ClientCoreOptions {
    */
   presenter?: Presenter;
   /** The desktop shell this process belongs to. It reports through `shellEvents`. */
-  shell?: ShellPort;
+  shell?: ShellPort & Partial<ShellVault>;
   /** Tests replace what reaches out of this process: the services, the clock, the keys. */
   voice?: Partial<Pick<VoiceSideOptions, "clock" | "secrets" | "environment" | "makeVoice" | "makeTranscriber">>;
   /** The system's languages, best first. */
@@ -187,7 +187,7 @@ export class ClientCore {
       send: (command) => this.sendQuietly(command),
       onChanged: (topic) => this.hub.touch(topic),
       onArrived: (item) => this.desktop?.arrived(item) ?? true,
-      onVaultUnseen: (waiting) => this.vaultUnseen(waiting),
+      onVaultUnseen: () => this.vaultShown(false),
       language: () => this.settings.language,
     }, noticeAcknowledgeMs);
     this.presentation = new Presentation(noticeAcknowledgeMs, () => this.hub.touch("presentation"), this.log);
@@ -280,7 +280,6 @@ export class ClientCore {
     this.host.stop();
     this.notices.stop();
     this.boards.stop();
-    this.hubRecords.stop();
     this.presentation.stop();
     this.voice.stop();
     this.extensions.stop();
@@ -338,12 +337,11 @@ export class ClientCore {
   private vaultShown(isShown: boolean): void {
     if (this.showsVault === isShown) return;
     this.showsVault = isShown;
-    if (this.presenter) this.host.reconnect("vault notices changed");
+    if (this.presenter) this.host.registerAgain("vault notices changed");
   }
 
   private watched(topic: Topic): void {
     if (topic === "vault") this.vaultShown(true);
-    this.hubRecords.watched(topic);
     if (HubHome.owns(topic)) this.hubHome.watched(topic);
     this.extensions.watched(topic);
   }
@@ -354,18 +352,8 @@ export class ClientCore {
     if (topic.startsWith("session/")) this.presenceLines.forget(topic.slice("session/".length));
   }
 
-  private vaultUnseen(waiting: readonly VaultNotice[]): void {
-    this.hubRecords.vaultUnseen(waiting);
-    this.vaultShown(false);
-  }
-
   private makeHubRecords(): HubRecords {
-    return new HubRecords({
-      send: (command) => this.sendQuietly(command),
-      onChanged: (topic) => this.hub.touch(topic),
-      isWatched: (topic) => this.hub.isWatched(topic),
-      claimVault: () => this.vaultShown(true),
-    });
+    return new HubRecords({ send: (command) => this.sendQuietly(command), onChanged: (topic) => this.hub.touch(topic) });
   }
 
   private makeVoice(): VoiceSide {

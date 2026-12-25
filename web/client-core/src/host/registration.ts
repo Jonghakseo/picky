@@ -36,8 +36,9 @@ import { PICKLE_FOLDERS_CAPABILITY } from "@src/host/pickle-folders-protocol";
 import { PLUGIN_CATALOG_CAPABILITY } from "@src/host/plugin-catalog-protocol";
 import { REMOTE_ACCESS_CAPABILITY } from "@src/host/remote-access-protocol";
 import { REPOSITORY_CAPABILITY } from "@src/host/repository-protocol";
+import { VAULT_HOST_VALUES_CAPABILITY, VAULT_REVEAL_CAPABILITY } from "@src/host/vault-host-values-protocol";
 import { VAULT_IMPORT_CAPABILITY } from "@src/host/vault-import-protocol";
-import { VAULT_CAPABILITY } from "@src/host/vault-protocol";
+import { VAULT_CAPABILITY, VAULT_LIST_CAPABILITY } from "@src/host/vault-protocol";
 
 export interface Registration {
   profile: PickyClientProfile;
@@ -46,10 +47,15 @@ export interface Registration {
 
 /** Exactly what client-core serves (P20-202), and none of it is taken from another client. */
 const SERVED_CAPABILITIES: readonly string[] = ["sessionProjectionV2", DOCK_LAYOUT_CAPABILITY, PICKLE_FOLDERS_CAPABILITY, REPOSITORY_CAPABILITY, GITHUB_CAPABILITY, APP_SETTINGS_CAPABILITY, MEETINGS_CAPABILITY, PLUGIN_CATALOG_CAPABILITY, CRON_JOBS_CAPABILITY];
-/** Only of a desktop client: a file import names a file of this computer, and a ledger beside a Mac app would be a second one. */
-const HUB_CAPABILITIES: readonly string[] = [HUB_ACTIVITY_CAPABILITY, VAULT_IMPORT_CAPABILITY];
+/**
+ * Only of a desktop client: a file import names a file of this computer, and a ledger beside a Mac app would be a second one. The Vault's
+ * list comes whether or not a page shows waiting uses. Never `vaultValues`: it would take the values out of the Host's hands.
+ */
+const HUB_CAPABILITIES: readonly string[] = [HUB_ACTIVITY_CAPABILITY, VAULT_IMPORT_CAPABILITY, VAULT_LIST_CAPABILITY, VAULT_HOST_VALUES_CAPABILITY];
 /** `picky open`, `picky stop`, and `picky main-new` go to the app the user sees. */
 const SHELL_CAPABILITIES: readonly string[] = ["appControl"];
+/** A stored value is read out only after the shell had the system verify the user. */
+const SHELL_VAULT_CAPABILITIES: readonly string[] = [VAULT_REVEAL_CAPABILITY];
 /** The CLI may ask for what the user sees, and press the talk key. */
 const VOICE_CAPABILITIES: readonly string[] = ["externalEntry", "pushToTalkControl"];
 
@@ -65,6 +71,6 @@ export interface Served {
 
 export function registrationFor({ presenter, shell, voice, vault }: Served): Registration {
   return presenter
-    ? { profile: "desktop", capabilities: [...SERVED_CAPABILITIES, INBOX_CAPABILITY, ...(vault ? [VAULT_CAPABILITY] : []), ...(shell ? SHELL_CAPABILITIES : []), ...(voice ? VOICE_CAPABILITIES : []), ...HUB_CAPABILITIES, REMOTE_ACCESS_CAPABILITY] }
+    ? { profile: "desktop", capabilities: [...SERVED_CAPABILITIES, INBOX_CAPABILITY, ...(vault ? [VAULT_CAPABILITY] : []), ...(shell ? SHELL_CAPABILITIES : []), ...(voice ? VOICE_CAPABILITIES : []), ...HUB_CAPABILITIES, REMOTE_ACCESS_CAPABILITY, ...(shell ? SHELL_VAULT_CAPABILITIES : [])] }
     : { profile: "core", capabilities: SERVED_CAPABILITIES };
 }

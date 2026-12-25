@@ -1,6 +1,6 @@
 /**
- * The Statistics and Vault pages' commands on the real Host in mock runtime, in a temporary support folder. Values are kept by a second
- * desktop client that stands in for the holder Windows does not have yet: what it answers here is all the Host wants of one.
+ * The Statistics and Vault pages' commands on the real Host in mock runtime, in a temporary support folder. On Windows the Host keeps the
+ * values itself; elsewhere a second desktop client does, as the Mac app would.
  */
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -40,7 +40,10 @@ afterAll(async () => {
 const items = () => page.client.state("vaultItems")!.items;
 const imported = () => page.client.state("vaultImport")!;
 
-/** Keeps values in memory, as the holder of Windows will in the system's secret store. */
+/** Whether the Host keeps none: it does on Windows alone. */
+const NEEDS_HOLDER = process.platform !== "win32";
+
+/** Keeps values in memory. */
 async function holdValues() {
   const values = new Map<string, string>();
   let isRegistered = false;
@@ -81,14 +84,21 @@ it("reads the statistics, and keeps the consent on the Host", async () => {
 // parity: P25-001, P25-032
 it("changes the Vault, and imports logins, with whoever keeps the values", async () => {
   const token = { kind: "token" as const, name: "Deploy", target: { hosts: ["api.example.com"], header: "Authorization", prefix: "Bearer " } };
-  expect(await page.client.command("vaultItems.create", { item: token, value: "t0ken" })).toMatchObject({ ok: false, error: { code: "vaultAppUnavailable" } });
-  expect(items()).toEqual([]);
-  const holder = await holdValues();
+  if (NEEDS_HOLDER) {
+    expect(await page.client.command("vaultItems.create", { item: token, value: "t0ken" })).toMatchObject({ ok: false, error: { code: "vaultAppUnavailable" } });
+    expect(items()).toEqual([]);
+  }
+  const holder = NEEDS_HOLDER ? await holdValues() : undefined;
   try {
     const { id } = await run(page, "vaultItems.create", { item: token, value: " t0ken\n" });
     expect(items()).toMatchObject([{ id, name: "Deploy", enabled: true }]);
-    expect(holder.values).toEqual(new Map([[`${id}.token`, "t0ken"]]));
+    if (holder) expect(holder.values).toEqual(new Map([[`${id}.token`, "t0ken"]]));
     expect(await page.client.command("vaultItems.create", { item: token, value: "other" })).toMatchObject({ ok: false, error: { code: "vaultNameTaken" } });
+    if (!holder) {
+      await run(page, "vaultItems.replaceValue", { itemId: id, value: "t0ken-2" });
+      await run(page, "vaultItems.checkValues", {});
+      expect(page.client.state("vaultItems")).toMatchObject({ withoutValue: [], withoutOtp: [] });
+    }
     await run(page, "vaultItems.update", { itemId: id, patch: { approval: "direct", note: "for releases" } });
     expect(items()).toMatchObject([{ approval: "direct", note: "for releases" }]);
     expect(await run(page, "vaultItems.uses", { itemId: id })).toEqual({ uses: [] });
@@ -109,6 +119,6 @@ it("changes the Vault, and imports logins, with whoever keeps the values", async
     expect(items().map((item) => item.id)).toEqual([logins[0]!.id]);
     expect(page.received.join("")).not.toMatch(/t0ken|secret-[12]/);
   } finally {
-    holder.stop();
+    holder?.stop();
   }
 }, 120_000);

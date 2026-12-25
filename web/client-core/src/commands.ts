@@ -27,7 +27,7 @@ import { REMOTE_ROWS } from "./commands/remote";
 import { repositoryRows } from "./commands/repository";
 import { STATISTICS_ROWS } from "./commands/statistics";
 import { SURROUNDINGS_ROWS } from "./commands/surroundings";
-import { VAULT_ITEMS_ROWS } from "./commands/vault-items";
+import { vaultItemsRows } from "./commands/vault-items";
 import { voiceRows } from "./commands/voice";
 import { workRows } from "./commands/work";
 import { MAIN_DRAFT_ID } from "./drafts";
@@ -115,7 +115,7 @@ const ROWS: Rows<CommandName> = {
   ...SURROUNDINGS_ROWS,
   ...voiceRows(sendMain),
   ...STATISTICS_ROWS,
-  ...VAULT_ITEMS_ROWS,
+  ...vaultItemsRows({ sendMain, createPickle }),
   ...MEETING_ROWS,
   ...MAILBOX_ROWS,
   ...PLUGIN_ROWS,
@@ -337,7 +337,7 @@ const ROWS: Rows<CommandName> = {
   "folders.forgetFrequent": { args: z.object({ cwd: Folder }), run: (args, context) => sendToHost(context, { type: "forgetFrequentPickleFolder", ...args }) },
   "main.send": {
     args: z.object({ ...Message, replyTo: PickyReplyReferenceSchema.optional(), meeting: Subject.optional(), inboxItem: Subject.optional() }),
-    run: sendMain,
+    run: (args, context) => sendMain(args, context),
   },
   "main.message": {
     args: z.object({ messageId: Id }),
@@ -543,8 +543,10 @@ function openCard(context: CommandContext, sessionId: string, display: string | 
   context.touch("ui");
 }
 
-async function sendMain({ replyTo, meeting, inboxItem, ...message }: CommandArgs<"main.send">, context: CommandContext): Promise<CommandValue<"main.send">> {
-  const packet = textContext("text", replyTo, messageText(message), { ...(meeting ? { meeting } : {}), ...(inboxItem ? { inboxItem } : {}) });
+/** `shownAs`: the line the conversation shows in the place of a text Picky wrote for the agent. */
+async function sendMain({ replyTo, meeting, inboxItem, ...message }: CommandArgs<"main.send">, context: CommandContext, shownAs?: string): Promise<CommandValue<"main.send">> {
+  const plain = textContext("text", replyTo, messageText(message), { ...(meeting ? { meeting } : {}), ...(inboxItem ? { inboxItem } : {}) });
+  const packet = shownAs === undefined ? plain : { ...plain, displayTranscript: shownAs };
   const undoStart = context.main.turnStarted();
   context.touch("main");
   try {

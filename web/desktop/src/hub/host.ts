@@ -10,6 +10,7 @@ import type { ConnectionState, DockState, SettingsState, ShellCommandState, Topi
 import type { HubOpening, HubShell } from "../page/shell";
 import { topicSignal, type PageSource } from "../page/source";
 import { openFeedback } from "./shared/feedback";
+import { integrations } from "./shared/integrations";
 import { mainDraft } from "./shared/main-draft";
 
 export interface HubHost {
@@ -73,6 +74,8 @@ export function createHubHost({ source, shell, navigator, modals, say }: Pick<Hu
 export function openHub(host: HubHost, opening: HubOpening): void {
   if ("url" in opening) return host.openLink(opening.url);
   if (opening.dialog === "feedback") openFeedback(host);
+  // A pull request's popover asks for the editor of a response style; the GitHub card opens it.
+  if (opening.page === "integrations" && opening.itemId !== undefined) host.shared(integrations).github.requestEditor(opening.itemId);
   const link = linkOf(opening);
   if (link) host.navigator.send({ type: "open", link });
 }
@@ -82,7 +85,6 @@ function linkOf({ page, itemId, section, atMs }: Extract<HubOpening, { kind: "hu
   if (page === "settings") return parseHubLink(`picky://settings/${encodeURIComponent(section ?? "")}`);
   if (page === "inbox") return { kind: "inbox", ...(itemId === undefined ? {} : { itemId }) };
   if (page === "meetings") return { kind: "meeting", ...(itemId === undefined ? {} : { target: { meetingId: itemId, ...(atMs === undefined ? {} : { atMs }) } }) };
-  if (page === "integrations" && itemId !== undefined) return { kind: "githubStyle", styleId: itemId };
   return (HUB_PAGES as readonly string[]).includes(page ?? "") ? { kind: "page", page: page as HubPageId } : undefined;
 }
 

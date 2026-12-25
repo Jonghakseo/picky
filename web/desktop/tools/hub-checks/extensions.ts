@@ -73,7 +73,7 @@ export const checks: HubCheck[] = [
     await page.until("the new name is listed", `${text("integrations")}.includes("Terser")`);
     same(await page.evaluate("document.querySelector('.hb-dialog')"), null);
     await ask("deleted");
-    await page.until("the request was taken", "__hub.host.navigator.state.value.requests.integrations === undefined");
+    await page.evaluate("new Promise((resolve) => setTimeout(resolve, 1_000))");
     same(await page.evaluate("document.querySelector('.hb-dialog')"), null);
     await ask("mine");
     await page.until("asked again, it opens again", "document.querySelector('.hb-dialog')");

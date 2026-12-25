@@ -21,7 +21,6 @@ export interface HubRequests {
   conversation: { replyDate?: number };
   inbox: { itemId?: string };
   meetings: { target?: MeetingTarget };
-  integrations: { styleId: string };
 }
 export type HubRequest<Page extends keyof HubRequests> = HubRequests[Page] & { id: number };
 
@@ -57,7 +56,6 @@ function open(state: NavigatorState, link: HubLink): NavigatorState {
     case "settings": return request(state, "settings", { group: link.group, ...(link.leaf ? { leaf: link.leaf } : {}) });
     case "inbox": return request(state, "inbox", link.itemId === undefined ? {} : { itemId: link.itemId });
     case "meeting": return request(state, "meetings", link.target ? { target: link.target } : {});
-    case "githubStyle": return request(state, "integrations", { styleId: link.styleId });
   }
 }
 

@@ -4,5 +4,16 @@
  * for every answer, so this only decides what the card shows. Off until a gateway says otherwise.
  */
 import { signal } from "@preact/signals";
+import type { ComponentType } from "preact";
+import type { PickyExtensionUiRequest } from "@src/protocol";
 
 export const vaultAlwaysOffered = signal(false);
+
+export interface VaultApprovalCardProps {
+  request: PickyExtensionUiRequest;
+  onAnswer: (value: unknown) => Promise<boolean>;
+  onOpenExternal?: ((url: string) => void) | undefined;
+  onOpenFile?: ((path: string) => void) | undefined;
+}
+/** The desktop's own card for an approval (`../vault-approval/`), and an answered one in its words. The phone sets none and draws the plain question. */
+export const desktopApproval = signal<{ Card: ComponentType<VaultApprovalCardProps>; answered: (request: PickyExtensionUiRequest) => PickyExtensionUiRequest } | undefined>(undefined);

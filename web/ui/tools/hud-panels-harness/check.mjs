@@ -543,7 +543,7 @@ check("cards are 272 points wide with equal buttons, the accent one last", { sce
   assert.deepEqual(await calls(page, "action"), [["retry"]]);
 });
 
-// parity: P08-205, P08-206, P08-208
+// parity: P08-205, P08-206, P08-208, P24-169
 check("a credential's card dims while its answer is on the way and says when it was not taken", { scene: "vault", failed: "", lang: "en" }, async (page) => {
   const cards = await page.evaluate("[...document.querySelectorAll('.pn-notice')].map((node) => [node.getAttribute('aria-label'), [...node.querySelectorAll('button')].map((item) => item.disabled), node.querySelector('[role=alert]')?.textContent])");
   assert.deepEqual(cards, [["Credential waiting to be used, Used in 8 seconds.", [false, false], "Couldn't cancel. It will still be used when the time is up."], ["Credential waiting to be used, Used in 4 seconds.", [true, true], null]]);

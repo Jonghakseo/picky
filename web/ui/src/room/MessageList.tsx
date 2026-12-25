@@ -71,8 +71,9 @@ import {
   visibleActivityCounts,
 } from "./policy/message";
 import { derivePresence } from "./policy/presence";
+import { isVaultUseApproval } from "@src/remote/vault-approval";
 import { localizedForDisplay, messageBodyText, withoutMacOnlyChoices } from "./policy/presentation-copy";
-import { vaultAlwaysOffered } from "./vault-scope";
+import { desktopApproval, vaultAlwaysOffered } from "./vault-scope";
 import { resolveQuestionRequest } from "./policy/question";
 import { offersReport, openAsReportMarkdown, reportTitle } from "./policy/report";
 import { absoluteDetail, relativeTitle } from "./policy/schedule";
@@ -410,16 +411,19 @@ export const MessageRow = memo(function MessageRow({
       const copy = message.question;
       if (!copy) return null;
       const { request, active } = resolveQuestionRequest(copy, pendingRequest, message.cancelledAt);
+      const onAnswer = (value: unknown) => send({ type: "session.answer", sessionId, requestId: request.id, value });
+      const desktop = isVaultUseApproval(request) ? desktopApproval.value : undefined;
+      if (desktop && active) return <desktop.Card key={request.id} request={request} onAnswer={onAnswer} {...links} />;
       return (
         <QuestionBubble
           // The Gmail confirmations read in the catalog's words; answers keep the daemon's values. An open Vault approval
           // leaves out "Always allow" unless the Mac lets the phone choose it; an answered one still shows what was chosen.
-          request={active ? withoutMacOnlyChoices(localizedForDisplay(request), vaultAlwaysOffered.value) : localizedForDisplay(request)}
+          request={active ? withoutMacOnlyChoices(localizedForDisplay(request), vaultAlwaysOffered.value) : (desktop?.answered ?? localizedForDisplay)(request)}
           active={active}
           {...(message.answerRows ? { answerRows: message.answerRows } : {})}
           {...(message.answerValues ? { answerValues: message.answerValues } : {})}
           cancelled={message.cancelledAt !== undefined}
-          onAnswer={(value) => send({ type: "session.answer", sessionId, requestId: request.id, value })}
+          onAnswer={onAnswer}
           {...links}
         />
       );

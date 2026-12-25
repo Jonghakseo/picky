@@ -221,3 +221,4 @@
 .hud-card .artifact-copy { width: 32px; height: 32px; }
 .hud-card .presence--opens .presence-elapsed { opacity: 0; }
 .hud-card .presence--opens:is([data-hover], :focus-visible) .presence-elapsed { opacity: 1; }
+.hud-card .va-deadline { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }

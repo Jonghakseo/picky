@@ -10,6 +10,9 @@ import "@ui/styles/loading.css";
 import { usePlatformStrings } from "@ui/desktop/platform-strings";
 import { resolveLocale, setLocale } from "@ui/i18n";
 import { IconSprite } from "@ui/icons";
+import { desktopApproval } from "@ui/room/vault-scope";
+import { answeredApproval } from "@ui/vault-approval/approval";
+import { ApprovalCard } from "@ui/vault-approval/ApprovalCard";
 import { DisplayStore, type KeyValueStore } from "./hud/display-state";
 import { HudPage, type HudPageProps } from "./hud/HudPage";
 import { startHover } from "./page/hover";
@@ -35,6 +38,7 @@ const theme = params.get("theme");
 if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
 const locale = resolveLocale(params.get("lang") ?? navigator.language);
 usePlatformStrings();
+desktopApproval.value = { Card: ApprovalCard, answered: answeredApproval };
 setLocale(locale);
 document.documentElement.lang = locale;
 

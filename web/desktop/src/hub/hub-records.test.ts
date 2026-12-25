@@ -64,6 +64,20 @@ describe("the plan limits", () => {
   });
 });
 
+describe("the view of the plan limits", () => {
+  // parity: P25-155
+  it("is one for all windows and the next start: what one chooses is kept, and the others follow", async () => {
+    const { source, host } = hostOn({ "display/usageLimits": { values: { mode: "used" } } }, () => done());
+    const loader = limits(host);
+    expect(loader.state.value.mode).toBe("used");
+    source.set("display/usageLimits", { values: { mode: "remaining" } });
+    expect(loader.state.value.mode).toBe("remaining");
+    expect(source.sent).toEqual([]);
+    loader.setMode("used");
+    expect([loader.state.value.mode, source.sent]).toEqual(["used", [{ name: "display.set", args: { display: "usageLimits", key: "mode", value: "used" } }]]);
+  });
+});
+
 describe("the Vault", () => {
   const item = (id: string, more: object = {}) => ({ id, kind: "login", name: id, enabled: false, subject: "both", approval: "ask", notifySeconds: 5, createdAt: AT, updatedAt: AT, target: { hosts: ["example.com"], username: "me" }, ...more }) as never;
 

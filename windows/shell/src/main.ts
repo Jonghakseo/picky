@@ -93,10 +93,7 @@ function run(): void {
     background: (kind) => windowBackground(kind, page.state("settings")),
     colorTitleBar: setTitleBarColor,
     issue: () => core.issueLink(),
-    quit: (choice) => {
-      if (choice === "restart") app.relaunch();
-      app.quit();
-    },
+    quit,
     log,
   });
 
@@ -189,6 +186,11 @@ function run(): void {
   core.start();
 }
 
+function quit(choice: string): void {
+  if (choice === "restart") app.relaunch();
+  app.quit();
+}
+
 /** The one the user chose, or else Windows' own. */
 function languageOf(settings: AppSettings | undefined): Language {
   const chosen = settings?.appLanguage;
@@ -232,10 +234,10 @@ interface TraySources {
 
 function addTray({ icon, page, settings, language, isDockVisible, pointerDisplay, open }: TraySources): Tray {
   const change = (path: string[], value: unknown): void => void page.command("settings.change", { changes: [{ path, value }] });
-  return createTray(nativeImage.createFromPath(icon), () => ({ language: language(), isDockVisible: settings() && isDockVisible(pointerDisplay()), appearance: settings()?.appearance }), {
+  return createTray(nativeImage.createFromPath(icon), () => ({ language: language(), isDockVisible: settings() && isDockVisible(pointerDisplay()), appearance: settings()?.appearance, requiresRestart: page.state("settings")?.requiresRestart === true }), {
     open,
     setDockVisible: (isVisible) => change(["hudDockVisibilityByDisplayID", pointerDisplay()], isVisible),
     setAppearance: (appearance) => change(["appearance"], appearance),
-    quit: () => app.quit(),
+    quit,
   });
 }

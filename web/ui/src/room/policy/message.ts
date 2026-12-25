@@ -160,7 +160,9 @@ export function bubbleKind(message: PickySessionMessage): BubbleKind {
     case "subagent_invocation":
       // The background work footer owns delegated runs (`isBackgroundWorkVisible` hides them first).
       return "hidden";
+    // A kind this build does not know is a line of its text.
     case "system":
+    default:
       if (message.toolImage) return "toolImage";
       if (isCompactCompletionMessage(message)) return "compactCompletion";
       if (isCompactFailureMessage(message)) return "compactFailure";

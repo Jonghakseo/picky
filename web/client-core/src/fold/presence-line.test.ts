@@ -66,8 +66,11 @@ describe("the line of a Pickle", () => {
     return openSession(page, "a")().presence.line!;
   }
 
-  // parity: P01-116, P08-106
+  // parity: P01-115, P01-116, P08-106
   it.each<[string, PickyToolActivity, Partial<PresenceLine>]>([
+    ["the file that is read", tool("read", { path: "/shop/cart.ts" }), { phase: "readingFile", detail: "cart.ts", path: "/shop/cart.ts" }],
+    ["the file of several edits", tool("multiedit", { file_path: "/shop/cart.ts" }), { phase: "editingFile", detail: "cart.ts", path: "/shop/cart.ts" }],
+    ["the file that is written", tool("write", { path: "C:/shop/cart.ts" }), { phase: "writingFile", detail: "cart.ts", path: "C:/shop/cart.ts" }],
     ["a file by its name", tool("edit", { path: "C:\\work\\a b.ts" }), { phase: "editingFile", detail: "a b.ts", path: "C:\\work\\a b.ts" }],
     ["a skill by its name", tool("read", { path: "/x/skills/perf/SKILL.md" }), { phase: "working", skill: "perf" }],
     ["also with a Windows path", tool("read", { path: "C:\\x\\skills\\perf\\SKILL.md" }), { phase: "working", skill: "perf" }],
@@ -76,6 +79,14 @@ describe("the line of a Pickle", () => {
     ["delegated agents", tool("subagent", {}, { subagentSummary: { action: "run", agents: ["worker", " "] } as never }), { phase: "working", agents: ["worker"] }],
   ])("names %s", async (_name, activity, line) => {
     expect(await lineOf({ tools: [activity] })).toEqual({ ...line, startedAt: AT });
+  });
+
+  // parity: P22-050
+  it("counts from the request that was confirmed last, and not at all once the Pickle rests", async () => {
+    const asked = (id: string, createdAt: string) => ({ id, kind: "user_text" as const, createdAt, text: id });
+    const later = "2026-12-01T00:05:00.000Z";
+    expect(await lineOf({ messages: [asked("first", AT), { id: "r", kind: "agent_text", createdAt: AT, text: "ok" }, asked("second", later)] })).toEqual({ phase: "thinking", startedAt: later });
+    expect(await lineOf({ status: "completed", messages: [asked("first", AT)] })).toBeNull();
   });
 
   // parity: P01-118
@@ -94,6 +105,19 @@ describe("the line of a Pickle", () => {
     expect(await lineOf({ agentCycle: cycle })).toBeNull();
     expect(await lineOf({ runtimeRecovery: { phase: "restarting" } as never })).toBeNull();
     expect(await lineOf({ status: "completed" })).toBeNull();
+  });
+
+  // parity: P01-113, P01-114
+  it.each([["sessionReplyWritingUpdated", { writing: true }, "writing"], ["sessionToolCallPreparingUpdated", { preparing: true }, "preparing"]] as const)("says what %s reports", async (type, change, phase) => {
+    const host = await fakeHost();
+    host.add({ id: "a", status: "running", messages: [{ id: "m", kind: "user_text", createdAt: AT, text: "go" }] });
+    const page = startCore(host);
+    await listed(page);
+    const view = openSession(page, "a");
+    expect(view().presence.line?.phase).toBe("thinking");
+    host.broadcast({ type, sessionId: "a", ...change });
+    await until("it says so", () => view().presence.line?.phase === phase);
+    expect(view().presence.line).toEqual({ phase, startedAt: AT });
   });
 
   // parity: P01-119, P01-120, P01-122, P23-024, P23-026

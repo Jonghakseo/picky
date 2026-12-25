@@ -17,6 +17,7 @@ export interface NoticeActions {
   snoozeAlarm(): void;
   dismissAlarm(): void;
   openMail(): void;
+  dismissMail(): void;
   /** The meeting's card, or away with it. */
   openMeeting(): void;
   pressMeeting(role: MeetingNoticeButton["role"]): void;
@@ -84,17 +85,23 @@ export function AlarmRow({ alarm, model, actions, expanded }: { alarm: AlarmNoti
   );
 }
 
+/** The Mac's "Dismiss" action of the notice: only somebody who listens to the dock meets it. */
+export const MailDismiss = ({ actions }: { actions: NoticeActions }): JSX.Element => <button type="button" class="dock-mail-dismiss" tabIndex={-1} onClick={() => actions.dismissMail()}>{t("common.dismiss")}</button>;
+
 export function MailRow({ mail, model, actions }: { mail: MailNotice; model: DockModel; actions: NoticeActions }): JSX.Element {
   return (
-    <button type="button" class="dock-notice is-mail" data-notice="mail" data-control title={mail.title} aria-label={t("inbox.dock.accessibility", mail.title)} onClick={() => actions.openMail()}>
-      <span class="dock-lane-icon"><MailGlyph mail={mail} side={model.metrics.rowGlyphSide + 7} /></span>
-      <span class="dock-lane-label">
-        <span class="dock-row-text">
-          <span class="dock-title">{mail.title}</span>
-          {model.metrics.showsDetailLine ? <span class="dock-detail">{t("inbox.dock.detail", mail.source)}</span> : null}
+    <>
+      <button type="button" class="dock-notice is-mail" data-notice="mail" data-control title={mail.title} aria-label={t("inbox.dock.accessibility", mail.title)} onClick={() => actions.openMail()}>
+        <span class="dock-lane-icon"><MailGlyph mail={mail} side={model.metrics.rowGlyphSide + 7} /></span>
+        <span class="dock-lane-label">
+          <span class="dock-row-text">
+            <span class="dock-title">{mail.title}</span>
+            {model.metrics.showsDetailLine ? <span class="dock-detail">{t("inbox.dock.detail", mail.source)}</span> : null}
+          </span>
         </span>
-      </span>
-    </button>
+      </button>
+      <MailDismiss actions={actions} />
+    </>
   );
 }
 

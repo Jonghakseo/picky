@@ -27,13 +27,18 @@ export function messageMenu(message: PickySessionMessage, selection: string, act
   const kind = bubbleKind(message);
   const isUser = kind === "userText";
   const isReply = kind === "agentText";
-  const own = isUser ? userBubbleContent(message).actionText : isReply || kind === "systemText" ? messageBodyText(message) : kind === "extensionCustomMessage" ? extensionCustomMessagePresentation(message)?.fullText : undefined;
+  const request = isUser ? userBubbleContent(message) : undefined;
+  const own = request ? request.actionText : isReply || kind === "systemText" ? messageBodyText(message) : kind === "extensionCustomMessage" ? extensionCustomMessagePresentation(message)?.fullText : undefined;
   const text = own?.trim() ? own : undefined;
   if (text === undefined) return [];
+  // Links that are lines under the bubble are not quoted, and without anything else there is nothing to quote.
+  const quoted = request && request.references.length > 0 ? request.expanded : text;
   const answer = (words: string) => (): void => { const reply = replyReference(isUser ? "user" : "assistant", words); if (reply) actions.reply(reply); };
   return [
-    { label: t("hud.extensionMessage.copy"), onSelect: () => actions.copyText(selection.trim() ? selection : text) },
-    ...(isUser || isReply ? [{ label: t("hud.message.reply"), onSelect: answer(text) }] : []),
+    // The system's own Copy on the Mac.
+    ...(selection.trim() ? [{ label: t("hud.report.copy"), onSelect: () => actions.copyText(selection) }] : []),
+    { label: t("hud.extensionMessage.copy"), onSelect: () => actions.copyText(text) },
+    ...((isUser || isReply) && quoted.trim() ? [{ label: t("hud.message.reply"), onSelect: answer(quoted) }] : []),
     ...((isUser || isReply) && selection.trim() ? [{ label: t("hud.message.replyToSelection"), onSelect: answer(selection) }] : []),
     ...(isUser ? [{ label: t("hud.message.editInComposer"), onSelect: () => actions.editInComposer(text) }] : []),
     ...(canOpenAsReport(message) ? [{ label: t("hud.extensionMessage.openAsReport"), onSelect: () => actions.openReport(message) }] : []),

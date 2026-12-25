@@ -1,25 +1,15 @@
 /** What client-core asks of Windows: the browser, files, the clipboard. */
-import { existsSync, statSync } from "node:fs";
 import { clipboard, shell, systemPreferences } from "electron";
 import type { ShellPort } from "../../../web/client-core/src/shell/port";
-import { isExternalUrl, wouldRun } from "./links";
+import { isExternalUrl, openInItsApp, requireFile } from "./links";
 import { permissionPort } from "./permissions";
-
-function requireFile(path: string): void {
-  if (!existsSync(path)) throw new Error("The file is not there any more.");
-}
 
 export const systemPort: Omit<ShellPort, "openWindow" | "showNotice" | "withdrawNotice" | "chooseFolder" | "chooseFile"> = {
   openUrl: async (url) => {
     if (!isExternalUrl(url)) throw new Error("Only http and https addresses are opened.");
     await shell.openExternal(url);
   },
-  openFile: async (path) => {
-    requireFile(path);
-    if (!statSync(path).isDirectory() && wouldRun(path, process.env.PATHEXT)) throw new Error("Windows would run this file instead of opening it.");
-    const problem = await shell.openPath(path);
-    if (problem) throw new Error(problem);
-  },
+  openFile: (path) => openInItsApp(path, shell, process.env.PATHEXT),
   revealFile: async (path) => {
     requireFile(path);
     shell.showItemInFolder(path);

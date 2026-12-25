@@ -64,7 +64,6 @@ describe("slash commands and skills", () => {
 });
 
 describe("pasted picky:// links", () => {
-  // parity: P01-038
   it("moves the trailing links out of the body and keeps the rest", () => {
     const text = "이 회의 정리해 줘\n/tmp/notes.md\npicky://meeting/abc123?t=1:23\npicky://inbox/01J0";
     const split = splitReferenceText(text);
@@ -94,7 +93,6 @@ describe("pasted picky:// links", () => {
     expect(referenceForLink("https://picky.day")).toBeNull();
   });
 
-  // parity: P01-039
   it("marks a message of only links so the bubble can leave out its empty body", () => {
     const content = userBubbleContent(user({ text: "picky://meeting/abc123\npicky://inbox/01J0" }));
     expect(content.onlyReferences).toBe(true);

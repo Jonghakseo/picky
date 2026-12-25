@@ -20,6 +20,7 @@ import { MinimizedDock, Rail } from "../dock/Rail";
 import { MeetingPanel } from "./MeetingPanel";
 import { ArchivedPopover } from "./ArchivedPopover";
 import { CornerNotices } from "./CornerNotices";
+import { useArrivalHover } from "./arrival-hover";
 import { ALARM_SNOOZE_MINUTES, dockAlarm, dockMail, firstAlarm, serviceNotice } from "./notices";
 import { PanelWindowView, usePanelWindows } from "./Windows";
 import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName } from "../dock/text";
@@ -36,6 +37,9 @@ import type { DisplayStore } from "./display-state";
 import { NewPicklePopover } from "./NewPickle";
 import { availableRailLength, cardFrame, clampedAnchor, minimizedButtonOrigin, railFrame, sideAt, toggledSide } from "./placement";
 import { Dialog, Menu, RenameDialog, type MenuItem } from "./Popups";
+import { actionFailure, actionOf, refusedName, type FailedAction } from "./action-failure";
+import { followPlan } from "../card/disclosure";
+import { prefetchGit } from "../card/git";
 import { reportHitShapes } from "./hit-shapes";
 import { useShortcuts } from "./shortcuts";
 import { useMeetings } from "./use-meetings";
@@ -52,7 +56,7 @@ type Question =
   | { kind: "stopWork"; sessionId: string }
   /** `stopOf`: a stop that failed. It is no news once that Pickle stopped by itself. */
   | { kind: "failure"; error: ArchiveError; stopOf?: string }
-  | { kind: "unopened"; path: string; isGone: boolean }
+  | { kind: "unopened"; path: string; why: "gone" | "unresolved" | "refused" }
   /** Another Picky's work ends with its Host. */
   | { kind: "stopOtherHost" };
 
@@ -111,9 +115,23 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   /** Sends a change and says when it failed; what really happened shows in the topics. */
   const change = useCallback(async <N extends CommandName>(name: N, args: CommandArgs<N>): Promise<CommandOutcome<N>> => {
     const outcome = await source.command(name, args);
-    if (!outcome.ok) say(outcome.error);
+    const action = actionOf(name);
+    if (!outcome.ok) action ? actionFailed(action, outcome.error) : say(outcome.error);
     return outcome;
   }, []);
+  /** `submit` of the Mac's dock: without a layout the Host can change nothing is asked, and what comes of it shows in the dock. */
+  const changeDock = <N extends CommandName>(name: N, args: CommandArgs<N>): void => { if (topics.dock.value.peek()?.canEdit === true) void source.command(name, args); };
+  const changeFolders = <N extends CommandName>(name: N, args: CommandArgs<N>): void => {
+    if (topics.dock.value.peek()?.canEditFolders === true) void change(name, args);
+    else actionFailed("updateFolderList", { code: "notReady", message: FOLDERS_NOT_READY, uncertain: false });
+  };
+  const actionFailed = useCallback((action: FailedAction, failure: CommandFailure): void => { const { title, reason } = actionFailure(action, failure); failed(title, reason); }, []);
+  const rename = async (sessionId: string, title: string): Promise<void> => {
+    const refused = refusedName(title);
+    if (refused) return failed(refused.title, refused.reason);
+    const outcome = await source.command("session.rename", { sessionId, title });
+    if (!outcome.ok) actionFailed("rename", outcome.error);
+  };
 
   const moves = usePendingMoves();
   const entries: DockEntry[] = dock?.entries ?? [];
@@ -171,6 +189,8 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   useEffect(() => { if (shown !== undefined && unread && focused && !minimized) void source.command("session.markRead", { sessionId: shown }); }, [shown, unread, focused, minimized]);
   useEffect(() => { if (shown !== undefined) void source.command("session.warm", { sessionId: shown }); }, [shown]);
 
+  const plans = useRef(new Map<string, boolean>());
+  useEffect(() => { for (const id of ids) { const { todo } = rows[id]!; followPlan(source, plans.current, id, todo && todo.done === todo.total); } }, [dock?.rows]);
   // A Pickle that completes while this page watches flashes; one that was already done does not.
   const statuses = useRef(new Map<string, string>());
   useEffect(() => {
@@ -179,9 +199,16 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     if (done.length > 0) setFlashing((held) => new Set([...held, ...done]));
   }, [dock?.rows]);
 
+  // A card that opens for the first time has its line at once: the folder and the branch's pull request were looked up before.
+  useEffect(() => {
+    if (connection?.status !== "connected") return;
+    for (const id of ids) prefetchGit(source, rows[id]!.cwd, { hasPullRequest: (topics.github.value.peek()?.sessions[id]?.pullRequests.length ?? 0) > 0 });
+  }, [connection?.status, ids.map((id) => rows[id]!.cwd ?? "").join("\n")]);
+
   /* Pickle and group actions ------------------------------------------------------------------------------------------------ */
 
-  const archive = useCallback(async (sessionId: string): Promise<CommandOutcome | "kept"> => {
+  /** `isOwn`: the caller says itself why it failed. */
+  const archive = useCallback(async (sessionId: string, isOwn = false): Promise<CommandOutcome | "kept"> => {
     let chosen: "continue" | "stopThenArchive" | undefined;
     let outcome = await source.command("session.archive", { sessionId });
     if (!outcome.ok && outcome.error.code === "archive_mode_required") {
@@ -191,7 +218,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       outcome = await source.command("session.archive", { sessionId, mode });
     }
     if (outcome.ok) toasts.show({ id: crypto.randomUUID(), kind: "archived", sessionId, pickleTitle: names.current(sessionId) });
-    else setQuestion({ kind: "failure", error: archiveError(outcome.error, { kind: "archive", stoppedFirst: chosen === "stopThenArchive" }) });
+    else if (!isOwn) setQuestion({ kind: "failure", error: archiveError(outcome.error, { kind: "archive", stoppedFirst: chosen === "stopThenArchive" }) });
     return outcome;
   }, []);
   const abort = async (sessionId: string, scope: "response" | "all"): Promise<void> => {
@@ -208,16 +235,19 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const removeGroup = (groupId: string): void => {
     const group = groupWithId(layout, groupId);
     if (group?.memberIds.some((id) => rows[id])) setQuestion({ kind: "removeGroup", groupId });
-    else void change("dock.removeGroup", { groupId });
+    else void deleteGroup(groupId);
   };
   const deleteGroup = async (groupId: string): Promise<void> => {
-    for (const sessionId of groupWithId(layout, groupId)?.memberIds ?? []) {
-      const outcome = rows[sessionId] ? await archive(sessionId) : "kept";
-      if (rows[sessionId] && (outcome === "kept" || !outcome.ok)) return;
+    for (const sessionId of (groupWithId(layout, groupId)?.memberIds ?? []).filter((id) => rows[id])) {
+      const outcome = await archive(sessionId, true);
+      if (outcome === "kept") return;
+      if (!outcome.ok) return actionFailed("archiveGroup", outcome.error);
     }
-    await change("dock.removeGroup", { groupId });
+    const outcome = await source.command("dock.removeGroup", { groupId });
+    if (!outcome.ok) actionFailed("archiveGroup", outcome.error);
   };
   const moveSession = (sessionId: string, destination: Parameters<typeof placeSession>[2]): void => {
+    if (dock?.canEdit !== true) return;
     // Refused or unanswered, the row goes back where it was, which says enough.
     moves.hold((held) => placeSession(held, sessionId, destination), source.command("dock.moveSession", { sessionId, ...destination }));
   };
@@ -226,6 +256,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
 
   const alarm = firstAlarm(topics.alarms.value.value);
   const mail = dockMail(topics.inbox.value.value, MAIN_AGENT);
+  useArrivalHover(source, shell.display, mail !== undefined);
   const service = serviceNotice(connection?.service);
   const groupOf = (sessionId: string) => layout.entries.flatMap((entry) => (entry.kind === "group" && entry.group.memberIds.includes(sessionId) ? [entry.group] : []))[0];
   const names = useRef((_: string): string => "");
@@ -247,9 +278,9 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     return outcome.ok ? (outcome.value.path ?? undefined) : undefined;
   };
   const copyText = (text: string): void => void source.command("shell.writeClipboard", { text }).then((outcome) => { if (!outcome.ok) void navigator.clipboard?.writeText(text).catch(() => undefined); });
-  const unopened = (path: string, failure: CommandFailure): void => setQuestion({ kind: "unopened", path, isGone: failure.code === "notFound" || failure.code === "fileMissing" });
+  const unopened = (path: string, failure: CommandFailure): void => setQuestion({ kind: "unopened", path, why: failure.code === "notFound" || failure.code === "fileMissing" ? "gone" : failure.code === "unresolvedPath" ? "unresolved" : "refused" });
   const desk: CardDesk = {
-    area, github: topics.github.value.value, folders: dock?.folders ?? NO_FOLDERS, now, home: shell.home, copyText, openHub, onUnopened: unopened, failed,
+    area, github: topics.github.value.value, folders: dock?.folders ?? NO_FOLDERS, now, home: shell.home, copyText, openHub: (page, itemId) => openHub(page, itemId === undefined ? {} : { itemId }), onUnopened: unopened, failed, actionFailed,
     preferences: reading.value.value, onPreferences: reading.set,
     openReview: async (sessionId, show) => {
       const failure = await openWindow({ kind: "review", sessionId, ...(show ? { show } : {}) });
@@ -286,6 +317,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     openHub("inbox", { itemId: mail.itemId });
     void source.command("inbox.dismissArrival", { itemId: mail.itemId });
   };
+  const dismissMail = (): void => { if (mail) void source.command("inbox.dismissArrival", { itemId: mail.itemId }); };
   const meetings = useMeetings({
     source, display: shell.display, fixedNow: recorded?.now, isMinimized: minimized, failed, openHub, openUrl,
     openPickle: (id) => { 
@@ -405,8 +437,8 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
         <ConversationCard
           key={shown} desk={desk} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} controls={cardControls} showsKeys={showsNumbers}
           armed={armed?.sessionId === shown ? armed : undefined} onArm={(sticky) => void change("ui.toggleArmed", { sessionId: shown, sticky })}
-          onRename={(title) => void change("session.rename", { sessionId: shown, title })}
-          host={{ source, archive, abort, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: openUrl }}
+          onRename={(title) => void rename(shown, title)}
+          host={{ source, archive: (id) => archive(id), abort, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: openUrl }}
           onResize={(next, ended) => { if (next || ended) display.update({ cardSize: next }); }}
         />
       ) : null}
@@ -425,10 +457,10 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
               toggleArmed: (sessionId, sticky) => void change("ui.toggleArmed", { sessionId, sticky }),
               archive: (id) => void archive(id),
               setCollapsed: (id, value) => display.update({ collapsed: { ...collapsed, [id]: value } }),
-              setGroupColor: (groupId, colorRaw) => void change("dock.setGroupColor", { groupId, colorRaw }),
+              setGroupColor: (groupId, colorRaw) => changeDock("dock.setGroupColor", { groupId, colorRaw }),
               removeGroup,
               moveSession,
-              moveGroup: (groupId, placement) => moves.hold((held) => placeGroup(held, groupId, placement), source.command("dock.moveGroup", { groupId, placement })),
+              moveGroup: (groupId, placement) => dock?.canEdit === true && moves.hold((held) => placeGroup(held, groupId, placement), source.command("dock.moveGroup", { groupId, placement })),
               setPreset: (next) => display.update({ preset: next }),
               setPinned: (next) => display.update({ pinned: next }),
               minimize: () => { setMinimized(true); setPopup(undefined); if (shown !== undefined) showCard(undefined, shown); },
@@ -440,7 +472,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
               openColorMenu: (id, at) => setPopup({ kind: "color", id, at }),
               openNew: (at, group) => setPopup({ kind: "new", group, at }),
               openArchive: (at) => setPopup({ kind: "archive", at }),
-              snoozeAlarm: () => { if (alarm) snooze(alarm.id); }, dismissAlarm: () => { if (alarm) dismissAlarm(alarm.id); }, openMail, openMeeting: meetings.open, pressMeeting: meetings.press,
+              snoozeAlarm: () => { if (alarm) snooze(alarm.id); }, dismissAlarm: () => { if (alarm) dismissAlarm(alarm.id); }, openMail, dismissMail, openMeeting: meetings.open, pressMeeting: meetings.press,
             }}
           />
         </div>
@@ -483,22 +515,22 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     if (open.kind === "new") {
       return (
         <NewPicklePopover
-          at={open.at} side={position.side} folders={dock?.folders ?? { pinned: [], recent: [], frequent: [] }} canEditFolders={dock?.canEditFolders === true} canCreateGroup={dock?.canEdit === true}
+          at={open.at} side={position.side} folders={dock?.folders ?? { pinned: [], recent: [], frequent: [] }}
           rows={ids.map((id) => rows[id]!)} groupColors={layout.entries.flatMap((entry) => (entry.kind === "group" ? [entry.group.colorRaw] : []))} onClose={close}
           meeting={{ ...meetings.record, press: () => { close(); meetings.record.press(); } }}
           onStart={(cwd, more) => { close(); void startPickle(cwd, open.group, more); }} isCheckout={isCheckout}
           onChooseFolder={() => { close(); void chooseFolder("newPickle").then((cwd) => { if (cwd !== undefined) void startPickle(cwd, open.group); }); }}
-          onPin={(cwd, pin) => void change(pin ? "folders.pin" : "folders.unpin", { cwd })}
-          onReorder={(cwds) => void change("folders.reorderPinned", { cwds })}
-          onForget={(cwd, list) => void change(list === "recent" ? "folders.removeRecent" : "folders.forgetFrequent", { cwd })}
-          onCreateGroup={(name, memberIds, colorRaw) => void change("dock.createGroup", { groupId: crypto.randomUUID(), name, memberIds, colorRaw })}
+          onPin={(cwd, pin) => changeFolders(pin ? "folders.pin" : "folders.unpin", { cwd })}
+          onReorder={(cwds) => changeFolders("folders.reorderPinned", { cwds })}
+          onForget={(cwd, list) => changeFolders(list === "recent" ? "folders.removeRecent" : "folders.forgetFrequent", { cwd })}
+          onCreateGroup={(name, memberIds, colorRaw) => changeDock("dock.createGroup", { groupId: crypto.randomUUID(), name, memberIds, colorRaw })}
         />
       );
     }
     if (open.kind === "row") return rows[open.id] ? <Menu items={rowMenu(open.id)} at={open.at} label={pickleName(rows[open.id]!)} onClose={close} /> : null;
     const group = groupWithId(layout, open.id);
     if (!group) return null;
-    const colors = GROUP_COLOR_ORDER.map((colorRaw): MenuItem => ({ label: groupColorName(colorRaw), checked: colorRaw === group.colorRaw, swatch: groupAccent(colorRaw), onSelect: () => void change("dock.setGroupColor", { groupId: group.id, colorRaw }) }));
+    const colors = GROUP_COLOR_ORDER.map((colorRaw): MenuItem => ({ label: groupColorName(colorRaw), checked: colorRaw === group.colorRaw, swatch: groupAccent(colorRaw), onSelect: () => changeDock("dock.setGroupColor", { groupId: group.id, colorRaw }) }));
     if (open.kind === "color") return <Menu items={colors} at={open.at} side={position.side} label={t("group.menu.color")} onClose={close} />;
     return (
       <Menu
@@ -507,7 +539,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
           { label: t("group.menu.rename"), onSelect: () => setQuestion({ kind: "rename", groupId: group.id }) },
           { label: t("group.menu.color"), submenu: colors },
           "separator",
-          { label: t("group.menu.ungroup"), onSelect: () => void change("dock.removeGroup", { groupId: group.id }) },
+          { label: t("group.menu.ungroup"), onSelect: () => changeDock("dock.removeGroup", { groupId: group.id }) },
           { label: t("group.menu.delete"), danger: true, onSelect: () => removeGroup(group.id) },
         ]}
       />
@@ -569,7 +601,8 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       return <Dialog title={title} message={message} onClose={close} buttons={[...(details ? [{ label: t("hud.asyncTasks.error.copyDetails"), onSelect: () => { copyText(details); close(); } }] : []), { label: t("common.close"), kind: "primary", onSelect: close }]} />;
     }
     if (asked.kind === "unopened") {
-      const [title, help] = asked.isGone ? [t("hud.markdownLink.fileNotFound"), t("hud.markdownLink.fileNotFound.help")] : [t("hud.markdownLink.cannotOpen"), t("hud.markdownLink.cannotOpen.help")];
+      const title = asked.why === "gone" ? t("hud.markdownLink.fileNotFound") : t("hud.markdownLink.cannotOpen");
+      const help = asked.why === "gone" ? t("hud.markdownLink.fileNotFound.help") : asked.why === "unresolved" ? t("hud.markdownLink.unresolvedPath.help") : t("hud.markdownLink.cannotOpen.help");
       return <Dialog title={title} message={help} onClose={close} buttons={[{ label: t("common.close"), kind: "primary", onSelect: close }]}><p class="hud-dialog-path">{asked.path}</p></Dialog>;
     }
     if (asked.kind === "stopOtherHost") {
@@ -577,7 +610,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     }
     const group = groupWithId(layout, asked.groupId);
     if (!group) return null;
-    if (asked.kind === "rename") return <RenameDialog name={group.name} onSave={(name) => void change("dock.renameGroup", { groupId: group.id, name })} onClose={close} />;
+    if (asked.kind === "rename") return <RenameDialog name={group.name} onSave={(name) => changeDock("dock.renameGroup", { groupId: group.id, name })} onClose={close} />;
     return (
       <Dialog
         title={t("group.delete.confirm.title", groupName(group))} message={t("group.delete.confirm.message")} onClose={close}
@@ -601,7 +634,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       setTimeout(drop, FAILED_WORKTREE_MS);
     }
     if (!outcome.error.uncertain) setAwaited((held) => (held?.sessionId === sessionId ? undefined : held));
-    failed(t("hud.actionFailure.createPickle"), outcome.error.message);
+    actionFailed("createPickle", outcome.error);
   }
 }
 
@@ -613,6 +646,9 @@ const questionKeyOf = (question: Question): string => [question.kind, ...Object.
 
 /** A worktree that could not be made says so in the dock this long. */
 const FAILED_WORKTREE_MS = 5_000;
+
+/** `PickyPickleFoldersHostCoordinator.Unavailable`. */
+const FOLDERS_NOT_READY = "The Pickle folder lists are not ready to change yet.";
 
 const NO_FOLDERS: PickleFolders = { pinned: [], recent: [], frequent: [] };
 /** The name before a user gives one; no topic says it yet. */
@@ -646,6 +682,9 @@ function useShellBox(root: { current: HTMLElement | null }, isWatched: boolean, 
   return box;
 }
 
+/** `moveEchoTimeout`. */
+const MOVE_ANSWER_MS = 2_000;
+
 /** The dock's own copy of a move until the Host's answer, on top of whatever the layout is meanwhile. */
 function usePendingMoves() {
   const [held, setHeld] = useState<ReadonlyArray<{ apply: (layout: DockLayout) => DockLayout }>>([]);
@@ -654,8 +693,9 @@ function usePendingMoves() {
     hold: (apply: (layout: DockLayout) => DockLayout, answer: Promise<unknown>): void => {
       const move = { apply };
       setHeld((all) => [...all, move]);
-      // The layout the Host answered with arrives before the result.
-      void answer.finally(() => setHeld((all) => all.filter((other) => other !== move)));
+      // The layout the Host answered with arrives before the result. A Host that says nothing has not moved it.
+      const silence = new Promise((resolve) => { setTimeout(resolve, MOVE_ANSWER_MS); });
+      void Promise.race([answer, silence]).finally(() => setHeld((all) => all.filter((other) => other !== move)));
     },
   };
 }

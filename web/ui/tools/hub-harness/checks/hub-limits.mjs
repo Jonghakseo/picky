@@ -136,6 +136,16 @@ export default (check) => {
     assert.ok(await page.evaluate("$('.pl-captions').textContent.endsWith('After a switch, conversations in progress use the new account from their next request.')"));
   }, TALL);
 
+  // parity: P25-182
+  check("limits: beside other accounts it says when running conversations change over", ACCOUNTS, async (page) => {
+    const captions = () => page.evaluate("[...document.querySelectorAll('.pl-captions p')].map((node) => node.textContent)");
+    const both = await captions();
+    assert.equal(both.length, 2);
+    assert.match(both[1], /next request/);
+    await page.open(LIMITS);
+    assert.deepEqual([(await captions()).length, (await captions())[0]], [1, both[0]]);
+  }, TALL);
+
   // parity: P25-174
   check("limits: a single account has nothing to switch to", LIMITS, async (page) => {
     assert.deepEqual(await page.evaluate("[$('.pl-head .pl-name').textContent, $('.pl-others'), document.querySelectorAll('.pl-captions p').length]"), ["me@example.com", null, 1]);

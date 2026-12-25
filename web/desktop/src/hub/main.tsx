@@ -6,7 +6,7 @@ import "@ui/styles/desktop-fonts.css";
 import "@ui/hub/hub.css";
 import "./hub-page.css";
 import { usePlatformStrings } from "@ui/desktop/platform-strings";
-import { BrowserHubShell } from "../page/shell";
+import { BrowserHubShell, flushWhenAsked } from "../page/shell";
 import { RecordedSource, socketSource } from "../page/source";
 import { systemLanguage } from "../page/system-language";
 import { openHub } from "./host";
@@ -22,7 +22,9 @@ async function start(root: HTMLElement): Promise<void> {
   speak(locale, document.documentElement);
   const unpaint = paint(look, document.documentElement);
   const recorded = __PICKY_RECORDINGS__ && new URLSearchParams(location.search).has("recording") ? new RecordedSource({}) : undefined;
-  const source = recorded ?? socketSource(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/pages`);
+  const socket = recorded ? undefined : socketSource(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/pages`);
+  if (socket) flushWhenAsked(window, socket.settled);
+  const source = (recorded ?? socket)!;
   const hub = createHub(source, new BrowserHubShell(window));
   if (__PICKY_RECORDINGS__) {
     // For the browser checks: what the pages sent, topics to change, and what broke.

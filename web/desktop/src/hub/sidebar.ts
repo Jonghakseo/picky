@@ -45,7 +45,7 @@ export function useSidebar(host: HubHost): Omit<HubSidebarProps, "navigator"> {
   return {
     badges: { inbox: { count: newCount, label: t(newCount === 1 ? "hub.inbox.newCount.one" : "hub.inbox.newCount.other", newCount) }, meetings: { count: unreadNotes, label: t(unreadNotes === 1 ? "hub.meetings.unreadNotesCount.one" : "hub.meetings.unreadNotesCount.other", unreadNotes) }, ...(isLocked ? { remote: { isLocked } } : {}) },
     dock: { displays: shell.displays.value, visibility, ...(display === undefined ? {} : { hubDisplay: display }) },
-    quit: { requiresRestart: false, hostRunsInBackground: host.connection.value?.host?.lifetime === "background", isBusy: false },
+    quit: { requiresRestart: settings?.requiresRestart === true, hostRunsInBackground: host.connection.value?.host?.lifetime === "background", isBusy: false },
     ...wordmark(settings),
     appearance: (settings?.app?.values as AppSettings | undefined)?.appearance ?? "dark",
     ...(shell.version === undefined ? {} : { version: shell.version }),

@@ -1,17 +1,16 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
 import { connectInProcess } from "./bridge/in-process";
 import { ClientCore } from "./client-core";
 import { clientDatabasePath, openClientStores } from "./sqlite-stores";
 import type { ClientStores } from "./stores";
-import { fakeHost, listed, run, startCore, state } from "./testing/core-page";
+import { atEnd, fakeHost, listed, run, startCore, state, testFolder } from "./testing/core-page";
 import { until } from "./testing/fake-host";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as { DatabaseSync: typeof DatabaseSyncType };
@@ -29,14 +28,10 @@ function openStores(): ClientStores {
 }
 
 beforeEach(async () => {
-  folder = await mkdtemp(join(tmpdir(), "picky-client-stores-"));
+  folder = await testFolder("picky-client-stores-");
+  atEnd(() => { for (const stores of opened.splice(0)) stores.close?.(); });
   file = clientDatabasePath(folder);
   events.length = 0;
-});
-
-afterEach(async () => {
-  for (const stores of opened.splice(0)) stores.close?.();
-  await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
 describe("the stores on disk", () => {

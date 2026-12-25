@@ -104,6 +104,8 @@ export class AppSettingsService {
         status = await writeAppSecret(this.openSecret, account, value);
       } catch {
         isStored = false;
+        // Which one, never its value or the store's words about it.
+        this.options.log?.("app secret not stored", { account });
         // The old key may be there or gone.
         status = await readAppSecret(this.openSecret, account).then((left) => (left ? "set" : "notSet"), () => "unavailable" as const);
       }

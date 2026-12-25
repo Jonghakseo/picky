@@ -5,6 +5,7 @@ import { shownPickleTitle } from "@src/domain/pickle-placeholder-title";
 import type { RoomAutoRetry, RoomViewModel } from "@ui/room/contract";
 import type { ConnectionState, DockRow, Newest, SessionRetry, SessionState, SessionView } from "../../../client-core/src/page/protocol";
 import { presenceAt } from "./presence";
+import { visibleQueue } from "./queue";
 
 export interface CardInput {
   sessionId: string;
@@ -55,8 +56,8 @@ export function agentSession(view: SessionView, revision: number): PickyAgentSes
     // Null means the Host left the list out. The footer then says details are missing instead of showing no work.
     ...(view.backgroundTasks ? { asyncTasks: items(view.backgroundTasks) } : {}),
     ...(view.todo ? { todoState: view.todo } : {}),
-    queuedSteers: items(queue?.steers ?? null),
-    queuedFollowUps: items(queue?.followUps ?? null),
+    queuedSteers: visibleQueue(items(queue?.steers ?? null), items(view.messages)),
+    queuedFollowUps: visibleQueue(items(queue?.followUps ?? null), items(view.messages)),
     scheduledMessages: items(queue?.scheduled ?? null),
     heldInputs: items(queue?.held ?? null),
     steeringMode: view.steeringMode,

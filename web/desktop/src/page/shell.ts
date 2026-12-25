@@ -43,6 +43,8 @@ export interface HudBridge {
   /** The window never takes the keyboard by itself. With something open to type in or to close with a key, it borrows it. */
   setKeyboard(wanted: boolean): void;
   openExternal(url: string): void;
+  /** `Flush`. Absent in a shell from before it. */
+  onFlush?(flush: () => Promise<void>): void;
 }
 
 /** `window.pickyHub`. */
@@ -57,6 +59,7 @@ export interface HubBridge {
   quit(choice: QuitChoice): void;
   /** The user's home folder, for `~` in the paths a window shows. */
   readonly home?: string;
+  onFlush?(flush: () => Promise<void>): void;
 }
 
 export interface HubWindowState {
@@ -70,6 +73,17 @@ declare global {
     pickyHud?: HudBridge;
     pickyHub?: HubBridge;
   }
+}
+
+/**
+ * A shell destroys its windows when Picky quits, which no page hears of. It asks first, and the page does what it does when it is left:
+ * whoever keeps words back listens for `pagehide`. The answer comes when client-core has them.
+ */
+export function flushWhenAsked(page: Window, settled: () => Promise<void>): void {
+  (page.pickyHud ?? page.pickyHub)?.onFlush?.(async () => {
+    page.dispatchEvent(new Event("pagehide"));
+    await settled();
+  });
 }
 
 /** What takes the keyboard on the HUD: a card, a menu, a popover, a question. The dock alone leaves it to the app in front. */
@@ -132,7 +146,16 @@ export class BrowserShell implements HudShell {
   }
 
   onPointer(listener: (point: Point | undefined) => void): () => void {
-    return this.bridge ? this.bridge.onPointer(listener) : domPointer(this.page.document, listener);
+    if (!this.bridge) return domPointer(this.page.document, listener);
+    let last: Point | undefined;
+    const stop = this.bridge.onPointer((point) => listener((last = point)));
+    // Its feed says where the pointer is, not that the rows moved away under one that rests: a key scrolls, and a wheel goes on.
+    const scrolled = (): void => listener(last);
+    this.page.document.addEventListener("scroll", scrolled, { capture: true, passive: true });
+    return () => {
+      stop();
+      this.page.document.removeEventListener("scroll", scrolled, { capture: true });
+    };
   }
 
   setHitShapes(shapes: HitShapes): void {

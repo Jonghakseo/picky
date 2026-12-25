@@ -72,17 +72,43 @@ try {
         await other.close();
       }
     }],
-    ["it says when the Host is gone, keeps the page, and says when it is back", async (page) => {
+    ["Esc in another window of Picky leaves the dialog of this one open", async (page) => {
+      // parity: P12-160
+      await openHub(page);
+      const other = driver(await openCheckTab());
+      try {
+        await openHub(other);
+        for (const window of [page, other]) {
+          await window.click("#hub-quit");
+          await window.until("its dialog", "document.querySelector('.hb-dialog')");
+        }
+        await other.key("Escape");
+        await other.until("the other one's is closed", "!document.querySelector('.hb-dialog')");
+        await page.evaluate("new Promise((resolve) => setTimeout(resolve, 1_000))");
+        same(await page.evaluate("Boolean(document.querySelector('.hb-dialog')) && !document.querySelector('.hb-modal').hasAttribute('data-leaving')"), true);
+        await page.key("Escape");
+        await page.until("its own Esc closes it", "!document.querySelector('.hb-dialog')");
+      } finally {
+        await other.close();
+      }
+    }],
+    ["it says when the Host is gone, keeps a change made meanwhile, and stores it when the Host is back", async (page) => {
       await openHub(page);
       await page.click("#hub-nav-settings");
       await page.until("the settings", "document.querySelector('.hs-page')");
       await host.pause();
       await page.until("it says so", "document.querySelector('#hub-connection')", 30_000);
       ok(await page.evaluate("document.querySelector('.hs-page') !== null"), "the settings stay on the page");
-      await press(page, control("Show Picky Cursor", "switch"));
-      await page.until("a change is refused in words", "document.querySelector('.hs-page').textContent.includes('Connect to the Picky service to save this')");
+      const cursor = control("Show Picky Cursor", "switch");
+      const before = await page.evaluate(`${cursor}.getAttribute("aria-checked")`) as string;
+      const after = before === "true" ? "false" : "true";
+      await press(page, cursor);
+      await page.until("the new value shows at once", `${cursor}.getAttribute("aria-checked") === "${after}"`);
+      same(String((await stored()).cursor?.showPiCursor ?? true), before);
       await host.resume();
       await page.until("connected again", "!document.querySelector('#hub-connection') && document.querySelector('#hub-notice')?.textContent === 'Connected to the Picky service again'", 90_000);
+      for (const end = Date.now() + 15_000; String((await stored()).cursor?.showPiCursor) !== after;) if (Date.now() > end) throw new Error("the Host did not store the change that waited");
+      same(await page.evaluate(`${cursor}.getAttribute("aria-checked")`), after);
     }],
   ]);
   client.close();

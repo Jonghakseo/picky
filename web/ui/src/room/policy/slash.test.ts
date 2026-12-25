@@ -48,6 +48,7 @@ describe("accepting a suggestion", () => {
 });
 
 describe("the gateway's command list", () => {
+  // parity: P23-070
   it("keeps well-formed entries and drops the rest", () => {
     expect(parseSlashCommands({ commands: [{ name: "a", source: "skill", description: "d" }, { name: "" }, null, { name: "b", source: "weird" }] }))
       .toEqual([{ name: "a", source: "skill", description: "d" }, { name: "b", source: "extension" }]);

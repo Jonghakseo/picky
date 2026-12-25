@@ -42,7 +42,7 @@ export const checks: HubCheck[] = [
     await hub.set("hubActivity", { loaded: true, days: { voiceRequest: { "2026-12-01": 3 } }, earned: { "voice.3": Date.parse(AT) } });
     await page.until("one badge has its medal", `${medals} === 1`);
   }],
-  // parity: P25-021
+  // parity: P25-021, P21-154
   ["vault: the list is the Host's, and a refused change goes back with its reason", async (page, hub) => {
     await openPage(page, hub, "vault");
     await page.until("it waits for the list", `document.querySelector("#hub-page-vault .vt-waiting")`);

@@ -44,7 +44,7 @@ export async function countUntrackedTextLines(git: GitContext, lane: ProcessLane
   const paths = parseNullSeparatedPaths(raw).slice(0, MAX_UNTRACKED_FILES);
   const counts = await mapConcurrently(paths, FILE_READ_CONCURRENCY, async (relativePath) => {
     git.throwIfCancelled();
-    return untrackedLineCount(path.join(topLevel, relativePath));
+    return untrackedLineCount(topLevel, relativePath);
   });
   return counts.reduce<number>((total, count) => total + (count ?? 0), 0);
 }

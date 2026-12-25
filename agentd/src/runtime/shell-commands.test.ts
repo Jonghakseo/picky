@@ -2,6 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { createBashToolDefinition } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
 import { isPidAlive } from "../platform/process-control.js";
+import { killProcessTree } from "../platform/process-tree.js";
 import { loadPiSdkDistModule } from "./picky-mcp.js";
 import { loadShellCommands } from "./shell-commands.js";
 
@@ -9,7 +10,9 @@ describe("the commands of the agents' shells", () => {
   it("are handed with their running shell to the tree kill that replaces Pi's on Windows, for an abort as for a timeout", async () => {
     // The SDK's own module with Picky's patch; only the system it believes to be on is changed.
     const sdk = await loadPiSdkDistModule("./utils/shell.js") as { killProcessTree(pid: number, child?: unknown): void; setWindowsTreeKiller(killer: unknown): void; trackedShellChildren(): ChildProcess[] };
-    const killer = vi.fn((child: ChildProcess) => { child.kill("SIGKILL"); });
+    // As the product ends them: on Windows the process Pi started is Git's launcher, and ending only that leaves the shell and its command running.
+    const system = process.platform;
+    const killer = vi.fn((child: ChildProcess) => { void killProcessTree(child, { signal: "SIGKILL", gitShell: child.spawnfile, platform: system }); });
     const tool = createBashToolDefinition(process.cwd());
     const abort = new AbortController();
     const node = JSON.stringify(process.execPath.replaceAll("\\", "/"));

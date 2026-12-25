@@ -31,7 +31,7 @@ describe("which sends show a sending bubble (PickyComposerAcknowledgementPolicy)
 describe("the sending bubble hands over to the conversation", () => {
   const before: PendingTarget = { messages: [user("u-old", "확인해 줘")], queued: [] };
 
-  // parity: P03-075
+  // parity: P03-075, P21-134, P22-104
   it("stays until a new message with the same text is journaled, then there is only that message", () => {
     const sent = pendingSend("p1", "확인해 줘", [], before);
     // The same words sent earlier are not this send.
@@ -74,6 +74,7 @@ describe("the sending bubble hands over to the conversation", () => {
     expect(visiblePendingSends(settled, twoRows, 1_500)).toEqual([]);
   });
 
+  // parity: P21-134
   it("keeps a queued send's row through the moment it becomes a message, so a later send of the same words waits for its own", () => {
     const start: PendingTarget = { messages: [user("u-old", "확인해 줘")], queued: [] };
     const first = { ...pendingSend("p1", "계속", [], start), acceptedAt: 1_000 };
@@ -95,6 +96,7 @@ describe("the sending bubble hands over to the conversation", () => {
     expect(settlePendingSends(held, bothJournaled, 1_500)).toEqual([]);
   });
 
+  // parity: P21-134
   it("lets a queued send go a few seconds after its row left the queue without a message (removed from the queue)", () => {
     const sent = pendingSend("p1", "계속", [], { messages: [], queued: [] });
     const queuedNow: PendingTarget = { messages: [], queued: [queued("q-a", "계속")] };
@@ -113,6 +115,7 @@ describe("the sending bubble hands over to the conversation", () => {
     expect(isDelivered(sent, { mainMessages: [...main, { id: "m2", role: "user", text: "알람 맞춰 줘", createdAt: "2026-12-12T09:00:01.000Z" }] })).toBe(true);
   });
 
+  // parity: P22-106
   it("leaves a few seconds after the Mac accepted a send whose row never appears", () => {
     const sent = { ...pendingSend("p1", "확인해 줘", [], before), acceptedAt: 1_000 };
     expect(visiblePendingSends([sent], before, 1_000 + ACCEPTED_LINGER_MS - 1)).toEqual([sent]);

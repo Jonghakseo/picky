@@ -188,6 +188,10 @@ function vault(check) {
     const [tabs, buttons, search] = await tops();
     assert.ok(Math.abs(tabs - buttons) < 2 && Math.abs(tabs - search) < 2);
     assert.deepEqual(await page.evaluate("[box('.vt-search').width, box('.hb-segments .hb-segment').height, css('.hb-segments [aria-checked=true]', 'font-weight'), $('.vt-toolbar > .hb-segments').getAttribute('role')]"), [200, 26, "600", "radiogroup"]);
+    // Also where the system's font makes a text field ask for more, as Windows' does.
+    await page.evaluate("$('.vt-search input').size = 60");
+    await page.settle();
+    assert.deepEqual(await page.evaluate("[box('.vt-search').width, box('.vt-search input').right <= box('.vt-search').right]"), [200, true]);
     await page.press("$('.hb-segments .hb-segment')");
     await page.key("ArrowRight", { keyCode: 39 });
     assert.equal(await page.evaluate("$('.hb-segments [aria-checked=true]').textContent"), "On 7");

@@ -14,6 +14,7 @@ describe("compaction availability", () => {
     }
   });
 
+  // parity: P21-156
   it("reports a running Pickle whose summary says compacting as already compacting", () => {
     expect(compactionState("running", "Compacting context")).toBe("compacting");
     expect(compactionState("completed", "compacting")).toBe("available");
@@ -40,7 +41,7 @@ describe("context usage detail", () => {
     expect(contextUsageDetail({ tokens: null, contextWindow: 200_000, percent: 30 })).toEqual({ percent: 30, contextWindow: 200_000 });
   });
 
-  // parity: P03-055
+  // parity: P03-055, P23-022
   it("leaves the percent unknown right after a compaction", () => {
     expect(contextUsageDetail({ tokens: null, contextWindow: 200_000, percent: null }).percent).toBeNull();
   });

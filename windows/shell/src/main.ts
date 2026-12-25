@@ -7,7 +7,6 @@ import { existsSync, mkdirSync } from "node:fs";
 import { release } from "node:os";
 import { join } from "node:path";
 import { app, crashReporter, Menu, nativeImage, nativeTheme, screen, type Tray } from "electron";
-import type { ShellPort } from "../../../web/client-core/src/shell/port";
 import type { AppSettings } from "@src/features/app-settings/catalog.generated";
 import { AppWindows } from "./app-windows";
 import { CorePage } from "./core-page";
@@ -23,10 +22,13 @@ import { NoticeCenter } from "./notice-center";
 import { newAppPage, PageMessages, refusePermissions } from "./page-windows";
 import { coreEnvironment, runtimeAt, userFolders } from "./paths";
 import { answerCall } from "./shell-port";
+import { endWith } from "./quit";
+import { shellPort } from "./product-port";
 import { StateFile } from "./state-file";
 import { systemPort } from "./system-port";
 import { createTray } from "./tray";
 import { appearanceOf, trayImage, trayTemplate, windowBackground } from "../../../web/desktop/src/page/window-colors";
+import { versionText } from "./version";
 import type { Language } from "./words";
 
 /** Names the app to Windows: its toasts, its taskbar button, and the shortcut the installer makes. It never changes. */
@@ -83,7 +85,7 @@ function run(): void {
   const windows = new AppWindows({
     preload: join(here, "preload-hub.cjs"),
     pages: runtime.pages,
-    version: `Picky ${app.getVersion()}`,
+    version: versionText(app.getVersion()) ?? "",
     screen,
     state,
     messages,
@@ -103,6 +105,7 @@ function run(): void {
     open: (target) => {
       if (target.kind === "session") void page.command("ui.openCard", { sessionId: target.sessionId, display: pointerDisplay() });
       else if (target.kind === "inbox") void windows.showHub({ kind: "hub", page: "inbox", itemId: target.itemId });
+      else if (target.kind === "remote") void windows.showHub({ kind: "hub", page: "remote" });
       else void windows.showHub({ kind: "hub", page: "meetings", itemId: target.meetingId });
     },
     log,
@@ -118,7 +121,7 @@ function run(): void {
   /** The cards that were open when client-core went away. */
   let openCards: ReturnType<HudWindows["cards"]> = [];
 
-  const port = shellPort({ dialogs, windows, notices });
+  const port = shellPort({ system: systemPort, dialogs, windows, notices });
 
   const core = new CoreSession({
     command: {
@@ -175,12 +178,12 @@ function run(): void {
     log("a process of Electron ended", { type, reason, exitCode });
     if (type === "GPU") hud.redraw();
   });
-  endWith(core, () => {
-    hud.close();
-    windows.close();
-    tray.destroy();
-    page.disconnect();
-  });
+  endWith(app, {
+    flush: () => messages.flush(),
+    detach: () => core.send({ type: "presenter", attached: false }),
+    close: () => { hud.close(); windows.close(); tray.destroy(); page.disconnect(); },
+    stop: () => core.stop(),
+  }, log);
 
   mkdirSync(folders.support, { recursive: true });
   core.start();
@@ -190,39 +193,6 @@ function run(): void {
 function languageOf(settings: AppSettings | undefined): Language {
   const chosen = settings?.appLanguage;
   return chosen === "ko" || chosen === "en" ? chosen : app.getPreferredSystemLanguages()[0]?.startsWith("ko") ? "ko" : "en";
-}
-
-function shellPort({ dialogs, windows, notices }: { dialogs: Dialogs; windows: AppWindows; notices: NoticeCenter }): ShellPort {
-  return {
-    ...systemPort,
-    chooseFolder: dialogs.chooseFolder,
-    chooseFile: dialogs.chooseFile,
-    openWindow: async (request) => {
-      if (request.kind === "hub") return await windows.showHub(request);
-      if (request.kind === "quickInput") throw new Error("This Picky has no Quick Input yet.");
-      await windows.showDocument(request);
-    },
-    showNotice: (notice) => notices.show(notice),
-    withdrawNotice: (id) => notices.withdraw(id),
-  };
-}
-
-/** Picky ends when the user says so, not with its last window, and takes its processes along. */
-function endWith(core: CoreSession, close: () => void): void {
-  app.on("window-all-closed", () => {});
-  let isQuitting = false;
-  app.on("before-quit", (event) => {
-    if (isQuitting) return;
-    event.preventDefault();
-    isQuitting = true;
-    log("quit");
-    core.send({ type: "presenter", attached: false });
-    close();
-    void core.stop().finally(() => {
-      log("stopped");
-      app.exit(0);
-    });
-  });
 }
 
 /** Starts of Picky while it runs, and the address this one was started with. */

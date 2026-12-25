@@ -18,6 +18,15 @@ export function hubKeys() {
 export function hubStrings() {
   // It reads every source of web/ui, the Hub's included.
   const strings = reviewStrings();
+  // What the Mac has in its code instead of the catalog, as the page's build adds it.
+  const folder = join(uiDir, "i18n/hub");
+  for (const file of readdirSync(folder).filter((name) => name.endsWith(".json"))) {
+    for (const [key, value] of Object.entries(JSON.parse(readFileSync(join(folder, file), "utf8")))) {
+      if (key.startsWith("$")) continue;
+      strings.ko[key] = value.ko;
+      strings.en[key] = value.en;
+    }
+  }
   const missing = hubKeys().filter(({ key }) => strings.en[key] === undefined || strings.ko[key] === undefined);
   if (missing.length > 0) throw new Error(`Not in the Mac catalog: ${missing.map(({ file, key }) => `${key} (${file.slice(uiDir.length + 1)})`).join(", ")}`);
   return strings;

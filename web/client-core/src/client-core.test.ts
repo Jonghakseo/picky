@@ -919,6 +919,7 @@ describe("selection, the armed target, and notices", () => {
 });
 
 describe("drafts", () => {
+  // parity: P22-110
   it("shares one draft between pages and refuses a change typed on an older one", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });

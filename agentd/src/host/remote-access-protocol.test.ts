@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 import { CommandEnvelopeSchema } from "../protocol.js";
 import {
   REMOTE_ACCESS_COMMAND_TYPES, RemoteAccessActivityEventSchema, RemoteAccessAttentionEventSchema, RemoteAccessCommandSchema, RemoteAccessOpenEventSchema, RemoteAccessPageRequestedEventSchema,
-  RemoteAccessSnapshotEventSchema, RemoteMainInputEventSchema,
+  RemoteAccessSnapshotEventSchema, RemoteDictationRequestedEventSchema, RemoteMainInputEventSchema,
 } from "./remote-access-protocol.js";
 
 const contracts = join(process.cwd(), "..", "contracts", "remote-access-protocol");
-const EVENTS = [RemoteAccessSnapshotEventSchema, RemoteAccessActivityEventSchema, RemoteAccessOpenEventSchema, RemoteAccessAttentionEventSchema, RemoteAccessPageRequestedEventSchema, RemoteMainInputEventSchema];
+const EVENTS = [RemoteAccessSnapshotEventSchema, RemoteAccessActivityEventSchema, RemoteAccessOpenEventSchema, RemoteAccessAttentionEventSchema, RemoteAccessPageRequestedEventSchema, RemoteMainInputEventSchema, RemoteDictationRequestedEventSchema];
 
 function fixtures(suffix: string): { name: string; json: { type: string } }[] {
   return readdirSync(contracts).filter((name) => name.endsWith(suffix)).map((name) => ({ name, json: JSON.parse(readFileSync(join(contracts, name), "utf8")) as { type: string } }));

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { appSettingsPath, buildBackgroundLaunchEnvironment, readAppLaunchSettings } from "./background-environment.js";
+import { appSettingsPath, buildBackgroundLaunchEnvironment, piAgentDir, readAppLaunchSettings } from "./background-environment.js";
 
 const home = "/Users/someone";
 const launchd: NodeJS.ProcessEnv = { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin", PICKY_HOST_LIFETIME: "background" };
@@ -16,7 +16,7 @@ function build(settings: Parameters<typeof buildBackgroundLaunchEnvironment>[0][
 }
 
 describe("a background Host's launch environment", () => {
-  // parity: P21-050
+  // parity: P21-050, P19-190, P19-192
   it("is what the app passed for a Host it started, from the app's settings", () => {
     const env = build({
       defaultCwd: "~/work", piCodingAgentDir: "~/custom-pi", mainAgentThinkingLevel: "high", mainAgentModelPattern: " opus ",
@@ -63,10 +63,38 @@ describe("a background Host's launch environment", () => {
     expect(env.PICKY_PI_BINARY_PATH).toBeUndefined();
   });
 
-  // parity: P21-051
+  // parity: P21-051, P19-192
   it("finds pi on the augmented PATH when the user named none", () => {
     expect(build({}, launchd, ["/opt/homebrew/bin/pi"]).PICKY_PI_BINARY_PATH).toBe("/opt/homebrew/bin/pi");
   });
+});
+
+describe("Pi's folder and program", () => {
+  // parity: P19-190, P20-035
+  it("is the user's folder, else the environment's, else the one in the home folder", () => {
+    const folder = (piCodingAgentDir: string | undefined, env = {}) => build(piCodingAgentDir === undefined ? {} : { piCodingAgentDir }, { ...launchd, ...env }).PI_CODING_AGENT_DIR;
+    expect([folder("~/mine", { PI_CODING_AGENT_DIR: "/env" }), folder("  ", { PI_CODING_AGENT_DIR: "/env" }), folder(undefined)]).toEqual([`${home}/mine`, "/env", `${home}/.pi/agent`]);
+  });
+
+  // parity: P19-191, P20-035
+  it("is the user's program, else the one in the chosen folder, on PATH, and last in the home folder", () => {
+    const everywhere = ["/mine/pi", "/chosen/bin/pi", "/usr/bin/pi", `${home}/.pi/agent/bin/pi`];
+    const settings = { piBinaryPath: "/mine/pi", piCodingAgentDir: "/chosen" };
+    const found = (from: number, part: object) => build(part, launchd, everywhere.slice(from)).PICKY_PI_BINARY_PATH;
+    expect([found(0, settings), found(1, { piCodingAgentDir: "/chosen" }), found(2, { piCodingAgentDir: "/chosen" }), found(3, {}), build({}, launchd, []).PICKY_PI_BINARY_PATH]).toEqual([...everywhere, undefined]);
+    // PATH ends with the common folders, so a pi in one of them comes before the one in the home folder.
+    expect(build({}, launchd, ["/opt/homebrew/bin/pi", `${home}/.pi/agent/bin/pi`]).PICKY_PI_BINARY_PATH).toBe("/opt/homebrew/bin/pi");
+    // A program the user named that is not there is not replaced by another one in silence.
+    expect(found(1, settings)).toBeUndefined();
+  });
+});
+
+// parity: P11-293
+it("Pi's folder is the same one with a separator at its end", () => {
+  const of = (piCodingAgentDir: string, platform: NodeJS.Platform, homeDir: string) => piAgentDir({ piCodingAgentDir }, {}, homeDir, platform);
+  expect([of("~/.pi/agent/", "darwin", "/Users/me"), of("/pi//", "darwin", "/Users/me"), of("/", "darwin", "/Users/me"), of("", "darwin", "/Users/me")]).toEqual(["/Users/me/.pi/agent", "/pi", "/", "/Users/me/.pi/agent"]);
+  const home = "C:\\Users\\me";
+  expect([of("C:\\Users\\me\\.pi\\agent\\", "win32", home), of("C:/Users/me/.pi/agent/", "win32", home), of("D:\\", "win32", home), of("", "win32", home)]).toEqual(["C:\\Users\\me\\.pi\\agent", "C:\\Users\\me\\.pi\\agent", "D:\\", "C:\\Users\\me\\.pi\\agent"]);
 });
 
 describe("a background Host's launch environment on Windows", () => {
@@ -78,7 +106,7 @@ describe("a background Host's launch environment on Windows", () => {
     });
   }
 
-  // parity: P21-051
+  // parity: P21-051, P19-192
   it("keeps the user's PATH when the copied environment spells it Path", () => {
     const env = buildWindows({}, { Path: "C:\\Git\\cmd;C:\\Windows", PNPM_HOME: "C:\\pnpm" });
     expect(Object.keys(env).filter((key) => key.toUpperCase() === "PATH")).toEqual(["PATH"]);

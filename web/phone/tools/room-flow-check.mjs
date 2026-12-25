@@ -109,6 +109,8 @@ function serve() {
     let body;
     try {
       body = readFileSync(file);
+      // The page as a PC's gateway gives it out.
+      if (new URL(request.url, "http://127.0.0.1").searchParams.has("pc") && file.endsWith("index.html")) body = Buffer.from(String(body).replace("<html ", '<html data-computer="pc" '));
     } catch {
       // Read before the head is written: a missing file answered 200 first, then threw on the second head and ended the check.
       response.writeHead(404).end("not found");
@@ -1510,6 +1512,14 @@ async function main() {
     })()`);
     expect("dictation: the live region reads the state without the ticking time", spoken?.includes("듣는 중") && !/\d:\d\d/.test(spoken), { spoken });
     await run(`document.querySelector(".voice-cancel")?.click()`);
+
+    // The sentences name the computer the app came from (app/computer-words.ts).
+    const connection = () => run(`document.body.innerText.match(/.*(?:Mac|PC)[^]*/)?.[0] ?? ""`);
+    await go("/?demo=1&state=neverReached");
+    const ofMac = await connection();
+    await go("/?demo=1&state=neverReached&pc=1");
+    const ofPC = await connection();
+    expect("a phone of a Mac reads Mac, and one of a PC reads PC", /Mac/.test(ofMac) && !/PC/.test(ofMac) && /PC/.test(ofPC) && !/Mac/.test(ofPC), { ofMac, ofPC });
 
     // Both the settings action and the launch answer must work without a socket revoke event.
     await go("/settings?demo=1");

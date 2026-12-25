@@ -7,15 +7,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import { t } from "@ui/i18n";
 import { Xmark } from "@ui/room/icons";
-import { markdownRendererState } from "@ui/room/markdown/Markdown";
+import { MarkdownPartsContext, markdownRendererState } from "@ui/room/markdown/Markdown";
 import { compactionState } from "@ui/room/policy/compaction";
-import { draftRestoringQueuedInputs } from "@ui/room/policy/composer";
+import { draftRestoringQueuedInputs, submitStatus } from "@ui/room/policy/composer";
 import type { RoomHandle, RoomSlots } from "@ui/room/contract";
 import { RoomView } from "@ui/room/RoomView";
 import type { PickyArtifact, PickySessionMessage } from "@src/protocol";
 import type { PanelActions } from "@ui/hud-panels/components/parts";
 import type { ReportPreferences } from "@ui/hud-panels/components/ReportViewer";
-import type { PathPlace } from "@ui/hud-panels/model/paths";
+import { openablePath, type PathPlace } from "@ui/hud-panels/model/paths";
 import { documentId, openPage, openReportHelp, sidePanelFrame, type PanelPage, type ReportDocument } from "@ui/hud-panels/model/report";
 import { toolEntry } from "@ui/hud-panels/model/tool-history";
 import { currentTurnRange, type ToolHistoryRange } from "@ui/room/policy/tool-history-scope";
@@ -41,12 +41,19 @@ import { sendTimingOf } from "./composer/SendTiming";
 import { settingsParts } from "./composer/Settings";
 import { chipLink, referenceTitles } from "./references";
 import { activityOf } from "./rows/Activity";
-import { asideOf } from "./rows/Aside";
+import { asideOf, hasLongCode } from "./rows/Aside";
 import type { RowContext } from "./rows/context";
+import { markdownParts } from "./rows/Markdown";
 import { QuestionNote } from "./rows/QuestionNote";
 import { referencesOf } from "./rows/References";
+import { startSelection } from "./rows/selection";
+import { animateUnfolding } from "./rows/unfold";
 import { cronRunsOf, panelMaxHeight, scheduledGroups, type ScheduledGroup, type ScheduledRow } from "./scheduled";
 import { ScheduledMessages } from "./ScheduledMessages";
+import { sendDesk, waitsForReply } from "./send-desk";
+import { visibleQueue } from "./queue";
+import { planFold } from "./disclosure";
+import { rejoinedDraft, rejoinedFiles, sendFailureText } from "./send-failure";
 import { messageReport, SidePanelHost } from "./SidePanelHost";
 import { allTools, olderTools } from "./tools";
 import { StatusBadge } from "./StatusBadge";
@@ -78,7 +85,8 @@ export interface CardDesk {
   preferences: ReportPreferences;
   onPreferences(next: ReportPreferences): void;
   copyText(text: string): void;
-  openHub(page: string): void;
+  /** `itemId`: what the page opens with, as the shell's hub window takes it. */
+  openHub(page: string, itemId?: string): void;
   /** False where there is no shell to open the review window. */
   openReview(sessionId: string, show?: "uncommitted" | "branch"): Promise<boolean>;
   openHistory(sessionId: string, range: ToolHistoryRange): void;
@@ -87,10 +95,12 @@ export interface CardDesk {
   onUnopened(path: string, failure: CommandFailure): void;
   onUnlinked(sessionId: string, repo: string, number: number): void;
   failed(title: string, reason: string): void;
+  /** The one toast of an action of the card that did not happen. */
+  actionFailed: CardHost["failed"];
 }
 
 export interface CardProps {
-  host: Omit<CardHost, "sessionId" | "cwd" | "draft" | "editToken" | "tools" | "rewound" | "files" | "onUnopened" | "onFolderMissing" | "attachments" | "onSent" | "openRewind" | "openReport" | "openToolHistory" | "connectAccount">;
+  host: Omit<CardHost, "sessionId" | "cwd" | "draft" | "editToken" | "tools" | "rewound" | "files" | "onUnopened" | "onFolderMissing" | "attachments" | "onSent" | "openRewind" | "openReport" | "openToolHistory" | "connectAccount" | "sends" | "waits" | "canRewind" | "failed">;
   desk: CardDesk;
   sessionId: string;
   frame: Rect;
@@ -122,7 +132,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   // A follow-up on a finished Pickle: it runs again before its message is here, and the turn before it gets no working line back.
   const finishedAt = useRef<string | undefined>(undefined);
   const lastAsked = vm.session?.messages?.filter(({ kind }) => kind === "user_text" || kind === "command_receipt").at(-1)?.id;
-  if (vm.session && !["running", "queued"].includes(vm.session.status)) finishedAt.current = lastAsked;
+  if (vm.session && !["running", "queued", "waiting_for_input"].includes(vm.session.status)) finishedAt.current = lastAsked;
   const isBetween = vm.session !== undefined && lastAsked !== undefined && finishedAt.current === lastAsked;
   const cwd = useRef<string | undefined>(undefined);
   cwd.current = vm.session?.cwd ?? row?.cwd;
@@ -130,6 +140,8 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
     const now = feed.state.peek();
     return (now?.availability === "ready" ? now.session.tools : null) ?? { items: [], older: 0 };
   };
+  const sends = useMemo(() => sendDesk(host.source, sessionId), []);
+  const latestView = () => { const now = feed.state.peek(); return now?.availability === "ready" ? now.session : undefined; };
   const [isFolderMissing, setFolderMissing] = useState(false);
   const room = useRef<RoomHandle | null>(null);
   /** Pages, meetings and items pasted as links: they go with the next message, each on a line of its own. */
@@ -142,11 +154,30 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   const actions = useMemo(() => cardActions({
     ...host, sessionId, tools, cwd: () => cwd.current, draft: () => draft.value.peek(), editToken: feed.editToken, files,
     rewound: () => { const now = feed.state.peek(); return now?.availability === "ready" ? now.session.rewindUndo?.removedMessageCount : undefined; },
-    onUnopened: (path, failure) => onDesk.current.onUnopened(path, failure), onFolderMissing: () => setFolderMissing(true),
+    onUnopened: (path, failure) => onDesk.current.onUnopened(openablePath(path, { home: onDesk.current.home, cwd: cwd.current }) ?? path, failure), onFolderMissing: () => setFolderMissing(true),
     openReport: (message) => onCard.current.openReport(message), openToolHistory: () => onCard.current.openWork(), connectAccount: () => host.openExternal("picky://settings/accounts"), openRewind: () => room.current?.openRewind(),
     attachments: () => linkedNow.current, onSent: () => changeLinks([]),
+    sends, canRewind: () => latestView()?.meta.piSessionFilePath !== undefined, failed: (action, failure) => onDesk.current.actionFailed(action, failure),
+    waits: (kind) => { const now = latestView(); return now !== undefined && waitsForReply(kind, submitStatus(now.meta.status, now.meta.agentCycle?.phase), (now.messages?.items.length ?? 0) > 0); },
   }), []);
-  useEffect(() => () => actions.flushDraft(), []);
+  useEffect(() => () => actions.close(), []);
+  // Picky quits, or the window goes: what was typed last does not wait for the pause.
+  useEffect(() => { window.addEventListener("pagehide", actions.flushDraft); return () => window.removeEventListener("pagehide", actions.flushDraft); }, []);
+  useEffect(() => sends.opened({
+    giveBack: ({ text, attachments, replyTo }) => {
+      const composer = composerOf(node.current);
+      if (!composer || !room.current) return false;
+      room.current.setDraft(rejoinedDraft(composer.value, text));
+      if (attachments.length > 0) changeLinks(rejoinedFiles(linkedNow.current, attachments));
+      if (replyTo && !actions.loadReply?.()) room.current.reply(replyTo);
+      return true;
+    },
+  }), []);
+  // The folder is the one at the click: a message is drawn once and may outlive it.
+  const inMessages = useMemo(() => markdownParts({
+    openAddress: (url) => host.openExternal(url), onUnresolved: (path) => onDesk.current.onUnopened(path, UNRESOLVED),
+    openFile: (path) => (path.startsWith("~") || openablePath(path, { cwd: cwd.current }) !== undefined ? actions.openFile(path) : onDesk.current.onUnopened(path, UNRESOLVED)),
+  }), []);
   useEffect(() => setFolderMissing(false), [cwd.current]);
 
   // The room reads the draft once, when it mounts.
@@ -168,6 +199,8 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
 
   const view = state?.availability === "ready" ? state.session : undefined;
   const messages = vm.session?.messages ?? NO_MESSAGES;
+  useEffect(() => { if (vm.session) sends.follow({ messages, queued: [...(vm.session.queuedSteers ?? []), ...(vm.session.queuedFollowUps ?? [])] }); }, [vm.session]);
+  const refusal = sends.refusal.value;
   const earlier = older.items.value;
   const newestTools = view?.tools ?? null;
   const calls = useMemo(() => allTools(earlier, newestTools), [earlier, newestTools]);
@@ -218,7 +251,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
       ...signals, titles, toggleCalls: (message, range) => onCard.current.toggleCalls(message, range), openCall: (id, range) => onCard.current.openCall(id, range, "outside"),
       openHistory: (range) => onDesk.current.openHistory(sessionId, range), openLink: (url) => host.openExternal(url),
     };
-    return { signals, titles, rows: { Activity: activityOf(context), Aside: asideOf(context), References: referencesOf(context), QuestionNote, hidesWaiting: true } };
+    return { signals, titles, rows: { Activity: activityOf(context), Aside: asideOf(context), References: referencesOf(context), QuestionNote, cutsCode: hasLongCode, hidesWaiting: true } };
   }, []);
   useEffect(() => () => inRows.titles.dispose(), []);
   useLayoutEffect(() => {
@@ -247,7 +280,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
     const message = messages.find((held) => held.id === id);
     if (!message) return [];
     const does: BubbleMenuActions = {
-      copyText: desk.copyText, reply: (reply) => room.current?.reply(reply), editInComposer: (text) => { room.current?.setDraft(text); room.current?.focusComposer(); }, openReport: (held) => void openReport(held),
+      copyText: desk.copyText, reply: (reply) => { room.current?.reply(reply); void host.source.command("ui.select", { sessionId }); }, editInComposer: (text) => { room.current?.setDraft(text); room.current?.focusComposer(); }, openReport: (held) => void openReport(held),
       openFile: actions.openFile, revealFile: (path) => void files.reveal(path).then((result) => { if (!result.ok) desk.onUnopened(path, result.error); }),
     };
     const shot = target.closest<HTMLElement>(".screen-context-cell")?.dataset.path;
@@ -270,7 +303,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
     openFile: async (path) => (await files.open(path)).ok, revealFile: async (path) => (await files.reveal(path)).ok,
   }), []);
   const hasPlan = (vm.session?.todoState?.tasks.length ?? 0) > 0;
-  const waiting = vm.session && !vm.room.archived ? scheduledGroups(vm.session, cronRunsOf(cron.value.value?.snapshot, { id: sessionId, piSessionFilePath: view?.meta.piSessionFilePath }, desk.now), desk.now, locale) : NO_GROUPS;
+  const waiting = vm.session && !vm.room.archived ? scheduledGroups(vm.session, cronRunsOf(cron.value.value?.snapshot, { id: sessionId, piSessionFilePath: view?.meta.piSessionFilePath }, desk.now), desk.now, locale, sends.waiting.value) : NO_GROUPS;
   const editWaiting = (row: ScheduledRow): void => {
     if (row.kind !== "cron") room.current?.editQueued(row.kind === "timed" ? { kind: "scheduled", scheduledId: row.id, text: row.text } : { kind: "queue", itemId: row.id, text: row.text });
     room.current?.focusComposer();
@@ -285,7 +318,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
       const lists = state && "session" in state ? state.session.queue : null;
       const composer = composerOf(node.current);
       if (!lists || !composer || restoring.current) return false;
-      const queued = [...lists.steers.items, ...lists.followUps.items];
+      const queued = visibleQueue([...lists.steers.items, ...lists.followUps.items], messages);
       // Clearing the queue is final, so nothing moves unless all of it can: no images, nothing shortened, nothing left out.
       const whole = lists.steers.older === 0 && lists.followUps.older === 0 && queued.every((item) => !item.cut && !item.attachedImagesCount);
       if (!whole || draftRestoringQueuedInputs("", queued) === null) return false;
@@ -352,11 +385,12 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   }, [ready, hasOlder]);
 
   const question = vm.session?.pendingExtensionUiRequest;
+  const plan = useMemo(() => planFold(host.source, sessionId), []);
   const slots: RoomSlots = {
     contextLine: (
       <ContextLine
         source={host.source} sessionId={sessionId} cwd={cwd.current} status={vm.session?.status} updatedAt={view?.meta.updatedAt} artifacts={vm.session?.artifacts ?? NO_ARTIFACTS} pull={pull} unlinked={desk.github?.sessions[sessionId]?.unlinked ?? NO_PULLS}
-        files={files} place={place} now={desk.now} locale={locale} openUrl={(url) => host.openExternal(url)} copyText={desk.copyText} openReview={(show) => void openReview(show)} openIntegrations={() => desk.openHub("integrations")}
+        files={files} place={place} now={desk.now} locale={locale} openUrl={(url) => host.openExternal(url)} copyText={desk.copyText} openReview={(show) => void openReview(show)} openIntegrations={(styleId) => desk.openHub("integrations", styleId)}
         onUnlinked={(repo, number) => desk.onUnlinked(sessionId, repo, number)} onUnopened={desk.onUnopened}
         onRemoteFailed={(action) => desk.failed(action === "push" ? t("hud.gitRemote.push.failed.title") : t("hud.gitRemote.pull.failed.title"), t("hud.gitRemote.failed.body"))}
       />
@@ -369,12 +403,17 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
         <ScheduledMessages source={host.source} sessionId={sessionId} groups={waiting} maxHeight={panelMaxHeight(frame.height)} onEdit={editWaiting} openCalendar={() => desk.openHub("calendar")} />
         {plugin.state.value.failure !== undefined && !plugin.isWatched.value ? <p class="sm-failure" role="alert">{plugin.state.value.failure}</p> : null}
         {armed ? <ArmedNotice onCancel={() => onArm(armed.sticky)} /> : null}
-        {isFolderMissing && cwd.current ? <MissingFolderNotice source={host.source} sessionId={sessionId} cwd={cwd.current} folders={desk.folders} place={place} onRecovered={() => setFolderMissing(false)} /> : null}
+        {refusal?.text && !refusal.isFolderMissing ? <p class="composer-note is-error" role="alert">{refusal.text}</p> : null}
+        {(isFolderMissing || refusal?.isFolderMissing) && cwd.current ? <MissingFolderNotice source={host.source} sessionId={sessionId} cwd={cwd.current} folders={desk.folders} place={place} onRecovered={() => { setFolderMissing(false); sends.refusal.value = undefined; }} /> : null}
       </div>
     ),
     rows: inRows.rows,
     followTo: (scroll) => (shownReply.current === undefined ? scroll.scrollHeight : followTo(scroll, shownReply.current.id)),
+    plan,
+    failureText: (command, error) => (command === "session.send" || command === "session.schedule" ? sendFailureText(error, command === "session.schedule") : undefined),
     composer: {
+      rejoin: rejoinedDraft,
+      isSending: sends.isSending.value, waits: (kind, status) => waitsForReply(kind, status, messages.length > 0),
       top: <><ReferenceChips links={links} titles={inRows.titles} onRemove={(link) => changeLinks(links.filter((other) => other !== link))} /><MatchedWord card={node} /></>,
       hasContent: links.length > 0, sendHelp, Settings: parts.Settings, settingsNote: <parts.Note />, SendTiming: parts.SendTiming,
       ...(view?.resourcesRevision === undefined ? {} : { resourcesRevision: view.resourcesRevision }),
@@ -395,7 +434,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   return (
     <>
     <section
-      onDblClick={editTitle}
+      onDblClick={editTitle} onPointerDownCapture={startSelection} onClickCapture={(event) => animateUnfolding(event.target as Element)}
       onContextMenu={(event) => {
         // The composer keeps the field's own menu.
         if ((event.target as Element).closest("input, textarea")) return;
@@ -426,7 +465,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
       style={{ left: `${frame.x}px`, top: `${frame.y - (side === "bottom" ? growth : 0)}px`, width: `${frame.width}px`, height: `${frame.height + growth}px`, "--card-height": `${frame.height}px` }}
     >
       <div class="hud-card-clip">
-        {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <RoomView vm={isBetween && vm.session?.status !== "waiting_for_input" ? { ...vm, presence: () => null } : vm} actions={actions} slots={slots} handle={room} /> : null}
+        {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <MarkdownPartsContext.Provider value={inMessages}><RoomView vm={isBetween && vm.session?.status !== "waiting_for_input" ? { ...vm, presence: () => null } : vm} actions={actions} slots={slots} handle={room} /></MarkdownPartsContext.Provider> : null}
         <button type="button" class="hud-card-close" title={`${t("common.close")} (Esc)`} aria-label={t("common.close")} onClick={() => host.close()}><Xmark size={9} /></button>
         {ready && compactionState(vm.session?.status ?? "queued", vm.session?.lastSummary) === "compacting" ? <CompactingOverlay card={node} /> : null}
         <StatusBadge status={t(STATUS_KEY[vm.room.status])} armed={armed} onArm={onArm} />
@@ -448,6 +487,8 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   );
 }
 
+/** What a link without a place on this computer fails with, as a file that would not open does. */
+const UNRESOLVED: CommandFailure = { code: "unresolvedPath", message: "", uncertain: false };
 const NO_MESSAGES: readonly PickySessionMessage[] = [];
 const NO_ARTIFACTS: readonly PickyArtifact[] = [];
 const NO_PULLS: GithubSession["unlinked"] = [];

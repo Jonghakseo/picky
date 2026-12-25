@@ -7,7 +7,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -232,6 +232,16 @@ function asyncOwner(frame: Frame): AsyncOwner {
 /** The context packet a client sends with a creation command. */
 export function contextPacket(id: string, cwd: string): Record<string, unknown> {
   return { id, source: "text", capturedAt: new Date().toISOString(), cwd, screenshots: [], inkMarks: [], warnings: [] };
+}
+
+/**
+ * A folder no Pickle can work in, on any system: its parent is a file. (The child of a new Pickle makes a folder that is not there yet, and
+ * a user may make one at the root of a Windows drive, where `/nonexistent` is.)
+ */
+export async function folderNobodyCanMake(inside: string): Promise<string> {
+  const file = join(inside, "a-file");
+  await writeFile(file, "");
+  return join(file, "folder");
 }
 
 function registryPids(supportDir: string): number[] {

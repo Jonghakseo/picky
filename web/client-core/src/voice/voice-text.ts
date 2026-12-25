@@ -37,6 +37,9 @@ export const VOICE_TEXTS = {
     en: "No speech detected. Start voice input and try speaking again.",
     ko: "음성이 감지되지 않았어요. 음성 입력을 시작한 뒤 다시 말해 주세요.",
   },
+  "settings.remote.error.dictationNoSpeech": { en: "No speech detected. Try speaking again.", ko: "음성이 감지되지 않았어요. 다시 말해 주세요." },
+  "settings.remote.error.dictationUnreadable": { en: "The recording couldn't be read. Record again.", ko: "녹음 파일을 읽지 못했어요. 다시 녹음해 주세요." },
+  "settings.remote.error.dictationTimedOut": { en: "Transcription took too long and stopped. Try a shorter recording.", ko: "받아쓰기가 너무 오래 걸려 멈췄어요. 더 짧게 녹음해 다시 시도해 주세요." },
   "dictation.rateLimited": {
     en: "%@ speech recognition hit its usage limit, so your voice input wasn't entered. Switch to another speech recognition service in Settings > Voice and input.",
     ko: "%@ 음성 인식 사용 한도에 도달해 입력하지 못했어요. 설정 > 음성 및 입력에서 다른 인식 서비스로 바꿔 주세요.",

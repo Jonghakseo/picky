@@ -8,6 +8,7 @@ function message(partial: Partial<PickySessionMessage>): PickySessionMessage {
 }
 
 describe("open as report", () => {
+  // parity: P01-014
   it("offers an agent reply from 150 characters, wherever it sits", () => {
     expect(offersReport(message({ text: "가".repeat(REPORT_MIN_CHARACTERS - 1) }))).toBe(false);
     expect(offersReport(message({ text: "가".repeat(REPORT_MIN_CHARACTERS) }))).toBe(true);

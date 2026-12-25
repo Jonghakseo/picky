@@ -420,7 +420,7 @@ describe("Pickles that change", () => {
     return world;
   }
 
-  // parity: P13-024
+  // parity: P13-024, P22-062
   it('release the cursor only when they end ("projectionSnapshotToRunningDoesNotReleaseCursor")', async () => {
     const world = await waiting();
     for (const status of ["running", "waiting_for_input", "blocked"] as const) world.runtime.sessionChanged(session(status));
@@ -429,6 +429,7 @@ describe("Pickles that change", () => {
     expect([world.overlay.cursor, world.runtime.voiceInputs.target]).toEqual(["idle", undefined]);
   });
 
+  // parity: P22-062
   it('end once: the same ending again leaves a new turn alone ("repeatedTerminalProjectionSnapshotOnlyTriggersCleanupOnce")', async () => {
     const world = new VoiceWorld();
     world.runtime.sessionChanged(session("cancelled"));

@@ -3,13 +3,13 @@ import { dockMail, firstAlarm, vaultNotice } from "./notices";
 import { insideArea, resizedFrame } from "./Windows";
 
 describe("rows of the dock", () => {
-  // parity: P04-136, P04-141, P16-179
+  // parity: P04-136, P04-141, P16-179, P22-206
   it("show the oldest alarm that rings or was missed, and the newest mail", () => {
     const alarm = (id: string, state: string, fireAt: string) => ({ id, message: id, state, fireAt, createdAt: fireAt }) as never;
     expect(firstAlarm({ alarms: [alarm("later", "scheduled", "2026-01-01T00:00:00Z"), alarm("b", "ringing", "2026-01-03T00:00:00Z"), alarm("a", "missed", "2026-01-02T00:00:00Z")] })).toMatchObject({ id: "a", isRinging: false, others: 1 });
     const item = (id: string) => ({ id, title: id, source: { kind: "cli" } }) as never;
-    expect(dockMail({ loaded: true, newCount: 5, arrivals: [item("a"), item("b")] }, "Picky")).toMatchObject({ itemId: "b", others: 1 });
-    expect(dockMail({ loaded: true, newCount: 5, arrivals: [] }, "Picky")).toBeUndefined();
+    expect(dockMail({ loaded: true, newCount: 5, arrivals: [item("a"), item("b")], otherArrivals: 24 }, "Picky")).toMatchObject({ itemId: "b", title: "b", others: 24 });
+    expect(dockMail({ loaded: true, newCount: 5, arrivals: [], otherArrivals: 0 }, "Picky")).toBeUndefined();
   });
 });
 

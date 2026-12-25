@@ -4,7 +4,7 @@
  */
 import type { PickyToolActivity } from "@src/protocol";
 import type { RemoteError, RemoteQuery, RemoteToolHistory, RemoteToolHistoryEntry } from "@src/remote/protocol";
-import type { CommandOutcome } from "../../../client-core/src/page/protocol";
+import type { CommandOutcome, CommandValue } from "../../../client-core/src/page/protocol";
 import type { PageSource } from "../page/source";
 import { folderSummary } from "./git";
 
@@ -16,9 +16,10 @@ const DIFF_LIMITS = { maxFileBytes: 200 * 1024, maxTotalBytes: 2 * 1024 * 1024, 
 type Scope = { kind: "uncommitted" | "branch" } | { kind: "commit"; hash: string };
 
 /** Undefined for a question client-core cannot answer. */
-export function roomQuery(source: PageSource, request: RemoteQuery, pickle: { cwd: string | undefined; tools: ToolList }, failed: (outcome: CommandOutcome & { ok: false }) => RemoteError): Promise<QueryResult> | undefined {
+export function roomQuery(source: PageSource, request: RemoteQuery, pickle: { cwd: string | undefined; tools: ToolList; canRewind?: boolean }, failed: (outcome: CommandOutcome & { ok: false }) => RemoteError): Promise<QueryResult> | undefined {
   if (request.type === "session.toolHistory") return Promise.resolve({ ok: true, data: toolHistory(pickle.tools, request, pickle.cwd) });
   const asked = runtimeQuery(source, request, failed);
+  if (asked && request.type === "session.slashCommands" && pickle.canRewind) return asked.then(withRewind);
   if (asked) return asked;
   const { cwd } = pickle;
   if (!cwd) return undefined;
@@ -44,6 +45,14 @@ export function roomQuery(source: PageSource, request: RemoteQuery, pickle: { cw
     case "session.commits": return inRepository("commits", {});
     default: return undefined;
   }
+}
+
+/** `slashCommandsIncludingRewindTreeCommand`: only the app knows this one, and only a Pickle with a saved Pi session can go back. */
+function withRewind(result: QueryResult): QueryResult {
+  if (!result.ok) return result;
+  const { commands } = result.data as CommandValue<"session.slashCommands">;
+  if (commands.some(({ name }) => name === "tree")) return result;
+  return { ok: true, data: { commands: [{ name: "tree", description: "Rewind to an earlier message", source: "builtin" }, ...commands] } };
 }
 
 /**

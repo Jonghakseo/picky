@@ -43,7 +43,7 @@ export function checkRenameTitle(input: string): RenameCheck {
   const title = input.trim();
   if (title.length === 0) return { ok: false };
   // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(title)) return { ok: false };
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(input)) return { ok: false };
   if ([...title].length > 200) return { ok: false };
   return { ok: true, title };
 }

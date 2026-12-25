@@ -55,6 +55,7 @@ export class RelayRemoteAccess {
       sendRemoteAccessAttention: (attention) => port.send({ type: "remoteAccessAttention", attention }),
       sendRemoteAccessPageRequested: () => port.send({ type: "remoteAccessPageRequested" }),
       sendRemoteMainInput: (input) => port.send({ type: "remoteMainInput", ...input }),
+      sendRemoteDictation: (request) => port.send({ type: "remoteDictationRequested", ...request }),
     };
     this.hostProtocol = {
       capability: REMOTE_ACCESS_CAPABILITY,

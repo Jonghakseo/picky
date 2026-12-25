@@ -3,7 +3,8 @@
 //  PickyTests
 //
 //  Offscreen renders of the production feedback dialog with example feedback:
-//  the sent feedback tab (every state, one entry opened, empty) and the write
+//  the sent feedback tab (every state, one entry opened, scrolled to an old
+//  failed entry, empty) and the write
 //  tab with its notice. Writes PNGs only when
 //  `PICKY_FEEDBACK_GALLERY_OUTPUT` names an output directory. Nothing is sent:
 //  the delivery is a stub.
@@ -51,6 +52,54 @@ struct PickyFeedbackHistoryRenderGalleryTests {
         }
     }
 
+    /// The notice on the write tab links to feedback that needs attention. An old
+    /// failed entry sits below newer sent ones, outside the list's viewport, so
+    /// the list has to open scrolled to it.
+    @Test func theListOpensScrolledToTheEntryThatNeedsAttention() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-feedback-scroll-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let center = try buriedAttentionCenter(root: root)
+        let target = try #require(center.items.first?.id)
+        let host = NSHostingView(rootView: AnyView(
+            PickyFeedbackHistoryView(outbox: center, scrollTargetID: target)
+                .environment(\.pickyAppFontScale, 1)
+                .padding(PickyHubTheme.Spacing.cardInset)
+                .frame(width: 480)
+                .background(PickyHubTheme.Colors.modal)))
+        host.frame = NSRect(x: 0, y: 0, width: 480, height: 480)
+        let window = NSWindow(contentRect: host.frame, styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close(); host.rootView = AnyView(EmptyView()) }
+
+        // The failed entry is the oldest, so showing it means reaching the end of the list.
+        func isAtEnd() -> Bool {
+            guard let scroller = scrollViews(host).first, let document = scroller.documentView else { return false }
+            let viewport = scroller.contentView.bounds
+            return document.frame.height > viewport.height + 100 && viewport.maxY >= document.frame.height - 1
+        }
+        var reachedEnd = false
+        for _ in 0..<300 where !reachedEnd {
+            host.layoutSubtreeIfNeeded()
+            reachedEnd = isAtEnd()
+            if !reachedEnd { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        }
+        #expect(reachedEnd, "offset \(scrollViews(host).first?.contentView.bounds.origin.y ?? -1)")
+
+        if let rawOutput = ProcessInfo.processInfo.environment["PICKY_FEEDBACK_GALLERY_OUTPUT"], !rawOutput.isEmpty {
+            let output = URL(fileURLWithPath: rawOutput, isDirectory: true)
+            try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: output.appendingPathComponent("sent-scrolled-to-attention.png"), options: .atomic)
+        }
+    }
+
+    private func scrollViews(_ view: NSView) -> [NSScrollView] {
+        ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
+    }
+
     private func history(_ center: PickyFeedbackOutboxCenter, _ opened: UUID) -> some View {
         PickyFeedbackHistoryView(outbox: center, expandedID: opened).padding(PickyHubTheme.Spacing.cardInset)
     }
@@ -90,6 +139,29 @@ struct PickyFeedbackHistoryRenderGalleryTests {
                      state: .failed(reason: L10n.t("feedback.sendFailure.connection")))
         _ = try item("통계 화면의 기간 선택이 더 넓었으면 해요.", hoursAgo: 28, .idea, .form,
                      state: .deliveryUncertain(reason: L10n.t("feedback.outbox.uncertain.reason")))
+        let center = makeCenter(root: root)
+        center.resumePendingJobs()
+        return center
+    }
+
+    private func buriedAttentionCenter(root: URL) throws -> PickyFeedbackOutboxCenter {
+        let store = PickyFeedbackOutboxStore(root: root.appendingPathComponent("Outbox"))
+        let history = PickySentFeedbackStore(root: root.appendingPathComponent("Sent"))
+        let start = Date(timeIntervalSince1970: 1_797_000_000)
+        func draft(_ message: String) -> PickyFeedbackOutboxDraft {
+            PickyFeedbackOutboxDraft(
+                source: .form, category: .bug, message: message, appVersion: "0.46.0", appBuild: "1", osVersion: "27.0",
+                requestedAt: start, diagnosticsScope: nil, attachmentSources: [])
+        }
+        for index in 1...10 {
+            let sent = try store.enqueue(draft("예시 피드백 \(index)"))
+            try history.add(PickySentFeedbackRecord(item: sent, sentAt: start.addingTimeInterval(Double(-index) * 86_400)))
+            try store.remove(sent)
+        }
+        var failed = try store.enqueue(draft("두 주 전에 보내지 못한 피드백이에요."))
+        failed.createdAt = start.addingTimeInterval(-14 * 86_400)
+        failed.state = .failed(reason: L10n.t("feedback.sendFailure.connection"))
+        try store.save(failed)
         let center = makeCenter(root: root)
         center.resumePendingJobs()
         return center

@@ -28,6 +28,12 @@ struct PickyFeedbackHistoryEntry: Equatable, Identifiable {
     let source: PickyFeedbackSource?
     let status: Status
 
+    /// Stopped in a way only the user can resolve.
+    var needsAttention: Bool {
+        if case .outbox(let state) = status { return state.needsAttention }
+        return false
+    }
+
     static func entries(
         outbox: [PickyFeedbackOutboxItem],
         sent: [PickySentFeedbackRecord]
@@ -65,12 +71,16 @@ struct PickyFeedbackHistoryView: View {
     private static let maximumListHeight: CGFloat = 340
 
     @ObservedObject var outbox: PickyFeedbackOutboxCenter
+    /// Shown at the top of the list when the tab opens, so an old entry that
+    /// needs attention is not left below newer sent ones.
+    let scrollTargetID: UUID?
     @State var expandedID: UUID?
     @State private var deleteFailed = false
     @State private var listHeight = Self.maximumListHeight
 
-    init(outbox: PickyFeedbackOutboxCenter, expandedID: UUID? = nil) {
+    init(outbox: PickyFeedbackOutboxCenter, scrollTargetID: UUID? = nil, expandedID: UUID? = nil) {
         self.outbox = outbox
+        self.scrollTargetID = scrollTargetID
         _expandedID = State(initialValue: expandedID)
     }
 
@@ -97,27 +107,32 @@ struct PickyFeedbackHistoryView: View {
     }
 
     private func list(_ entries: [PickyFeedbackHistoryEntry]) -> some View {
-        ScrollView(.vertical) {
-            LazyVStack(spacing: PickyHubTheme.Spacing.related) {
-                ForEach(entries) { entry in
-                    PickyFeedbackHistoryRow(
-                        entry: entry,
-                        isExpanded: expandedID == entry.id,
-                        onToggle: { expandedID = expandedID == entry.id ? nil : entry.id },
-                        onRetry: { duplicateRisk in outbox.retry(id: entry.id, acceptingDuplicateRisk: duplicateRisk) },
-                        onDiscard: { outbox.discard(id: entry.id) },
-                        onDeleteRecord: { deleteFailed = !outbox.deleteSent(id: entry.id) }
-                    )
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                LazyVStack(spacing: PickyHubTheme.Spacing.related) {
+                    ForEach(entries) { entry in
+                        PickyFeedbackHistoryRow(
+                            entry: entry,
+                            isExpanded: expandedID == entry.id,
+                            onToggle: { expandedID = expandedID == entry.id ? nil : entry.id },
+                            onRetry: { duplicateRisk in outbox.retry(id: entry.id, acceptingDuplicateRisk: duplicateRisk) },
+                            onDiscard: { outbox.discard(id: entry.id) },
+                            onDeleteRecord: { deleteFailed = !outbox.deleteSent(id: entry.id) }
+                        )
+                    }
                 }
+                // Clamped before observing, so a full viewport is not invalidated
+                // while lazy height estimates change on scroll.
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    min(proxy.size.height, Self.maximumListHeight)
+                } action: { listHeight = $0 }
             }
-            // Clamped before observing, so a full viewport is not invalidated
-            // while lazy height estimates change on scroll.
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                min(proxy.size.height, Self.maximumListHeight)
-            } action: { listHeight = $0 }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: listHeight)
+            .onAppear {
+                if let scrollTargetID { proxy.scrollTo(scrollTargetID, anchor: .top) }
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(height: listHeight)
     }
 }
 

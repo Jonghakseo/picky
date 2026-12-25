@@ -82,6 +82,9 @@ struct CompanionPanelFeedbackView: View {
     /// Called once the submission is durably stored, not once Slack confirms
     /// it. The host closes the form here.
     var onSubmitted: () -> Void = {}
+    /// Called when the submission could not be stored. The draft is kept, and
+    /// the host brings this form back in front so the reason is seen.
+    var onStoreFailed: () -> Void = {}
 
     /// What the user is writing. Owned by the dialog, so looking at the sent
     /// feedback tab and coming back does not lose it.
@@ -602,7 +605,7 @@ struct CompanionPanelFeedbackView: View {
             scheduleSentStatusReset()
             onSubmitted()
         case .preserve:
-            break
+            onStoreFailed()
         }
     }
 

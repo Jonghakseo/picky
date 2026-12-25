@@ -171,6 +171,8 @@ struct PickyHubFeedbackDialog: View {
     @ObservedObject var outbox: PickyFeedbackOutboxCenter = .shared
     @State var tab: Tab = .write
     @StateObject private var draft = CompanionPanelFeedbackView.Draft()
+    /// The entry the sent feedback tab scrolls to when the notice's link opened it.
+    @State private var attentionID: UUID?
     @EnvironmentObject private var modalHost: PickyHubModalHost
 
     var body: some View {
@@ -183,7 +185,10 @@ struct PickyHubFeedbackDialog: View {
             )
             HStack(spacing: DS.Spacing.space1) {
                 PickyHubTabButton(title: L10n.t("feedback.tab.write"), isSelected: tab == .write) { tab = .write }
-                PickyHubTabButton(title: L10n.t("feedback.tab.sent"), isSelected: tab == .sent) { tab = .sent }
+                PickyHubTabButton(title: L10n.t("feedback.tab.sent"), isSelected: tab == .sent) {
+                    attentionID = nil
+                    tab = .sent
+                }
             }
             .accessibilityElement(children: .contain)
             switch tab {
@@ -193,7 +198,12 @@ struct PickyHubFeedbackDialog: View {
                         tone: .warning,
                         message: L10n.t("feedback.attention.message", Int64(outbox.needsAttentionCount)),
                         actionTitle: "feedback.attention.action"
-                    ) { tab = .sent }
+                    ) {
+                        attentionID = PickyFeedbackHistoryEntry
+                            .entries(outbox: outbox.items, sent: outbox.sent)
+                            .first { $0.needsAttention }?.id
+                        tab = .sent
+                    }
                 }
                 CompanionPanelFeedbackView(
                     draft: draft,
@@ -202,10 +212,12 @@ struct PickyHubFeedbackDialog: View {
                         // Copying attachments takes a while; leave the dialog
                         // open for a user who moved on to the list meanwhile.
                         if tab == .write { modalHost.dismiss(ifPresenting: presentationID) }
-                    }
+                    },
+                    // The failure notice and the kept draft are on the write tab only.
+                    onStoreFailed: { tab = .write }
                 )
             case .sent:
-                PickyFeedbackHistoryView(outbox: outbox)
+                PickyFeedbackHistoryView(outbox: outbox, scrollTargetID: attentionID)
             }
         }
         .padding(PickyHubTheme.Spacing.cardInset)

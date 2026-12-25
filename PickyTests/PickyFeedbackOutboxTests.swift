@@ -793,6 +793,8 @@ struct PickyFeedbackOutboxTests {
 
         #expect(entries.map(\.message) == ["queued", "sent new", "failed", "sent old"])
         #expect(entries.map(\.status) == [.outbox(.pending), .sent, .outbox(.failed(reason: "offline")), .sent])
+        // The notice's link goes to the failed one, not to the newer waiting or sent entries.
+        #expect(entries.first { $0.needsAttention }?.message == "failed")
     }
 
     // MARK: - Policy

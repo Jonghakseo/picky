@@ -26,6 +26,7 @@ import {
 } from "../../domain/repository/unified-diff.js";
 import { normalizeFolder } from "../../platform/paths.js";
 import { isCleanRevision, isSafeRevision, type GitContext } from "./git-context.js";
+import { REVIEW_TIMEOUT_MS } from "./process-runner.js";
 import {
   FILE_READ_CONCURRENCY,
   MAX_COMMITTED_FILE_BYTES,
@@ -147,7 +148,7 @@ export async function loadDiff(
   let target: string | undefined;
   switch (scope.kind) {
     case "uncommitted":
-      base = ((await git.output(["rev-parse", "--verify", "--quiet", "HEAD"], root)) ?? "").trim() || EMPTY_TREE_HASH;
+      base = await headOrEmptyTree(git, root);
       break;
     case "branch":
       if (repository.baseCommit === undefined) throw new RepositoryQueryError("noBranchBase");
@@ -183,6 +184,24 @@ export async function loadDiff(
   if (limits === undefined) return { kind: "diff", oldSideCommit: base, files };
   const limited = applyDiffLimits(files, limits);
   return { kind: "diff", oldSideCommit: base, files: limited.files, ...(limited.filesTruncated ? { filesTruncated: true } : {}) };
+}
+
+/**
+ * `HEAD`'s commit, or git's empty tree while its branch has no commit yet. `rev-parse --quiet` fails the same way when git could not
+ * read the reference, and a diff against the empty tree would then show every file as added, so a failure is looked into.
+ */
+async function headOrEmptyTree(git: GitContext, root: string): Promise<string> {
+  const head = async (): Promise<string> => ((await git.output(["rev-parse", "--verify", "--quiet", "HEAD"], root)) ?? "").trim();
+  const commit = await head();
+  if (commit !== "") return commit;
+  const branch = ((await git.output(["symbolic-ref", "--quiet", "HEAD"], root)) ?? "").trim();
+  // git 2.43: 0 is there, 2 is not there, 1 is "could not look it up". An older git answers with its usage, 129.
+  const { exitCode } = await git.execute("review", REVIEW_TIMEOUT_MS, root, ["show-ref", "--exists", branch === "" ? "HEAD" : branch]);
+  if (exitCode !== 0 && exitCode !== 1) return EMPTY_TREE_HASH;
+  // The reference is there after all, or could not be looked up.
+  const again = await head();
+  if (again === "") throw new RepositoryQueryError("gitFailed", "git could not read HEAD");
+  return again;
 }
 
 /** A commit that left the repository must fail, not read as a root commit against the empty tree. */
@@ -274,7 +293,7 @@ export async function listBranches(git: GitContext, repository: ReviewRepository
 export async function workingTreeSummary(git: GitContext, repository: ReviewRepository): Promise<RepositoryWorkingTreeSummaryDocument> {
   if (!repository.isGitRepository) throw new RepositoryQueryError("notGitRepository");
   const root = repository.root;
-  const base = ((await git.output(["rev-parse", "--verify", "--quiet", "HEAD"], root)) ?? "").trim() || EMPTY_TREE_HASH;
+  const base = await headOrEmptyTree(git, root);
   const [numstat, untracked] = await Promise.all([git.output(["diff", "--numstat", base, "--"], root), untrackedPaths(git, root)]);
   if (numstat === null) throw new RepositoryQueryError("gitFailed", "git diff --numstat failed");
   const tracked = parseNumstatWithFiles(numstat);

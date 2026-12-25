@@ -213,6 +213,35 @@ describe("a git process that does not end normally", () => {
   });
 });
 
+describe("a HEAD git fails to read", () => {
+  /** Real git, but the first `failures` questions for HEAD's commit end the way an unreadable reference does. */
+  const unreadable = (real: ProcessRunner, failures: number): RepositoryProcessRunner => ({
+    run: async (request) => {
+      const result = await real.run(request);
+      return request.args.join(" ") === "rev-parse --verify --quiet HEAD" && failures-- > 0 ? { ...result, exitCode: 1, stdout: new Uint8Array(0) } : result;
+    },
+  });
+  const uncommitted: RepositoryQuery = { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT };
+  const summary: RepositoryQuery = { kind: "workingTreeSummary", repository: GIT };
+
+  it("is asked for again, and never answered with every file as added", async () => {
+    const workspace = workspaceFor({ steps: [{ op: "write", path: "a.txt", text: "a\n" }, { op: "commit", message: "base", label: "base" }] });
+    build(workspace, workspace.scenarioSteps());
+    const real = realRunner();
+    expect(await queryRepository({ runner: unreadable(real, 1) }, workspace.root, uncommitted)).toMatchObject({ kind: "diff", files: [] });
+    expect(await queryRepository({ runner: unreadable(real, 1) }, workspace.root, summary)).toMatchObject({ filesChanged: 0, additions: 0 });
+    for (const query of [uncommitted, summary]) {
+      expect(await queryRepository({ runner: unreadable(real, 9) }, workspace.root, query)).toMatchObject({ error: { code: "gitFailed", message: "git could not read HEAD" } });
+    }
+  });
+
+  it("is an empty tree while the branch has no commit", async () => {
+    const workspace = workspaceFor({ steps: [{ op: "write", path: "a.txt", text: "a\n" }] });
+    build(workspace, workspace.scenarioSteps());
+    expect(await queryRepository({ runner: realRunner() }, workspace.root, uncommitted)).toMatchObject({ files: [{ path: "a.txt", status: "added" }] });
+  });
+});
+
 describe("revisions typed by a client", () => {
   it("cannot reach git as an option", async () => {
     const workspace = workspaceFor({ steps: [{ op: "write", path: "a.txt", text: "a\n" }, { op: "commit", message: "base", label: "base" }] });

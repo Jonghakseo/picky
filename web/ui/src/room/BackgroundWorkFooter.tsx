@@ -7,11 +7,10 @@
  * `policy/background-work.ts`.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
 import type { PickyAgentSession } from "@src/protocol";
 import { CheckCircle, ChevronDown, ChevronUp, Clock, NotifyError, NotifyInfo, StopFill, Warning, Xmark } from "./icons";
-import type { RoomDisclosure } from "./contract";
 import { t } from "./i18n";
 import type { BackgroundWorkGroup, BackgroundWorkResult, BackgroundWorkRow, BackgroundWorkState, BackgroundWorkTiming } from "./policy/background-work";
 import {
@@ -25,15 +24,9 @@ import {
   rootIssue,
 } from "./policy/background-work";
 
-export function BackgroundWorkFooter({ session, now, disclosure }: { session?: PickyAgentSession; now: number; disclosure?: RoomDisclosure | undefined }): JSX.Element | null {
-  const [expanded, setExpanded] = useState(() => disclosure?.isOpen("work", false) ?? false);
+export function BackgroundWorkFooter({ session, now }: { session?: PickyAgentSession; now: number }): JSX.Element | null {
+  const [expanded, setExpanded] = useState(false);
   const model = backgroundWorkModel(session, now);
-  const isOver = model === null;
-  useEffect(() => {
-    if (!disclosure || !isOver) return;
-    setExpanded(false);
-    disclosure.set("work", false, true);
-  }, [isOver]);
   if (!model) return null;
   return (
     <div class="bg-work">
@@ -42,7 +35,7 @@ export function BackgroundWorkFooter({ session, now, disclosure }: { session?: P
         type="button"
         aria-expanded={expanded}
         aria-label={t("hud.backgroundWork.accessibility", model.status.text)}
-        onClick={() => { setExpanded(!expanded); disclosure?.set("work", !expanded, false); }}
+        onClick={() => setExpanded((value) => !value)}
       >
         <StateGlyph state={model.status.state} />
         <span class="bg-work-title">{t("hud.backgroundWork.title")}</span>

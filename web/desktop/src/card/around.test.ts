@@ -19,6 +19,9 @@ describe("the links of a Pickle", () => {
   it("leave out files, what is shown already and all after six, and number what looks alike", () => {
     expect(trayArtifacts(LINKS).map(({ id }) => id)).toEqual(["l1", "l2", "l3", "l4"]);
     expect(linkBadges(LINKS, ["https://github.com/acme/shop/pull/482"]).map(({ id, text }) => [id, text])).toEqual([["l2", "SHOP-12"], ["l3", undefined]]);
+    // The same pull request, whatever page of it; not one whose number only begins like it, nor another repository's.
+    const pull = (path: string) => linkBadges([link("a", `https://github.com/${path}`, "github")], ["https://github.com/acme/shop/pull/482"]).length;
+    expect([pull("acme/shop/pull/482/files"), pull("Acme/Shop/pull/482#discussion_r1"), pull("acme/shop/pull/4820"), pull("acme/other/pull/482")]).toEqual([0, 0, 1, 1]);
     expect(linkBadges([link("a", "https://linear.app/acme/issue/ENG-7/x", "linear"), link("b", "https://github.com/acme/shop/issues/9", "github")], []).map(({ text }) => text)).toEqual(["ENG-7", "#9"]);
     const slack = (n: number) => link(`s${n}`, `https://acme.slack.com/archives/C${n}`, "slack");
     expect(linkBadges([slack(1), slack(2)], []).map(({ text }) => text)).toEqual(["#1", "#2"]);

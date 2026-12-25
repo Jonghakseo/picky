@@ -326,10 +326,7 @@ const ROWS: Rows<CommandName> = {
   },
   "pickle.create": {
     args: z.object({ sessionId: NewSessionId, cwd: Folder.optional(), text: MessageText.optional(), attachments: Attachments.optional(), newWorktree: z.boolean().optional(), dockGroupId: Id.optional() }),
-    run: (args, context) => {
-      requireSetup(context);
-      return createPickle(args, context);
-    },
+    run: createPickle,
   },
   "pickle.duplicate": {
     args: OnSession.extend({ newSessionId: NewSessionId }),

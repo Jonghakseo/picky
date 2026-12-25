@@ -283,6 +283,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     props.onCancelEdit();
   }, [onDraft, props]);
 
+  const rejoin = slots?.rejoin ?? draftAfterFailedSend;
   const submit = useCallback(
     async (kind: SubmitKind) => {
       const text = draft.trim();
@@ -334,17 +335,17 @@ function ComposerBody(props: ComposerProps): JSX.Element {
         onFailure: (snapshot) => {
           if (!alive.current) {
             // The person has moved to another room: keep the text for this one without touching that room's draft.
-            actions.saveDraft(draftAfterFailedSend(actions.loadDraft(), snapshot.draft));
+            actions.saveDraft(rejoin(actions.loadDraft(), snapshot.draft));
             return;
           }
-          onDraft(draftAfterFailedSend(latestDraft.current, snapshot.draft));
+          onDraft(rejoin(latestDraft.current, snapshot.draft));
           setAttachments((list) => [...snapshot.attachments, ...list]);
           const failedReply = snapshot.replyTo;
           if (failedReply) props.onReplyChange?.((current) => current ?? failedReply);
         },
       });
     },
-    [attachments, clear, draft, hasContent, isMain, onDraft, props, send, sendStatus, sessionId, submitter, uploadIds],
+    [attachments, clear, draft, hasContent, isMain, onDraft, props, rejoin, send, sendStatus, sessionId, submitter, uploadIds],
   );
 
   // A bubble's "답장" puts its quote above the field: the person writes the reply next.

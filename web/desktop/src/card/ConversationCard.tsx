@@ -10,7 +10,6 @@ import { Xmark } from "@ui/room/icons";
 import { markdownRendererState } from "@ui/room/markdown/Markdown";
 import { compactionState } from "@ui/room/policy/compaction";
 import { draftRestoringQueuedInputs, submitStatus } from "@ui/room/policy/composer";
-import { draftAfterFailedSend } from "@ui/room/policy/submit";
 import type { RoomHandle, RoomSlots } from "@ui/room/contract";
 import { RoomView } from "@ui/room/RoomView";
 import type { PickyArtifact, PickySessionMessage } from "@src/protocol";
@@ -50,7 +49,8 @@ import { cronRunsOf, panelMaxHeight, scheduledGroups, type ScheduledGroup, type 
 import { ScheduledMessages } from "./ScheduledMessages";
 import { sendDesk, waitsForReply } from "./send-desk";
 import { visibleQueue } from "./queue";
-import { disclosureOf } from "./disclosure";
+import { planFold } from "./disclosure";
+import { rejoinedDraft, rejoinedFiles, sendFailureText } from "./send-failure";
 import { messageReport, SidePanelHost } from "./SidePanelHost";
 import { allTools, olderTools } from "./tools";
 import { StatusBadge } from "./StatusBadge";
@@ -164,8 +164,8 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
     giveBack: ({ text, attachments, replyTo }) => {
       const composer = composerOf(node.current);
       if (!composer || !room.current) return false;
-      room.current.setDraft(draftAfterFailedSend(composer.value, text));
-      if (attachments.length > 0) changeLinks([...new Set([...attachments, ...linkedNow.current])]);
+      room.current.setDraft(rejoinedDraft(composer.value, text));
+      if (attachments.length > 0) changeLinks(rejoinedFiles(linkedNow.current, attachments));
       if (replyTo && !actions.loadReply?.()) room.current.reply(replyTo);
       return true;
     },
@@ -377,7 +377,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   }, [ready, hasOlder]);
 
   const question = vm.session?.pendingExtensionUiRequest;
-  const disclosure = useMemo(() => disclosureOf(sessionId), []);
+  const plan = useMemo(() => planFold(sessionId), []);
   const slots: RoomSlots = {
     contextLine: (
       <ContextLine
@@ -401,8 +401,10 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
     ),
     rows: inRows.rows,
     followTo: (scroll) => (shownReply.current === undefined ? scroll.scrollHeight : followTo(scroll, shownReply.current.id)),
-    disclosure,
+    plan,
+    failureText: (command, error) => (command === "session.send" || command === "session.schedule" ? sendFailureText(error) : undefined),
     composer: {
+      rejoin: rejoinedDraft,
       isSending: sends.isSending.value, waits: (kind, status) => waitsForReply(kind, status, messages.length > 0),
       top: <><ReferenceChips links={links} titles={inRows.titles} onRemove={(link) => changeLinks(links.filter((other) => other !== link))} /><MatchedWord card={node} /></>,
       hasContent: links.length > 0, sendHelp, Settings: parts.Settings, settingsNote: <parts.Note />, SendTiming: parts.SendTiming,

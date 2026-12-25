@@ -235,12 +235,13 @@ describe("the dock while a Pickle works", () => {
     host.add({ id: "a", createdAt: AT });
     const page = startCore(host);
     await listed(page);
-    expect(order(page)).toEqual(["a", "b", "z"]);
+    // Of two from the same moment the later id stands first, as in the Mac's list read from its end.
+    expect(order(page)).toEqual(["b", "a", "z"]);
     host.add({ id: "a", createdAt: AT, updatedAt: later(900), status: "running" });
     host.add({ id: "b", createdAt: AT, status: "blocked", lastSummary: "Runtime session is not attached after daemon restart" });
     for (const id of ["a", "b"]) host.broadcast(host.snapshot(id));
     await until("both changed", () => state(page, "dock").rows.b!.status === "blocked");
-    expect(order(page)).toEqual(["a", "b", "z"]);
+    expect(order(page)).toEqual(["b", "a", "z"]);
   });
 
   // parity: P22-024, P22-025

@@ -7,11 +7,10 @@ import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "@
 import type { RoomActions, RoomCommandResult } from "@ui/room/contract";
 import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, DraftState } from "../../../client-core/src/page/protocol";
 import type { PageSource } from "../page/source";
-import { t } from "@ui/i18n";
 import { showsPendingBubble } from "@ui/room/policy/pending-send";
-import { sendFailureKey } from "@ui/room/policy/send-failure";
 import type { CardFiles } from "./files";
 import type { SendDesk } from "./send-desk";
+import { sendFailureText } from "./send-failure";
 import { roomQuery, type ToolList } from "./queries";
 
 const UNSUPPORTED: { ok: false; error: RemoteError } = { ok: false, error: { code: "unsupported", message: "This page cannot do that yet." } };
@@ -182,7 +181,7 @@ export function cardActions(host: CardHost): CardActions {
       return answer(outcome);
     }
     const isFolderMissing = outcome.error.code === "workingDirectoryMissing";
-    if (isClosed) await host.sends.giveBack({ text: args.text, attachments, replyTo: args.replyTo ?? null }, { isFolderMissing, text: t(sendFailureKey(roomError(outcome.error))) });
+    if (isClosed) await host.sends.giveBack({ text: args.text, attachments, replyTo: args.replyTo ?? null }, { isFolderMissing, text: sendFailureText(roomError(outcome.error)) });
     else if (isFolderMissing) host.onFolderMissing();
     return answer(outcome);
   };

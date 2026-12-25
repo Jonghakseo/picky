@@ -37,6 +37,7 @@ import { NewPicklePopover } from "./NewPickle";
 import { availableRailLength, cardFrame, clampedAnchor, minimizedButtonOrigin, railFrame, sideAt, toggledSide } from "./placement";
 import { Dialog, Menu, RenameDialog, type MenuItem } from "./Popups";
 import { actionFailure, actionOf, refusedName, type FailedAction } from "./action-failure";
+import { followPlan } from "../card/disclosure";
 import { prefetchGit } from "../card/git";
 import { reportHitShapes } from "./hit-shapes";
 import { useShortcuts } from "./shortcuts";
@@ -117,6 +118,12 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     if (!outcome.ok) action ? actionFailed(action, outcome.error) : say(outcome.error);
     return outcome;
   }, []);
+  /** `submit` of the Mac's dock: without a layout the Host can change nothing is asked, and what comes of it shows in the dock. */
+  const changeDock = <N extends CommandName>(name: N, args: CommandArgs<N>): void => { if (topics.dock.value.peek()?.canEdit === true) void source.command(name, args); };
+  const changeFolders = <N extends CommandName>(name: N, args: CommandArgs<N>): void => {
+    if (topics.dock.value.peek()?.canEditFolders === true) void change(name, args);
+    else actionFailed("updateFolderList", { code: "notReady", message: FOLDERS_NOT_READY, uncertain: false });
+  };
   const actionFailed = useCallback((action: FailedAction, failure: CommandFailure): void => { const { title, reason } = actionFailure(action, failure); failed(title, reason); }, []);
   const rename = async (sessionId: string, title: string): Promise<void> => {
     const refused = refusedName(title);
@@ -181,6 +188,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   useEffect(() => { if (shown !== undefined && unread && focused && !minimized) void source.command("session.markRead", { sessionId: shown }); }, [shown, unread, focused, minimized]);
   useEffect(() => { if (shown !== undefined) void source.command("session.warm", { sessionId: shown }); }, [shown]);
 
+  useEffect(() => { for (const id of ids) { const { todo } = rows[id]!; followPlan(id, todo && todo.done === todo.total); } }, [dock?.rows]);
   // A Pickle that completes while this page watches flashes; one that was already done does not.
   const statuses = useRef(new Map<string, string>());
   useEffect(() => {
@@ -225,7 +233,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const removeGroup = (groupId: string): void => {
     const group = groupWithId(layout, groupId);
     if (group?.memberIds.some((id) => rows[id])) setQuestion({ kind: "removeGroup", groupId });
-    else void change("dock.removeGroup", { groupId });
+    else changeDock("dock.removeGroup", { groupId });
   };
   const deleteGroup = async (groupId: string): Promise<void> => {
     for (const sessionId of (groupWithId(layout, groupId)?.memberIds ?? []).filter((id) => rows[id])) {
@@ -445,7 +453,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
               toggleArmed: (sessionId, sticky) => void change("ui.toggleArmed", { sessionId, sticky }),
               archive: (id) => void archive(id),
               setCollapsed: (id, value) => display.update({ collapsed: { ...collapsed, [id]: value } }),
-              setGroupColor: (groupId, colorRaw) => void change("dock.setGroupColor", { groupId, colorRaw }),
+              setGroupColor: (groupId, colorRaw) => changeDock("dock.setGroupColor", { groupId, colorRaw }),
               removeGroup,
               moveSession,
               moveGroup: (groupId, placement) => dock?.canEdit === true && moves.hold((held) => placeGroup(held, groupId, placement), source.command("dock.moveGroup", { groupId, placement })),
@@ -503,22 +511,22 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     if (open.kind === "new") {
       return (
         <NewPicklePopover
-          at={open.at} side={position.side} folders={dock?.folders ?? { pinned: [], recent: [], frequent: [] }} canEditFolders={dock?.canEditFolders === true} canCreateGroup={dock?.canEdit === true}
+          at={open.at} side={position.side} folders={dock?.folders ?? { pinned: [], recent: [], frequent: [] }}
           rows={ids.map((id) => rows[id]!)} groupColors={layout.entries.flatMap((entry) => (entry.kind === "group" ? [entry.group.colorRaw] : []))} onClose={close}
           meeting={{ ...meetings.record, press: () => { close(); meetings.record.press(); } }}
           onStart={(cwd, more) => { close(); void startPickle(cwd, open.group, more); }} isCheckout={isCheckout}
           onChooseFolder={() => { close(); void chooseFolder("newPickle").then((cwd) => { if (cwd !== undefined) void startPickle(cwd, open.group); }); }}
-          onPin={(cwd, pin) => void change(pin ? "folders.pin" : "folders.unpin", { cwd })}
-          onReorder={(cwds) => void change("folders.reorderPinned", { cwds })}
-          onForget={(cwd, list) => void change(list === "recent" ? "folders.removeRecent" : "folders.forgetFrequent", { cwd })}
-          onCreateGroup={(name, memberIds, colorRaw) => void change("dock.createGroup", { groupId: crypto.randomUUID(), name, memberIds, colorRaw })}
+          onPin={(cwd, pin) => changeFolders(pin ? "folders.pin" : "folders.unpin", { cwd })}
+          onReorder={(cwds) => changeFolders("folders.reorderPinned", { cwds })}
+          onForget={(cwd, list) => changeFolders(list === "recent" ? "folders.removeRecent" : "folders.forgetFrequent", { cwd })}
+          onCreateGroup={(name, memberIds, colorRaw) => changeDock("dock.createGroup", { groupId: crypto.randomUUID(), name, memberIds, colorRaw })}
         />
       );
     }
     if (open.kind === "row") return rows[open.id] ? <Menu items={rowMenu(open.id)} at={open.at} label={pickleName(rows[open.id]!)} onClose={close} /> : null;
     const group = groupWithId(layout, open.id);
     if (!group) return null;
-    const colors = GROUP_COLOR_ORDER.map((colorRaw): MenuItem => ({ label: groupColorName(colorRaw), checked: colorRaw === group.colorRaw, swatch: groupAccent(colorRaw), onSelect: () => void change("dock.setGroupColor", { groupId: group.id, colorRaw }) }));
+    const colors = GROUP_COLOR_ORDER.map((colorRaw): MenuItem => ({ label: groupColorName(colorRaw), checked: colorRaw === group.colorRaw, swatch: groupAccent(colorRaw), onSelect: () => changeDock("dock.setGroupColor", { groupId: group.id, colorRaw }) }));
     if (open.kind === "color") return <Menu items={colors} at={open.at} side={position.side} label={t("group.menu.color")} onClose={close} />;
     return (
       <Menu
@@ -527,7 +535,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
           { label: t("group.menu.rename"), onSelect: () => setQuestion({ kind: "rename", groupId: group.id }) },
           { label: t("group.menu.color"), submenu: colors },
           "separator",
-          { label: t("group.menu.ungroup"), onSelect: () => void change("dock.removeGroup", { groupId: group.id }) },
+          { label: t("group.menu.ungroup"), onSelect: () => changeDock("dock.removeGroup", { groupId: group.id }) },
           { label: t("group.menu.delete"), danger: true, onSelect: () => removeGroup(group.id) },
         ]}
       />
@@ -597,7 +605,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     }
     const group = groupWithId(layout, asked.groupId);
     if (!group) return null;
-    if (asked.kind === "rename") return <RenameDialog name={group.name} onSave={(name) => void change("dock.renameGroup", { groupId: group.id, name })} onClose={close} />;
+    if (asked.kind === "rename") return <RenameDialog name={group.name} onSave={(name) => changeDock("dock.renameGroup", { groupId: group.id, name })} onClose={close} />;
     return (
       <Dialog
         title={t("group.delete.confirm.title", groupName(group))} message={t("group.delete.confirm.message")} onClose={close}
@@ -633,6 +641,9 @@ const questionKeyOf = (question: Question): string => [question.kind, ...Object.
 
 /** A worktree that could not be made says so in the dock this long. */
 const FAILED_WORKTREE_MS = 5_000;
+
+/** `PickyPickleFoldersHostCoordinator.Unavailable`. */
+const FOLDERS_NOT_READY = "The Pickle folder lists are not ready to change yet.";
 
 const NO_FOLDERS: PickleFolders = { pinned: [], recent: [], frequent: [] };
 /** The name before a user gives one; no topic says it yet. */

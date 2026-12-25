@@ -11,16 +11,22 @@ export interface LinkBadge { id: string; kind: LinkBadgeKind; url: string; title
 /** Everything but files, which have a list of their own. */
 export const trayArtifacts = (artifacts: readonly PickyArtifact[]): PickyArtifact[] => artifacts.filter(({ kind }) => kind !== "file");
 
+/** A pull request by its repository and number, whatever stands behind that (`linkBadgeArtifacts(suppressingPullRequest:)`). */
+function shownKey(address: string): string {
+  const [, owner, name, number] = /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:[/?#]|$)/i.exec(address) ?? [];
+  return number === undefined ? address : `${owner}/${name}#${number}`.toLowerCase();
+}
+
 /**
  * `shown`: pull requests that are there already, as the chip or as an unlinked row. Several links of one service that have no name of
  * their own are told apart by a number.
  */
 export function linkBadges(artifacts: readonly PickyArtifact[], shown: readonly string[]): LinkBadge[] {
-  const known = new Set(shown.map((url) => url.toLowerCase()));
+  const known = new Set(shown.map(shownKey));
   const links = trayArtifacts(artifacts).flatMap((artifact): Array<LinkBadge & { alike: string }> => {
     const kind = linkBadgeKind(artifact);
     // An address nobody can open has no badge; the list of links still has its title.
-    if (kind === null || !artifact.url || known.has(artifact.url.toLowerCase()) || !URL.canParse(artifact.url)) return [];
+    if (kind === null || !artifact.url || known.has(shownKey(artifact.url)) || !URL.canParse(artifact.url)) return [];
     const { href, hostname } = new URL(artifact.url);
     // A plain link has no service: two of one site look the same.
     const alike = kind === "generic" ? hostname.toLowerCase() : kind;

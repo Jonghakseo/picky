@@ -217,15 +217,16 @@ export interface RoomSlots {
   rows: RoomRowSlots;
   /** How far down a reader at the end follows what arrives; missing follows to the end. */
   followTo?(scroll: HTMLElement): number;
-  /** Where the user's choice of what is open outlives the room. */
-  disclosure?: RoomDisclosure;
+  /** Whether the plan's list is open, where that outlives the room. */
+  plan?: PlanFold;
+  /** What the line under the conversation says of a command that failed; undefined for the room's own words. */
+  failureText?(command: RemoteCommand["type"], error: RemoteError): string | undefined;
   composer: ComposerSlots;
 }
 
-/** The plan and the background work. `isOver`: there is nothing left to do in it, which folds it once. */
-export interface RoomDisclosure {
-  isOpen(part: "plan" | "work", isOver: boolean): boolean;
-  set(part: "plan" | "work", isOpen: boolean, isOver: boolean): void;
+export interface PlanFold {
+  isOpen(): boolean;
+  set(isOpen: boolean): void;
 }
 
 export interface RoomRowSlots {
@@ -265,6 +266,8 @@ export interface ComposerSlots {
   resourcesRevision?: number;
   /** A message of this Pickle is on its way, perhaps from a room that was closed since. */
   isSending?: boolean;
+  /** The draft after a refused send: what came back, then what was typed since. Missing: joined by a line break. */
+  rejoin?(current: string, sent: string): string;
   /** A message sent like this is listed with those that wait, not in the conversation. */
   waits?(kind: "steer" | "followUp", status: SessionStatus): boolean;
 }

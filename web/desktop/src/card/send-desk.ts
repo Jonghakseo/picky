@@ -6,10 +6,10 @@
 import { computed, signal, type ReadonlySignal, type Signal } from "@preact/signals";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type { SessionStatus } from "@src/protocol";
-import { draftAfterFailedSend } from "@ui/room/policy/submit";
 import { ACCEPTED_LINGER_MS, pendingSend, reconcilePendingSends, settlePendingSends, type PendingSend, type PendingTarget } from "@ui/room/policy/pending-send";
 import type { DraftState } from "../../../client-core/src/page/protocol";
 import type { PageSource } from "../page/source";
+import { rejoinedDraft, rejoinedFiles } from "./send-failure";
 
 /** What left the composer. */
 export interface Sent {
@@ -80,8 +80,8 @@ export class SendDesk {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const draft = await this.draft();
       const outcome = await this.source.command("draft.set", {
-        draftId: this.sessionId, editorRevision: draft.editorRevision, text: draftAfterFailedSend(draft.text, sent.text),
-        attachments: [...new Set([...sent.attachments, ...draft.attachments])], replyTo: draft.replyTo ?? sent.replyTo,
+        draftId: this.sessionId, editorRevision: draft.editorRevision, text: rejoinedDraft(draft.text, sent.text),
+        attachments: rejoinedFiles(draft.attachments, sent.attachments), replyTo: draft.replyTo ?? sent.replyTo,
       });
       if (outcome.ok || outcome.error.code !== "staleDraft") return;
     }

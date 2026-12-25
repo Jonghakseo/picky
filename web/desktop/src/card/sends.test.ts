@@ -1,15 +1,17 @@
 /** PickyTests/PickySessionComposerDraftControllerTests.swift and PickyVisibleQueuePolicyTests.swift, for what the card adds to the room. */
 import { describe, expect, it, vi } from "vitest";
 import type { PickyQueueItem, PickySessionMessage } from "@src/protocol";
+import type { RemoteError } from "@src/remote/protocol";
 import type { CommandOutcome, DraftState } from "../../../client-core/src/page/protocol";
 import { RecordedSource } from "../page/source";
 import { sessionView } from "../testing/recordings";
 import { cardActions, type CardHost } from "./actions";
-import { disclosureOf } from "./disclosure";
+import { followPlan, planFold } from "./disclosure";
 import { cardFiles } from "./files";
 import { visibleQueue } from "./queue";
 import { scheduledGroups } from "./scheduled";
 import { sendDesk, waitsForReply } from "./send-desk";
+import { rejoinedDraft, rejoinedFiles, sendFailureText } from "./send-failure";
 import { agentSession } from "./view-model";
 
 const AT = "2026-12-01T00:00:00.000Z";
@@ -72,7 +74,7 @@ describe("a refused send whose card is gone", () => {
     actions.saveDraft("Go\nGo");
     answers[0]!(REFUSED);
     await sending;
-    expect(held.draft).toMatchObject({ text: "Go\nand then", attachments: ["/shot.png"], replyTo });
+    expect(held.draft).toMatchObject({ text: "Go\n\nand then", attachments: ["/shot.png"], replyTo });
     expect(desk.refusal.value).toEqual({ isFolderMissing: false, text: "hud.composer.sendError.unavailable" });
   });
 
@@ -166,13 +168,34 @@ describe("the queue", () => {
   });
 });
 
+describe("the reason of a refused send", () => {
+  // parity: P21-136, P22-107
+  it("is the Host's own, or a sentence for what has one", () => {
+    const said = (error: Partial<RemoteError>) => sendFailureText({ code: "rejected", message: "The disk is full.", ...error });
+    expect(said({ reason: "sessionBusy" })).toBe("hud.composer.sendError.generic");
+    expect([said({ reason: "stoppedBeforeDelivery" }), said({ reason: "runtimeRestarting" }), said({ reason: "runtimeUnavailable" }), said({ reason: "workingDirectoryMissing" }), said({ code: "timeout" }), said({ code: "macOffline" })]).toEqual([
+      "hud.composer.sendError.stopped", "hud.composer.sendError.restarting", "hud.composer.sendError.unavailable", "hud.workingFolder.missing.title", "hud.composer.sendError.unconfirmed", "remote.room.composer.macOffline",
+    ]);
+  });
+
+  // parity: P22-107
+  it("stands beside words that come back with an empty line before newer ones, and files once", () => {
+    expect([rejoinedDraft("newer", "sent"), rejoinedDraft(" \n", "sent"), rejoinedDraft("newer", " ")]).toEqual(["sent\n\nnewer", "sent", "newer"]);
+    expect(rejoinedFiles(["/new", "/same"], ["/sent", "/same"])).toEqual(["/sent", "/new", "/same"]);
+  });
+});
+
 // parity: P21-194
-it("what the user opened or folded stays so with the card closed, and the end of the work folds it once", () => {
-  const plan = disclosureOf("folds");
-  expect(plan.isOpen("plan", false)).toBe(false);
-  plan.set("plan", true, false);
-  expect([disclosureOf("folds").isOpen("plan", false), plan.isOpen("work", false), disclosureOf("another").isOpen("plan", false)]).toEqual([true, false, false]);
-  expect(plan.isOpen("plan", true)).toBe(false);
-  plan.set("plan", true, true);
-  expect(plan.isOpen("plan", true)).toBe(true);
+it("a plan's list stays as the user left it, folds once at the end, and starts folded with the next plan", () => {
+  const plan = planFold("folds");
+  const at = (isComplete: boolean | undefined): boolean => { followPlan("folds", isComplete); return plan.isOpen(); };
+  expect(at(false)).toBe(false);
+  plan.set(true);
+  expect([planFold("folds").isOpen(), planFold("another").isOpen(), at(false)]).toEqual([true, false, true]);
+  expect(at(true)).toBe(false);
+  plan.set(true);
+  expect(at(true)).toBe(true);
+  expect(at(false)).toBe(false);
+  plan.set(true);
+  expect(at(undefined)).toBe(false);
 });

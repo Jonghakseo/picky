@@ -215,6 +215,8 @@ export function RoomView({ vm, actions, slots, handle }: RoomViewProps): JSX.Ele
   // A save in flight can drop the edited row for a moment (a timed message is cancelled and scheduled again).
   const savingEdit = useRef(false);
 
+  const latestSlots = useRef(slots);
+  latestSlots.current = slots;
   const send = useCallback(
     async (command: RemoteCommand): Promise<boolean> => {
       const saves = command.type === "session.queue.edit" || command.type === "session.scheduled.edit";
@@ -234,7 +236,7 @@ export function RoomView({ vm, actions, slots, handle }: RoomViewProps): JSX.Ele
         return true;
       }
       // The gateway's error text is English diagnostics; the phone shows its own copy by code.
-      setFailure(t(sendFailureKey(result.error)));
+      setFailure(latestSlots.current?.failureText?.(command.type, result.error) ?? t(sendFailureKey(result.error)));
       actions.feedback?.("error");
       return false;
     },
@@ -660,7 +662,7 @@ export function RoomView({ vm, actions, slots, handle }: RoomViewProps): JSX.Ele
         onContext={usage ? () => setUsageOpen(true) : undefined}
       />
       {slots ? slots.contextLine : line ? <ContextLine line={line} onOpen={openWork} /> : null}
-      {progress ? <TodoProgress progress={progress} running={status === "running"} disclosure={slots?.disclosure} /> : null}
+      {progress ? <TodoProgress progress={progress} running={status === "running"} plan={slots?.plan} /> : null}
       {slots?.liveStep}
       <div
         class="room-scroll"
@@ -720,7 +722,7 @@ export function RoomView({ vm, actions, slots, handle }: RoomViewProps): JSX.Ele
             onDuplicate={duplicate}
           />
         ) : null}
-        {isMain ? null : <BackgroundWorkFooter session={vm.session} now={now} disclosure={slots?.disclosure} />}
+        {isMain ? null : <BackgroundWorkFooter session={vm.session} now={now} />}
         {rewindUndo && !isMain ? (
           <RewindUndoRow
             sessionId={roomId}

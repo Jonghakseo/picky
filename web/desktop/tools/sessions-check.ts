@@ -73,8 +73,25 @@ try {
       await page.click(row("two"), { button: "right" });
       await page.until("the menu", has(".hud-menu"));
       await page.evaluate("[...document.querySelectorAll('.hud-menu-item')].find((item) => item.textContent === 'Remove from Group').click()");
-      await pause(300);
-      same([await sent(page, "dock.moveSession"), await order(page), await toast(page)], [[], before, []]);
+      const group = async (item: string): Promise<void> => {
+        await page.click('[data-group="group"]', { button: "right" });
+        await page.until("the group's menu", has(".hud-menu .hud-menu-item"));
+        await page.evaluate(`[...document.querySelectorAll('.hud-menu-item')].find((node) => node.textContent.startsWith(${JSON.stringify(item)})).click()`);
+      };
+      await group("Ungroup");
+      await group("Rename");
+      await page.until("the field has the keyboard", "document.activeElement?.matches('.hud-field')");
+      await page.type("Release");
+      await page.key("Enter", { keyCode: 13 });
+      await page.until("the field is gone", "document.querySelector('.hud-field') === null");
+      await page.move(await page.centre(".dock-utilities"));
+      await page.until("the dock is open", "document.querySelector('.dock.is-expanded') && document.querySelector('.dock-shell').getAnimations().length === 0");
+      await page.click('[data-group="group"] .dock-swatch');
+      await page.until("the colors", "document.querySelectorAll('.hud-menu-swatch').length === 7");
+      await page.evaluate("document.querySelectorAll('.hud-menu-item')[3].click()");
+      await pause(1_000);
+      same(await page.evaluate("__picky.source.sent.filter(({ name }) => name.startsWith('dock.')).map(({ name }) => name)"), []);
+      same([await order(page), await toast(page)], [before, []]);
     }],
     ["a follow-up sent during a reply waits in the list above the composer, not in the conversation, and is there once", async (page) => {
       // parity: P22-104, P22-105, P23-038
@@ -108,11 +125,15 @@ try {
       await pause(200);
       same([(await sent(page, "session.send")).length, await page.evaluate("document.querySelector('.send-main').disabled")], [1, true]);
       await settleSend(page, failed("runtimeRestarting", "x"));
-      await page.until("both are there", "document.querySelector('.composer-editor').value === 'First try\\nand more'");
+      await page.until("both are there", "document.querySelector('.composer-editor').value === 'First try\\n\\nand more'");
       ok((await text(page, ".hud-card-above .composer-note.is-error"))[0]!.length > 5, "it says why");
       await enter(page);
       await page.until("it goes out again", "globalThis.__sends.length === 1");
-      same([await page.evaluate("document.querySelector('.hud-card-above .composer-note')"), ((await sent(page, "session.send")) as Array<{ text: string }>).at(-1)!.text], [null, "First try\nand more"]);
+      same([await page.evaluate("document.querySelector('.hud-card-above .composer-note')"), ((await sent(page, "session.send")) as Array<{ text: string }>).at(-1)!.text], [null, "First try\n\nand more"]);
+      await page.until("it left", "document.querySelector('.composer-editor').value === ''");
+      // A reason that has no words of its own is the Host's.
+      await settleSend(page, failed("sessionBusy", "The disk is full."));
+      await page.until("the Host's words", "document.querySelector('.room')?.innerText.includes('Message not sent: The disk is full.') || document.querySelector('[data-card]').innerText.includes('Message not sent: The disk is full.')");
     }],
     ["a message sent while its folder is gone offers another folder in the card that is open then", async (page) => {
       // parity: P22-108, P23-029
@@ -152,14 +173,20 @@ try {
     ["a plan stays open or folded with the card closed, and folds once when it is done", async (page) => {
       // parity: P21-194
       const plan = (...states: string[]): object => ({ todo: { updatedAt: "2026-12-20T01:00:00Z", tasks: states.map((status, index) => ({ id: `${index}`, content: `Step ${index + 1}`, status })) } });
+      /** What a client is sent: the card's plan and the dock's count of it. */
+      const show = async (...states: string[]): Promise<void> => {
+        await change(page, plan(...states));
+        await setTopic(page, "dock", `(state) => ({ ...state, rows: { ...state.rows, one: { ...state.rows.one, todo: { done: ${states.filter((state) => state === "completed").length}, total: ${states.length} } } } })`);
+      };
       await open(page, plan("completed", "in_progress"), { recording: "working" });
+      await show("completed", "in_progress");
       await press(page, ".todo-line");
       await page.until("the list", has(".todo-list"));
       await closeCard(page);
       await openCard(page);
       await page.until("still open", has(".todo-list"));
       await closeCard(page);
-      await change(page, plan("completed", "completed"));
+      await show("completed", "completed");
       await openCard(page);
       await page.until("the plan", has(".todo-line"));
       same(await page.evaluate("document.querySelector('.todo-list')"), null);
@@ -168,6 +195,13 @@ try {
       await closeCard(page);
       await openCard(page);
       await page.until("as the user left it", has(".todo-list"));
+      // The agent goes on with another plan while the list is open: it starts folded, here and in the next card.
+      await show("completed", "in_progress");
+      await page.until("folded", "document.querySelector('.todo-list') === null");
+      await closeCard(page);
+      await openCard(page);
+      await page.until("the plan", has(".todo-line"));
+      same(await page.evaluate("document.querySelector('.todo-list')"), null);
     }],
     ["a name, a copy, a folder list and a group that did not change say so in one toast with the reason", async (page) => {
       // parity: P21-153, P22-033, P22-125, P22-126, P22-127
@@ -203,6 +237,11 @@ try {
       await page.until("a folder", has('.hud-folder [title="Pin folder"]'));
       await press(page, '.hud-folder [title="Pin folder"]');
       await said("Couldn't update the folder list", "The list is locked.");
+      // Lists the Host did not send yet: the buttons stay and say so.
+      await setTopic(page, "dock", "(state) => ({ ...state, canEditFolders: false })");
+      await press(page, '.hud-folder [title="Pin folder"]');
+      await said("Couldn't update the folder list", "The Pickle folder lists are not ready to change yet.");
+      same((await sent(page, "folders.pin")).length, 1);
       await page.key("Escape", { keyCode: 27 });
       await page.click('[data-group="group"]', { button: "right" });
       await page.until("the group's menu", has(".hud-menu .hud-menu-item"));
@@ -277,6 +316,11 @@ try {
       await set({ checkedAt: "2026-12-20T03:10:00Z" });
       await pause(50);
       same(await page.evaluate("document.querySelector('.gh-event').dataset.mode"), "collapsed");
+      // Put off for the Pickle, not for this card.
+      await closeCard(page);
+      await openCard(page);
+      await page.click(".cx-pull");
+      await page.until("still folded", has('.gh-event[data-mode="collapsed"]'));
       await set({ activity: { ...activity, at: "2026-12-20T03:11:00Z" } });
       await page.until("another one", has('.gh-event[data-mode="manual"]'));
       await set({ autoManage: true, autoManagePaused: true });
@@ -373,6 +417,12 @@ try {
       // parity: P22-156
       await open(page, {}, { table: { "repository.query": "() => ({ ok: true, value: { document: { kind: 'summary', repositoryName: 'shop', branchName: 'main', hasUncommittedChanges: false, insertions: 0, deletions: 0, aheadCount: globalThis.__ahead ?? 2, behindCount: 0 }, fingerprint: 'f' } })", "repository.remote": "() => { globalThis.__ahead = 0; return { ok: false, error: { code: 'noAnswer', message: 'lost', uncertain: true, noAnswer: 'disconnected' } }; }" } });
       await page.until("two commits wait", "document.querySelector('.cx-remote.is-push')?.innerText.includes('2')");
+      await page.click(".cx-remote.is-push");
+      await page.until("they are gone", "document.querySelector('.cx-line') !== null && document.querySelector('.cx-remote') === null");
+      same(await toast(page), []);
+      // The Host's worker died under it: git may be done.
+      await open(page, {}, { table: { "repository.query": "() => ({ ok: true, value: { document: { kind: 'summary', repositoryName: 'shop', branchName: 'main', hasUncommittedChanges: false, insertions: 0, deletions: 0, aheadCount: globalThis.__ahead ?? 3, behindCount: 0 }, fingerprint: 'f' } })", "repository.remote": `() => { globalThis.__ahead = 0; return ${failed("repositoryUnavailable", "The worker ended.")}; }` } });
+      await page.until("three commits wait", "document.querySelector('.cx-remote.is-push')?.innerText.includes('3')");
       await page.click(".cx-remote.is-push");
       await page.until("they are gone", "document.querySelector('.cx-line') !== null && document.querySelector('.cx-remote') === null");
       same(await toast(page), []);

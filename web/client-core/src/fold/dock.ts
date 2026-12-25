@@ -83,7 +83,7 @@ export class Dock {
   seed(): { layout: DockLayout; appendOrder: string[] } {
     const layout = this.copy ?? EMPTY_LAYOUT;
     const placed = new Set(layout.entries.flatMap((entry) => (entry.kind === "session" ? [entry.id] : entry.group.memberSessionIDs)));
-    return { layout, appendOrder: this.known().sort(byCreation).map(({ id }) => id).filter((id) => !placed.has(id)) };
+    return { layout, appendOrder: this.known().sort((left, right) => byCreation(left, right) || descending(right.id, left.id)).map(({ id }) => id).filter((id) => !placed.has(id)) };
   }
 
   /** Active Pickles top to bottom, group members included. */
@@ -150,14 +150,14 @@ export class Dock {
   }
 
   private activeIds(): string[] {
-    return this.known().filter((meta) => !this.isArchived(meta)).sort(byCreation).map(({ id }) => id);
+    return this.known().filter((meta) => !this.isArchived(meta)).sort((left, right) => byCreation(left, right) || descending(left.id, right.id)).map(({ id }) => id);
   }
 
   /** Most recently archived first; then those without a time, newest first. */
   private archived(): ArchivedRow[] {
     return this.known()
       .filter((meta) => this.isArchived(meta))
-      .sort((left, right) => descending(left.archivedAt ?? "", right.archivedAt ?? "") || -byCreation(left, right))
+      .sort((left, right) => descending(left.archivedAt ?? "", right.archivedAt ?? "") || -byCreation(left, right) || descending(right.id, left.id))
       .map(({ id, title, titleOrigin, status, cwd, createdAt, archivedAt }) => ({
         id, title, status, createdAt,
         ...(titleOrigin ? { titleOrigin } : {}),
@@ -193,8 +193,9 @@ function descending(left: string, right: string): number {
   return left < right ? 1 : left > right ? -1 : 0;
 }
 
-function byCreation(left: { createdAt: string; id: string }, right: { createdAt: string; id: string }): number {
-  return -descending(left.createdAt, right.createdAt) || -descending(left.id, right.id);
+/** Oldest first. Of two from the same moment the dock has the later id first, as `sortedForHUD` read from its end; the lists have it last. */
+function byCreation(left: { createdAt: string }, right: { createdAt: string }): number {
+  return descending(right.createdAt, left.createdAt);
 }
 
 /**

@@ -100,7 +100,7 @@ export function ContextLine(props: ContextLineProps): JSX.Element | null {
     setRunning(undefined);
     git.refresh();
     // Without an answer git may well have finished: only the new counts can tell.
-    if (outcome.ok ? outcome.value.exitCode !== 0 : !outcome.error.uncertain) props.onRemoteFailed(action);
+    if (outcome.ok ? outcome.value.exitCode !== 0 : !isUnknownEnd(outcome.error)) props.onRemoteFailed(action);
     else if (action === "push" && outcome.ok) void source.command("github.refresh", { sessionId });
   };
   const remoteButton = (action: "push" | "pull", count: number): JSX.Element => {
@@ -141,6 +141,9 @@ export function ContextLine(props: ContextLineProps): JSX.Element | null {
     </div>
   );
 }
+
+/** The Host's worker died under it, or nobody answered: git may have been past the point of no return (`runRemote`). */
+const isUnknownEnd = ({ uncertain, code }: CommandFailure): boolean => uncertain || code === "repositoryUnavailable";
 
 const repositoryOf = (url: string): string => (URL.canParse(url) ? new URL(url).pathname.split("/").filter(Boolean).slice(0, 2).join("/") : "");
 

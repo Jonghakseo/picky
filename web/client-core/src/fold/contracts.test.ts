@@ -143,7 +143,7 @@ describe("the dock from the Host's frames", () => {
       { kind: "group", group: { id: "7B1D2C3E-0000-4000-8000-000000000001", name: "Release work", colorRaw: 2, isCollapsed: true, memberIds: ["session-2"] } },
       { kind: "session", id: "session-4" },
     ]);
-    expect(Object.keys(state.rows)).toEqual(["session-1", "session-2", "session-4"]);
+    expect(Object.keys(state.rows).sort()).toEqual(["session-1", "session-2", "session-4"]);
     expect(state.folders).toEqual({ pinned: ["/Users/example/work/picky"], recent: ["/Users/example/scratch", "/tmp/demo"], frequent: ["/Users/example/work/site", "/Users/example/scratch"] });
   });
 

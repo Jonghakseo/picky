@@ -197,16 +197,19 @@ it("preserves a completed Pickle across durable archive accept, closing ACK, and
   // The finished turn's own completion goes out whatever the Pickle's notifications are. The archive must add none.
   await vi.waitFor(() => expect(f.notifications).toHaveLength(1));
   const before = await f.store.loadReadOnly("session-sdk");
-  const from = f.saved.length, v2From = f.projections.length;
+  const from = f.saved.length, v2From = f.projections.length, framesFrom = f.frames.length;
   const archive = f.supervisor.setSessionArchived("session-sdk", true, "stopThenArchive", "idle-archive");
+  // An assertion below may fail first; the archive's own rejection must not add an unhandled one then.
+  void archive.catch(() => undefined);
   try {
-    await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.asyncControlJournal?.some((entry) => entry.result.requestId === "idle-archive:execute" && entry.result.outcome === "accepted")).toBe(true));
+    // The accepted record is on disk one write before the admission closes. The provider is asked only after both, and it is held.
+    await vi.waitFor(() => expect(f.frames.slice(framesFrom).some((frame) => frame.type === "control-request" && frame.action === "closeAdmission")).toBe(true));
     const during = await f.store.loadReadOnly("session-sdk");
+    expect(during?.asyncControlJournal?.some((entry) => entry.result.requestId === "idle-archive:execute" && entry.result.outcome === "accepted")).toBe(true);
     expect(during).toMatchObject({ status: "completed", asyncControl: { admissionState: "closed" }, asyncWorkSummary: { canReleaseRuntime: false } });
     expect(during?.archived).not.toBe(true);
     console.log("ARCHIVE_HELD_PERSISTED_V2", JSON.stringify({ saved: f.saved.slice(from).map((s) => [s.revision, s.status, s.archived, s.asyncControl?.admissionState, s.asyncWorkSummary?.canReleaseRuntime, s.asyncControlJournal?.at(-1)?.result.outcome]), v2: f.projections.slice(v2From).map((s) => [s.revision, s.status, s.archived, s.asyncControl?.admissionState, s.asyncWorkSummary?.canReleaseRuntime]) }));
     expect(f.saved.slice(from).some((state) => state.asyncControl?.operations.some((operation) => operation.outcome === "accepted") && state.asyncWorkSummary?.canReleaseRuntime === false)).toBe(true);
-    expect(f.frames.some((frame) => frame.type === "control-request" && frame.action === "closeAdmission")).toBe(true);
     expect(f.saved.slice(from).every((state) => state.status === "completed")).toBe(true);
     expect(f.projections.slice(v2From).every((state) => state.status === "completed")).toBe(true);
   } finally { f.acknowledgeClose(); }

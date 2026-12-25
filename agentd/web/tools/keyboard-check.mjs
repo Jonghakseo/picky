@@ -160,6 +160,28 @@ async function main() {
     await dialog("Quick switch (⌘K)", "/room/s-archive", ".settings-chip", ".quick-switch", undefined, undefined, "k");
     await dialog("Shortcut list (?)", "/room/s-archive", ".settings-chip", '.sheet[aria-labelledby="shortcut-help-title"]', undefined, undefined, "?");
 
+    // The arrow comes in the turn the list is drawn: it moves in the list for good, and nothing sets the list back a frame later.
+    await open("/room/s-release");
+    await evaluate(`(() => {
+      const editor = document.querySelector(".room-composer textarea");
+      const chosen = () => document.querySelector(".slash-row.is-selected .slash-name")?.textContent ?? null;
+      new MutationObserver((_, observer) => {
+        if (document.querySelectorAll(".slash-row").length < 2) return;
+        observer.disconnect();
+        globalThis.listAtFirst = chosen();
+        editor.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      }).observe(document.body, { childList: true, subtree: true });
+      editor.focus();
+    })()`);
+    await tab.send("Input.insertText", { text: "@" });
+    await sleep(1000);
+    const list = await evaluate(`({
+      first: globalThis.listAtFirst ?? null,
+      rows: [...document.querySelectorAll(".slash-row .slash-name")].map((name) => name.textContent),
+      chosen: document.querySelector(".slash-row.is-selected .slash-name")?.textContent ?? null,
+    })`);
+    expect("Composer list: an arrow pressed as it appears keeps the second row", list.rows.length > 1 && list.first === list.rows[0] && list.chosen === list.rows[1], JSON.stringify(list));
+
     for (const path of ["/", "/room/s-archive", "/settings", "/?state=unpaired"]) {
       const structure = await (async () => {
         await open(path);

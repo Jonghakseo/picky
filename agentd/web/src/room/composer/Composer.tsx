@@ -8,7 +8,7 @@
  * controls and sends commands.
  */
 import type { JSX, TargetedClipboardEvent, TargetedEvent, TargetedKeyboardEvent } from "preact";
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PickyAgentSession, ThinkingLevel } from "../../../../src/protocol";
 import type { PickyReplyReference } from "../../../../src/protocol-reply-reference";
@@ -203,7 +203,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     }
   }, [draft]);
 
-  useEffect(() => setSlashIndex(0), [draft, auto.items]);
+  // With the list, not a frame after it: an arrow pressed in between would be set back to the first row.
+  useLayoutEffect(() => setSlashIndex(0), [draft, auto.items]);
 
   function acceptSlash(command: SlashCommand): void {
     const next = slashCompletion(draft, caret, command);

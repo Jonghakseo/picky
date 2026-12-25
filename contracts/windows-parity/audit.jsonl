@@ -1249,79 +1249,71 @@
 {"id": "P07-156", "verdict": "proves", "inProduct": true}
 {"id": "P07-157", "verdict": "partial", "inProduct": true, "missing": "that a message opens beside the card, and closes on the second press, on the page"}
 {"id": "P07-158", "verdict": "does-not-prove", "inProduct": false, "missing": "no card on screen, and then no notice"}
-{"id": "P07-159", "verdict": "wrong-layer", "inProduct": true, "missing": "a window opens instead; the toast and its words"}
-{"id": "P07-160", "verdict": "does-not-prove", "inProduct": false, "missing": "the icon the button draws; the tooltip"}
-{"id": "P07-161", "verdict": "does-not-prove", "inProduct": false, "missing": "22 pt, 3 pt above the time, end of the bubble, room for a short bubble, all on the page"}
-{"id": "P07-162", "verdict": "partial", "inProduct": true, "missing": "that it is visible without the pointer and drawn as active (only the class is read, no computed style); that other bubbles stay as they were"}
-{"id": "P07-163", "verdict": "partial", "inProduct": true, "missing": "only when it belongs to that Pickle (on Windows the panel is a part of its own card, ConversationCard.tsx:441, so another Pickle's cannot be open)"}
-{"id": "P07-165", "verdict": "partial", "inProduct": true, "missing": "the kinds: request, response, message"}
+{"id": "P07-159", "verdict": "proves", "inProduct": true}
+{"id": "P07-160", "verdict": "proves", "inProduct": true}
+{"id": "P07-161", "verdict": "proves", "inProduct": true}
+{"id": "P07-162", "verdict": "proves", "inProduct": true}
+{"id": "P07-163", "verdict": "proves", "inProduct": true}
+{"id": "P07-165", "verdict": "proves", "inProduct": true}
 {"id": "P07-166", "verdict": "proves", "inProduct": true}
-{"id": "P07-167", "verdict": "does-not-prove", "inProduct": true, "missing": "a file is written for each opened report, in the background, and the view does not wait"}
-{"id": "P07-168", "verdict": "partial", "inProduct": true, "missing": "at launch: the call in web/client-core/src/product.ts:139 has no test"}
+{"id": "P07-167", "verdict": "proves", "inProduct": true}
+{"id": "P07-168", "verdict": "proves", "inProduct": true}
 {"id": "P07-169", "verdict": "proves", "inProduct": true}
-{"id": "P07-170", "verdict": "partial", "inProduct": true, "missing": "narrows down to 420"}
-{"id": "P07-171", "verdict": "does-not-prove", "inProduct": true, "missing": "the panel follows a moved or resized card; hides and comes back with the dock; closes with its card; closes on a switch of Pickle; closes when no room is left"}
+{"id": "P07-170", "verdict": "proves", "inProduct": true}
+{"id": "P07-171", "verdict": "proves", "inProduct": true}
 {"id": "P07-175", "verdict": "proves", "inProduct": true}
 {"id": "P07-176", "verdict": "proves", "inProduct": true}
-{"id": "P07-177", "verdict": "partial", "inProduct": true, "missing": "the shortcut; that no button is drawn with one page"}
-{"id": "P07-178", "verdict": "partial", "inProduct": true, "missing": "the same after closing the panel"}
-{"id": "P07-179", "verdict": "partial", "inProduct": true, "missing": "up to 3 (the fixtures have one and two, so the cut is never reached); the order of the parts and the two buttons in a report's header"}
-{"id": "P07-180", "verdict": "wrong-layer", "inProduct": true, "missing": "the panel closes; the report becomes a tab of the Pickle's window; tool pages open the tool history"}
-{"id": "P07-181", "verdict": "partial", "inProduct": true, "missing": "Ctrl+R; Esc closes the panel; Esc closes search first, then the outline"}
-{"id": "P07-182", "verdict": "partial", "inProduct": true, "missing": "the panel closed and opened again for the same message: zoom, top padding"}
-{"id": "P07-183", "verdict": "partial", "inProduct": true, "missing": "one window per Pickle"}
-{"id": "P07-184", "verdict": "does-not-prove", "inProduct": false, "missing": "the frame of the window the shell opens; the minimum size"}
-{"id": "P07-185", "verdict": "does-not-prove", "inProduct": false, "missing": "the last frame of the shell's window is used again, also after a restart"}
-{"id": "P07-186", "verdict": "does-not-prove", "inProduct": false, "missing": "both clauses for the window the shell opens"}
-{"id": "P07-187", "verdict": "partial", "inProduct": true, "missing": "name, group chip and tools in it; that it is the title bar; the 3 pt stripe and its color"}
-{"id": "P07-189", "verdict": "partial", "inProduct": true, "missing": "a Pickle in no group"}
-{"id": "P07-190", "verdict": "partial", "inProduct": true, "missing": "equal widths; bold; 2 pt underline in the group color; 18 pt, at the left"}
-{"id": "P07-191", "verdict": "partial", "inProduct": true, "missing": "the last tab closes the window"}
-{"id": "P07-192", "verdict": "wrong-layer", "inProduct": true, "missing": "the Pickle's card opens in the HUD"}
-{"id": "P07-193", "verdict": "partial", "inProduct": true, "missing": "place, 6 s, dismiss, fade of 0.22 s, a new one restarts the time"}
+{"id": "P07-177", "verdict": "proves", "inProduct": true}
+{"id": "P07-178", "verdict": "proves", "inProduct": true}
+{"id": "P07-179", "verdict": "proves", "inProduct": true}
+{"id": "P07-180", "verdict": "proves", "inProduct": true}
+{"id": "P07-181", "verdict": "proves", "inProduct": true}
+{"id": "P07-182", "verdict": "partial", "inProduct": true, "missing": "the reader's place, or the top padding, when the search was open at closing"}
+{"id": "P07-183", "verdict": "proves", "inProduct": true}
+{"id": "P07-184", "verdict": "proves", "inProduct": true}
+{"id": "P07-185", "verdict": "proves", "inProduct": true}
+{"id": "P07-186", "verdict": "proves", "inProduct": true}
+{"id": "P07-187", "verdict": "proves", "inProduct": true}
+{"id": "P07-189", "verdict": "proves", "inProduct": true}
+{"id": "P07-190", "verdict": "proves", "inProduct": true}
+{"id": "P07-191", "verdict": "proves", "inProduct": true}
+{"id": "P07-192", "verdict": "proves", "inProduct": true}
+{"id": "P07-193", "verdict": "proves", "inProduct": true}
 {"id": "P07-194", "verdict": "proves", "inProduct": true}
-{"id": "P07-196", "verdict": "partial", "inProduct": true, "missing": "720 and its scale; centered; padding 18, 24, 28"}
-{"id": "P07-197", "verdict": "partial", "inProduct": true, "missing": "only diagrams break it: the report has no diagram"}
-{"id": "P07-198", "verdict": "partial", "inProduct": true, "missing": "Ctrl+-; on top of the app's text size; kept for later reports"}
-{"id": "P07-199", "verdict": "partial", "inProduct": true, "missing": "amber for the current one, accent for the others (only the data attribute is read)"}
-{"id": "P07-200", "verdict": "partial", "inProduct": true, "missing": "0.2 s"}
+{"id": "P07-196", "verdict": "proves", "inProduct": true}
+{"id": "P07-198", "verdict": "proves", "inProduct": true}
+{"id": "P07-199", "verdict": "proves", "inProduct": true}
+{"id": "P07-200", "verdict": "proves", "inProduct": true}
 {"id": "P07-201", "verdict": "proves", "inProduct": true}
-{"id": "P07-202", "verdict": "partial", "inProduct": true, "missing": "the button; levels 1 to 3; two or more headings; closed by default (the harness sets it); kept after a restart"}
-{"id": "P07-203", "verdict": "partial", "inProduct": true, "missing": "closes on a click outside; blurred background; the step at 741 itself"}
-{"id": "P07-204", "verdict": "partial", "inProduct": true, "missing": "0.2 s; the first check also takes \"scrolled to the end\" for an answer"}
-{"id": "P07-205", "verdict": "partial", "inProduct": true, "missing": "the check; 1.5 s; disabled when empty"}
-{"id": "P07-206", "verdict": "wrong-layer", "inProduct": true, "missing": "the saved file is there and selected in the file manager"}
+{"id": "P07-202", "verdict": "proves", "inProduct": true}
+{"id": "P07-203", "verdict": "proves", "inProduct": true}
+{"id": "P07-204", "verdict": "proves", "inProduct": true}
+{"id": "P07-205", "verdict": "proves", "inProduct": true}
+{"id": "P07-206", "verdict": "proves", "inProduct": true}
 {"id": "P07-207", "verdict": "proves", "inProduct": true}
 {"id": "P07-208", "verdict": "proves", "inProduct": true}
-{"id": "P07-209", "verdict": "partial", "inProduct": true, "missing": "28 pt; 0.15 s"}
+{"id": "P07-209", "verdict": "proves", "inProduct": true}
 {"id": "P07-210", "verdict": "proves", "inProduct": true}
 {"id": "P07-211", "verdict": "proves", "inProduct": true}
 {"id": "P07-212", "verdict": "proves", "inProduct": true}
 {"id": "P07-213", "verdict": "proves", "inProduct": true}
 {"id": "P07-214", "verdict": "proves", "inProduct": true}
-{"id": "P07-215", "verdict": "partial", "inProduct": true, "missing": "short rows padded and extra cells joined: no recorded document has such a row (its table ends at \"| 1 |\"), and inline.test.ts:99 tests the CommonMark reader, which bubbles and reports do not use; the alignment on screen (MacTable.tsx)"}
+{"id": "P07-215", "verdict": "proves", "inProduct": true}
 {"id": "P07-216", "verdict": "proves", "inProduct": true}
-{"id": "P07-217", "verdict": "does-not-prove", "inProduct": true, "missing": "kept blocks for bubbles and reports; 1,024 inline results"}
-{"id": "P07-218", "verdict": "partial", "inProduct": true, "missing": "sequence, state, class, ER, mind map, timeline, Git graph; without network"}
-{"id": "P07-219", "verdict": "partial", "inProduct": true, "missing": "unsupported; empty; over 20,000 characters; no error"}
+{"id": "P07-217", "verdict": "proves", "inProduct": true}
+{"id": "P07-218", "verdict": "proves", "inProduct": true}
+{"id": "P07-219", "verdict": "proves", "inProduct": true}
 {"id": "P07-220", "verdict": "proves", "inProduct": true}
-{"id": "P07-221", "verdict": "partial", "inProduct": true, "missing": "the frame of a code block; the kind in the caption, left and right (the kind is read only from the aria-label)"}
-{"id": "P07-222", "verdict": "partial", "inProduct": true, "missing": "double lines: the check computes \"heavy\" and leaves it out of the assertion (:498-500), and its source has a thick line, no double one"}
+{"id": "P07-221", "verdict": "proves", "inProduct": true}
+{"id": "P07-222", "verdict": "proves", "inProduct": true}
 {"id": "P07-223", "verdict": "proves", "inProduct": true}
-{"id": "P07-224", "verdict": "partial", "inProduct": true, "missing": "36 pt"}
+{"id": "P07-224", "verdict": "proves", "inProduct": true}
 {"id": "P07-225", "verdict": "proves", "inProduct": true}
 {"id": "P07-226", "verdict": "proves", "inProduct": true}
-{"id": "P07-227", "verdict": "partial", "inProduct": true, "missing": "the role: role=\"img\" (mermaid-diagram.tsx:316) is not read"}
-{"id": "P07-228", "verdict": "partial", "inProduct": true, "missing": "the other eight services; the Host's kind before the address"}
+{"id": "P07-227", "verdict": "proves", "inProduct": true}
+{"id": "P07-228", "verdict": "proves", "inProduct": true}
 {"id": "P07-229", "verdict": "proves", "inProduct": true}
-{"id": "P07-230", "verdict": "proves", "inProduct": false}
-{"id": "P07-231", "verdict": "proves", "inProduct": false}
-{"id": "P07-232", "verdict": "proves", "inProduct": false}
-{"id": "P07-233", "verdict": "proves", "inProduct": false}
-{"id": "P07-234", "verdict": "partial", "inProduct": false, "missing": "shell, write, db, slack, external"}
-{"id": "P07-235", "verdict": "partial", "inProduct": false, "missing": "the three messages"}
-{"id": "P07-236", "verdict": "proves", "inProduct": false}
-{"id": "P07-237", "verdict": "partial", "inProduct": false, "missing": "12,000, the default"}
+{"id": "P07-233", "verdict": "proves", "inProduct": true}
 {"id": "P08-001", "verdict": "proves", "inProduct": true}
 {"id": "P08-002", "verdict": "partial", "inProduct": true, "missing": "that the call the panel shows, clicked again, closes it"}
 {"id": "P08-003", "verdict": "wrong-layer", "inProduct": true, "missing": "that the Tool History window opens instead, with the same slice; without a card or a panel host"}
@@ -3587,6 +3579,7 @@
 {"id": "P20-221", "verdict": "partial", "inProduct": true, "missing": "`node` on PATH; the source in the diagnostics"}
 {"id": "P21-004", "verdict": "partial", "inProduct": true, "missing": "the dock surfaces (asserted at app-check.ts:25); the tray menu in the new language (trayMenu in windows/shell/src/tray.ts has no test; words.test.ts compares only the word table)"}
 {"id": "P21-008", "verdict": "proves", "inProduct": true}
+{"id": "P21-011", "verdict": "proves", "inProduct": true}
 {"id": "P21-013", "verdict": "proves", "inProduct": true}
 {"id": "P21-017", "verdict": "partial", "inProduct": true, "missing": "meeting notes open their meeting; a pairing or lock banner opens Remote access"}
 {"id": "P21-018", "verdict": "partial", "inProduct": true, "missing": "that a click in text opens the page (parts-check.ts:645 click sends shell.openLink, desktop.test.ts:193-204 it opens the window, hub-checks/window.ts:47 in the Hub). \"or Pickle\" is wrong about the Mac, see notes"}

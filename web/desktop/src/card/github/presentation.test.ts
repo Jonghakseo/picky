@@ -88,6 +88,9 @@ describe("the checklist", () => {
     expect(reviewerRows(pullRequest(), new Set(["lee-lead"]), { kind: "idle" })[0]!.status).toBe("hud.github.pr.reviews.requestedNow");
     const asked = new Set(["lee-lead", "kim"]);
     expect([...stillAsked(asked, pullRequest({ requestedReviewers: ["lee-lead", "kim"] }))]).toEqual(["lee-lead"]);
+    // A bot is in the list, though it does not count.
+    const bot = { login: "review-bot", verdict: "commented" as const, reviewedBeforeHead: false, isBot: true };
+    expect(reviewerRows(pullRequest({ reviewers: [bot], requestedReviewers: [] }), new Set(), { kind: "idle" }).map(({ login, status }) => [login, status])).toEqual([["review-bot", "hud.github.pr.review.commented"]]);
     // The request was withdrawn.
     expect([...stillAsked(new Set(["lee-lead"]), pullRequest({ requestedReviewers: ["park"] }))]).toEqual([]);
   });
@@ -99,6 +102,10 @@ describe("the checklist", () => {
     const loaded = checklistOf(pullRequest(), inputs({ detail: DETAIL }));
     expect(loaded.threads).toMatchObject({ more: 2, placeholders: 0, rows: [{ location: "src/checkout/cart/totals/discount.ts:42" }, { location: "src/cart.ts", isOutdated: true }, { words: "@lee-lead \u00b7 And the docs?" }] });
     expect(loaded.threads!.rows[1]!.url).toBeUndefined();
+    expect(loaded.threads!.rows.map(({ replies }) => replies)).toEqual(["hud.github.pr.threads.replies.other", undefined, undefined]);
+    const more = checklistOf(pullRequest(), inputs({ detail: { ...DETAIL, threads: [...DETAIL.threads, ...DETAIL.threads] } }));
+    expect(more.threads!.rows).toHaveLength(3);
+    expect([loaded.ci!.passed, loaded.ci!.jobs.length]).toEqual(["hud.github.pr.ci.passedRow", 3]);
     expect(loaded.ci!.jobs.map(({ name, url }) => [name, url !== undefined])).toEqual([["lint", true], ["e2e", true], ["deploy", false]]);
     const quiet = checklistOf(pullRequest({ threads: { unresolved: 0, total: 3 }, ci: { state: "none", total: 0, passed: 0, failing: 0, running: 0 } }), inputs());
     expect([quiet.threads, quiet.ci, quiet.opensAtFirst.size]).toEqual([undefined, undefined, 0]);
@@ -119,6 +126,8 @@ describe("the merge", () => {
     expect(at({ mergeStateStatus: "CLEAN", activity: pullRequest().activity })[1]).toMatchObject({ isPrimary: false });
     expect(at({ mergeStateStatus: "CLEAN", viewerCanWrite: false })).toEqual(["ready", { kind: "none" }]);
     expect(at({ mergeStateStatus: "BEHIND" })).toMatchObject(["behind", { kind: "updateBranch", isPrimary: true }]);
+    // parity: P23-226
+    expect([{ mergeStateStatus: "BEHIND" as const }, {}, { autoMerge: { enabledBy: "me" } }].map((more) => at({ ...more, viewerCanWrite: false })[1])).toEqual([{ kind: "none" }, { kind: "none" }, { kind: "none" }]);
     expect(at({ autoMerge: { enabledBy: "me" } })).toEqual(["on", { kind: "disableAutoMerge" }]);
     expect(at({ mergeStateStatus: "UNKNOWN" })).toEqual([undefined, { kind: "none" }]);
     expect(mergeMethods(pullRequest({ repository: { ...pullRequest().repository, mergeMethods: ["rebase"] } }))).toEqual({ selected: "rebase", allowed: ["rebase"] });

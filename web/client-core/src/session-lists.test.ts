@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AsyncTask } from "@src/domain/async-task-contract";
 import type { PickySessionMessage } from "@src/protocol";
 import type { InProcessPage } from "./bridge/in-process";
+import { SESSION_COMMAND_TIMEOUT_MS } from "./commands/context";
 import { memoryStores } from "./stores";
 import { FAST, fakeHost, listed, openSession, rowIds, run, settled, startCore, state, status } from "./testing/core-page";
 import { until, type FakeHost } from "./testing/fake-host";
@@ -43,12 +44,17 @@ describe("the first list", () => {
   it("does not hide the dock for ever when it never comes", async () => {
     const host = await fakeHost();
     host.answer = (command) => (command.type === "registerAppCapabilities" ? "handled" : undefined);
-    const page = startCore(host, { timing: { ...FAST, registrationIdleMs: 60_000, loadingMs: 200 } });
+    const page = startCore(host, { timing: { ...FAST, registrationIdleMs: 60_000 } });
     await until("the client registered", () => host.commandsOf("registerAppCapabilities").length === 1);
+    const registered = Date.now();
     expect(state(page, "connection").everLoaded).toBe(false);
-    await until("loading ended", () => state(page, "connection").everLoaded);
+    await new Promise((resolve) => setTimeout(resolve, 3_300));
+    expect(state(page, "connection").everLoaded).toBe(false);
+    while (!state(page, "connection").everLoaded && Date.now() - registered < 20_000) await new Promise((resolve) => setTimeout(resolve, 20));
+    const waited = Date.now() - registered;
+    expect([state(page, "connection").everLoaded, waited > 3_700 && waited < 6_000]).toEqual([true, true]);
     expect(state(page, "connection").sessions).toBe("pending");
-  });
+  }, 30_000);
 
   // parity: P22-010
   it("finds the layout of the last run in the dock before the Host sends one, and gives it back to a Host that lost it", async () => {
@@ -71,6 +77,22 @@ describe("the first list", () => {
     expect(host.commandsOf("seedDockLayout")[0]).toMatchObject({ layout, appendOrder: ["new"] });
     expect(order(second)).toEqual(["c", "g[a]", "b", "new"]);
   });
+});
+
+// parity: P22-019
+it("the dock can be changed only while a Host with a layout is connected", async () => {
+  const host = await fakeHost();
+  host.add({ id: "a" });
+  const page = startCore(host);
+  await listed(page);
+  const can = () => state(page, "dock").canEdit;
+  expect(can()).toBe(false);
+  host.broadcast({ type: "dockLayoutSnapshot", revision: 1, seeded: true, layout: { entries: [{ kind: "session", id: "a" }] } });
+  await until("it has a layout", can);
+  host.holdsHello = true;
+  host.dropClients();
+  await until("the connection is gone", () => status(page) !== "connected");
+  expect([can(), order(page)]).toEqual([false, ["a"]]);
 });
 
 describe("what the Host says", () => {
@@ -101,6 +123,20 @@ describe("what the Host says", () => {
   const task = (more: Partial<AsyncTask> = {}): AsyncTask => ({
     sessionId: "a", piSessionId: "p", runtimeInstanceId: "r", providerId: "v", providerInstanceId: "i", taskId: "t", rootTaskId: "t", kind: "bash", title: "Build", execution: "running", presence: "active",
     registration: "spawned", providerRevision: 1, controlGeneration: 1, createdAt: AT, updatedAt: AT, ...more,
+  });
+
+  // parity: P22-053
+  it("about the progress of a background task changes that task and nothing else of the card, and not the dock", async () => {
+    const host = await fakeHost();
+    host.add({ id: "a", status: "running", messages: [text("m", "one")], asyncTasks: [task()], completionTickets: [] });
+    const page = startCore(host);
+    await listed(page);
+    const view = openSession(page, "a");
+    const [{ messages, meta }, dockMessages] = [view(), messagesOf(page, "dock")];
+    for (const progress of ["10%", "20%", "30%"]) host.commit("a", [{ type: "asyncTaskDetailSet", detail: { tasks: [task({ progress })], tickets: [] } }]);
+    await until("the last one came", () => view().backgroundTasks?.items[0]?.progress === "30%");
+    // The same objects: nothing that draws them has a reason to draw again.
+    expect([view().messages === messages, view().meta === meta, messagesOf(page, "dock")]).toEqual([true, true, dockMessages]);
   });
 
   // parity: P23-182, P23-183
@@ -144,7 +180,7 @@ describe("what the Host says", () => {
   });
 
   // parity: P21-154, P22-159
-  it("no to a command of the dock, the inbox, GitHub or the repository goes to who asked, not to the Pickle or the main agent", async () => {
+  it("no to a command of the dock, the inbox, GitHub, the Vault or the repository goes to who asked, not to the Pickle or the main agent", async () => {
     const host = await fakeHost();
     host.add({ id: "a", cwd: host.supportDir });
     const page = startCore(host);
@@ -160,6 +196,7 @@ describe("what the Host says", () => {
     expect(await said(page.client.command("dock.renameGroup", { groupId: "g", name: "x" }))).toBe("no renameDockGroup");
     expect(await said(page.client.command("github.refresh", { sessionId: "a" }))).toBe("no githubTrackSessions");
     expect(await said(page.client.command("inbox.markOpened", { itemId: "i" }))).toMatch(/^no /);
+    expect(await said(page.client.command("vault.resolveNotice", { noticeId: "n", action: "useNow" }))).toBe("no resolveVaultNotice");
     expect(await said(page.client.command("repository.query", { cwd: host.supportDir, query: { kind: "summary" } }))).toBe("no queryRepository");
     // Nobody waits for this one any more.
     host.broadcast({ type: "error", code: "failed", message: "late", commandId: "a-question-that-was-given-up" });
@@ -168,14 +205,19 @@ describe("what the Host says", () => {
     expect(JSON.stringify([view(), state(page, "main"), state(page, "dock")])).toBe(before);
   });
 
-  // parity: P22-120
-  it("about the queue's delivery holds also when the queue itself was left out", async () => {
+  // parity: P22-120, P23-038
+  it("about the queue's delivery holds also when the queue itself was left out, and without a word it is one at a time", async () => {
     const host = await fakeHost();
     host.add({ id: "a", steeringMode: "all", followUpMode: "all" }, ["queuedSteers", "queuedFollowUps"]);
+    host.add({ id: "mixed", steeringMode: "all", followUpMode: "one-at-a-time" });
+    host.add({ id: "plain" });
     const page = startCore(host);
     await listed(page);
     const view = openSession(page, "a");
     expect(view()).toMatchObject({ queue: null, steeringMode: "all", followUpMode: "all" });
+    // Each queue has its own.
+    expect(openSession(page, "mixed")()).toMatchObject({ steeringMode: "all", followUpMode: "one-at-a-time" });
+    expect(openSession(page, "plain")()).toMatchObject({ steeringMode: "one-at-a-time", followUpMode: "one-at-a-time" });
   });
 
   // parity: P22-054
@@ -190,8 +232,8 @@ describe("what the Host says", () => {
 });
 
 describe("the dock while a Pickle works", () => {
-  // parity: P21-105, P22-053, P22-056
-  it("is not drawn for its words, tools and background progress, and its time moves in steps of 20 s", async () => {
+  // parity: P21-105, P22-056
+  it("is not drawn for its words and tools, and its time moves in steps of 20 s", async () => {
     const host = await fakeHost();
     host.add({ id: "a", status: "running", updatedAt: AT, messages: [text("m", "")] });
     const page = startCore(host);
@@ -266,6 +308,9 @@ describe("the dock while a Pickle works", () => {
 
 describe("a Pickle that is made while the connection breaks", () => {
   const ID = "session-00000000-0000-4000-8000-000000000001";
+  // parity: P21-112
+  it("waits a minute for the Host's answer", () => expect(SESSION_COMMAND_TIMEOUT_MS).toBe(60_000));
+
   // parity: P21-112
   it("counts as made when it is in the list, and as unknown when it is not", async () => {
     const host = await fakeHost();
@@ -394,8 +439,8 @@ describe("an archive", () => {
   });
 });
 
-// parity: P22-147, P22-146
-it("arms nothing after a restart, and names only the Pickle that is armed now", async () => {
+// parity: P22-147
+it("arms nothing after a restart, and only one Pickle at a time", async () => {
   const host = await fakeHost();
   host.add({ id: "a", title: "Old name" });
   host.add({ id: "b", title: "" });

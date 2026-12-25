@@ -4,6 +4,7 @@ import type { CommandName, CommandOutcome, DraftState, PresenceLine } from "../.
 import { RecordedSource } from "../page/source";
 import { conversation, dockRow, sessionView } from "../testing/recordings";
 import { cardActions, pageCommand, roomError, type CardHost } from "./actions";
+import { messageMenu } from "./BubbleMenu";
 import { cardFiles } from "./files";
 import { sendDesk } from "./send-desk";
 import { roomViewModel, type CardInput } from "./view-model";
@@ -73,6 +74,12 @@ describe("the room's commands", () => {
     expect(roomError({ code: "notConnected", message: "m", uncertain: false }).code).toBe("macOffline");
     expect(roomError({ code: "runtimeRestarting", message: "m", uncertain: false })).toEqual({ code: "rejected", message: "m", reason: "runtimeRestarting" });
   });
+});
+
+// parity: P21-212
+it("a message without words has no menu, so there is nothing to copy", () => {
+  const menu = (text: string) => messageMenu({ id: "m", kind: "agent_text", createdAt: "2026-12-20T01:00:00Z", text }, "", {} as never);
+  expect([menu(" \n "), menu("Hi").length > 0]).toEqual([[], true]);
 });
 
 describe("a draft", () => {

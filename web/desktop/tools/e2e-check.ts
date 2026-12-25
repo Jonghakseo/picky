@@ -80,7 +80,7 @@ try {
       }
     }],
     ["a row dragged above another stays there once the Host answered, for every page", async (page) => {
-      // parity: P04-087, P05-129
+      // parity: P04-087, P05-129, P22-013
       await openPage(page);
       await page.move(await page.centre(".dock-utilities"));
       await page.until("the dock is open", "document.querySelector('.dock.is-expanded')");

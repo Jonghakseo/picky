@@ -14,7 +14,7 @@ describe("compaction availability", () => {
     }
   });
 
-  // parity: P21-156, P22-057
+  // parity: P21-156
   it("reports a running Pickle whose summary says compacting as already compacting", () => {
     expect(compactionState("running", "Compacting context")).toBe("compacting");
     expect(compactionState("completed", "compacting")).toBe("available");

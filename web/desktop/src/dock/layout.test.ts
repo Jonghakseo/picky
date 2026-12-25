@@ -31,7 +31,7 @@ describe("projection", () => {
     expect([scrollTargetId(projection, "a"), scrollTargetId(projection, "b"), scrollTargetId(projection, "z")]).toEqual(["group:closed", "session:b", undefined]);
   });
 
-  // parity: P05-138
+  // parity: P05-138, P22-008
   it("folds per display over the Host's default", () => {
     const folded = withCollapse([group("a", [], true), group("b", [])], { a: false });
     expect(folded.entries.map((entry) => entry.kind === "group" && entry.group.isCollapsed)).toEqual([false, false]);

@@ -250,7 +250,7 @@ try {
       await page.until("the form is locked", "document.querySelector('.q-bubble.is-answered .q-opt.is-locked.is-selected')");
     }],
     ["the working line names the step, never the command", async (page) => {
-      // parity: P01-109, P01-110, P01-112, P01-115, P01-116, P01-117, P01-119, P01-121, P03-093
+      // parity: P21-106, P01-109, P01-110, P01-112, P01-115, P01-116, P01-117, P01-119, P01-121, P03-093
       await open(page, "working");
       const line = (): Promise<string[]> => text(page, ".presence-text");
       const show = (next: object | null, more: object = {}): Promise<void> => change(page, { presence: { writing: false, preparingTool: false, retry: null, line: next }, ...more });
@@ -280,7 +280,7 @@ try {
       await page.until("without a line there is none, although it runs", "(document.querySelector('.presence')?.getClientRects().length ?? 0) === 0");
     }],
     ["queued, held and scheduled messages wait under the conversation with their actions", async (page) => {
-      // parity: P01-171, P01-172, P01-173, P01-174, P01-175, P02-206, P02-209, P02-210, P03-076, P03-141, P03-165
+      // parity: P01-171, P01-172, P01-173, P01-174, P01-175, P02-206, P02-209, P02-210, P03-076, P03-141, P03-165, P23-037
       await open(page, "working");
       await accept(page);
       const at = "2026-12-20T04:00:00Z";
@@ -578,7 +578,7 @@ try {
       await page.until("missing", "document.querySelector('.hud-card-missing')");
     }],
     ["compacting covers the conversation, and only that", async (page) => {
-      // parity: P01-102, P01-103, P03-078
+      // parity: P01-102, P01-103, P03-078, P21-156
       await open(page, "working");
       await change(page, { meta: { lastSummary: "Compacting conversation" } });
       await page.until("the cover", "document.querySelector('.hud-card-compacting')");

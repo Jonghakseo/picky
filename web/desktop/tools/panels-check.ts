@@ -55,7 +55,7 @@ const box = async (page: Page, selector: string): Promise<Rect> => {
 try {
   await runChecks("panels", [
     ["a finished turn lists its calls, twelve at first, and one of them opens beside the card", async (page) => {
-      // parity: P01-132, P01-133, P01-134, P01-135, P01-137, P08-001, P07-171
+      // parity: P21-210, P01-132, P01-133, P01-134, P01-135, P01-137, P08-001, P07-171
       await open(page);
       await unfold(page);
       same(await texts(page, ".activity-title"), ["Completed in 10m \u00b7 14 tool calls"]);
@@ -79,7 +79,7 @@ try {
       await page.until("it closed", "document.querySelector('.hud-side-panel') === null && document.querySelector('.ac-row[aria-current]') === null");
     }],
     ["the working line opens what the request ran, a call goes on top of it, and Back returns", async (page) => {
-      // parity: P08-007
+      // parity: P08-007, P21-210
       await open(page, { "shell.openWindow": NO_SHELL });
       await press(page, ".presence");
       await page.until("the work process", "document.querySelector('.hud-side-panel .pn-work-list')?.innerText.includes('빌드부터 해 볼게요')");
@@ -475,7 +475,7 @@ try {
       same(await sent(page, "session.queue.sendNow"), [{ sessionId: "one", itemId: "h1" }]);
     }],
     ["a folder that is gone can be made again or replaced, and an expired cache offers to compact", async (page) => {
-      // parity: P03-174, P03-175, P03-176, P03-178, P02-119, P23-028
+      // parity: P03-174, P03-175, P03-176, P03-178, P02-119, P23-028, P23-029
       await open(page, { "session.send": "() => ({ ok: false, error: { code: 'workingDirectoryMissing', message: 'gone', uncertain: false } })", "folders.exist": "() => ({ ok: true, value: { exist: { '/Users/me/other': true, '/Users/me/lost': false } } })", "session.recoverFolder": `({ cwd }) => (cwd ? { ok: true, value: null } : ${REFUSED})` });
       await page.evaluate("(() => { const { source } = __picky; let state; source.subscribe('dock', (next) => { state = next; })(); source.set('dock', { ...state, folders: { pinned: ['/Users/me/other'], recent: ['/Users/me/lost'], frequent: [] } }); })()");
       await page.click(".composer-editor");

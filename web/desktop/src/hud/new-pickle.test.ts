@@ -22,9 +22,10 @@ it("suggests an accent the fewest groups use, never gray", () => {
   expect([0, 0.5, 0.999].map((random) => newGroupColor([6, 6], random))).toEqual([0, 3, 5]);
 });
 
-// parity: P04-071
+// parity: P04-071, P22-003, P22-005
 it("lists the seven colors gray first, and draws an unknown one as teal", () => {
   expect(GROUP_COLOR_ORDER.map(groupAccent)).toEqual(["gray", "amber", "teal", "blue", "purple", "pink", "red"].map((name) => `var(--ds-group-${name})`));
+  expect([0, 1, 2, 3, 4, 5, 6].map(groupAccent)).toEqual(["teal", "amber", "blue", "pink", "purple", "red", "gray"].map((name) => `var(--ds-group-${name})`));
   expect(groupAccent(42)).toBe("var(--ds-group-teal)");
 });
 
@@ -40,7 +41,7 @@ it("tells the time in whole units of the page's language", () => {
   expect([ago(90, "ko"), ago(7_300, "en"), ago(86_400 * 15, "ko"), ago(86_400 * 230, "en")]).toEqual(["1분 전", "2 hours ago", "2주 전", "7 months ago"]);
 });
 
-// parity: P05-093, P05-105, P05-107, P05-138, P05-176, P20-069, P20-074, P20-076, P20-077, P20-078
+// parity: P22-008, P05-093, P05-105, P05-107, P05-138, P05-176, P20-069, P20-074, P20-076, P20-077, P20-078
 it("remembers each display's own choices, and survives what it cannot read", () => {
   const kept = new Map<string, string>();
   const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };

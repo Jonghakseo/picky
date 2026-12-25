@@ -94,7 +94,7 @@ try {
       same([await order(page), await toast(page)], [before, []]);
     }],
     ["a follow-up sent during a reply waits in the list above the composer, not in the conversation, and is there once", async (page) => {
-      // parity: P22-104, P22-105, P23-038
+      // parity: P22-104, P22-105
       await open(page, items(user("Go")), { recording: "working", table: HELD_SEND });
       await compose(page, "Then deploy");
       await enter(page, ALT);
@@ -256,7 +256,7 @@ try {
       const summary = { kind: "summary", repositoryName: "shop", branchName: "main", hasUncommittedChanges: false, insertions: 0, deletions: 0, aheadCount: 0, behindCount: 0, remoteWebURL: "https://github.com/acme/shop" };
       const found = { kind: "pullRequest", pullRequest: { number: 7, title: "Found", url: "https://github.com/acme/shop/pull/7", state: "open" } };
       await dock(page);
-      await page.evaluate(`(() => { globalThis.__pull = ${JSON.stringify(found)}; __picky.source.answer = (name, args) => (name !== "repository.query" ? { ok: true, value: null } : globalThis.__lost ? { ok: false, error: { code: "noAnswer", message: "", uncertain: true } } : { ok: true, value: { document: args.query.kind === "summary" ? { ...${JSON.stringify(summary)} } : globalThis.__pull, fingerprint: "f" } }); })()`);
+      await page.evaluate(`(() => { globalThis.__pull = ${JSON.stringify(found)}; __picky.source.answer = (name, args) => (name !== "repository.query" ? { ok: true, value: null } : globalThis.__lost && args.query.kind === "pullRequest" ? { ok: false, error: { code: "noAnswer", message: "", uncertain: true } } : { ok: true, value: { document: args.query.kind === "summary" ? { ...${JSON.stringify(summary)} } : globalThis.__pull, fingerprint: "f" } }); })()`);
       await setTopic(page, "dock", "(state) => ({ ...state, rows: { ...state.rows, one: { ...state.rows.one, cwd: '/Users/me/shop' } } })");
       // The connection comes: now the folders can be asked about.
       await setTopic(page, "connection", "(state) => ({ ...state, status: 'connecting' })");
@@ -274,14 +274,19 @@ try {
         await page.evaluate(`(() => { const now = Date.now.bind(Date); Date.now = () => now() + ${minutes * 60_000}; })()`);
         await setTopic(page, "session/one", `(state) => ({ ...state, session: { ...state.session, meta: { ...state.session.meta, updatedAt: new Date(Date.now()).toISOString() } } })`);
       };
+      // Not before 300 seconds are over.
+      await move(4.8);
+      await pause(1_000);
+      same(await page.evaluate(asked), before);
       await page.evaluate("globalThis.__lost = true");
-      await move(6);
+      await move(0.3);
+      await page.until("asked again", `${asked} === ${before + 1}`);
       await pause(200);
       ok((await text(page, ".cx-line"))[0]!.includes("#7"), "no answer leaves it as it was");
       await page.evaluate("globalThis.__lost = false; globalThis.__pull = { kind: 'pullRequest' };");
       await move(1);
       await page.until("none is left", "!document.querySelector('.cx-line').innerText.includes('#7')");
-      same(await page.evaluate(asked), before + 1);
+      same(await page.evaluate(asked), before + 2);
     }],
     ["an action whose connection was lost ends without a word, and Edit opens the style itself", async (page) => {
       // parity: P22-182, P23-225
@@ -380,7 +385,7 @@ try {
       ok(await page.evaluate("document.querySelector('.dock') !== null"), "the dock goes on");
     }],
     ["group colors are the Mac's in light and dark, in its order, on swatches of ten points", async (page) => {
-      // parity: P22-003, P22-004, P22-005, P22-006, P22-008
+      // parity: P22-003, P22-004, P22-005, P22-006
       const COLORS = { light: ["#71717a", "#d97706", "#059669", "#2563eb", "#7c3aed", "#db2777", "#dc2626"], dark: ["#8c8c92", "#f1a10d", "#34d399", "#70b8ff", "#a78bfa", "#ec4899", "#ff6369"] };
       const hex = (color: string): string => `#${color.match(/\d+/g)!.slice(0, 3).map((part) => Number(part).toString(16).padStart(2, "0")).join("")}`;
       for (const theme of ["light", "dark"] as const) {
@@ -451,7 +456,10 @@ try {
       await page.click(row("two"), { button: "right" });
       await page.until("the menu", has(".hud-menu"));
       await page.evaluate("[...document.querySelectorAll('.hud-menu-item')].find((item) => item.textContent === 'Archive').click()");
-      await page.until("why not", "document.querySelector('.hud-dialog')?.innerText.length > 20");
+      await page.until("why not", "document.querySelector('.hud-dialog')?.innerText.includes('Picky could not finish the request. Try again in a moment.')");
+      // The Host's own words are there to copy.
+      await page.evaluate("[...document.querySelectorAll('.hud-dialog button')].find((node) => node.innerText === 'Copy Error Details').click()");
+      await page.until("copied", "__picky.source.sent.some(({ name, args }) => name === 'shell.writeClipboard' && args.text === 'The process does not end.')");
       ok(await page.evaluate(`document.querySelector('${row("two")}') !== null`), "it is still in the dock");
     }],
     ["a Pickle that arrives finished does not flash", async (page) => {

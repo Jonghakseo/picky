@@ -420,7 +420,7 @@ describe("Pickles that change", () => {
     return world;
   }
 
-  // parity: P13-024
+  // parity: P13-024, P22-062
   it('release the cursor only when they end ("projectionSnapshotToRunningDoesNotReleaseCursor")', async () => {
     const world = await waiting();
     for (const status of ["running", "waiting_for_input", "blocked"] as const) world.runtime.sessionChanged(session(status));

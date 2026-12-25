@@ -32,7 +32,7 @@ describe("the links of a Pickle", () => {
 
 describe("messages that wait", () => {
   const timed = (id: string, dueAt: string) => ({ id, text: id, dueAt }) as never;
-  // parity: P03-158, P03-160, P03-161, P03-167, P22-119, P23-037, P23-040
+  // parity: P03-158, P03-160, P03-161, P03-167, P22-119, P23-040
   it("are held ones, then follow-ups, then what is due, by the minute", () => {
     const groups = scheduledGroups(
       { heldInputs: [{ id: "h", text: "h", attachedImagesCount: 1 } as never], queuedFollowUps: [{ id: "f", text: "f" } as never, { text: "no id" } as never], scheduledMessages: [timed("late", "2026-12-20T05:00:00Z"), timed("b", "2026-12-20T03:20:40Z")] },

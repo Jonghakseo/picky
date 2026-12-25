@@ -250,6 +250,20 @@ describe("index-based moves (the Swift primitives)", () => {
 describe("id-anchored moves", () => {
   const start = layout(s("a"), s("b"), g("G", ["x", "y", "z"]), s("c"));
 
+  // parity: P22-016
+  it("mean the same place after another client changed the dock in between", () => {
+    const placed = (from: DockLayout, placement: DockPlacement) => shape(moveSessionAnchored(from, "c", { kind: "topLevel", placement }));
+    const changed = layout(s("new"), s("b"), s("other"), s("a"), s("c"));
+    expect([placed(changed, { kind: "before", anchorId: "a" }), placed(changed, { kind: "after", anchorId: "b" }), placed(changed, { kind: "end" })]).toEqual([["new", "b", "other", "c", "a"], ["new", "b", "c", "other", "a"], ["new", "b", "other", "a", "c"]]);
+  });
+
+  // parity: P22-025
+  it("land beside the Pickle the user saw, whatever archived one stands between", () => {
+    const withArchived = layout(g("G", ["a", "archived", "b"]), s("c"));
+    const into = (placement: DockPlacement) => shape(moveSessionAnchored(withArchived, "c", { kind: "group", groupId: "G", placement }));
+    expect([into({ kind: "before", anchorId: "b" }), into({ kind: "after", anchorId: "a" })]).toEqual([["G[a,archived,c,b]"], ["G[a,c,archived,b]"]]);
+  });
+
   it("places a session before or after a top-level sibling, by session id or group id", () => {
     const top = (placement: { kind: "before" | "after"; anchorId: string }) => shape(moveSessionAnchored(start, "c", { kind: "topLevel", placement }));
     expect(top({ kind: "before", anchorId: "a" })).toEqual(["c", "a", "b", "G[x,y,z]"]);

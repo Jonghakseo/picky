@@ -594,7 +594,7 @@ describe("the CLI's group commands", () => {
   it("cannot change a dock the app has not handed over yet", async () => {
     report("a");
 
-    await refused(service.manageGroups({ groupAction: "create", name: "X", sessionIds: ["a"] }, noArchive), "The Pickle dock cannot be changed right now");
+    await refused(service.manageGroups({ groupAction: "create", name: "X", sessionIds: ["a"] }, noArchive), "The Pickle dock cannot be changed right now. Try again in a moment.");
     expect(store.snapshot().seeded).toBe(false);
   });
 });

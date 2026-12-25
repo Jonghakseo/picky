@@ -98,11 +98,11 @@ it("a list of commands whose question was lost is asked for again, and a slow an
 // parity: P22-152
 it("asks the Host nothing about a folder that is not a whole path", async () => {
   const { host, page } = await pickles();
-  for (const cwd of ["shop", "./shop", "~/shop"]) expect(await page.client.command("repository.query", { cwd, query: { kind: "summary" } })).toMatchObject({ ok: false, error: { code: "invalid" } });
+  for (const cwd of ["shop", "./shop", "~/shop"]) for (const kind of ["summary", "pullRequest"]) expect(await page.client.command("repository.query", { cwd, query: { kind } })).toMatchObject({ ok: false, error: { code: "invalid" } });
   expect(host.commandsOf("queryRepository")).toEqual([]);
 });
 
-// parity: P23-021, P23-022
+// parity: P23-022
 it("carries each of the seven states, and a context whose use nobody knows", async () => {
   const states = ["queued", "running", "waiting_for_input", "blocked", "completed", "failed", "cancelled"] as const;
   const { page } = await pickles({}, ...states.map((status) => ({ id: status, status })), { id: "used", contextUsage: { tokens: 84_000, contextWindow: 200_000, percent: 42 } }, { id: "unknown", contextUsage: { tokens: null, contextWindow: 200_000, percent: null } });

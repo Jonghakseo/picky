@@ -96,6 +96,7 @@ describe("the sending bubble hands over to the conversation", () => {
     expect(settlePendingSends(held, bothJournaled, 1_500)).toEqual([]);
   });
 
+  // parity: P21-134
   it("lets a queued send go a few seconds after its row left the queue without a message (removed from the queue)", () => {
     const sent = pendingSend("p1", "계속", [], { messages: [], queued: [] });
     const queuedNow: PendingTarget = { messages: [], queued: [queued("q-a", "계속")] };

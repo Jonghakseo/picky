@@ -6,6 +6,7 @@ import type { CommandArgs, CommandName } from "../page/protocol";
 import { memoryStores } from "../stores";
 import { FAST, fakeHost, listed, openSession, run, settled, startCore, state } from "../testing/core-page";
 import { until, type FakeHost, type SentCommand } from "../testing/fake-host";
+import { QUERY_TIMEOUT_MS } from "./repository";
 
 const AT = "2026-12-01T00:00:00.000Z";
 const ID = "a";
@@ -416,6 +417,10 @@ describe("rewinding", () => {
     await run(page, "session.rewindUndo", { sessionId: ID });
     expect(view().rewindUndo).toBeUndefined();
     expect(draftText(page)).toBe("half a thought");
+    // The Host's own commit has the messages, which show again in their old place.
+    host.commit(ID, [message("m2"), message("m3", "agent_text")].map((back): PickySessionProjectionMutation => ({ type: "messageAppend", message: back })));
+    await until("they are back", () => view().messages!.items.length === 3);
+    expect(view().messages!.items.map(({ id }) => id)).toEqual(["m1", "m2", "m3"]);
   });
 
   // parity: P22-102
@@ -522,6 +527,9 @@ describe("repository questions", () => {
     expect(host.commandsOf("queryRepository")).toHaveLength(4);
     void before;
   });
+
+  // parity: P22-151
+  it("waits a minute for a small answer", () => expect(QUERY_TIMEOUT_MS).toBe(60_000));
 
   it("goes on for the others when one stops waiting, and stops the Host after the last", async () => {
     const { host, page } = await pickleOn({});

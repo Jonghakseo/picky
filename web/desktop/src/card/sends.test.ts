@@ -78,7 +78,7 @@ describe("a refused send whose card is gone", () => {
     expect(desk.refusal.value).toEqual({ isFolderMissing: false, text: "hud.composer.sendError.unavailable" });
   });
 
-  // parity: P22-107, P22-108
+  // parity: P22-107, P22-108, P21-136
   it("goes to the card that is open now, which offers to choose another folder when that was the reason", async () => {
     const { answers, card, send, desk, held } = pickle();
     const actions = card();
@@ -105,7 +105,7 @@ describe("a follow-up sent while the Pickle works", () => {
     expect([waitsForReply("followUp", "waiting_for_input", false), waitsForReply("steer", "running", true)]).toEqual([false, false]);
   });
 
-  // parity: P22-105, P22-104
+  // parity: P22-105, P22-104, P21-134
   it("is in that list at once, and only once when the daemon lists it too", async () => {
     const { answers, card, send, desk } = pickle();
     const rows = (queuedFollowUps: PickyQueueItem[] = []) => scheduledGroups({ queuedFollowUps }, [], Date.parse(AT), "en", desk.waiting.value).flatMap((group) => group.rows);

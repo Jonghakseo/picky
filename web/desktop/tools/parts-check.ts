@@ -143,7 +143,7 @@ try {
       ok((await text(page, ".screen-context-details"))[0]!.includes("Safari"), "what was on the screen");
     }],
     ["unfinished work sums up its agents, its troubles and its results", async (page) => {
-      // parity: P02-087, P02-089, P02-090, P02-092, P02-094, P02-096, P03-184
+      // parity: P02-087, P02-089, P02-090, P02-092, P02-094, P02-096, P03-184, P23-184
       await open(page, {}, { recording: "working" });
       const at = new Date(Date.now() - 3_725_000).toISOString();
       const task = (taskId: string, more: object = {}): object => ({ sessionId: "one", piSessionId: "p", runtimeInstanceId: "r", providerId: "pi.async-tasks", providerInstanceId: "i", taskId, rootTaskId: "root", kind: "subagent", title: taskId, execution: "running", presence: "active", registration: "spawned", providerRevision: 1, controlGeneration: 1, createdAt: at, updatedAt: at, details: { startedAt: at }, ...more });

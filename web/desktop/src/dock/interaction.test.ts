@@ -80,7 +80,7 @@ describe("the open card", () => {
   });
 });
 
-// parity: P04-057, P05-061
+// parity: P04-057, P05-061, P22-057
 it("offers compacting once a turn ended and stopping until then", () => {
   const statuses = ["queued", "running", "waiting_for_input", "blocked", "completed", "failed", "cancelled"] as const;
   expect(statuses.filter(canCompact)).toEqual(["blocked", "completed", "failed", "cancelled"]);

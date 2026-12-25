@@ -115,6 +115,17 @@ export function newSideLoading(state: ReviewState, path: string): ReviewState {
 }
 
 /**
+ * A diff was applied, a new one or the same again: the previews that are open need its text, which went with the diff before. What
+ * could not be read is asked for again, as the preview promises. The page reads the files in `toRead`.
+ */
+export function previewsLoading(state: ReviewState): { state: ReviewState; toRead: string[] } {
+  const newSides = new Map([...state.newSides].filter(([, side]) => side.state !== "unavailable"));
+  const known: ReviewState = newSides.size === state.newSides.size ? state : { ...state, newSides };
+  const toRead = (state.diff?.files ?? []).filter((file) => state.previewPaths.has(file.path) && canPreview(file) && needsNewSide(known, file.path)).map((file) => file.path);
+  return { state: toRead.reduce(newSideLoading, known), toRead };
+}
+
+/**
  * The page read a file's new side. Text that is cut, unreadable, or no longer what the diff was made from reveals nothing;
  * `isStale` asks the page to mark the refresh button, because the file changed since.
  */
@@ -123,7 +134,7 @@ export function receiveNewSide(state: ReviewState, path: string, content: FileCo
   if (!file || !state.diff) return { state, isStale: false };
   const usable = content.state === "text" && !content.isTruncated && matchesNewSide(file, content.lines);
   const side: NewSide = usable ? { state: "text", lines: content.lines } : { state: "unavailable" };
-  return { state: { ...state, newSides: new Map(state.newSides).set(path, side) }, isStale: !usable && content.state === "text" && scopeRevision(state.diff.scope) === "workingTree" };
+  return { state: { ...state, newSides: new Map(state.newSides).set(path, side) }, isStale: !usable && content.state === "text" && !content.isTruncated && scopeRevision(state.diff.scope) === "workingTree" };
 }
 
 /** Joins hidden lines to their hunks. Works once the new side is known; `first` names the gap. */

@@ -99,6 +99,8 @@ describe("hidden lines and previews", () => {
     expect(isStale).toBe(true);
     expect(review.snapshotOf(state).gaps.get(0)).toBeUndefined();
     expect(review.receiveNewSide(opened, "src/app.ts", { state: "unreadable" }).isStale).toBe(false);
+    // One that is too long to be read whole says nothing about a change, or every refresh with its preview open would mark the button.
+    expect(review.receiveNewSide(opened, "src/app.ts", { ...content, isTruncated: true })).toMatchObject({ isStale: false, state: { newSides: new Map([["src/app.ts", { state: "unavailable" }]]) } });
     // A commit's files cannot change, so there is nothing to refresh.
     const commit = review.receiveDiff(review.INITIAL_STATE, diffOf([app()], { kind: "commit", hash: "c" }));
     expect(review.receiveNewSide(commit, "src/app.ts", { ...content, lines: [] }).isStale).toBe(false);

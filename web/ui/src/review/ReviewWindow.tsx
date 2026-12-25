@@ -238,13 +238,10 @@ export function ReviewWindow(props: ReviewWindowProps): JSX.Element {
     update((known) => review.newSideLoading(known, target));
     actions.readNewSide(target);
   };
-  // Another diff leaves nothing of what was read for the one before: a preview that is open is read again.
-  useEffect(() => {
-    for (const file of files) if (state.previewPaths.has(file.path) && review.canPreview(file)) readNewSide(file.path);
-  }, [state.diff]);
   /** A gap that was clicked before its file was read: it opens when the text arrives. */
   const pendingReveal = useRef<{ path: string; first: number; direction: "up" | "down" | "all" } | undefined>(undefined);
-  useEffect(() => {
+  // Before anybody can act on what was drawn: `update` writes the whole state, and after a pick it would bring the old one back.
+  useLayoutEffect(() => {
     const wanted = pendingReveal.current;
     const side = wanted && state.newSides.get(wanted.path)?.state;
     if (!wanted || side === "loading") return;

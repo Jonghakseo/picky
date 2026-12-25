@@ -115,6 +115,12 @@ try {
       await page.until("the file that cannot be read", "document.querySelector('.rv-file-pane .rv-state strong')");
       same([await words(page, ".rv-file-pane .rv-state strong"), await words(page, ".rv-open-file .rv-path")], ["Couldn't read this file", "a.ts"]);
       same(await page.evaluate("[...document.querySelectorAll('.rv-tree-row')].map((node) => node.getAttribute('aria-label')).sort()"), ["a.ts", "b.ts", "guide.md"]);
+      // Without a change there is nothing the window knows by itself.
+      await start(page, { before: "repository.answers.files = { error: { code: 'gitFailed' } }; repository.answers.diff = { oldSideCommit: 'old', files: [] }" });
+      await page.until("nothing changed", "document.querySelector('.rv-main .rv-state strong')?.innerText === 'No uncommitted changes'");
+      await page.click('.rv-toolbar [title="Files"]');
+      await page.until("an empty list and no error", "document.querySelector('.rv-tree-empty')?.innerText === 'No files to show'");
+      same(await page.evaluate("document.querySelectorAll('.rv-tree-row').length"), 0);
     }],
     ["the sheet says when the review starts by what the Pickle does at that moment, and sends one follow-up", async (page) => {
       // parity: P06-005
@@ -264,6 +270,11 @@ try {
     }],
     ["the next window starts both viewers at the top, without the find and the previews, with the marks and the pick of the last", async (page) => {
       // parity: P07-011, P07-012
+      // What each window asks its worker to color, by the first line.
+      const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: "globalThis.__colored = []; globalThis.Worker = class extends Worker { postMessage(message) { __colored.push(message.lines[0]); super.postMessage(message); } };",
+      }) as { identifier: string };
+      const isColored = "document.querySelector('.rv-fileLine .rv-keyword') && __colored.includes('const b1 = 1;')";
       await start(page);
       await page.until("the changes", DRAWN);
       await page.click('[data-row="0"] .rv-timeline-text', { modifiers: 0 });
@@ -283,6 +294,7 @@ try {
       await page.until("find", "document.querySelector('.rv-find')");
       await page.evaluate(`__document.review.actions.selectScope(${JSON.stringify(scope)}, false)`);
       await page.until("its file", "__document.review.state.peek().review.openFile?.content");
+      await page.until("its colors", isColored);
       await page.evaluate("document.querySelector('.rv-scroller').scrollTop = 900");
       await page.evaluate("window.dispatchEvent(new Event('pagehide'))");
       const left = await page.evaluate("({ kept: __document.source.sent.filter(({ name }) => name === 'review.keep').at(-1).args.view, saved: (({ comments, overallNote }) => ({ comments, overallNote }))(__document.source.sent.filter(({ name }) => name === 'review.save').at(-1).args) })");
@@ -295,11 +307,13 @@ try {
       await page.click('.rv-toolbar [title="Files"]');
       await page.until("the file is there again", "document.querySelector('.rv-fileLine')");
       await settle(page);
+      await page.until("its colors, which this window had to ask for as well", isColored);
       same([await words(page, ".rv-open-file .rv-path"), await page.evaluate("document.querySelector('.rv-scroller').scrollTop")], ["b.ts", 0]);
       // The pick itself is what a window has before the first answer.
       await start(page, { before: `repository.left = ${JSON.stringify(left)}; repository.answers.probe = { ok: false, error: { code: 'noAnswer', message: '', uncertain: true } }` });
       await page.until("it is asked for", "document.querySelector('.rv-main .rv-state')");
       same(await page.evaluate("__document.review.state.peek().review.scope"), scope);
+      await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
     }],
     ["a preview that is open shows the new text after a refresh, and is read once for each diff", async (page) => {
       // parity: P07-080, P06-070
@@ -331,6 +345,77 @@ try {
       await page.until("a commit with it, still as a preview", `${heading} === 'Another guide'`);
       same(await page.evaluate("[repository.asked.filter(({ kind, path }) => kind === 'file' && path === 'guide.md').at(-1).revision, document.querySelectorAll('.rv-spinner').length]"), [{ kind: "commit", hash: "c3" }, 0]);
       same(await page.evaluate("__document.errors"), []);
+    }],
+    ["a commit picked in the very moment something was drawn stays picked", async (page) => {
+      // Clicks the commit c1 in the same turn in which `sign` first appears, before the browser painted it.
+      const pickAt = (sign: string): Promise<void> => page.evaluate(`new Promise((done) => {
+        const look = () => { if (!(${sign})) return; observer.disconnect(); document.querySelector('[data-row="3"] .rv-timeline-text').click(); done(true); };
+        const observer = new MutationObserver(look);
+        observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+      })`);
+      const staysPicked = async (what: string): Promise<void> => {
+        await page.until(`${what}: the commit's own diff`, "document.querySelectorAll('.rv-file-name').length === 1 && document.querySelector('.rv-file-name[aria-label=\"b.ts\"]')");
+        await settle(page);
+        same(await page.evaluate(`[${picked}, __document.review.state.peek().review.scope]`), [[3], { kind: "commit", hash: "c1" }], what);
+      };
+      const open = async (): Promise<void> => {
+        await start(page);
+        await page.until("the changes", DRAWN);
+        await page.evaluate("document.querySelector('.rv-tree-row[aria-label=\"guide.md\"] .rv-tree-name').click()");
+        await page.until("the switch", "document.querySelector('.rv-preview-switch')");
+      };
+      // Another diff under an open preview, whose text has to be read.
+      await open();
+      await page.evaluate("document.querySelector('.rv-preview-switch [aria-label=\"Preview\"]').click()");
+      await page.until("the preview", "document.querySelector('.rv-row.rv-preview h1')");
+      await page.evaluate("repository.files['guide.md'].splice(0, 1, '# Another guide')");
+      const first = pickAt("document.querySelector('.rv-row.rv-preview') && !document.querySelector('.rv-row.rv-preview h1')");
+      await page.click(".rv-refresh");
+      await first;
+      await staysPicked("a new diff");
+      // Hidden lines whose file was just read: they open by themselves once it is there.
+      await open();
+      await page.evaluate("document.querySelector('.rv-tree-row[aria-label=\"a.ts\"] .rv-tree-name').click()");
+      await page.until("its hidden lines", "[...document.querySelectorAll('.rv-hidden')].some((node) => node.innerText === 'More lines below')");
+      const second = pickAt("[...document.querySelectorAll('.rv-hidden')].some((node) => node.innerText === '97 hidden lines')");
+      await page.evaluate("[...document.querySelectorAll('.rv-section')].find((node) => node.querySelector('[aria-label=\"a.ts\"]')).querySelector('.rv-expand').click()");
+      await second;
+      await staysPicked("a file that was read");
+      same(await page.evaluate("__document.errors"), []);
+    }],
+    ["a preview that could not be read is read again by a refresh, also when the diff is the same", async (page) => {
+      await start(page, { before: "repository.answers.file = { error: { code: 'gitFailed' } }" });
+      await page.until("the changes", DRAWN);
+      await page.evaluate("document.querySelector('.rv-tree-row[aria-label=\"guide.md\"] .rv-tree-name').click()");
+      await page.until("the switch", "document.querySelector('.rv-preview-switch')");
+      const press = (name: string) => page.evaluate(`document.querySelector('.rv-preview-switch [aria-label="${name}"]').click()`);
+      const refused = "document.querySelector('.rv-row.rv-preview')?.innerText.includes('Refresh to read the file again.')";
+      await press("Preview");
+      await page.until("why not", refused);
+      const refresh = async (): Promise<void> => {
+        const lists = await asked(page, "files");
+        await page.click(".rv-refresh");
+        await page.until("the refresh is over", `repository.asked.filter(({ kind }) => kind === 'files').length === ${lists + 1}`);
+      };
+      const reads = "repository.asked.filter(({ kind, path }) => kind === 'file' && path === 'guide.md').length";
+      await refresh();
+      await page.until("it was tried again and says why not again", `${reads} === 2 && ${refused}`);
+      await page.evaluate("delete repository.answers.file");
+      await refresh();
+      await page.until("the text", "document.querySelector('.rv-row.rv-preview h1')?.innerText === 'Guide'");
+      // Refreshed while the code was showing: the next press reads.
+      await start(page, { before: "repository.answers.file = { error: { code: 'gitFailed' } }" });
+      await page.until("the changes", DRAWN);
+      await page.evaluate("document.querySelector('.rv-tree-row[aria-label=\"guide.md\"] .rv-tree-name').click()");
+      await page.until("the switch", "document.querySelector('.rv-preview-switch')");
+      await press("Preview");
+      await page.until("why not", refused);
+      await press("Code");
+      await page.evaluate("delete repository.answers.file");
+      await refresh();
+      await press("Preview");
+      await page.until("the text after a press", "document.querySelector('.rv-row.rv-preview h1')?.innerText === 'Guide'");
+      same(await page.evaluate(reads), 2);
     }],
   ]);
 } finally {

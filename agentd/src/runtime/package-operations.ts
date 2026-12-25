@@ -21,6 +21,8 @@ import {
 import type { RuntimeLoadedResources } from "./types.js";
 import { logAgentd } from "../local-log.js";
 import { CRON_PACKAGE_SOURCE, CronPackageLifecycle, isCronPackageSource, type CronBundledPiMove, type CronLifecycleResult } from "../application/cron-package-lifecycle.js";
+import { hostRunsScheduledJobs } from "../platform/job-scheduler.js";
+import { cronDirectory, removeStoredCronJob } from "../features/cron-jobs/cron-store.js";
 import { loadCronStoreLock, removeCronJob, type CronJobRemovalOutcome } from "../features/cron-jobs/cron-job-store.js";
 import { CancellablePackageProcessController, installCancellablePackageCommands } from "../application/package-process-controller.js";
 
@@ -198,7 +200,7 @@ export interface CronPackageLifecycleLike {
     desiredState: "installed" | "uninstalled";
     forceCommand?: boolean;
   }): Promise<CronLifecycleResult>;
-  /** Why this system cannot run Cron at all; the package is then left as it is. */
+  /** Why this system runs the jobs without the package, which is then left as it is. */
   unsupportedMessage?(): string | undefined;
   /** True when a LaunchAgent (or an unknown launchd state) may already own Cron. */
   isLaunchAgentConfigured(): Promise<boolean>;
@@ -477,10 +479,12 @@ export class PackageOperations {
   /**
    * Deletes one Cron job through the installed Cron package's own store lock. It waits behind any
    * package operation on the same agent directory, so a Cron update never swaps the lock module mid-change.
+   * Where Picky schedules the jobs itself, there is no package and the store is Picky's.
    */
   async removeCronJob(jobId: string): Promise<CronJobRemovalOutcome> {
     if (this.stopping) throw new Error("Cron job change rejected because the daemon is stopping");
     const agentDir = (this.dependencies.getAgentDir ?? getAgentDir)();
+    if (hostRunsScheduledJobs()) return await removeStoredCronJob(cronDirectory(agentDir), jobId);
     let outcome: CronJobRemovalOutcome | undefined;
     await this.enqueue(agentDir, async () => {
       const packageManager = this.createPackageManager(agentDir);
@@ -577,7 +581,8 @@ export class PackageOperations {
     const lifecycle = this.createCronLifecycle(packageManager);
     const unsupported = operation === "remove" ? undefined : lifecycle.unsupportedMessage?.();
     if (unsupported) {
-      sink.complete({ requestId, operation, source, ok: false, errorMessage: unsupported, packageChanged: false });
+      // The jobs run without it, so the button that sets them up has nothing left to do.
+      sink.complete({ requestId, operation, source, packageChanged: false, ...(operation === "setup" ? { ok: true } : { ok: false, errorMessage: unsupported }) });
       return;
     }
     if (operation === "setup") {

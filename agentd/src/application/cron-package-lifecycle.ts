@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
-import { cronUnsupportedMessage } from "../platform/job-scheduler.js";
+import { cronPackageRefusal } from "../platform/job-scheduler.js";
 import { pathFor } from "../platform/paths.js";
 import { PiExtensionCommandRunner, type PiExtensionCommandRunResult } from "../runtime/pi-extension-command-runner.js";
 
@@ -78,9 +78,9 @@ export function isCronPackageSource(source: string): boolean {
 export class CronPackageLifecycle {
   constructor(private readonly dependencies: CronPackageLifecycleDependencies) {}
 
-  /** Why Cron cannot be set up on this system at all, or undefined where it can. Ask before installing or updating the package. */
+  /** Why this system does without the package (Picky schedules the jobs itself), or undefined. Ask before installing or updating it. */
   unsupportedMessage(): string | undefined {
-    return cronUnsupportedMessage(this.dependencies.platform);
+    return cronPackageRefusal(this.dependencies.platform);
   }
 
   async reconcile(input: {
@@ -94,7 +94,7 @@ export class CronPackageLifecycle {
     }
 
     const unsupported = this.unsupportedMessage();
-    // Nothing can be registered there, so the package may go; it cannot be set up.
+    // No LaunchAgent can be registered there, so a package somebody installed may go, and none is set up.
     if (unsupported) return input.desiredState === "uninstalled" ? { ok: true } : { ok: false, errorMessage: unsupported };
 
     const environment = this.dependencies.environment ?? process.env;

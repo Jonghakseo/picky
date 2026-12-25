@@ -2,6 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { CRON_BUILT_IN_MESSAGE } from "../platform/job-scheduler.js";
 import { CRON_PACKAGE_SOURCE, CronPackageLifecycle, DefaultCronLifecycleProbe, isCronPackageSource, type CronLifecycleProbe, type CronPackageLifecycleDependencies } from "./cron-package-lifecycle.js";
 
 const extensionPath = "/tmp/cron-package/index.ts";
@@ -374,7 +375,7 @@ printf 'arguments = {\\n\\t%s\\n}\\nenvironment = {\\n\\tPI_CRON_PI_BIN => %s\\n
   });
 });
 
-describe("Cron where it has no scheduler (Windows)", () => {
+describe("Cron where Picky is the scheduler (Windows)", () => {
   function unsupported() {
     const runCommand = vi.fn();
     const resolveExtension = vi.fn();
@@ -382,13 +383,13 @@ describe("Cron where it has no scheduler (Windows)", () => {
     return { runCommand, resolveExtension, probes, subject: lifecycle({ platform: "win32", runCommand, resolveExtension, probe: probes }) };
   }
 
-  it("says scheduled jobs are not supported there, before it looks for launchd or runs anything", async () => {
+  it("says there is no package to install, before it looks for launchd or runs anything", async () => {
     const { runCommand, resolveExtension, probes, subject } = unsupported();
     for (const forceCommand of [false, true]) {
       await expect(subject.reconcile({ source: CRON_PACKAGE_SOURCE, agentDir: "C:\\agent", desiredState: "installed", forceCommand }))
-        .resolves.toEqual({ ok: false, errorMessage: "Scheduled jobs are not supported on Windows yet." });
+        .resolves.toEqual({ ok: false, errorMessage: CRON_BUILT_IN_MESSAGE });
     }
-    expect(subject.unsupportedMessage()).toBe("Scheduled jobs are not supported on Windows yet.");
+    expect(subject.unsupportedMessage()).toBe(CRON_BUILT_IN_MESSAGE);
     expect(resolveExtension).not.toHaveBeenCalled();
     expect(runCommand).not.toHaveBeenCalled();
     expect(probes.isConfigured).not.toHaveBeenCalled();

@@ -62,6 +62,7 @@ import { createPickyVaultExtension } from "./picky-vault-extension.js";
 import type { ConnectorsAccess } from "../features/connectors/access.js";
 import { PickyFastModeSwitch } from "./picky-fast-mode-extension.js";
 import { createPickySystemPromptExtension } from "./picky-system-prompt-extension.js";
+import { cronExtensions } from "./picky-cron-extension.js";
 import { queryCronSessionDelegate } from "../domain/cron-session-delegate.js";
 
 function connectorExtensions(access: ConnectorsAccess | undefined): InlineExtension[] {
@@ -307,7 +308,7 @@ export class PiSdkRuntime implements AgentRuntime {
       // The rewrite observer must be the last `input` handler to see every transform. The composed
       // loader runs owned providers after ordinary extensions, so it ends whichever loader runs last.
       const loadsOwnedProviders = refresh !== undefined && settingsManager !== undefined;
-      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), ...inboxExtensions(this.options.inbox, sessionId), ...vaultExtensions(this.options.vault, sessionId), ...githubExtensions(this.options.github, sessionId), ...autoNameExtensions(this.options.pickleTitles, sessionId), ...memoryExtensions(this.options.memory, sessionId), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
+      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), ...inboxExtensions(this.options.inbox, sessionId), ...vaultExtensions(this.options.vault, sessionId), ...githubExtensions(this.options.github, sessionId), ...autoNameExtensions(this.options.pickleTitles, sessionId), ...memoryExtensions(this.options.memory, sessionId), ...cronExtensions(agentDir), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
       const normalOptions = {
         ...resourceLoaderOptions, ...providerOptions,
         eventBus: ordinaryBus,

@@ -66,14 +66,14 @@ describe("default npm command", () => {
 });
 
 describe("PackageOperations Cron lifecycle sequencing", () => {
-  it("says why Cron cannot run on this system before it installs or updates the package", async () => {
-    const { operations, events, manager, reconcile } = subject({ unsupported: "Scheduled jobs are not supported on Windows yet." });
+  it("installs no Cron package where Picky schedules the jobs itself, and has nothing to set up", async () => {
+    const { operations, events, manager, reconcile } = subject({ unsupported: "part of Picky" });
     for (const operation of ["install", "update", "setup"] as const) {
       const requestId = `unsupported-${operation}`;
       if (operation === "setup") await operations.runSetup({} as WebSocket, requestId, CRON_PACKAGE_SOURCE);
       else await operations.runOperation({} as WebSocket, requestId, operation, CRON_PACKAGE_SOURCE);
       expect(events).toContainEqual(expect.objectContaining({
-        type: "packageOperationCompleted", requestId, ok: false, packageChanged: false, errorMessage: "Scheduled jobs are not supported on Windows yet.",
+        type: "packageOperationCompleted", requestId, packageChanged: false, ...(operation === "setup" ? { ok: true } : { ok: false, errorMessage: "part of Picky" }),
       }));
     }
     expect(manager.installAndPersist).not.toHaveBeenCalled();

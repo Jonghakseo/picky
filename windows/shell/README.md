@@ -12,6 +12,7 @@ Picky.exe (this) -> node client-core\main.mjs -> node agentd\dist\host\index.js 
 - `pointer.ts`: who takes a click. `native/pointer-standin.ts` is a mouse hook in a thread of this process, used until the native helper has run on Windows; `native/pointer-helper.ts` asks the helper over a pipe (`PICKY_SHELL_POINTER=helper`). The foreground window still needs `native/win32.ts` in both cases.
 - `permissions.ts`: what Windows asks the user to allow, which is the microphone alone, and the page of Settings for it.
 - `app-windows.ts`: the Hub, and a window per document. A document whose page is not built yet is refused.
+- `web/desktop/src/page/window-colors.ts`: the color of a window before its page is there and of its title bar, and the theme's icon in the notification area.
 - `core-page.ts`: the shell as one more page, for the settings it follows. It never sees the Host's token.
 
 Next to come: the overlay windows (drawings, ink, companion, Quick Input) and voice. They are more classes beside `HudWindows` that use `PageWindow`, `PageMessages` and `PointerHook`.

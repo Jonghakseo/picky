@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { Screen } from "electron";
 import type { ShellWindow } from "../../../web/client-core/src/page/protocol";
 import type { HubOpening, HubWindowState } from "../../../web/desktop/src/page/shell";
+import { colorRef } from "../../../web/desktop/src/page/window-colors";
 import { centered, restoredFrame, type Size } from "./geometry";
 import { displaysOf } from "./hud-windows";
 import type { Log } from "./log";
@@ -27,6 +28,7 @@ const LOOK: Record<AppWindowKind, { document: string; size: Size; minimum: Size 
 const FRAME_SETTLE_MS = 400;
 
 interface OpenWindow {
+  kind: AppWindowKind;
   page: PageWindow;
   /** Its first load has its address. One that still waits for client-core gets the new one by itself. */
   isLoaded: boolean;
@@ -41,6 +43,10 @@ export interface AppWindowsOptions {
   screen: Screen;
   state: StateFile;
   messages: PageMessages;
+  /** Of a window of this kind, behind its page and in its title bar. */
+  background(kind: string): string;
+  /** Absent where Windows does not color title bars. */
+  colorTitleBar?(window: number, color: number): void;
   issue(): Promise<PageAddress>;
   quit(choice: string): void;
   log: Log;
@@ -80,6 +86,17 @@ export class AppWindows {
     }));
   }
 
+  /** The appearance or the theme changed. */
+  repaint(): void {
+    for (const { page, kind } of this.open.values()) if (!page.window.isDestroyed()) this.paint(page.window, kind);
+  }
+
+  private paint(window: Electron.BrowserWindow, kind: AppWindowKind): void {
+    const color = this.options.background(kind);
+    window.setBackgroundColor(color);
+    this.options.colorTitleBar?.(window.getNativeWindowHandle().readInt32LE(0), colorRef(color));
+  }
+
   close(): void {
     this.isQuitting = true;
     for (const { page } of this.open.values()) page.window.destroy();
@@ -115,12 +132,13 @@ export class AppWindows {
       document,
       preload: options.preload,
       arguments: [asArgument("version", options.version), asArgument("state", JSON.stringify(this.stateOf()))],
-      window: { ...frame, minWidth: minimum.width, minHeight: minimum.height, show: false, autoHideMenuBar: true, title: "Picky", backgroundColor: "#1b1b1d" },
+      window: { ...frame, minWidth: minimum.width, minHeight: minimum.height, show: false, autoHideMenuBar: true, title: "Picky", backgroundColor: options.background(kind) },
     }, options.log);
     refusePermissionsOf(page);
+    this.paint(page.window, kind);
     const { window } = page;
     if (saved?.isMaximized) window.maximize();
-    const entry: OpenWindow = { page, isLoaded: false, isListening: false, waiting: [] };
+    const entry: OpenWindow = { kind, page, isLoaded: false, isListening: false, waiting: [] };
     this.open.set(key, entry);
     options.messages.add(page, kind, {
       "hub:close": () => window.close(),

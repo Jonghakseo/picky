@@ -136,6 +136,7 @@ const CLIENT_CORE_MODULES = new Set([
   "features/core-settings/schema",
   "features/debug/schema",
   "features/main-tasks/schema",
+  "features/ui-theme/stored-image",
   "gateway/dock-order",
   "gateway/file-reference-cache",
   "gateway/file-references",

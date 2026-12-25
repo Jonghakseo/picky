@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { release } from "node:os";
 import { join } from "node:path";
-import { app, crashReporter, Menu, nativeImage, screen, type Tray } from "electron";
+import { app, crashReporter, Menu, nativeImage, nativeTheme, screen, type Tray } from "electron";
 import type { ShellPort } from "../../../web/client-core/src/shell/port";
 import type { AppSettings } from "@src/features/app-settings/catalog.generated";
 import { AppWindows } from "./app-windows";
@@ -18,6 +18,7 @@ import { linkIn, SCHEME } from "./links";
 import { fileLog } from "./log";
 import { helperPointerHook } from "./native/pointer-helper";
 import { foreground, startPointerHook } from "./native/pointer-standin";
+import { setTitleBarColor } from "./native/win32";
 import { NoticeCenter } from "./notice-center";
 import { PageMessages, refusePermissions } from "./page-windows";
 import { coreEnvironment, runtimeAt, userFolders } from "./paths";
@@ -25,6 +26,7 @@ import { answerCall } from "./shell-port";
 import { StateFile } from "./state-file";
 import { systemPort } from "./system-port";
 import { createTray } from "./tray";
+import { appearanceOf, trayImage, trayTemplate, windowBackground } from "../../../web/desktop/src/page/window-colors";
 import type { Language } from "./words";
 
 /** Names the app to Windows: its toasts, its taskbar button, and the shortcut the installer makes. It never changes. */
@@ -85,6 +87,8 @@ function run(): void {
     screen,
     state,
     messages,
+    background: (kind) => windowBackground(kind, page.state("settings")),
+    colorTitleBar: setTitleBarColor,
     issue: () => core.issueLink(),
     quit: (choice) => {
       if (choice === "restart") app.relaunch();
@@ -157,9 +161,28 @@ function run(): void {
 
   page.subscribe("settings", () => hud.setDockVisibility(isDockVisible));
 
+  // Picky's own light or dark, also in menus, dialogs and title bars. A new install is dark until the settings say another.
+  nativeTheme.themeSource = "dark";
+  let look = "";
+  page.subscribe("settings", (state) => {
+    const next = JSON.stringify([appearanceOf(state), (state.app?.values as Partial<AppSettings> | undefined)?.uiTheme, state.themeImages]);
+    if (next === look) return;
+    look = next;
+    nativeTheme.themeSource = appearanceOf(state);
+    windows.repaint();
+    drawTray();
+  });
+
   followStarts(windows);
   // Held: a tray icon that is collected disappears.
-  const tray = addTray({ icon: join(here, "tray.png"), page, settings, language, isDockVisible, pointerDisplay, open: () => void windows.showHub() });
+  const icon = join(here, "tray.png");
+  const tray = addTray({ icon, page, settings, language, isDockVisible, pointerDisplay, open: () => void windows.showHub() });
+  function drawTray(): void {
+    const file = trayImage(page.state("settings"));
+    tray.setImage(file === undefined ? nativeImage.createFromPath(icon) : themedTrayIcon(file));
+  }
+  // The taskbar turned light or dark.
+  nativeTheme.on("updated", drawTray);
   app.on("child-process-gone", (_event, { type, reason, exitCode }) => {
     log("a process of Electron ended", { type, reason, exitCode });
     if (type === "GPU") hud.redraw();
@@ -203,6 +226,19 @@ function followStarts(windows: AppWindows): void {
   const link = linkIn(process.argv.slice(1));
   if (link) follow(link);
   if (app.isPackaged) app.setAsDefaultProtocolClient(SCHEME);
+}
+
+/** At each scale Windows asks for. */
+function themedTrayIcon(file: string): Electron.NativeImage {
+  const source = nativeImage.createFromPath(file);
+  const { width, height } = source.getSize();
+  const icon = nativeImage.createEmpty();
+  for (const scaleFactor of [1, 1.5, 2, 3]) {
+    const side = Math.round(16 * scaleFactor);
+    const sized = source.resize({ ...(width >= height ? { width: side } : { height: side }), quality: "best" });
+    icon.addRepresentation({ scaleFactor, width: side, height: side, buffer: Buffer.from(trayTemplate(sized.toBitmap(), sized.getSize(), side, nativeTheme.shouldUseDarkColorsForSystemIntegratedUI)) });
+  }
+  return icon;
 }
 
 interface TraySources {

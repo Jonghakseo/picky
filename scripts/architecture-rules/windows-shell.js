@@ -13,7 +13,7 @@ const ELECTRON_FREE = new Set(["core-page", "core-process", "core-session", "geo
 const NATIVE_CALLS = `${SHELL}native/win32.ts`;
 /** Code the shell loads from the rest of Picky. Types may come from anywhere in web/. */
 const VALUE_MODULES = new Set(["@src/platform/app-support-dir", "@src/platform/atomic-file"]);
-const VALUE_FILES = new Set(["web/client-core/src/page/client"]);
+const VALUE_FILES = new Set(["web/client-core/src/page/client", "web/desktop/src/page/window-colors"]);
 /** What a window is created with. Each line has to stay in page-windows.ts, the one place that makes windows. */
 const WINDOW_LOCKS = ["contextIsolation: true", "sandbox: true", "nodeIntegration: false", "webviewTag: false"];
 

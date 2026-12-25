@@ -6,6 +6,7 @@ import koffi from "koffi";
 
 const user32 = koffi.load("user32.dll");
 const kernel32 = koffi.load("kernel32.dll");
+const dwmapi = koffi.load("dwmapi.dll");
 
 const SetWindowsHookExW = user32.func("intptr_t __stdcall SetWindowsHookExW(int id, void *callback, intptr_t module, uint32_t thread)");
 const UnhookWindowsHookEx = user32.func("int __stdcall UnhookWindowsHookEx(intptr_t hook)");
@@ -23,6 +24,7 @@ const GetCurrentThread = kernel32.func("intptr_t __stdcall GetCurrentThread()");
 const GetCurrentThreadId = kernel32.func("uint32_t __stdcall GetCurrentThreadId()");
 const SetThreadPriority = kernel32.func("int __stdcall SetThreadPriority(intptr_t thread, int priority)");
 const GetModuleHandleW = kernel32.func("intptr_t __stdcall GetModuleHandleW(const char16_t *name)");
+const DwmSetWindowAttribute = dwmapi.func("int32_t __stdcall DwmSetWindowAttribute(intptr_t window, uint32_t attribute, void *value, uint32_t size)");
 const HookProc = koffi.proto("intptr_t __stdcall HookProc(int code, uintptr_t w, void *l)");
 
 const WH_MOUSE_LL = 14;
@@ -30,6 +32,7 @@ const GWL_EXSTYLE = -20;
 const WS_EX_TRANSPARENT = 0x20;
 const THREAD_PRIORITY_TIME_CRITICAL = 15;
 const WM_QUIT = 0x12;
+const DWMWA_CAPTION_COLOR = 35;
 const WM_SETTLE = 0x8001;
 /** MSG: window, message (at 8), w, l, time, point. */
 const MESSAGE_BYTES = 48;
@@ -75,6 +78,13 @@ export function pointer(): { x: number; y: number } {
 }
 
 export const foregroundWindow = (): number => Number(GetForegroundWindow());
+
+/** `color` as `COLORREF`. Windows 10 answers that it cannot, and keeps its own light or dark title bar. */
+export function setTitleBarColor(window: number, color: number): void {
+  const value = Buffer.alloc(4);
+  value.writeUInt32LE(color);
+  DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, value, 4);
+}
 
 /** A key that no keyboard has and no program hears of. */
 const UNUSED_KEY = 0xe8;

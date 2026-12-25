@@ -18,7 +18,7 @@ export const NODE_BUNDLE = { bundle: true, platform: "node", format: "esm", bann
 export async function buildShell({ outDir = join(shellDir, "dist", "app"), arch, version }) {
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
-  const alias = { "@src": join(repoDir, "agentd/src") };
+  const alias = { "@src": join(repoDir, "agentd/src"), "@ui": join(repoDir, "web/ui/src") };
   await build({
     ...NODE_BUNDLE, alias, outdir: outDir, outExtension: { ".js": ".mjs" }, target: "node24", external: ["electron", "koffi", "bufferutil", "utf-8-validate"],
     entryPoints: { main: join(shellDir, "src/main.ts"), "pointer-worker": join(shellDir, "src/native/pointer-worker.ts") },

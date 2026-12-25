@@ -14,7 +14,9 @@ export type AppSettingsErrorCode =
   | "appSettingsInvalidPiExecutable"
   /** The settings file exists and cannot be read. Nothing is saved over it. */
   | "appSettingsUnreadable"
-  | "appSettingsWriteFailed";
+  | "appSettingsWriteFailed"
+  /** The secret store did not take or give an API key. */
+  | "appSecretUnavailable";
 
 export class AppSettingsError extends Error {
   constructor(readonly code: AppSettingsErrorCode, message: string) {

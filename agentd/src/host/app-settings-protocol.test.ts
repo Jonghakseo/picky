@@ -2,7 +2,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CommandEnvelopeSchema } from "../protocol.js";
-import { APP_SETTINGS_COMMAND_TYPES, AppSettingsCommandSchema, AppSettingsSnapshotEventSchema } from "./app-settings-protocol.js";
+import { PickySecretAccount } from "../features/app-settings/swift-enums.generated.js";
+import { APP_SETTINGS_COMMAND_TYPES, AppSecretValueEventSchema, AppSettingsCommandSchema, AppSettingsSnapshotEventSchema } from "./app-settings-protocol.js";
 
 const contracts = join(process.cwd(), "..", "contracts", "app-settings-protocol");
 
@@ -23,8 +24,18 @@ describe("app settings protocol contract fixtures", () => {
   });
 
   it("parses every event fixture without dropping a field", () => {
-    expect(fixtures(".event.json").length).toBe(2);
-    for (const { name, json } of fixtures(".event.json")) expect(AppSettingsSnapshotEventSchema.parse(json), name).toEqual(json);
+    const events = fixtures(".event.json");
+    expect(events.map(({ json }) => (json as { type: string }).type)).toEqual(["appSecretValue", "appSecretValue", "appSettingsSnapshot", "appSettingsSnapshot"]);
+    for (const { name, json } of events) {
+      const schema = (json as { type: string }).type === "appSecretValue" ? AppSecretValueEventSchema : AppSettingsSnapshotEventSchema;
+      expect(schema.parse(json), name).toEqual(json);
+    }
+  });
+
+  it("reads and writes the speech services' keys and no other account", () => {
+    const accepts = (account: string) => [{ type: "readAppSecret", account }, { type: "writeAppSecret", account, value: "x" }].map((command) => AppSettingsCommandSchema.safeParse({ id: "c", protocolVersion: "2026-08-25", ...command }).success);
+    for (const account of PickySecretAccount) expect(accepts(account), account).toEqual(account === "TELEGRAM_BOT_TOKEN" ? [false, false] : [true, true]);
+    for (const account of ["", "groq_stt_api_key", "../GROQ_STT_API_KEY", "PICKY_HOST_TOKEN"]) expect(accepts(account), account).toEqual([false, false]);
   });
 
   it("refuses an edit with neither a value nor a removal, with both, or without a path", () => {

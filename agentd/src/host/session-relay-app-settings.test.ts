@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsService } from "../features/app-settings/app-settings-service.js";
 import { AppSettingsStore } from "../features/app-settings/app-settings-store.js";
 import { readSecretStatuses } from "../features/app-settings/secret-status.js";
+import { InMemorySecretStore, type SecretStore } from "../platform/keychain.js";
 import { FakeClient, FakeNetwork, FakeTopology, registrationCommand, type FakeDaemon } from "./__tests__/session-testkit.js";
-import { AppSettingsSnapshotEventSchema } from "./app-settings-protocol.js";
+import { AppSecretValueEventSchema, AppSettingsSnapshotEventSchema } from "./app-settings-protocol.js";
 import { createHostAppSettings, HOST_APP_SETTINGS_ENV } from "./app-settings-wiring.js";
 import { appSettingsPath } from "./background-environment.js";
 import { SessionDirectory } from "./session-directory.js";
@@ -20,6 +21,9 @@ let network: FakeNetwork;
 let primary: FakeDaemon;
 let topology: FakeTopology;
 let storedKeys: Record<string, string>;
+let logged: string[];
+/** Stands in for a store that fails, with the key in its words as `security` puts it there. */
+let failingStore: SecretStore | undefined;
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), "picky-relay-app-settings-"));
@@ -28,8 +32,19 @@ beforeEach(async () => {
   primary = network.addDaemon(1000);
   topology.setPrimary(1000);
   storedKeys = { GROQ_STT_API_KEY: "gsk-secret" };
+  logged = [];
+  failingStore = undefined;
 });
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
+
+/** One account of `storedKeys` as the system's store gives it. */
+function storeOf(account: string): SecretStore {
+  return failingStore ?? {
+    read: async () => storedKeys[account],
+    write: async (secret) => { storedKeys[account] = secret; },
+    delete: async () => { delete storedKeys[account]; },
+  };
+}
 
 const store = () => new AppSettingsStore({ file: appSettingsPath(root), context: { appSupportDir: root, systemLanguages: () => ["en"] } });
 
@@ -40,10 +55,12 @@ async function startEndpoint(served = true): Promise<SessionEndpoint> {
       if (account === "TELEGRAM_BOT_TOKEN") throw new Error("no store");
       return storedKeys[account];
     }),
+    openSecret: storeOf,
+    log: (event, fields) => { logged.push(JSON.stringify({ event, fields })); },
     coreEntries: async () => [{ key: "mainAgent.model", currentValue: "x/y" }],
   });
   await appSettings.ready;
-  return new SessionEndpoint({ topology, connector: network.connector, directory: new SessionDirectory("host-test"), ...(served ? { appSettings } : {}), timing: { backoff: { initialMs: 1, maxMs: 4 } } });
+  return new SessionEndpoint({ topology, connector: network.connector, directory: new SessionDirectory("host-test"), ...(served ? { appSettings } : {}), log: (event, fields) => { logged.push(JSON.stringify({ event, fields })); }, timing: { backoff: { initialMs: 1, maxMs: 4 } } });
 }
 
 function connect(endpoint: SessionEndpoint): { client: FakeClient; send: (frame: object) => void; ask: (frame: Json) => Promise<Json> } {
@@ -67,6 +84,8 @@ function connect(endpoint: SessionEndpoint): { client: FakeClient; send: (frame:
 
 const register = (id: string) => ({ id, protocolVersion: PROTOCOL, type: "registerAppCapabilities", capabilities: ["sessionProjectionV2", "appSettings"], profile: "desktop" });
 const snapshots = (client: FakeClient): Json[] => client.framesOfType("appSettingsSnapshot");
+const core = (id: string) => ({ ...register(id), profile: "core" });
+const frameFor = (client: FakeClient, type: string, commandId: unknown): Json | undefined => client.framesOfType(type).find((frame) => frame.commandId === commandId);
 const changeOf = (...changes: Json[]) => ({ type: "changeAppSettings", changes });
 const saved = async (): Promise<Json> => JSON.parse(await readFile(appSettingsPath(root), "utf8")) as Json;
 
@@ -132,6 +151,92 @@ describe("a client that registers appSettings", () => {
   });
 });
 
+describe("the speech services' API keys", () => {
+  const KEY = "gsk-secret";
+  const NEW_KEY = "sk-new-key-value";
+  /** Everything that left the Host except to `reader`: other clients, the daemons, the log. */
+  const elsewhere = (...clients: FakeClient[]): string => JSON.stringify([clients.map((client) => client.frames), primary.current.frames, logged]);
+
+  it("gives a key to the desktop client that asks, and to nobody else", async () => {
+    const endpoint = await startEndpoint();
+    const [reader, bystander] = [connect(endpoint), connect(endpoint)];
+    reader.send(register("R"));
+    bystander.send(register("B"));
+    await network.quiesce();
+    const answer = await reader.ask({ type: "readAppSecret", account: "GROQ_STT_API_KEY" });
+    expect(answer.type).toBe("ack");
+    expect(AppSecretValueEventSchema.parse(frameFor(reader.client, "appSecretValue", answer.commandId))).toMatchObject({ account: "GROQ_STT_API_KEY", value: KEY });
+    const none = await reader.ask({ type: "readAppSecret", account: "OPENAI_TTS_API_KEY" });
+    expect(AppSecretValueEventSchema.parse(frameFor(reader.client, "appSecretValue", none.commandId))).not.toHaveProperty("value");
+    expect(elsewhere(bystander.client)).not.toContain(KEY);
+  });
+
+  it("stores a key without its blanks, tells every client only that it is set, and deletes it for a blank one", async () => {
+    const endpoint = await startEndpoint();
+    const [writer, bystander] = [connect(endpoint), connect(endpoint)];
+    writer.send(register("W"));
+    bystander.send(register("B"));
+    await network.quiesce();
+    const written = await writer.ask({ type: "writeAppSecret", account: "OPENAI_STT_API_KEY", value: `  ${NEW_KEY}\n` });
+    expect(written.type).toBe("ack");
+    expect(storedKeys.OPENAI_STT_API_KEY).toBe(NEW_KEY);
+    expect(snapshots(writer.client).at(-1)).toMatchObject({ commandId: written.commandId, secrets: { OPENAI_STT_API_KEY: "set", GROQ_STT_API_KEY: "set" } });
+    expect(snapshots(bystander.client).at(-1)).toMatchObject({ secrets: { OPENAI_STT_API_KEY: "set" } });
+    expect(elsewhere(writer.client, bystander.client)).not.toContain(NEW_KEY);
+    await expect(readFile(appSettingsPath(root), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+
+    await writer.ask({ type: "writeAppSecret", account: "OPENAI_STT_API_KEY", value: "  " });
+    expect(storedKeys).not.toHaveProperty("OPENAI_STT_API_KEY");
+    expect(snapshots(bystander.client).at(-1)).toMatchObject({ secrets: { OPENAI_STT_API_KEY: "notSet" } });
+  });
+
+  it.each([
+    ["the phone's gateway", (id: string) => core(id), "appSecretDenied"],
+    ["a client that names no profile and serves no desktop", (id: string) => ({ ...register(id), profile: undefined }), "appSecretDenied"],
+    ["the command line, which never registers", undefined, "appSettingsNotRegistered"],
+  ])("refuses %s, and its write changes nothing", async (_name, registration, code) => {
+    const { client, send, ask } = connect(await startEndpoint());
+    if (registration) send(registration("X"));
+    await network.quiesce();
+    expect(await ask({ type: "readAppSecret", account: "GROQ_STT_API_KEY" })).toMatchObject({ type: "error", code });
+    expect(await ask({ type: "writeAppSecret", account: "GROQ_STT_API_KEY", value: NEW_KEY })).toMatchObject({ type: "error", code });
+    expect(storedKeys).toEqual({ GROQ_STT_API_KEY: KEY });
+    expect(client.framesOfType("appSecretValue")).toEqual([]);
+    expect(elsewhere(client)).not.toContain(KEY);
+    expect(elsewhere(client)).not.toContain(NEW_KEY);
+  });
+
+  it("does not send a key to a connection that stopped being a desktop while the store was asked", async () => {
+    let answer!: (value: string) => void;
+    failingStore = Object.assign(new InMemorySecretStore(), { read: () => new Promise<string>((resolve) => { answer = resolve; }) });
+    const { client, send } = connect(await startEndpoint());
+    send(register("A"));
+    await network.quiesce();
+    send({ id: "read", protocolVersion: PROTOCOL, type: "readAppSecret", account: "GROQ_STT_API_KEY" });
+    await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+    send(core("A2"));
+    answer(KEY);
+    await vi.waitFor(() => expect(frameFor(client, "error", "read")).toMatchObject({ code: "appSecretDenied" }));
+    expect(elsewhere(client)).not.toContain(KEY);
+  });
+
+  it("names neither the key nor the store's own words in an error or the log", async () => {
+    const fail = (): Promise<never> => Promise.reject(new Error(`add-generic-password -w ${NEW_KEY} failed`));
+    failingStore = { read: fail, write: fail, delete: fail };
+    const { client, send, ask } = connect(await startEndpoint());
+    send(register("A"));
+    await network.quiesce();
+    expect(await ask({ type: "readAppSecret", account: "GROQ_STT_API_KEY" })).toMatchObject({ type: "error", code: "appSecretUnavailable" });
+    expect(await ask({ type: "writeAppSecret", account: "GROQ_STT_API_KEY", value: NEW_KEY })).toMatchObject({ type: "error", code: "appSecretUnavailable" });
+    expect(snapshots(client).at(-1)).toMatchObject({ secrets: { GROQ_STT_API_KEY: "unavailable" } });
+    // Refused before any store is asked: an account that is not on the list, and a value that is no key.
+    expect(await ask({ type: "readAppSecret", account: "TELEGRAM_BOT_TOKEN" })).toMatchObject({ type: "error", code: "invalidCommand" });
+    expect(await ask({ type: "writeAppSecret", account: "TELEGRAM_BOT_TOKEN", value: NEW_KEY })).toMatchObject({ type: "error", code: "invalidCommand" });
+    expect(await ask({ type: "writeAppSecret", account: "GROQ_STT_API_KEY", value: NEW_KEY.repeat(200) })).toMatchObject({ type: "error", code: "invalidCommand" });
+    expect(elsewhere(client)).not.toContain(NEW_KEY);
+  });
+});
+
 describe("a Host that does not own the settings", () => {
   it("refuses the settings commands and passes `picky settings` on to the primary, which asks the Mac app", async () => {
     const { client, send, ask } = connect(await startEndpoint(false));
@@ -139,6 +244,7 @@ describe("a Host that does not own the settings", () => {
     await network.quiesce();
     expect(snapshots(client)).toEqual([]);
     expect(await ask({ type: "getAppSettings" })).toMatchObject({ type: "error", code: "appSettingsNotRegistered" });
+    expect(await ask({ type: "readAppSecret", account: "GROQ_STT_API_KEY" })).toMatchObject({ type: "error", code: "appSettingsNotRegistered" });
     for (const frame of [{ type: "listPickySettings" }, { type: "getPickySettings", key: "cursor.visible" }, { type: "setPickySettings", key: "cursor.visible", value: true }]) send({ id: `cli-${frame.type}`, protocolVersion: PROTOCOL, ...frame });
     await network.quiesce();
     expect(primary.current.frames.map((frame) => frame.type)).toEqual(["registerAppCapabilities", "listPickySettings", "getPickySettings", "setPickySettings"]);

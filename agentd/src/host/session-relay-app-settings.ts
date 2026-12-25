@@ -4,6 +4,7 @@ import { settingsCommandSchemas } from "../features/settings/schema.js";
 import { SettingsControlError } from "../features/settings/settings-control-broker.js";
 import { APP_SETTINGS_CAPABILITY, APP_SETTINGS_COMMAND_TYPES, AppSettingsCommandSchema, type AppSettingsCommand } from "./app-settings-protocol.js";
 import type { HostProtocol } from "./session-relay.js";
+import { isDesktopRegistration } from "./session-relay-remote-access.js";
 
 type Frame = Record<string, unknown>;
 
@@ -26,9 +27,12 @@ export interface RelayAppSettingsPort {
  */
 export class RelayAppSettings {
   readonly hostProtocol: HostProtocol;
+  private readonly client: AppSettingsClient;
+  /** Only a desktop client calls the speech services, so only it gets their keys. A new registration decides again. */
+  private isDesktop = false;
 
   constructor(private readonly service: AppSettingsService | undefined, private readonly port: RelayAppSettingsPort) {
-    const client: AppSettingsClient = {
+    const client: AppSettingsClient = this.client = {
       sendAppSettingsSnapshot: ({ revision, file, settings, secrets }, commandId) => port.send({ type: "appSettingsSnapshot", ...(commandId ? { commandId } : {}), revision, file, settings, secrets }),
       ackAppSettingsCommand: (commandId) => port.send({ type: "ack", commandId }),
       failAppSettingsCommand: (commandId, code, message) => port.sendError(commandId, code, message),
@@ -39,10 +43,45 @@ export class RelayAppSettings {
       notRegisteredCode: "appSettingsNotRegistered",
       schema: AppSettingsCommandSchema,
       served: service !== undefined,
-      attach: () => service?.attach(client),
-      detach: () => service?.detach(client),
-      handle: (command) => void service?.handle(client, command as AppSettingsCommand),
+      attach: (registration) => {
+        this.isDesktop = isDesktopRegistration(registration);
+        service?.attach(client);
+      },
+      detach: () => {
+        this.isDesktop = false;
+        service?.detach(client);
+      },
+      handle: (command) => this.run(command as AppSettingsCommand),
     };
+  }
+
+  private run(command: AppSettingsCommand): void {
+    const { service } = this;
+    if (!service) return;
+    if (command.type !== "readAppSecret" && command.type !== "writeAppSecret") return void service.handle(this.client, command);
+    if (!this.isDesktop) return this.denySecret(command.id);
+    if (command.type === "writeAppSecret") return void service.writeSecret(this.client, command);
+    void this.sendSecret(service, command);
+  }
+
+  private async sendSecret(service: AppSettingsService, { id, account }: Extract<AppSettingsCommand, { type: "readAppSecret" }>): Promise<void> {
+    let value: string | undefined;
+    try {
+      value = await service.readSecret(account);
+    } catch {
+      // The store's own words stay here: they are about the value.
+      if (!this.port.stopped()) this.port.sendError(id, "appSecretUnavailable", "The key could not be read.");
+      return;
+    }
+    if (this.port.stopped()) return;
+    // It may have registered as another kind of client meanwhile.
+    if (!this.isDesktop) return this.denySecret(id);
+    this.port.send({ type: "appSecretValue", commandId: id, account, ...(value === undefined ? {} : { value }) });
+    this.port.send({ type: "ack", commandId: id });
+  }
+
+  private denySecret(commandId: string): void {
+    this.port.sendError(commandId, "appSecretDenied", "API keys are served to desktop clients only.");
   }
 
   /** Takes a `picky settings` command for a key this service answers; returns false for any other frame. */

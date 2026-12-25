@@ -46,8 +46,8 @@ describe("command classes", () => {
 
   it("classifies the commands of the Host's own protocols as the Host's, and no daemon schema carries them", () => {
     const daemonTypes = new Set(protocolCommands().map((command) => command.type));
-    // 22 before; the activity ledger and Vault import add 6, remote access 28, the plugin catalog 12, the scheduled jobs 4.
-    expect(HOST_HANDLED_COMMAND_TYPES.size).toBe(72);
+    // 22 before; the activity ledger and Vault import add 6, remote access 28, the plugin catalog 12, the scheduled jobs 4, the speech keys 2.
+    expect(HOST_HANDLED_COMMAND_TYPES.size).toBe(74);
     for (const type of HOST_HANDLED_COMMAND_TYPES) {
       expect(commandClass({ type }), type).toBe("hostHandled");
       expect(daemonTypes.has(type), type).toBe(false);

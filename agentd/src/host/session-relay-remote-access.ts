@@ -63,7 +63,7 @@ export class RelayRemoteAccess {
       schema: RemoteAccessCommandSchema,
       served: service !== undefined,
       attach: (registration) => {
-        this.isAttached = isDesktop(registration);
+        this.isAttached = isDesktopRegistration(registration);
         if (this.isAttached) service?.control.attach(this.client);
         else service?.control.detach(this.client);
       },
@@ -120,7 +120,8 @@ export class RelayRemoteAccess {
   }
 }
 
-function isDesktop(registration: Frame): boolean {
+/** Whether this registration is a desktop client's: not the gateway's, which registers as `core`, and not the command line's. */
+export function isDesktopRegistration(registration: Frame): boolean {
   const capabilities = Array.isArray(registration.capabilities) ? registration.capabilities.filter((name): name is string => typeof name === "string") : [];
   const declaredProfile = registration.profile === "core" || registration.profile === "desktop" ? registration.profile : undefined;
   return resolveClientProfile({ ...(declaredProfile ? { declaredProfile } : {}), capabilities }) === "desktop";

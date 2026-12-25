@@ -4,7 +4,7 @@ import { SettingsControlError } from "../settings/settings-control-broker.js";
 import type { AppSettingsSnapshot, AppSettingsStore } from "./app-settings-store.js";
 import { AppSettingsError, applyAppSettingChanges, type AppSettingChange, type AppSettingsErrorCode, type ChangeEffects } from "./change-rules.js";
 import { appSettingCliChanges, appSettingCliMetadata, appSettingCliValue, checkAppSettingAccess, type AppSettingSetInput } from "./cli-exposure.js";
-import { readSecretStatuses, type SecretStatuses } from "./secret-status.js";
+import { openStoredSecret, readAppSecret, readSecretStatuses, writeAppSecret, type OpenAppSecret, type SecretStatuses, type SpeechSecretAccount } from "./secret-status.js";
 
 export interface AppSettingsState extends AppSettingsSnapshot {
   readonly secrets: SecretStatuses;
@@ -23,6 +23,8 @@ export type AppSettingsRequest = { id: string; type: "getAppSettings" } | { id: 
 export interface AppSettingsServiceOptions {
   store: AppSettingsStore;
   readSecrets?: () => Promise<SecretStatuses>;
+  /** Where the speech services' API keys are. */
+  openSecret?: OpenAppSecret;
   /** The disk and the system the path settings are checked against. */
   effects?: ChangeEffects;
   /** The `picky settings` entries of the primary daemon's core settings, listed together with these. */
@@ -73,6 +75,40 @@ export class AppSettingsService {
       this.publish({ client, commandId: command.id });
       client.ackAppSettingsCommand(command.id);
     });
+  }
+
+  /**
+   * A speech service's key, for the one caller: no snapshot, no other client, and no log has it. After any write that was asked for first.
+   * Whether the caller may have it is the relay's to decide.
+   */
+  readSecret(account: SpeechSecretAccount): Promise<string | undefined> {
+    return this.serialize(() => readAppSecret(this.openSecret, account));
+  }
+
+  /** Stores a key, or deletes it when the value is blank, then tells every client whether it is set. */
+  writeSecret(client: AppSettingsClient, { id, account, value }: { id: string; account: SpeechSecretAccount; value: string }): Promise<void> {
+    return this.serialize(async () => {
+      let isStored = true;
+      let status: SecretStatuses[SpeechSecretAccount];
+      try {
+        status = await writeAppSecret(this.openSecret, account, value);
+      } catch {
+        isStored = false;
+        // The old key may be there or gone.
+        status = await readAppSecret(this.openSecret, account).then((left) => (left ? "set" : "notSet"), () => "unavailable" as const);
+      }
+      this.secrets = { ...this.secrets, [account]: status };
+      const state = this.state();
+      this.published = state.revision;
+      for (const each of [...this.clients]) each.sendAppSettingsSnapshot(state, each === client && isStored ? id : undefined);
+      if (isStored) client.ackAppSettingsCommand(id);
+      // The store's own words stay here: they are about the value.
+      else client.failAppSettingsCommand(id, "appSecretUnavailable", "The key could not be saved.");
+    });
+  }
+
+  private get openSecret(): OpenAppSecret {
+    return this.options.openSecret ?? openStoredSecret;
   }
 
   /** Whoever stored or deleted an API key calls this, so every client learns whether one is set. */

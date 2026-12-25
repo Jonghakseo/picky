@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AppSettingsSchema } from "../features/app-settings/catalog.generated.js";
+import { SPEECH_SECRET_ACCOUNTS } from "../features/app-settings/secret-status.js";
 import { PickySecretAccount } from "../features/app-settings/swift-enums.generated.js";
 import { CommandBaseSchema, EventBaseSchema } from "../protocol-base.js";
 
@@ -10,6 +11,9 @@ import { CommandBaseSchema, EventBaseSchema } from "../protocol-base.js";
  * Host removes that name before it passes the registration on). A Host beside the Mac app does not serve them.
  *
  * The primary daemon's core settings (`coreSettingsSnapshot`) are not repeated here.
+ *
+ * The API keys of the speech services (`SPEECH_SECRET_ACCOUNTS`) are read and written here too, by a desktop client only: a client that
+ * registered as `core` (a phone's gateway) is refused.
  *
  * Fixtures: `contracts/app-settings-protocol/*.json`, one per message.
  */
@@ -34,6 +38,10 @@ export const AppSettingsCommandSchema = z.discriminatedUnion("type", [
       z.object({ path: PathSchema, value: z.json() }).strict(),
     ])).min(1).max(100),
   }),
+  /** Answered with `appSecretValue`, then its ack. */
+  CommandBaseSchema.extend({ type: z.literal("readAppSecret"), account: z.enum(SPEECH_SECRET_ACCOUNTS) }),
+  /** Stores the key without the blanks around it; a blank value deletes it. Answered as an edit is: a snapshot, then its ack. */
+  CommandBaseSchema.extend({ type: z.literal("writeAppSecret"), account: z.enum(SPEECH_SECRET_ACCOUNTS), value: z.string().max(2_000) }),
 ]);
 export type AppSettingsCommand = z.infer<typeof AppSettingsCommandSchema>;
 
@@ -49,10 +57,20 @@ export const AppSettingsSnapshotEventSchema = EventBaseSchema.extend({
   /** `fresh`: nobody saved a setting here yet. `unreadable`: the file is damaged; these are the defaults and every change is refused. */
   file: z.enum(["fresh", "saved", "unreadable"]),
   settings: AppSettingsSchema,
-  /** Whether each API key is in the system's secret store. The keys themselves never travel here. */
+  /** Whether each API key is in the system's secret store. The keys themselves travel in `appSecretValue` only. */
   secrets: z.record(z.enum(PickySecretAccount), z.enum(["set", "notSet", "unavailable"])),
 });
 export type AppSettingsSnapshotEvent = z.infer<typeof AppSettingsSnapshotEventSchema>;
+
+/** Sent to the client that asked and to nobody else. Never log it. */
+export const AppSecretValueEventSchema = EventBaseSchema.extend({
+  type: z.literal("appSecretValue"),
+  commandId: z.string(),
+  account: z.enum(SPEECH_SECRET_ACCOUNTS),
+  /** Absent when no key is stored. */
+  value: z.string().min(1).optional(),
+});
+export type AppSecretValueEvent = z.infer<typeof AppSecretValueEventSchema>;
 
 /** The `code` of the `error` event that answers a command of this protocol, besides `invalidCommand` for one that does not parse. */
 export const AppSettingsErrorCodeSchema = z.enum([
@@ -64,6 +82,8 @@ export const AppSettingsErrorCodeSchema = z.enum([
   "appSettingsInvalidPiExecutable",
   "appSettingsUnreadable",
   "appSettingsWriteFailed",
+  "appSecretDenied",
+  "appSecretUnavailable",
 ]);
 export type AppSettingsProtocolErrorCode = z.infer<typeof AppSettingsErrorCodeSchema>;
 

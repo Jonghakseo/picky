@@ -511,6 +511,17 @@ try {
       await compose(page, "!ls");
       await page.until("the shell's font", `${font} !== ${JSON.stringify(plain)}`);
     }],
+    ["a long message makes the card higher, not the conversation lower, and the card shrinks back", async (page) => {
+      // parity: P02-107
+      await open(page, items(user("Go"), agent("Done")));
+      const heights = "['[data-card]', '.room-scroll'].map((name) => Math.round(document.querySelector(name).getBoundingClientRect().height))";
+      const [card, room] = await page.evaluate(heights) as number[];
+      await compose(page, "1\n2\n3\n4\n5\n6");
+      await page.until("30 higher", `JSON.stringify(${heights}) === '[${card! + 30},${room}]'`);
+      await page.evaluate("document.querySelector('.composer-editor').select()");
+      await page.type("1");
+      await page.until("back", `JSON.stringify(${heights}) === '[${card},${room}]'`);
+    }],
     ["what went wrong with one Pickle does not follow to another", async (page) => {
       // parity: P02-190, P02-216
       await open(page, items(user("Go"), agent("Done")), { table: { "session.send": REFUSED } });

@@ -275,6 +275,8 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   // The composer takes the keyboard once, when the card opened; a later redraw does not take it again.
   useLayoutEffect(() => { if (mounts) composerOf(node.current)?.focus({ preventScroll: true }); }, [mounts]);
   const settled = useSettled(ready);
+  const wanted = useEditorGrowth(node, mounts);
+  const growth = Math.max(0, Math.min(wanted, side === "bottom" ? frame.y - HUD.screenMargin : desk.area.height - HUD.screenMargin - frame.y - frame.height));
 
   // A plan that goes away while its list is open leaves the keyboard to the composer.
   const planOpen = useRef(false);
@@ -329,7 +331,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
       onCompositionStart={() => { isComposing.current = true; }} onCompositionEnd={() => { isComposing.current = false; setTimeout(takeDraft); }}
       onKeyDown={(event) => { if (questionKey(event)) event.preventDefault(); }}
       ref={node} class={`hud-card status-${vm.room.status} side-${side}${settled ? "" : " is-opening"}${armed ? " is-armed" : ""}${view && !view.presence.line ? " has-no-line" : ""}${cwd.current || trayArtifacts(vm.session?.artifacts ?? []).length > 0 ? " has-context" : ""}`} data-chrome={14} data-card={sessionId} aria-label={vm.room.title}
-      style={{ left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px`, height: `${frame.height}px` }}
+      style={{ left: `${frame.x}px`, top: `${frame.y - (side === "bottom" ? growth : 0)}px`, width: `${frame.width}px`, height: `${frame.height + growth}px` }}
     >
       <div class="hud-card-clip">
         {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <RoomView vm={vm} actions={actions} /> : null}
@@ -398,6 +400,19 @@ function KeyBadge({ action, shown }: { action: "armPickle" | "closeCard"; shown:
 
 function composerOf(card: HTMLElement | null): HTMLTextAreaElement | null {
   return card?.querySelector<HTMLTextAreaElement>(".composer-editor") ?? null;
+}
+
+/** The card grows with a long message, so the conversation keeps its height, and shrinks back when the text goes. */
+function useEditorGrowth(card: { current: HTMLElement | null }, mounts: boolean): number {
+  const [growth, setGrowth] = useState(0);
+  useLayoutEffect(() => {
+    const editor = composerOf(card.current);
+    if (!editor) return;
+    const observer = new ResizeObserver(() => setGrowth(Math.max(0, editor.offsetHeight - (parseFloat(getComputedStyle(editor).minHeight) || editor.offsetHeight))));
+    observer.observe(editor);
+    return () => observer.disconnect();
+  }, [mounts]);
+  return growth;
 }
 
 const SETTLES_MS = 150;

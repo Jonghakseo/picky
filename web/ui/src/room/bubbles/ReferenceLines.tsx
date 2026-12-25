@@ -51,7 +51,7 @@ export function ReplyQuoteLine({ reply }: { reply: PickyReplyReference }): JSX.E
   const preview = replyPreview(reply.excerpt);
   return (
     <div class="row row--user reply-quote">
-      <div class="reply-quote-body">
+      <div class="reply-quote-body" title={reply.excerpt}>
         <span class="reply-quote-text" aria-hidden="true">{preview}</span>
         <span class="sr-only">{t("hud.message.replyQuote.accessibilityLabel", preview)}</span>
       </div>

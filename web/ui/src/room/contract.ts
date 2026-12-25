@@ -228,6 +228,8 @@ export interface RoomRowSlots {
   QuestionNote: ComponentType<{ request: PickyExtensionUiRequest; action?: string | undefined; hasOwnDeadline?: boolean | undefined }>;
   ToolImage: ComponentType<{ toolImage: PickyToolImage }>;
   ScreenContext: ComponentType<{ message: PickySessionMessage; screenContext: PickyScreenContextAttachment }>;
+  /** In the button that connects an AI account. */
+  accountIcon: ComponentChildren;
   /** The bubble of this message of the user cuts a block of code in it, so it offers "Show more" however short the text is. */
   cutsCode(text: string): boolean;
   /** Messages that wait are listed elsewhere: only a steer has a row. */

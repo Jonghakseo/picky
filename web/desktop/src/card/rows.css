@@ -30,6 +30,10 @@
 /* Another button that has the keyboard does its own thing on Return. */
 .q-bubble:focus-within:not(:has(.q-chip:focus, .q-link:focus, .q-btn:not(.is-primary):focus)) .q-return { display: block; }
 
+/* PickyErrorBubbleView: its buttons are beside each other. */
+.hud-card .e-bubble { flex-flow: row wrap; align-items: center; gap: 8px 6px; }
+.hud-card .e-bubble > :not(.e-chip) { box-sizing: border-box; width: 100%; }
+
 /* PickyToolImageBubbleView, PickyScreenContextThumbnailsView: the size comes from the picture (rows/picture-size.ts); the line around it
  * lies over it. */
 .hud-card :is(.tool-image-thumb, .screen-context-thumb) { position: relative; box-shadow: none; }
@@ -54,4 +58,15 @@
 .sc-path > span { flex: 1 1 0; min-width: 0; }
 .sc-path > button { flex: none; font: var(--hud-type-label-medium); color: var(--ds-color-link); }
 
-@media (prefers-reduced-motion: reduce) { .hud-card :is(.q-bubble, .q-bubble *, .tool-image-thumb) { transition: none; } }
+/* PickyReplyQuoteView, PickyMessageReferenceLineView, PickyGithubActivityReferenceView */
+.hud-card :is(.reply-quote-body, .inbox-reference-body) { font: var(--hud-type-status); }
+.hud-card :is(.reply-quote-body, .github-activity-line) { max-width: var(--bubble-cap); }
+.hud-card .github-activity-line > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.hud-card .github-activity-line:not(:disabled)[data-hover] { color: var(--ds-color-text-secondary); }
+.hud-card .github-activity-line:not(:disabled)[data-hover] > span { text-decoration: underline; }
+
+/* PickyPendingSteerBubbleView */
+.hud-card .steer .bubble-unit { width: 100%; }
+.hud-card .steer-links button { transition: filter var(--ds-duration-fast) ease-out; }
+.hud-card .steer-links button[data-hover] { filter: brightness(1.18); }
+@media (prefers-reduced-motion: reduce) { .hud-card :is(.q-bubble, .q-bubble *, .tool-image-thumb, .steer-links button) { transition: none; } }

@@ -66,6 +66,7 @@ import {
   activitySummaryLabel,
   bubbleKind,
   errorRecovery,
+  isTurnBoundary,
   mergeTurnActivitySnapshots,
   recoverableErrorId,
   visibleActivityCounts,
@@ -204,6 +205,8 @@ function SessionRows({
     () => ({ sessionId, actions, send, openReport, onReuseText, onReply, openActivity, slots }),
     [sessionId, actions, send, openReport, onReuseText, onReply, openActivity, slots],
   );
+  /** What waits offers its own links instead of a reply or a second try. */
+  const waitingEnv = useMemo<RowEnvironment>(() => ({ ...env, onReuseText: undefined, onReply: undefined }), [env]);
   const pending = session.pendingExtensionUiRequest;
   const history = useHistoryWindow(sessionId, messages, pending, readAnchorId);
   // Only the newest error of a failed Pickle offers recovery; the rest are history.
@@ -234,10 +237,10 @@ function SessionRows({
   for (let index = history.start; index < messages.length; index += 1) {
     const message = messages[index];
     const at = parseTimestamp(message.createdAt);
-    if (at !== null && crossesDay(previousDay, at)) {
-      if (previousDay !== null || leadingDivider) {
-        rows.push(<DateDivider key={`day-${message.id}`} title={dateDividerTitle(at, now, language)} />);
-      }
+    if (at !== null) {
+      // On a desktop a turn that runs past midnight stays whole (PickyConversationListView.dateDividerTitle).
+      const mayDivide = previousDay === null ? leadingDivider : !slots || isTurnBoundary(message);
+      if (mayDivide && crossesDay(previousDay, at)) rows.push(<DateDivider key={`day-${message.id}`} title={dateDividerTitle(at, now, language)} />);
       previousDay = at;
     }
     const kind = bubbleKind(message);
@@ -289,6 +292,7 @@ function SessionRows({
         onRemove={() => (itemId ? send({ type: "session.queue.remove", sessionId, itemId }) : undefined)}
         // One stray tap must not lose the message (PickyPendingSteerBubbleView).
         confirmRemove
+        body={slots && <UserMessage message={{ id: `queued-steer-${itemId}`, kind: "user_text", createdAt: item.enqueuedAt, text }} time={timeOfDay(Date.parse(item.enqueuedAt), language)} env={waitingEnv} />}
       />,
     );
   }
@@ -357,7 +361,7 @@ function SessionRows({
 
   const presence = heldPresence ? heldPresence(now) : derivePresence(session, now, autoRetry, streaming);
   if (presence) {
-    rows.push(<PresenceRow key="presence" presence={presence} now={now} onOpen={onOpenToolHistory && presence.phase !== "waitingForInput" ? () => onOpenToolHistory({ kind: "currentTurn" }) : undefined} />);
+    rows.push(<PresenceRow key="presence" presence={presence} now={now} onOpen={onOpenToolHistory && (slots || presence.phase !== "waitingForInput") ? () => onOpenToolHistory({ kind: "currentTurn" }) : undefined} />);
   }
 
   return (
@@ -375,6 +379,9 @@ function SessionRows({
     </div>
   );
 }
+
+/** Failures a connected account ends, besides the first (PickyMessagePresentationCopy.swift, `isFixedByConnectingAnAccount`). */
+const ACCOUNT_CODES: ReadonlySet<string | undefined> = new Set(["googleAiUltraSignInRequired", "googleAiUltraNotEligible"]);
 
 interface MessageRowProps {
   message: PickySessionMessage;
@@ -452,7 +459,8 @@ export const MessageRow = memo(function MessageRow({
           message={message}
           recovery={recoverable ? errorRecovery(message, lastRequest, t(CONTINUE_PROMPT_KEY)) : null}
           onConnectAccount={actions.connectAccount}
-          connectAccountOnMac={recoverable === true && message.presentation?.code === "providerAuthRequired"}
+          accountIcon={slots?.accountIcon}
+          connectAccountOnMac={recoverable === true && (message.presentation?.code === "providerAuthRequired" || (slots !== undefined && ACCOUNT_CODES.has(message.presentation?.code)))}
           onRecover={(choice: ErrorRecovery) => {
             void send({ type: "session.send", sessionId, text: choice.text, kind: "steer" });
           }}

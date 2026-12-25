@@ -76,7 +76,6 @@ try {
       await page.until("it is whole", `${at}.innerText.includes('12번째') && ${at}.querySelector('.bubble-expand').innerText === 'Show less'`);
     }],
     ["skills, commands, senders and replies are named on the message", async (page) => {
-      // parity: P01-198
       await transcript(page);
       same(await text(page, ".bubble-chip"), ["release Skill", "deploy Command", "deplyo Failed"]);
       same(await page.evaluate(`${bubble("deploy")}.querySelector('.md').innerText.trim()`), "staging");
@@ -110,7 +109,7 @@ try {
       ok((await text(page, ".compact-failed"))[0]!.endsWith("Context was not reduced."), "the reason is under the title");
     }],
     ["only the newest error of a failed Pickle offers to go on", async (page) => {
-      // parity: P01-138, P01-139, P01-142, P01-143, P03-086
+      // parity: P01-139, P01-143, P03-086
       await transcript(page);
       same(await text(page, ".e-title"), ["Model refused"]);
       same(await text(page, ".e-message"), ["fetch failed: ECONNRESET", "529 overloaded_error"]);
@@ -123,10 +122,12 @@ try {
       await page.until("a finished Pickle has nothing to retry", "document.querySelector('.e-chip') === null");
     }],
     ["days are divided and a turn's work is one line", async (page) => {
-      // parity: P01-128, P01-205, P01-206, P03-074, P03-085
+      // parity: P03-074, P03-085
       await transcript(page);
       const days = await text(page, ".date-divider");
-      ok(days.length === 3 && new Set(days).size === 3, `the dividers: ${days.join(", ")}`);
+      // The third day began in the middle of a turn, which stays whole (rows-check.ts has the words and the rule).
+      same(new Set(days).size, 2);
+      same(days.length, 2);
       same((await text(page, ".activity-title")).length, 1);
     }],
     ["the newest five turns open first, and earlier ones come above without moving the rest", async (page) => {
@@ -169,7 +170,7 @@ try {
       same(await page.evaluate("globalThis.__opened"), "https://example.com/guide");
     }],
     ["a form is answered with the keyboard: numbers pick, Return goes on, text fields keep their keys", async (page) => {
-      // parity: P01-145, P01-153, P01-154, P01-155, P01-156, P01-157, P01-159, P01-160, P21-163, P21-157, P21-161, P23-063, P23-064
+      // parity: P01-157, P21-163, P21-157, P21-161, P23-063, P23-064
       await open(page, "waiting");
       await accept(page);
       same(await text(page, ".q-step"), ["1 / 2"]);
@@ -196,7 +197,7 @@ try {
       same(await sent(page, "session.answer"), [{ sessionId: "one", requestId: "form", value: { value: { interval: "7분1", note: "결제만" } } }]);
     }],
     ["each kind of question has its controls, at the Mac's sizes", async (page) => {
-      // parity: P01-146, P01-148, P01-149, P01-150, P01-151, P01-164
+      // parity: P01-148
       await open(page, "waiting");
       await accept(page);
       const buttons = (): Promise<string[]> => text(page, ".q-bubble :is(.q-btn, .q-chip-btn)");
@@ -225,7 +226,7 @@ try {
       same(answers.some(({ requestId }) => requestId === "s"), true);
     }],
     ["an answer that was not taken can be sent again, and an answered question stays as a record", async (page) => {
-      // parity: P01-163, P01-165, P01-167, P01-168, P21-165, P21-164
+      // parity: P21-165, P21-164
       await open(page, "waiting");
       const confirm = request({ id: "c", method: "confirm", title: "Deploy?" });
       await change(page, asking(confirm));
@@ -247,7 +248,7 @@ try {
       await page.until("the form is locked", "document.querySelector('.q-bubble.is-answered .q-opt.is-locked.is-selected')");
     }],
     ["the working line names the step, never the command", async (page) => {
-      // parity: P01-112, P01-116, P01-117, P01-119, P01-121, P03-093
+      // parity: P01-112, P01-116, P03-093
       await open(page, "working");
       const line = (): Promise<string[]> => text(page, ".presence-text");
       const show = (next: object | null, more: object = {}): Promise<void> => change(page, { presence: { writing: false, preparingTool: false, retry: null, line: next }, ...more });
@@ -277,7 +278,7 @@ try {
       await page.until("without a line there is none, although it runs", "(document.querySelector('.presence')?.getClientRects().length ?? 0) === 0");
     }],
     ["queued, held and scheduled messages wait under the conversation with their actions", async (page) => {
-      // parity: P01-171, P01-172, P01-173, P01-174, P01-175, P02-206, P02-209, P02-210, P03-076, P03-141, P03-165
+      // parity: P01-171, P01-172, P02-206, P02-209, P02-210, P03-076, P03-141, P03-165
       await open(page, "working");
       await accept(page);
       const at = "2026-12-20T04:00:00Z";
@@ -415,7 +416,7 @@ try {
       await page.until("it goes with the work", "document.querySelector('.bg-work-bar') === null");
     }],
     ["a turn's work opens as the list of its calls, and a running one keeps its own", async (page) => {
-      // parity: P01-125, P01-126, P01-131, P03-085, P03-094
+      // parity: P01-126, P03-085, P03-094
       await open(page, "working");
       const call = (toolCallId: string, name: string, startedAt: string, more: object): object => ({ toolCallId, name, status: "succeeded", startedAt, ...more });
       const [asked, again] = ["2026-12-20T01:00:00Z", "2026-12-20T02:00:00Z"];
@@ -648,7 +649,6 @@ try {
       ok((await look())[1] !== fill, "the fill follows the theme");
     }],
     ["odd requests and defaults: an unknown method can be closed, defaults are picked", async (page) => {
-      // parity: P01-152, P01-166, P01-158
       await open(page, "waiting");
       await accept(page);
       await change(page, asking(request({ id: "odd", method: "setWidget", title: "?" })));

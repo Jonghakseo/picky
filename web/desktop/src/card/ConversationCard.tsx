@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import { t } from "@ui/i18n";
+import { Icon } from "@ui/icon/Icon";
 import { Xmark } from "@ui/room/icons";
 import { MarkdownPartsContext, markdownRendererState } from "@ui/room/markdown/Markdown";
 import { compactionState } from "@ui/room/policy/compaction";
@@ -230,7 +231,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
       openHistory: (range) => onDesk.current.openHistory(sessionId, range), openLink: (url) => host.openExternal(url),
       picture: files.picture, lookAgain: files.lookAgain, openFile: actions.openFile, revealFile: (path) => onCard.current.revealFile(path),
     };
-    return { signals, titles, rows: { Activity: activityOf(context), Aside: asideOf(context), References: referencesOf(context), QuestionNote, ToolImage: toolImageOf(context), ScreenContext: screenContextOf(context), cutsCode: hasLongCode, hidesWaiting: true } };
+    return { signals, titles, rows: { Activity: activityOf(context), Aside: asideOf(context), References: referencesOf(context), QuestionNote, ToolImage: toolImageOf(context), ScreenContext: screenContextOf(context), accountIcon: <Icon name="person.crop.circle.badge.plus" size={11} />, cutsCode: hasLongCode, hidesWaiting: true } };
   }, []);
   useEffect(() => () => inRows.titles.dispose(), []);
   useLayoutEffect(() => {

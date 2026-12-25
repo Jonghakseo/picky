@@ -43,6 +43,8 @@ export interface Presence {
   retryInSeconds?: number;
   /** Human-written description of the step. Never a raw command or JSON argument. */
   detail?: string;
+  /** What a screen reader says instead of the line as it is drawn. */
+  spoken?: string;
   /** Full text behind a shortened detail, such as the path behind a file name. */
   detailHelp?: string;
   startedAt?: string;
@@ -316,13 +318,14 @@ export function isAgentResponding(session: Pick<PickyAgentSession, "agentCycle">
   return phase !== "idle" && phase !== "settled";
 }
 
-/** mm:ss elapsed since `startedAt`, like the HUD's hover badge. */
+/** Elapsed since `startedAt`, like the HUD's hover badge: 9:05, and 1:02:05 from an hour on. */
 export function elapsedText(startedAt: string | undefined, now: number): string | null {
   if (!startedAt) return null;
   const started = Date.parse(startedAt);
   if (Number.isNaN(started)) return null;
   const seconds = Math.max(0, Math.floor((now - started) / 1000));
-  const minutes = Math.floor(seconds / 60);
-  const rest = seconds % 60;
-  return `${minutes}:${String(rest).padStart(2, "0")}`;
+  const hours = Math.floor(seconds / 3600);
+  const two = (value: number): string => String(value).padStart(2, "0");
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${hours > 0 ? `${hours}:${two(minutes)}` : minutes}:${two(seconds % 60)}`;
 }

@@ -7,6 +7,7 @@ it keeps the state and answers the window's questions from a scene of `scenes.ts
   reference pictures, every kind of row, 50,000 rows, 64 MiB, and each diff recorded in `contracts/repository/`. `theme=dark`,
   `layout=split`, `wrap`, `lang=en` and `scale=1.5` go in the address too.
 - `pnpm --dir web/ui run check:review [part of a name]` works the window in headless Chrome like a reader.
+  `changes-checks.mjs` goes through the Changes viewer row kind by row kind, `window-checks.mjs` through the bars and controls around it.
 - `pnpm --dir web/ui run check:review-speed` is spike F1 (risk R-54): 50,000 rows and 60 MiB on a processor slowed down four
   times. It fails when a scroll's p95 frame takes more than 16 ms, when the top line moves, or when copied text differs.
 - `compare.mjs --refs DIR --out DIR` draws the states of the Mac's reference pictures and writes sheets with the difference.

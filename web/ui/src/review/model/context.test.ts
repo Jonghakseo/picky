@@ -71,6 +71,11 @@ describe("lines a diff hides", () => {
     expect(revealContext(file, newLines, new Set(range(42, 60))).gaps.below).toBeUndefined();
     const endsWithChange = fileDiff({ ...file, hunks: [numberedHunk("@@ -1,1 +1,2 @@", [ctx(2), add(3)])] });
     expect(revealContext(endsWithChange, undefined, new Set()).gaps.below).toBeUndefined();
+    // Git puts three unchanged lines after a change unless the file ends before.
+    for (const count of [1, 2, 3]) {
+      const ending = fileDiff({ ...file, hunks: [numberedHunk(`@@ -1,${count} +2,${count + 1} @@`, [add(2), ...range(3, 2 + count).map(ctx)])] });
+      expect(revealContext(ending, undefined, new Set()).gaps.below, `${count}`).toEqual(count === 3 ? { first: 6, oldOffset: 2 } : undefined);
+    }
   });
 
   // parity: P06-065

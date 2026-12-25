@@ -1412,6 +1412,7 @@ describe("PiSdkRuntime", () => {
   });
 
 
+  // parity: P06-005
   it("starts an idle Pi turn for follow-up input instead of only queueing it", async () => {
     const fakeSession = new FakeSession();
     const runtime = makeRuntime(fakeSession);

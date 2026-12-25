@@ -346,7 +346,10 @@ export class ReviewController {
     const { review } = this.held.peek();
     // Two empty diffs look the same whatever they compare.
     const before = !review.diff || sameScope(review.diff.scope, diff.scope) ? review : model.dropDiff(review, diff.scope);
-    this.change({ review: model.receiveDiff(before, diff), diff: loaded(undefined) });
+    // The reads begin here and not where the diff is drawn: a pick made in between would be undone.
+    const { state, toRead } = model.previewsLoading(model.receiveDiff(before, diff));
+    this.change({ review: state, diff: loaded(undefined) });
+    for (const path of toRead) void this.readNewSide(path);
   }
 
   private async loadListing(repository: ReviewRepository, reads: ReadSequence): Promise<void> {

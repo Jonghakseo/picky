@@ -15,6 +15,7 @@ import { SyntaxService } from "@ui/review/syntax/service";
 import { Markdown } from "@ui/room/markdown/Markdown";
 import type { DockState, SettingsState } from "../../../client-core/src/page/protocol";
 import { pickleName } from "../dock/text";
+import { isCloseKey } from "../page/close-key";
 import { startDocument, type DocumentPage } from "../page/document";
 import { topicSignal } from "../page/source";
 import { filesRevision, ReviewController, type ReviewLayout } from "./controller";
@@ -75,7 +76,7 @@ async function open(page: DocumentPage<"review">): Promise<() => JSX.Element> {
   page.onLeave(() => review.flush());
   // Ctrl+W, wherever the keyboard is.
   addEventListener("keydown", (event) => {
-    if (!event.ctrlKey || event.altKey || event.shiftKey || event.isComposing || event.key.toLowerCase() !== "w") return;
+    if (!isCloseKey(event)) return;
     event.preventDefault();
     shell.close();
   }, { capture: true });

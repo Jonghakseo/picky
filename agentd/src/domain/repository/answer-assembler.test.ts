@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RepositoryAnswerAssembler, RepositoryAnswerError } from "./answer-assembler.js";
 
 describe("RepositoryAnswerAssembler", () => {
+  // parity: P06-018
   it("joins the parts in order and returns the fingerprint on the final part", () => {
     const assembler = new RepositoryAnswerAssembler();
     expect(assembler.accept({ part: 0, final: false, body: '{"kind":' })).toBeUndefined();

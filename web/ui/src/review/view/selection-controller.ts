@@ -295,7 +295,7 @@ export class SelectionController {
       else this.view.events.onCancelDraft();
     } else if (isCommand && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") this.selectAll();
     else if (isCommand || event.altKey) return;
-    else if (event.key === "Enter" || event.key.toLowerCase() === "c") {
+    else if (event.key === "Enter" || (!event.shiftKey && event.key.toLowerCase() === "c")) {
       if (!this.commentOnSelection()) return;
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") this.movePick(event.key === "ArrowDown" ? 1 : -1, event.shiftKey);
     else return;

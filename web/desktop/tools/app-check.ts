@@ -45,7 +45,8 @@ try {
       await page.until("the system's", "document.documentElement.lang === (navigator.languages.find((language) => /^(ko|en)/.test(language)) ?? 'en').slice(0, 2)");
     }],
     ["the first Ctrl+W closes the card that is open, with the Korean input source on as well, and a minimized dock has nothing for it", async (page) => {
-      // parity: P19-045, P19-046, P19-048
+      // parity: P19-045, P19-048
+      // Not as on the Mac in every window (contracts/windows-parity/differences.jsonl): P19-046
       await start(page, "panels", "en");
       for (const key of ["w", "\u3148"]) {
         await openCard(page);

@@ -5,7 +5,7 @@
 import type { RepositoryDiffDocument } from "@src/domain/repository/unified-diff";
 import { AnswerMemory, diffQuestion, fileQuestion, hasChanges, listingQuestion, type ShownContent } from "@ui/review/model/change-check";
 import { sameDiff } from "@ui/review/model/diff";
-import { contentFromDocument, diffFromDocument, loadFailure, repositoryFromDocument, wireRevision, type FileDocument, type FilesDocument, type LoadFailure, type ProbeDocument, type ReviewBranch, type ReviewCommit } from "@ui/review/model/documents";
+import { contentFromDocument, diffFromDocument, isDocument, loadFailure, repositoryFromDocument, wireRevision, type FileDocument, type FilesDocument, type LoadFailure, type ProbeDocument, type ReviewBranch, type ReviewCommit } from "@ui/review/model/documents";
 import type { WorkingTreeSummary } from "@ui/review/model/timeline";
 import { sameScope, type FileContent, type FileListing, type ReviewDiff, type ReviewRepository, type ReviewScope, type Revision } from "@ui/review/model/types";
 import type { ReviewTiming } from "../../../client-core/src/page/protocol";
@@ -141,9 +141,11 @@ export class ReviewReads {
     const ms = performance.now() - started;
     if (!outcome.ok) throw this.failed(query.kind, outcome.error.code, sequence);
     const { document, fingerprint, bytes } = outcome.value;
-    const { error } = document as { error?: { code: string } };
-    sequence.note({ name: query.kind, ms, bytes, ...(error ? { failure: error.code } : {}) });
-    if (error) throw new ReadFailed(loadFailure(error.code));
+    const error = (document as { error?: { code?: unknown } } | null)?.error;
+    const isReadable = typeof error?.code === "string" || (!error && isDocument(query.kind, document));
+    sequence.note({ name: query.kind, ms, bytes, ...(isReadable ? (error ? { failure: error.code as string } : {}) : { failure: "unreadable" }) });
+    if (!isReadable) throw new ReadFailed("unreadableAnswer");
+    if (error) throw new ReadFailed(loadFailure(error.code as string));
     return { document: document as Document, fingerprint };
   }
 
@@ -160,7 +162,8 @@ export class ReviewReads {
   private failed(name: string, code: string, sequence: ReadSequence): Error {
     if (code === "cancelled" || sequence.signal.aborted) return new ReadCancelled();
     sequence.note({ name, ms: 0, bytes: 0, failure: code });
-    return new ReadFailed("hostUnavailable");
+    // It came, and is no JSON.
+    return new ReadFailed(code === "unreadable" ? "unreadableAnswer" : "hostUnavailable");
   }
 }
 

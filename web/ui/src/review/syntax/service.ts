@@ -1,5 +1,5 @@
 /**
- * Asks the worker for colors, newest request first, and keeps the answers by content. Viewers draw plain text until theirs
+ * Asks the worker for colors, newest request first, and keeps the answers by content, as long as its window's page. Viewers draw plain text until theirs
  * arrive. Port of `PickyReviewSyntaxService` (PickyReviewSyntax.swift).
  */
 import { ContentHash } from "../model/hash";
@@ -19,7 +19,7 @@ const MAX_WAITING = 64;
 type Content = DiffHunk["contentId"] | readonly string[];
 
 /** A worker started on worker.js. */
-export type ColorWorker = Pick<Worker, "postMessage" | "onmessage" | "terminate">;
+export type ColorWorker = Pick<Worker, "postMessage" | "onmessage">;
 
 interface Waiting {
   readonly key: string;
@@ -47,11 +47,6 @@ class ColorCache {
       this.entries.delete(oldest);
       this.lines -= entry.lines;
     }
-  }
-
-  clear(): void {
-    this.entries.clear();
-    this.lines = 0;
   }
 }
 
@@ -87,18 +82,6 @@ export class SyntaxService implements SyntaxSource {
   onReady(listener: (content: Content) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
-  }
-
-  /** The window closed: colors and waiting work go. What runs now ends into an empty cache. */
-  clear(): void {
-    this.hunks.clear();
-    this.files.clear();
-    this.waiting = [];
-  }
-
-  dispose(): void {
-    this.clear();
-    this.worker.terminate();
   }
 
   private ask(key: string, content: Content, lineCount: number, request: Waiting["request"]): undefined {

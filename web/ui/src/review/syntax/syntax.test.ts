@@ -136,7 +136,7 @@ describe("asking for colors", () => {
   });
 
   // parity: P07-126
-  it("keeps 4,000 hunks and 12 files, and nothing after the window closes", () => {
+  it("keeps 4,000 hunks and 12 files", () => {
     const worker = new StubWorker();
     const service = new SyntaxService(worker as unknown as ColorWorker);
     const ask = (index: number) => service.hunkSpans(hunk(`h${index}`), "swift");
@@ -147,8 +147,6 @@ describe("asking for colors", () => {
     const file = (index: number) => service.fileSpans([`f${index}`], "swift");
     for (let index = 0; index <= 12; index += 1) { file(index); worker.answer(); }
     expect([file(12) !== undefined, file(0) !== undefined]).toEqual([true, false]);
-    service.clear();
-    expect(ask(4_000)).toBeUndefined();
   });
 
   it("forgets what a fast scroll left behind", () => {

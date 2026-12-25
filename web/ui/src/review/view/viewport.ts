@@ -161,6 +161,8 @@ export class ReviewViewport {
   private readonly words = new WeakMap<DiffHunk, { partners: Map<number, number>; changed: Map<number, readonly TextRange[]> }>();
   private readonly comments = new Map<string, ReviewSnapshot["comments"][number]>();
   private currentPath?: string;
+  /** Where the document was when the file at its top was last looked up. */
+  private reportedTop?: number;
   private topLine?: number;
   private pendingMatch?: FindMatch;
   private orderTimer?: ReturnType<typeof setTimeout>;
@@ -235,7 +237,10 @@ export class ReviewViewport {
     this.applyInput();
     this.moveDocument(anchor ? this.restoredTop(anchor) : keepsPlace ? this.top : 0);
     if (!keepsPlace) this.setCodeX(0);
-    this.redraw();
+    // The same rows measured again, as when the fonts arrive: nobody went anywhere, so the current file stays.
+    const isSameRows = keepsPlace && previous.snapshot === input.snapshot && previous.metrics === input.metrics && previous.locale === input.locale;
+    if (isSameRows) this.reportedTop = this.top;
+    this.redraw(isSameRows);
     this.showPendingMatch();
   }
 
@@ -328,7 +333,7 @@ export class ReviewViewport {
     if (isNewWidth) this.geometry = this.layOut();
     this.updateCodeExtent();
     this.moveDocument(anchor ? this.restoredTop(anchor) : this.top);
-    this.redraw();
+    this.redraw(true);
   }
 
   /** A preview drew itself taller or shorter than expected. */
@@ -339,7 +344,7 @@ export class ReviewViewport {
     this.previewHeights.set(path, next);
     this.geometry = this.layOut();
     this.moveDocument(anchor ? this.restoredTop(anchor) : this.top);
-    this.redraw();
+    this.redraw(true);
   }
 
   // Scrolling up and down
@@ -401,6 +406,8 @@ export class ReviewViewport {
     });
     this.scrollTo(index < 0 ? this.geometry.topOf(first) : this.geometry.topOf(first + index) - this.input.metrics.header - this.input.metrics.line * 2);
     this.setCodeX(0);
+    // The one that was asked for, also when it is too close to the end to reach the top.
+    if (path !== this.currentPath) this.events.onCurrentPath?.((this.currentPath = path));
     return true;
   }
 
@@ -413,9 +420,12 @@ export class ReviewViewport {
     this.setCodeX(0);
   }
 
-  private reportPosition(): void {
+  /** With the same rows at the same place the current file stays the one that was asked for. */
+  private reportPosition(isSameRows = false): void {
     const { snapshot } = this.input;
     this.events.onPosition?.({ top: this.top, codeX: this.codeX });
+    if (isSameRows && snapshot.mode === "changes" && this.top === this.reportedTop) return;
+    this.reportedTop = this.top;
     const row = this.geometry.rowAt(this.top + this.topInset + 1);
     if (row < 0) return;
     if (snapshot.mode === "changes") {
@@ -577,12 +587,12 @@ export class ReviewViewport {
   // Drawing
 
   /** Draws every row again: something other than the scroll position changed. */
-  private redraw(): void {
+  private redraw(isSameRows = false): void {
     for (const view of this.views.values()) this.retire(view);
     this.views.clear();
     this.draw();
     this.placeDraft();
-    this.reportPosition();
+    this.reportPosition(isSameRows);
   }
 
   private retire(view: RowView): void {

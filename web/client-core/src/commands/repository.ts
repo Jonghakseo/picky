@@ -33,7 +33,7 @@ export function repositoryRows(): Rows<"repository.query" | "repository.fingerpr
       args: Question,
       run: async (args, context, signal) => {
         const { text, fingerprint } = await (SHARED_KINDS.has(args.query.kind) ? askShared(shared, context, args, signal) : question(context, args, signal));
-        const document = JSON.parse(text) as unknown;
+        const document = parsed(text);
         if (args.query.kind === "probe") context.documents.probed(args.cwd, document);
         return { document, fingerprint, bytes: Buffer.byteLength(text) };
       },
@@ -55,6 +55,14 @@ export function repositoryRows(): Rows<"repository.query" | "repository.fingerpr
         }),
     },
   };
+}
+
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new CommandRefusal("unreadable", "The answer from the repository service could not be read.");
+  }
 }
 
 /** One question for everybody who asks it at the same time. The Host is told to stop when the last one left. */

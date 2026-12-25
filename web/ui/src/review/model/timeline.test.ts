@@ -38,15 +38,20 @@ describe("the commit timeline", () => {
     const nothingNew = buildTimeline({ commits: [commit("a", true)], includesWorkingTree: true, baseRef: "origin/main" });
     expect(nothingNew).toMatchObject({ isTruncated: false });
     expect(nothingNew.baseRef).toBeUndefined();
+    expect(nothingNew.nodes.map(({ id }) => id)).toEqual([WORKING_TREE_ID, "a"]);
     expect(defaultRows(nothingNew)).toEqual([0, 0]);
   });
 
-  // parity: P07-057
+  // parity: P07-057, P07-047
   it("of another branch has no uncommitted row and opens on its new commits", () => {
     const other = buildTimeline({ commits: [commit("d2"), commit("d1"), commit("base", true)], includesWorkingTree: false, baseRef: "origin/main" });
     expect(defaultRows(other)).toEqual([0, 1]);
     expect(scopeForRows([0, 1], other)).toEqual({ kind: "range", from: "d1", to: "d2" });
     expect(timelineSelection({ kind: "uncommitted" }, other)).toBeUndefined();
+    expect(other.nodes.map(({ id }) => id)).toEqual(["d2", "d1"]);
+    // With nothing new it is its newest commit.
+    const merged = buildTimeline({ commits: [commit("m2", true), commit("m1", true)], includesWorkingTree: false, baseRef: "origin/main" });
+    expect([merged.nodes.map(({ id }) => id), scopeForRows(defaultRows(merged)!, merged)]).toEqual([["m2", "m1"], { kind: "commit", hash: "m2" }]);
   });
 
   // parity: P07-049, P07-052, P06-131

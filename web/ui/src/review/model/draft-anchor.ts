@@ -20,7 +20,10 @@ export function draftAnchor(file: { path: string; previousPath?: string }, lines
   });
 }
 
+/** What `CharacterSet.whitespaces` holds: tabs and every space of Unicode, the zero-width one too, and no line break. */
+const OUTER_SPACES = /^[\t\p{Zs}\u200b]+|[\t\p{Zs}\u200b]+$/gu;
+
 /** The first three commented lines, trimmed: the quote the Pickle reads. */
 export function draftExcerpt(texts: readonly string[]): string {
-  return texts.slice(0, 3).map((text) => text.replace(/^[ \t]+|[ \t]+$/g, "")).join("\n");
+  return texts.slice(0, 3).map((text) => text.replace(OUTER_SPACES, "")).join("\n");
 }

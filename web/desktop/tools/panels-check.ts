@@ -416,7 +416,7 @@ try {
       await page.until("the reason under the row", "document.querySelector('.cx-failure')?.innerText === \"Couldn't link it again. The Host said no.\"");
     }],
     ["the context line pushes, pulls, asks again, and opens its details and the tray", async (page) => {
-      // parity: P06-002, P23-238, P02-077, P02-078, P02-079, P02-080, P02-081, P02-082, P03-005, P03-006, P03-009, P03-011, P03-012, P03-017, P03-018, P03-024, P03-026, P03-027, P03-028, P03-031
+      // parity: P06-001, P06-002, P23-238, P02-077, P02-078, P02-079, P02-080, P02-081, P02-082, P03-005, P03-006, P03-009, P03-011, P03-012, P03-017, P03-018, P03-024, P03-026, P03-027, P03-028, P03-031
       const summary = { kind: "summary", repositoryName: "shop", branchName: "feat/totals", hasUncommittedChanges: true, insertions: 12, deletions: 3, branchDiff: { insertions: 40, deletions: 8 }, aheadCount: 2, behindCount: 1, remoteWebURL: "https://github.com/acme/shop" };
       const table = {
         "repository.query": `({ query }) => ({ ok: true, value: { document: query.kind === 'summary' ? ${JSON.stringify(summary)} : { kind: query.kind }, fingerprint: 'f' } })`,

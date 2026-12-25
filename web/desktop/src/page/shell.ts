@@ -1,5 +1,6 @@
 /**
- * What a page asks the window it runs in: the HUD page first, the Hub page (`HubShell`) below.
+ * What a page asks the window it runs in: the HUD page first, the Hub page (`HubShell`) below. The two `Browser` classes answer in a
+ * tab, and in a window of Picky's own (windows/shell), which hands its page a bridge, they pass the question on.
  *
  * A desktop shell answers the HUD with the display's work area, a pointer feed that also
  * runs while the window is click-through and inactive, and takes the shapes that may receive the mouse
@@ -26,18 +27,86 @@ export interface HudShell {
   openExternal(url: string): void;
 }
 
+/**
+ * `window.pickyHud`, from the preload script of a window that covers one display's work area. Plain values and functions: they cross
+ * from the script's world into the page's.
+ */
+export interface HudBridge {
+  readonly display: string;
+  onPointer(listener: (point: Point | undefined) => void): () => void;
+  setHitShapes(shapes: HitShapes): void;
+  /** The card that is open, and whether the dock is minimized: a Pickle that finishes in sight needs no notice. */
+  setShown(shown: { card: string | null; isMinimized: boolean }): void;
+  /** The window never takes the keyboard by itself. With something open to type in or to close with a key, it borrows it. */
+  setKeyboard(wanted: boolean): void;
+  openExternal(url: string): void;
+}
+
+/** `window.pickyHub`. */
+export interface HubBridge {
+  readonly version: string;
+  readonly state: HubWindowState;
+  onState(listener: (state: HubWindowState) => void): void;
+  onOpen(listener: (opening: HubOpening) => void): () => void;
+  close(): void;
+  openExternal(url: string): void;
+  pathOf(file: File): string | undefined;
+  quit(choice: QuitChoice): void;
+}
+
+export interface HubWindowState {
+  isVisible: boolean;
+  displays: Array<{ id: string; name: string }>;
+  display?: string;
+}
+
+declare global {
+  interface Window {
+    pickyHud?: HudBridge;
+    pickyHub?: HubBridge;
+  }
+}
+
+/** What takes the keyboard on the HUD: a card, a menu, a popover, a question. The dock alone leaves it to the app in front. */
+const TAKES_KEYBOARD = "[data-card], [role=menu], [role=dialog], [role=alertdialog]";
+
+/** Tells the window what of the page it has to act on. */
+function report({ document, MutationObserver }: Window & typeof globalThis, bridge: HudBridge): void {
+  let [shown, wanted] = ["", false];
+  const read = (): void => {
+    const next = { card: document.querySelector<HTMLElement>("[data-card]")?.dataset.card ?? null, isMinimized: document.querySelector(".dock-minimized") !== null };
+    if (JSON.stringify(next) !== shown) bridge.setShown(next);
+    shown = JSON.stringify(next);
+    const wants = document.querySelector(TAKES_KEYBOARD) !== null;
+    if (wants !== wanted) bridge.setKeyboard(wants);
+    wanted = wants;
+  };
+  new MutationObserver(read).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-card", "role"] });
+  // Another app has it meanwhile, and the user comes back.
+  document.addEventListener("pointerdown", () => { if (wanted) bridge.setKeyboard(true); }, { capture: true, passive: true });
+}
+
 export class BrowserShell implements HudShell {
-  readonly display = "browser";
+  readonly display;
   readonly workArea;
   hitShapes: HitShapes = { revision: 0, rects: [] };
+  private readonly bridge;
 
   constructor(private readonly page: Window) {
+    this.bridge = page.pickyHud;
+    this.display = this.bridge?.display ?? "browser";
+    if (this.bridge) {
+      report(page as Window & typeof globalThis, this.bridge);
+      // main.tsx marks a tab, which has no desktop behind it, once this returned.
+      queueMicrotask(() => page.document.documentElement.classList.remove("is-browser"));
+    }
     const measure = (): Size => ({ width: page.innerWidth, height: page.innerHeight });
     this.workArea = signal(measure());
     page.addEventListener("resize", () => { this.workArea.value = measure(); });
   }
 
   onPointer(listener: (point: Point | undefined) => void): () => void {
+    if (this.bridge) return this.bridge.onPointer(listener);
     let last: Point | undefined;
     const move = (event: PointerEvent): void => listener((last = { x: event.clientX, y: event.clientY }));
     const leave = (): void => listener((last = undefined));
@@ -57,10 +126,13 @@ export class BrowserShell implements HudShell {
   }
 
   setHitShapes(shapes: HitShapes): void {
-    if (shapes.revision > this.hitShapes.revision) this.hitShapes = shapes;
+    if (shapes.revision <= this.hitShapes.revision) return;
+    this.hitShapes = shapes;
+    this.bridge?.setHitShapes(shapes);
   }
 
   openExternal(url: string): void {
+    if (this.bridge) return this.bridge.openExternal(url);
     this.page.open(url, "_blank", "noopener,noreferrer");
   }
 }
@@ -93,15 +165,34 @@ export interface HubShell {
 export class BrowserHubShell implements HubShell {
   readonly isVisible;
   readonly displays = signal([{ id: "browser", name: "Browser" }]);
-  readonly display = signal("browser");
+  readonly display = signal<string | undefined>("browser");
+  readonly version?: string;
+  readonly pathOf?: (file: File) => string | undefined;
+  readonly quit?: (choice: QuitChoice) => void;
+  private readonly bridge;
 
   constructor(private readonly page: Window) {
-    const { document } = page;
+    const { document, pickyHub: bridge } = page;
+    this.bridge = bridge;
     this.isVisible = signal(!document.hidden);
+    if (bridge) {
+      this.version = bridge.version;
+      this.pathOf = (file) => bridge.pathOf(file);
+      this.quit = (choice) => bridge.quit(choice);
+      const follow = ({ isVisible, displays, display }: HubWindowState): void => {
+        this.isVisible.value = isVisible;
+        this.displays.value = displays;
+        this.display.value = display;
+      };
+      follow(bridge.state);
+      bridge.onState(follow);
+      return;
+    }
     document.addEventListener("visibilitychange", () => { this.isVisible.value = !document.hidden; });
   }
 
   onOpen(listener: (opening: HubOpening) => void): () => void {
+    if (this.bridge) return this.bridge.onOpen(listener);
     const read = (): void => {
       const url = this.page.location.hash.slice(1);
       if (url === "") return;
@@ -116,10 +207,12 @@ export class BrowserHubShell implements HubShell {
 
   /** Works for a tab that a script opened; any other stays. */
   close(): void {
+    if (this.bridge) return this.bridge.close();
     this.page.close();
   }
 
   openExternal(url: string): void {
+    if (this.bridge) return this.bridge.openExternal(url);
     this.page.open(url, "_blank", "noopener,noreferrer");
   }
 }

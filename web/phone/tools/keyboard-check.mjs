@@ -89,7 +89,10 @@ async function main() {
     await sleep(300);
   };
   const open = async (path) => {
+    await evaluate("window.isPageBefore = true");
     await tab.send("Page.navigate", { url: `http://127.0.0.1:${port}${path}${path.includes("?") ? "&" : "?"}demo=1` });
+    // A slow machine takes seconds to draw it; what is still missing after 20 s fails below.
+    for (let round = 0; round < 200 && !(await evaluate("!window.isPageBefore && document.querySelector('main') !== null")); round += 1) await sleep(100);
     await sleep(1200);
   };
   const expect = (label, ok, detail = "") => {

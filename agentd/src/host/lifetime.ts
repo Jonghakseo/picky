@@ -5,7 +5,7 @@ import path from "node:path";
 import { z } from "zod";
 import { isReservedPortError } from "../platform/loopback-port.js";
 import { readControlKey, readOrCreateControlKey } from "../platform/control-key.js";
-import { identifyProcess, isPidAlive, ownControlId, runsHostEntry, usesPipes, type MaybePromise, type ProcessControlSeams } from "../platform/process-control.js";
+import { identifyProcess, isPidAlive, ownControlId, runsHostEntry, usesPipes, type ControlledProcess, type MaybePromise, type ProcessControlSeams } from "../platform/process-control.js";
 import { folderKey } from "../platform/paths.js";
 import { keepDirectoryPrivate } from "../platform/private-directory.js";
 import { REGISTRY_DIRECTORY } from "./registry.js";
@@ -185,13 +185,18 @@ async function writeHostControlId(appSupportDir: string, pid: number, controlId:
   }
 }
 
+/** A support folder's Host as `process-control` is asked about it: on Windows with the control id and the key the folder recorded. */
+export function hostOfFolder(appSupportDir: string, pid: number): ControlledProcess {
+  return { role: "host", pid, controlId: readHostControlId(appSupportDir, pid), key: readControlKey(appSupportDir) };
+}
+
 /**
  * Whether the live process behind `pid` is a Host. POSIX reads its command line. Windows asks it under the control id recorded in this
  * support folder; a Host too busy to answer still holds that name, and one that answers must serve this folder.
  */
 export function isHostOfFolder(appSupportDir: string, pid: number, seams: ProcessControlSeams = {}): MaybePromise<boolean> {
   if (!usesPipes(seams)) return runsHostEntry(pid);
-  return identifyProcess({ role: "host", pid, controlId: readHostControlId(appSupportDir, pid), key: readControlKey(appSupportDir) }, seams)
+  return identifyProcess(hostOfFolder(appSupportDir, pid), seams)
     .then((identity) => (typeof identity === "object" ? identity.supportDir !== undefined && folderKey(identity.supportDir, seams.platform) === folderKey(appSupportDir, seams.platform) : identity === "unanswered"));
 }
 

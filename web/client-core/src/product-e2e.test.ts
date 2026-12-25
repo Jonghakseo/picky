@@ -13,6 +13,7 @@ import WebSocket from "ws";
 import { connectionInfoPath } from "@src/connection-info-store";
 import { devHostEnvironment, freePort } from "@src/gateway/dev/host-process";
 import { RegistryStore, registryEntries, registryPath } from "@src/host/registry";
+import { hostOfFolder } from "@src/host/lifetime";
 import { forceKill, isPidAlive, requestTermination } from "@src/platform/process-control";
 import { findHostProgram, nodeHostStarter } from "./launcher/host-program";
 import type { ToShell } from "./shell/stdio";
@@ -167,7 +168,7 @@ it("is refused by the Host itself when the holder left no address", async () => 
   holder.onExit(() => { ended = true; });
   cleanups.push(async () => {
     if (ended) return;
-    await requestTermination({ role: "host", pid: holder.pid, token: "t".repeat(40) });
+    await requestTermination(hostOfFolder(at.supportDir, holder.pid));
     await until("the holder ended", () => ended, 20_000);
   });
   await until("the holder is up", () => /picky-agentd listening/.test(output), WAIT);

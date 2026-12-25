@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { connectionInfoPath } from "@src/connection-info-store";
-import { identifyProcess, isHostProcess, usesPipes, type ProcessControlSeams } from "@src/platform/process-control";
+import { isHostOfFolder } from "@src/host/lifetime";
+import { usesPipes, type ProcessControlSeams } from "@src/platform/process-control";
 import { PROTOCOL_VERSION } from "@src/protocol-base";
 
 /** What this client needs from the Host's connection file. Read loosely, so a Host of another version can still be told apart from no Host. */
@@ -40,18 +41,20 @@ export type VerifyHost = (pid: number) => Promise<boolean>;
  * This is not proof: the port may still belong to another process than the pid. That needs a challenge from the client before the
  * token is sent, which every client of the Host would have to learn (open design item).
  */
-export async function isOwnLiveHost(pid: number, seams: ProcessControlSeams = {}): Promise<boolean> {
-  if (usesPipes(seams)) return typeof (await identifyProcess("host", pid, seams)) !== "string";
-  try {
-    // Unlike `isPidAlive`: EPERM means another user's process.
-    process.kill(pid, 0);
-  } catch {
-    return false;
+export async function isOwnLiveHost(supportDir: string, pid: number, seams: ProcessControlSeams = {}): Promise<boolean> {
+  if (!usesPipes(seams)) {
+    try {
+      // Unlike `isPidAlive`: EPERM means another user's process.
+      process.kill(pid, 0);
+    } catch {
+      return false;
+    }
   }
-  return await isHostProcess(pid, seams);
+  // Windows: asked under the control id and with the key that this folder recorded, as the Host itself asks (`host/lifetime.ts`).
+  return await isHostOfFolder(supportDir, pid, seams);
 }
 
-export async function findHostEndpoint(supportDir: string, verify: VerifyHost = isOwnLiveHost): Promise<EndpointLookup> {
+export async function findHostEndpoint(supportDir: string, verify: VerifyHost = (pid) => isOwnLiveHost(supportDir, pid)): Promise<EndpointLookup> {
   let raw: unknown;
   try {
     raw = JSON.parse(await readFile(connectionInfoPath(supportDir), "utf8"));

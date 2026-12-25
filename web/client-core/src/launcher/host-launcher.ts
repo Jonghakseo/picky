@@ -18,7 +18,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { TerminalClipboardFilter } from "@src/application/terminal-clipboard";
 import { DEFAULT_HOST_PORT } from "@src/host/background-environment";
-import { HOST_ALREADY_RUNNING_EXIT_CODE, type HostHolder } from "@src/host/lifetime";
+import { HOST_ALREADY_RUNNING_EXIT_CODE, hostOfFolder, type HostHolder } from "@src/host/lifetime";
 import { HOST_RETIRE_EXIT_CODE } from "@src/host/lifecycle-protocol";
 import { logsDir } from "@src/host/log-files";
 import { writeFileAtomicSync } from "@src/platform/atomic-file";
@@ -107,7 +107,7 @@ export class HostLauncher implements HostSupervision {
     return this.current;
   }
 
-  readonly verify: VerifyHost = async (pid) => pid === this.run?.process.pid && await isOwnLiveHost(pid);
+  readonly verify: VerifyHost = async (pid) => pid === this.run?.process.pid && await isOwnLiveHost(this.options.supportDir, pid);
 
   start(): void {
     if (this.current.status !== "stopped") return;
@@ -125,7 +125,7 @@ export class HostLauncher implements HostSupervision {
   async stop(): Promise<void> {
     this.generation += 1;
     const { run } = this;
-    if (run) await this.stopHost(run.process.pid, this.token, run.exited);
+    if (run) await this.stopHost(run.process.pid, run.exited);
     this.run = undefined;
     this.logs.close();
     this.setState({ status: "stopped" });
@@ -139,7 +139,7 @@ export class HostLauncher implements HostSupervision {
     const generation = (this.generation += 1);
     void this.otherHost().then(async (endpoint) => {
       // Only what was agreed to: another one may have come up meanwhile.
-      if (endpoint?.hostLifetime === "background") await this.stopHost(endpoint.pid, endpoint.token);
+      if (endpoint?.hostLifetime === "background") await this.stopHost(endpoint.pid);
       if (generation !== this.generation) return;
       this.current = { status: "stopped" };
       this.start();
@@ -189,7 +189,7 @@ export class HostLauncher implements HostSupervision {
     });
     this.run = run;
     // Asked to stop while the process was starting: nobody else knows of it.
-    if (!isCurrent()) await this.stopHost(started.pid, this.token, run.exited);
+    if (!isCurrent()) await this.stopHost(started.pid, run.exited);
   }
 
   private async exited(run: Run, { code, signal }: HostExit, generation: number): Promise<void> {
@@ -245,7 +245,7 @@ export class HostLauncher implements HostSupervision {
   }
 
   /** Asks it over its own connection, then as the system asks a process, and only then ends it. */
-  private async stopHost(pid: number, token: string, exited: Promise<void> = goneFrom(pid)): Promise<void> {
+  private async stopHost(pid: number, exited: Promise<void> = goneFrom(pid)): Promise<void> {
     const within = async (ms: number): Promise<boolean> => {
       let timer: NodeJS.Timeout | undefined;
       const late = new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), ms); });
@@ -257,7 +257,7 @@ export class HostLauncher implements HostSupervision {
     };
     if (await this.askToStop(pid) && await within(this.timing.stopGraceMs)) return;
     if (!isPidAlive(pid)) return;
-    const asked = await requestTermination({ role: "host", pid, token });
+    const asked = await requestTermination(hostOfFolder(this.options.supportDir, pid));
     this.log("host asked to terminate", { pid, result: asked });
     if (await within(this.timing.terminateGraceMs)) return;
     this.log("host killed", { pid });

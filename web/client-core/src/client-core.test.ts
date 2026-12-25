@@ -170,9 +170,9 @@ describe("a slow or restarting Host", () => {
     const page = startCore(host, { verifyHost: undefined });
     await until("the leftover file is reported as no Host", () => status(page) === "hostMissing");
     expect(host.connections).toEqual([]);
-    expect(await isOwnLiveHost(process.pid)).toBe(false);
+    expect(await isOwnLiveHost(host.supportDir, process.pid)).toBe(false);
     // A process of another user: init on POSIX, the System process on Windows.
-    expect(await isOwnLiveHost(process.platform === "win32" ? 4 : 1)).toBe(false);
+    expect(await isOwnLiveHost(host.supportDir, process.platform === "win32" ? 4 : 1)).toBe(false);
   });
 });
 

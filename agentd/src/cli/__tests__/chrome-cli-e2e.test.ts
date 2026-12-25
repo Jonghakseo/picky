@@ -14,6 +14,7 @@ import { MockRuntime } from "../../runtime/mock-runtime.js";
 import { AgentdServer } from "../../server.js";
 import { SessionStore } from "../../session-store.js";
 import { SessionSupervisor } from "../../session-supervisor.js";
+import { openChromeHint } from "../../platform/chrome-browser.js";
 import { writeWindowsNodeLauncher } from "../../platform/node-launcher.js";
 import { CLI_TEST_CONFIG, sourceCliArgs } from "./source-cli.js";
 
@@ -476,7 +477,7 @@ describe("picky chrome", () => {
     const result = await runChrome(["list_pages"]);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("chrome://inspect/#remote-debugging");
-    expect(result.stderr).toContain("com.google.Chrome");
+    expect(result.stderr).toContain(openChromeHint());
   });
 
   it("refuses a page id from before a daemon restart without running the command, and runs one that names none", async () => {

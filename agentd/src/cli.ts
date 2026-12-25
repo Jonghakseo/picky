@@ -26,6 +26,7 @@ import { registerMcpCommands } from "./cli/mcp-cli.js";
 import { registerAlarmCommands } from "./cli/alarm-cli.js";
 import { registerPrAutoManageCommand } from "./cli/pr-auto-manage-cli.js";
 import { defaultPickyAppSupportDir } from "./platform/app-support-dir.js";
+import { chromeSetupHelp } from "./platform/chrome-browser.js";
 import { sliceUtf16Safe } from "./domain/safe-truncate.js";
 import { normalizePickleRenameTitle } from "./domain/session-rename-policy.js";
 import { taskWorkerCliRefusal } from "./domain/task-worker-cli-policy.js";
@@ -918,7 +919,7 @@ DevTools comments and highlighting need Chrome 159 or later. Open DevTools on th
 Start with list_pages --query <text> (only the matching tabs are printed), then take_snapshot <pageId>; act on uids from the newest snapshot. new_page <url> [--background] opens a tab.
 Do not sleep between commands: click, fill, type_text, press_key, navigate_page, and new_page wait for the page to settle before they answer. If content arrives later, use wait_for <pageId> --text <text> --timeout <ms> (also --url, --closed, --dialog; see wait_for --help). To fill several fields, repeat fill. Other answers show only the tab they are about, in text or with --output-format json.
 start (reconnect) prints which page ids changed.
-The first connection needs Chrome 144+ with chrome://inspect/#remote-debugging turned on, and the user presses Allow once. When it is off, Picky opens that page in Chrome; ask the user to turn it on there. If it is on and Chrome is running but connecting still fails, ask the user to turn Picky on in System Settings > Privacy & Security > Full Disk Access (off and on again if it already is) and reopen Picky.
+The first connection needs Chrome 144+ with chrome://inspect/#remote-debugging turned on, and the user presses Allow once. ${chromeSetupHelp()}
 Run it in the foreground (not bash_async) with a bash timeout of at least 200 seconds: the first connection waits for the user to press Allow in Chrome.
 `)
   .action((command: string | undefined, args: string[]) => runWithErrorHandling(async () => {

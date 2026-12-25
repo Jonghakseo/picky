@@ -48,3 +48,17 @@ export function chromeProfileAccessHint(platform: NodeJS.Platform = process.plat
   return "macOS is likely keeping Picky from reading Chrome's profile folder (DevToolsActivePort): "
     + "ask the user to turn Picky on in System Settings > Privacy & Security > Full Disk Access (off and on again if it already is), then quit and reopen Picky.";
 }
+
+const WINDOWS_PROFILE_ADVICE = "ask the user to close every Chrome window, open Chrome again under the same Windows account as Picky, and check that remote debugging is still on";
+
+/** What `picky chrome --help` says about the first connection, after "turned on, and the user presses Allow once." */
+export function chromeSetupHelp(platform: NodeJS.Platform = process.platform): string {
+  if (platform === "win32") return `When it is off, ask the user to open that page in Chrome and turn it on. If it is on and Chrome is running but connecting still fails, ${WINDOWS_PROFILE_ADVICE}.`;
+  return "When it is off, Picky opens that page in Chrome; ask the user to turn it on there. If it is on and Chrome is running but connecting still fails, ask the user to turn Picky on in System Settings > Privacy & Security > Full Disk Access (off and on again if it already is) and reopen Picky.";
+}
+
+/** The main agent's rule for a connection that failed, after "tell the user exactly that and what to turn on". */
+export function chromeSetupRule(platform: NodeJS.Platform = process.platform): string {
+  if (platform === "win32") return `; Picky cannot open chrome://inspect/#remote-debugging on Windows, so ask the user to open that page in Chrome and turn it on. If Chrome is not running, ask the user to open it, then run the command again. If Chrome is running with remote debugging on and it still cannot connect, ${WINDOWS_PROFILE_ADVICE}.`;
+  return "; when it says Picky opened chrome://inspect/#remote-debugging, ask the user to turn it on in that tab. If Chrome is not running, open it with `picky device run --stdin` and `{\"steps\":[{\"op\":\"open\",\"app\":\"com.google.Chrome\"}]}`, then run the command again. If Chrome is running with remote debugging on and it still cannot connect, macOS is likely keeping Picky from reading Chrome's profile folder: ask the user to turn Picky on in System Settings > Privacy & Security > Full Disk Access (off and on again if it already is), then quit and reopen Picky.";
+}

@@ -103,14 +103,36 @@ export const checks: HubCheck[] = [
     await hub.settings();
     await page.until("back", `${look}[0] === 'dark' && ${look}[1] !== 'rgb(17, 34, 51)' && ${look}[2] === '13px'`);
   }],
-  ["another language redraws the window in it, on the same page", async (page, hub) => {
-    await hub.open();
-    await hub.settings({ appLanguage: "en" });
-    await page.click("#hub-nav-vault");
-    const title = "document.querySelector('#hub-nav-inbox .hb-nav-title').textContent";
-    const english = await page.evaluate(title);
-    await hub.settings({ appLanguage: "ko" });
-    await page.until("Korean", `${title} !== ${JSON.stringify(english)}`);
-    same(await page.evaluate("[document.documentElement.lang, document.querySelector('.hb-page:not([data-hidden])').id]"), ["ko", "hub-page-vault"]);
+  // parity: P21-004, P10-218
+  ["another language changes every word of the window, and neither the place nor what is typed", async (page, hub) => {
+    const pages = ["dashboard", "inbox", "meetings", "guides", "statistics", "plugins", "integrations", "vault", "memory", "calendar", "remote", "conversation", "settings"];
+    const visit = async (): Promise<void> => {
+      for (const name of pages) {
+        await page.evaluate(`__hub.host.navigator.send({ type: "show", page: "${name}" })`);
+        await page.until(`${name} is drawn`, `document.querySelector("#hub-page-${name}:not([data-hidden]) h1")?.textContent`);
+      }
+    };
+    const words = "[...document.querySelectorAll('.hb-nav-title, .hb-page')].map((node) => node.id + ': ' + node.innerText)";
+    const start = async (appLanguage: string): Promise<void> => {
+      await hub.open();
+      // An error is kept in the words it came in, here as on the Mac.
+      await page.evaluate("__hub.source.answer = (name) => name === 'statistics.read' ? { ok: true, value: { generatedAt: '2026-12-01T00:00:00.000Z', records: [], usageSamples: [], pendingClassificationCount: 0, classificationEnabled: true } } : undefined");
+      await hub.set("connection", HOST);
+      await hub.settings({ appLanguage, sttProvider: "groq" });
+      await visit();
+    };
+    await start("ko");
+    await page.until("Korean", "document.documentElement.lang === 'ko'");
+    const korean = await page.evaluate(words);
+    await start("en");
+    const field = "document.querySelector('.hs-key input')";
+    const place = "(() => { let node = document.querySelector('.hs-key'); while (node && node.scrollHeight <= node.clientHeight + 1) node = node.parentElement; return node; })()";
+    await page.evaluate(`(() => { const input = ${field}; input.focus(); globalThis.__type = (text) => { input.value = text; input.dispatchEvent(new Event("input", { bubbles: true })); }; __type("gsk_half"); ${place}.scrollTop = 200; globalThis.__field = input; })()`);
+    const top = await page.evaluate(`${place}.scrollTop`);
+    await hub.settings({ appLanguage: "ko", sttProvider: "groq" });
+    await page.until("Korean", "document.documentElement.lang === 'ko'");
+    same(await page.evaluate(`[${field} === __field, document.activeElement === __field, __field.value, ${place}.scrollTop]`), [true, true, "gsk_half", top]);
+    await page.evaluate("__type('')");
+    same(await page.evaluate(words), korean);
   }],
 ];

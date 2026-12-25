@@ -10,7 +10,7 @@ import { connectionText } from "../page/connection-text";
 import type { HubShell } from "../page/shell";
 import type { PageSource } from "../page/source";
 import { createHubHost, openHub, type HubHost } from "./host";
-import { lookOf, paint, speak } from "./look";
+import { lookOf, paint, redrawWords, speak } from "./look";
 import { hubPages } from "./registry";
 import { statistics } from "./shared/statistics";
 import { useSidebar } from "./sidebar";
@@ -73,6 +73,7 @@ export function HubPage({ hub }: { hub: Hub }): JSX.Element {
   const root = document.documentElement;
   speak(locale, root);
   useLayoutEffect(() => paint({ appearance, fontScale, theme }, root), [appearance, fontScale, theme]);
-  // Another language is another window: no page asks for its words again.
-  return <><Window key={locale} host={hub.host} fontScale={fontScale} /><Foot key={`foot-${locale}`} {...hub} /></>;
+  // As the Mac's window: another language changes the words and nothing else.
+  useLayoutEffect(redrawWords, [locale]);
+  return <><Window host={hub.host} fontScale={fontScale} /><Foot {...hub} /></>;
 }

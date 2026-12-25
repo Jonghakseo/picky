@@ -1,7 +1,7 @@
 import "@ui/hub/dashboard/dashboard.css";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { t } from "@ui/i18n";
+import { currentLocale, t } from "@ui/i18n";
 import { confirm } from "@ui/hub/components/modal";
 import { DashboardPage, type DashboardActions, type DashboardData, type DashboardParts } from "@ui/hub/dashboard/DashboardPage";
 import type { HealthAction } from "@ui/hub/dashboard/cards";
@@ -104,7 +104,7 @@ function Dashboard({ host, parts, ...props }: HubPageProps & { host: HubHost; pa
 
   const sessions = useMemo(() => dashboardSessions(dock), [dock]);
   host.shared(listed).rows = new Set(sessions.map(({ id }) => id));
-  const activity = useMemo(() => dashboardActivity(load, ledger, { now: Date.now(), week, agent: identity.name }), [load, ledger, identity.name]);
+  const activity = useMemo(() => dashboardActivity(load, ledger, { now: Date.now(), week, agent: identity.name }), [load, ledger, identity.name, currentLocale()]);
   const askedAt = mainAskedAt(main);
   const health = serviceHealth(host.connection.value?.service);
   const { feedback } = model.state.value;

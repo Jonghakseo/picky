@@ -1,5 +1,6 @@
 /** Language, colors and text size of the window, from the settings. */
-import { currentLocale, resolveLocale, setLocale, type Locale } from "@ui/i18n";
+import { signal } from "@preact/signals";
+import { currentLocale, resolveLocale, setWatchedLocale, type Locale, type Translator } from "@ui/i18n";
 import { themeVariables, type ThemeDocument } from "@ui/desktop/theme";
 import type { AppSettings } from "@ui/hub/settings/model/types";
 import type { SettingsState } from "../../../client-core/src/page/protocol";
@@ -18,10 +19,29 @@ export function lookOf(settings: SettingsState | undefined, systemLanguage: stri
   return { locale: appLanguage === "system" ? resolveLocale(systemLanguage) : appLanguage, appearance, fontScale: fontScales?.app ?? 1, theme: uiTheme as ThemeDocument | null };
 }
 
+/** Read with every word, so whatever drew one is drawn again when this changes, also a part that draws only when its own data does. */
+const spoken = signal(0);
+
+function watched(translator: Translator): Translator {
+  const say = (...args: Parameters<Translator>): string => {
+    void spoken.value;
+    return translator(...args);
+  };
+  return Object.defineProperty(say, "locale", { get: () => (void spoken.value, translator.locale) }) as Translator;
+}
+
+let isWatched = false;
+
 /** Before anything is drawn in it: `t` reads one language at a time. */
 export function speak(locale: Locale, root: HTMLElement): void {
-  if (currentLocale() !== locale) setLocale(locale);
+  if (!isWatched || currentLocale() !== locale) setWatchedLocale(locale, watched);
+  isWatched = true;
   root.lang = locale;
+}
+
+/** After `speak` with another language: what the window's own drawing did not reach follows, and keeps its place and its typed text. */
+export function redrawWords(): void {
+  spoken.value += 1;
 }
 
 /** On the root element, where the tokens are computed. Returns how to take the theme's colors off again. */

@@ -89,6 +89,15 @@ export function setLocale(locale: Locale): void {
   active = createTranslator(bundledTables(), locale);
 }
 
+/**
+ * `setLocale` for a page whose language changes while it is open: `wrap` can note who reads the words and the locale, and draw those
+ * again (web/desktop/src/hub/look.ts).
+ */
+export function setWatchedLocale(locale: Locale, wrap: (translator: Translator) => Translator): void {
+  setLocale(locale);
+  active = wrap(active!);
+}
+
 export function currentLocale(): Locale {
   return (active ??= createTranslator(bundledTables(), resolveLocale(globalThis.navigator?.language))).locale;
 }

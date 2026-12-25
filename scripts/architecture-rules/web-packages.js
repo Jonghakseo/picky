@@ -118,6 +118,7 @@ function webImportViolations(ctx, source, relativeFile) {
 const CLIENT_CORE_MODULES = new Set([
   "application/terminal-clipboard",
   "connection-info-store",
+  "domain/archive-refusals",
   "domain/async-task-contract",
   "domain/client-profile",
   "domain/inbox",

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { ARCHIVE_MODE_REQUIRED_MESSAGE, ARCHIVE_UNSUPPORTED_MESSAGE } from "../domain/archive-refusals.js";
 import type { PickyAgentSession } from "../protocol.js";
 import { ControlFailure } from "./async-control-coordinator.js";
-import { ARCHIVE_MODE_REQUIRED_MESSAGE, ARCHIVE_UNSUPPORTED_MESSAGE, archivePickleForCli, type CliArchiveOwner } from "./cli-pickle-archive.js";
+import { archivePickleForCli, type CliArchiveOwner } from "./cli-pickle-archive.js";
 
 const session = (extra: Partial<PickyAgentSession> = {}): PickyAgentSession => ({
   id: "s1", title: "S", status: "running", createdAt: "2026-05-01T00:00:00.000Z", updatedAt: "2026-05-01T00:00:00.000Z",
@@ -33,6 +34,7 @@ describe("pickle-archive as the daemon that holds the Pickle answers it", () => 
     await expect(archivePickleForCli(needsChoice, "s1", true, "continue", "r2")).resolves.toMatchObject({ archived: true });
   });
 
+  // parity: P21-177
   it("refuses to stop work its owner does not cover, but still archives it with the choice to continue", async () => {
     const uncovered = owner({ session: tracked(), context: { tracking: "unsupported", readyProviders: [] } });
 
@@ -42,6 +44,7 @@ describe("pickle-archive as the daemon that holds the Pickle answers it", () => 
     await expect(archivePickleForCli(uncovered, "s1", true, "continue", "r3")).resolves.toMatchObject({ archived: true });
   });
 
+  // parity: P21-178
   it("needs no choice for a Pickle with no runtime owner, an untracked one, or a restore", async () => {
     const noOwner = owner({ session: tracked(), context: { noRuntimeOwner: true, requiresArchiveChoice: true, tracking: "unsupported" } });
     const plain = owner({ session: session() });
@@ -62,6 +65,7 @@ describe("pickle-archive as the daemon that holds the Pickle answers it", () => 
     expect(visibleAlready.archive).not.toHaveBeenCalled();
   });
 
+  // parity: P21-176
   it("tries a stale archive again with the same choice under a new request id, three attempts in all, and never without a choice", async () => {
     let calls = 0;
     const flaky = owner({ session: tracked(), setSessionArchived: async (id, archived) => {

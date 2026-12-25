@@ -8,7 +8,7 @@ import { metaOf } from "../fold/sessions";
 import { HostCommandError } from "../host/errors";
 import type { HostCommand, HostFrame } from "../host/host-client";
 import type { CommandArgs, CommandFailure, CommandValue, ToolDetail } from "../page/protocol";
-import { ask, askSession, CommandRefusal, Id, Nothing, OnSession, sendMessage, sendToHost, sendToSession, sessionOrRefuse, type CommandContext, type Rows } from "./context";
+import { ask, askSession, CommandRefusal, Id, isArchived, Nothing, OnSession, sendMessage, sendToHost, sendToSession, sessionOrRefuse, type CommandContext, type Rows } from "./context";
 
 type WorkCommand = "session.abort" | "session.toolDetail" | "session.task.cancel" | "session.task.detail" | "session.delete" | "session.retry" | "session.resumeCommand" | "session.readThrough" | "archive.deleteAll" | "dock.archiveGroup";
 
@@ -113,7 +113,11 @@ export function resumeCommand(cwd: string, sessionFile: string, platform: NodeJS
 async function deleteArchived(context: CommandContext, sessionId: string): Promise<null> {
   if (metaOf(sessionOrRefuse(context, sessionId))?.archived !== true) throw new CommandRefusal("notArchived", "Only an archived Pickle can be deleted.");
   // The Host tells every client but the one that asked, so the acknowledgement counts whenever it comes.
-  const remove = (): void => context.sessions.remove([sessionId]);
+  // One that was restored meanwhile stays: the Host tells when it is gone after all.
+  const remove = (): void => {
+    const session = context.sessions.get(sessionId);
+    if (session && isArchived(session)) context.sessions.remove([sessionId]);
+  };
   await sendToSession(context, { type: "deleteSession", sessionId }, remove);
   remove();
   return null;

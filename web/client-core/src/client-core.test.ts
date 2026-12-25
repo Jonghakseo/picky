@@ -394,6 +394,24 @@ describe("repairing a missed update", () => {
 });
 
 describe("command results", () => {
+  // parity: P21-093
+  it("follow what this client registered on the connection, also when the Host has not taken that yet", async () => {
+    const host = await fakeHost();
+    const page = startCore(host, { timing: { ...FAST, registrationIdleMs: 5_000 } });
+    let register: (() => void) | undefined;
+    host.answer = (command, reply) => {
+      if (command.type !== "registerAppCapabilities") return undefined;
+      register = () => reply({ type: "ack", commandId: command.id });
+      return "handled";
+    };
+    await until("it registers", () => register !== undefined);
+    const sent = page.client.command("main.send", { text: "early" });
+    await until("the message left", () => host.commandsOf("routeTask").length === 1);
+    expect(host.commands.map(({ type }) => type)).toEqual(["registerAppCapabilities", "routeTask"]);
+    register!();
+    expect(await sent).toMatchObject({ ok: true });
+  });
+
   // parity: P23-007
   it("tells accepted, refused, and unknown apart, and never sends a command twice", async () => {
     const host = await fakeHost();
@@ -645,6 +663,23 @@ describe("a Pickle this client creates", () => {
     expect(state(page, `session/${ID}`)).toMatchObject({ availability: "ready" });
   });
 
+  // parity: P21-113
+  it("puts the folder the user chose among the recent ones, also with a worktree, and only when it was created", async () => {
+    const host = await fakeHost();
+    const page = startCore(host);
+    await listed(page);
+    host.answer = (command, reply) => {
+      if (command.type !== "createEmptyPickleSession") return undefined;
+      reply({ type: "error", code: "failed", message: "no", commandId: command.id });
+      return "handled";
+    };
+    expect(await page.client.command("pickle.create", { cwd: "/refused" })).toMatchObject({ ok: false });
+    host.answer = undefined;
+    expect(await page.client.command("pickle.create", { cwd: "/repository", newWorktree: true })).toMatchObject({ ok: true });
+    await until("a folder was recorded", () => host.commandsOf("recordPickleFolder").length > 0);
+    expect(host.commandsOf("recordPickleFolder").map(({ cwd }) => cwd)).toEqual(["/repository"]);
+  });
+
   it("is missing again when the Host refuses it or its next complete list leaves it out", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -676,7 +711,7 @@ describe("a Pickle this client creates", () => {
 });
 
 describe("unread and warm hints", () => {
-  // parity: P22-068, P22-069, P22-070, P22-071
+  // parity: P22-068, P22-069, P22-070, P22-071, P21-191
   it("hides the dot at once, keeps it hidden until the daemon agrees, and shows it again when the read failed", async () => {
     const host = await fakeHost();
     host.add({ id: "a", unread: true });
@@ -711,7 +746,7 @@ describe("unread and warm hints", () => {
     expect(host.commandsOf("markSessionRead")).toHaveLength(2);
   });
 
-  // parity: P22-065, P22-066
+  // parity: P22-065, P22-066, P21-139
   it("wakes a Pickle once for focus and typing together", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });

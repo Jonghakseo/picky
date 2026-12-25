@@ -74,8 +74,10 @@ export interface CommandContext {
   isExpected(sessionId: string): boolean;
   /** The Host refused to create it. */
   dropExpected(sessionId: string): void;
-  /** Resolves once the Pickle is in the projection, or with false after the time limit. */
-  waitForSession(sessionId: string, timeoutMs: number): Promise<boolean>;
+  /** Resolves once the Pickle is in the projection (`active`: and not archived), or with false after the time limit. */
+  waitForSession(sessionId: string, timeoutMs: number, active?: boolean): Promise<boolean>;
+  /** Pickles whose restore was sent and not answered. */
+  restoring: Map<string, Promise<unknown>>;
   /** State this client owns changed: the next flush sends it. */
   touch(topic: "main" | "ui" | "github" | "inbox" | "vault" | "presentation" | `display/${string}` | `session/${string}`): void;
   log: Log;
@@ -92,6 +94,8 @@ export class CommandRefusal extends Error {
 export const SESSION_COMMAND_TIMEOUT_MS = 60_000;
 /** How long a new Pickle has to show up before its first message is given up. */
 export const CREATED_SESSION_TIMEOUT_MS = 15_000;
+/** How long a message to a Pickle that is being restored waits for it (`PickyAsyncControlTransport`). */
+const RESTORE_WAIT_MS = 30_000;
 export const MAX_TEXT_CHARS = 1_000_000;
 
 export const Id = z.string().min(1).max(500);
@@ -121,8 +125,11 @@ export function isArchived(session: HeldSession): boolean {
 /** An archived Pickle's child is never put to sleep, so only a restore may start one. */
 async function reachable(context: CommandContext, command: HostCommand & { sessionId: string }): Promise<void> {
   if (context.isExpected(command.sessionId)) await context.waitForSession(command.sessionId, CREATED_SESSION_TIMEOUT_MS);
-  const session = sessionOrRefuse(context, command.sessionId);
   const restores = command.type === "setPickleArchived";
+  const restoring = context.restoring.get(command.sessionId);
+  // The Host's news of the restore may come after its answer. One that failed leaves the Pickle archived.
+  if (restoring && !restores) await Promise.race([context.waitForSession(command.sessionId, RESTORE_WAIT_MS, true), restoring.then(() => new Promise(() => {}), () => {})]);
+  const session = sessionOrRefuse(context, command.sessionId);
   if (isArchived(session) && commandClass(command) === "runtime" && !restores) throw new CommandRefusal("archived", "This Pickle is archived. Restore it first.");
 }
 

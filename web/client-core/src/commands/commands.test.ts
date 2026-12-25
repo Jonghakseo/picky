@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ARCHIVE_MODE_REQUIRED_MESSAGE, ARCHIVE_UNSUPPORTED_MESSAGE } from "@src/domain/archive-refusals";
 import type { PickySessionMessage, PickySessionProjectionMutation } from "@src/protocol";
 import type { InProcessPage } from "../bridge/in-process";
 import type { CommandArgs, CommandName } from "../page/protocol";
@@ -95,7 +96,12 @@ describe("commands that pass a choice on", () => {
     await send("", ["/a.png"]);
     await send("!ls", ["/a.png"]);
     expect(host.commandsOf("followUp").map(({ text }) => text)).toEqual(["look\n/a.png\n/b.txt", "/a.png", "/a.png\n!ls"]);
+    // parity: P21-132
     expect(await send("")).toMatchObject({ ok: false, error: { code: "invalid" } });
+    expect(await send(" \n ")).toMatchObject({ ok: false, error: { code: "invalid" } });
+    expect(host.commandsOf("followUp")).toHaveLength(3);
+    await send("  hi \n");
+    expect(host.commandsOf("followUp").at(-1)).toMatchObject({ text: "hi" });
     await run(page, "session.schedule", { sessionId: ID, text: "later", attachments: ["/a.png"], delayMs: 1_000 });
     expect(host.commandsOf("scheduleMessage")[0]).toMatchObject({ text: "later\n/a.png" });
     await run(page, "main.send", { text: "main", attachments: ["/a.png"] });
@@ -250,7 +256,7 @@ describe("compacting and stopping", () => {
     expect(host.commands.filter(({ text }) => text === "/compact").map(({ type }) => type)).toEqual(["followUp", "steer"]);
   });
 
-  // parity: P21-146, P21-147
+  // parity: P21-146, P21-147, P21-184
   it("says when background work did not stop, and takes nothing to stop as stopped", async () => {
     const { host, page } = await pickleOn({});
     const stop = () => page.client.command("session.abort", { sessionId: ID, scope: "all" });
@@ -290,7 +296,7 @@ describe("compacting and stopping", () => {
     expect(host.commandsOf("asyncTaskCommand")).toHaveLength(2);
   });
 
-  // parity: P22-089, P22-090, P22-091
+  // parity: P22-089, P22-090, P22-091, P21-186
   it("deletes the whole archive, keeps what the Host refuses, and touches no active Pickle", async () => {
     const { host, page } = await pickleOn({});
     for (const id of ["old1", "old2", "busy"]) {
@@ -307,6 +313,76 @@ describe("compacting and stopping", () => {
     expect(state(page, "dock").archived.count).toBe(1);
     expect(state(page, "dock").rows).toHaveProperty(ID);
     expect(host.commandsOf("deleteSession").map(({ sessionId }) => sessionId)).not.toContain(ID);
+  });
+});
+
+describe("archiving and restoring", () => {
+  async function archivedPickle() {
+    const { host, page } = await pickleOn({}, { id: ID, archived: true });
+    const answers: Array<(frame: Record<string, unknown>) => void> = [];
+    host.answer = (command, reply) => {
+      if (command.type !== "setPickleArchived" && command.type !== "deleteSession") return undefined;
+      answers.push((frame) => reply({ commandId: command.id, ...frame }));
+      return "handled";
+    };
+    const asked = (count: number) => until(`${count} reached the Host`, () => answers.length === count);
+    const send = () => page.client.command("session.send", { sessionId: ID, kind: "followUp", text: "hi" });
+    return { host, page, answers, asked, send };
+  }
+
+  // parity: P21-173, P21-175
+  it("leaves a Pickle in the dock until its owner archived it, and asks for the choice background work needs", async () => {
+    const { host, page } = await pickleOn({});
+    const archive = (mode?: "continue") => page.client.command("session.archive", { sessionId: ID, ...(mode ? { mode } : {}) });
+    const refuseWith = (text: string) => {
+      host.answer = (command, reply) => {
+        if (command.type !== "setPickleArchived") return undefined;
+        reply({ type: "error", code: "bad_message", message: text, commandId: command.id });
+        return "handled";
+      };
+    };
+    for (const [text, code] of [[ARCHIVE_MODE_REQUIRED_MESSAGE, "archive_mode_required"], [ARCHIVE_UNSUPPORTED_MESSAGE, "unsupported"], ["disk full", "bad_message"]] as const) {
+      refuseWith(text);
+      expect(await archive()).toEqual({ ok: false, error: { code, message: text, uncertain: false } });
+      expect(state(page, "dock").rows).toHaveProperty(ID);
+    }
+    host.answer = (command) => { if (command.type === "setPickleArchived") host.commit(ID, [{ type: "metaPatch", patch: { archived: true } }]); };
+    expect(await archive("continue")).toMatchObject({ ok: true });
+    expect(host.commandsOf("setPickleArchived").at(-1)).toMatchObject({ archived: true, archiveMode: "continue" });
+    expect(state(page, "dock").rows).not.toHaveProperty(ID);
+  });
+
+  // parity: P21-180
+  it("holds a message to a Pickle that is being restored until it is back, and refuses it when the restore failed", async () => {
+    const { host, page, answers, asked, send } = await archivedPickle();
+    const failing = page.client.command("session.restore", { sessionId: ID });
+    const refused = send();
+    await asked(1);
+    answers[0]!({ type: "error", code: "failed", message: "no" });
+    expect(await failing).toMatchObject({ ok: false });
+    expect(await refused).toMatchObject({ ok: false, error: { code: "archived" } });
+
+    const restoring = page.client.command("session.restore", { sessionId: ID });
+    const sent = send();
+    await asked(2);
+    expect(host.commandsOf("followUp")).toEqual([]);
+    host.commit(ID, [{ type: "metaPatch", patch: { archived: false } }]);
+    answers[1]!({ type: "ack" });
+    expect(await restoring).toMatchObject({ ok: true });
+    expect(await sent).toMatchObject({ ok: true });
+    expect(host.commandsOf("followUp")).toHaveLength(1);
+  });
+
+  // parity: P21-187
+  it("keeps a Pickle that was restored while its deletion was on its way", async () => {
+    const { host, page, answers, asked } = await archivedPickle();
+    const deleting = page.client.command("session.delete", { sessionId: ID });
+    await asked(1);
+    host.commit(ID, [{ type: "metaPatch", patch: { archived: false } }]);
+    await until("it is back in the dock", () => state(page, "dock").rows[ID] !== undefined);
+    answers[0]!({ type: "ack" });
+    await deleting;
+    expect(state(page, "dock").rows).toHaveProperty(ID);
   });
 });
 
@@ -506,7 +582,7 @@ describe("what the Host pushes for the dock", () => {
     await until("a full picture replaces all, and nobody watches", () => sessions().b === undefined && !sessions().a!.unread);
   });
 
-  // parity: P22-164, P22-168
+  // parity: P22-164, P22-168, P21-224
   it("tells the Host which Pickles are shown, again after a reconnect, and which one to read now", async () => {
     const { host, page } = await pickleOn({});
     const tracked = () => host.commandsOf("githubTrackSessions").map(({ sessionIds }) => sessionIds);

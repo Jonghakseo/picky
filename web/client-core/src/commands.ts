@@ -5,6 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { ARCHIVE_MODE_REQUIRED_MESSAGE, ARCHIVE_UNSUPPORTED_MESSAGE } from "@src/domain/archive-refusals";
 import { isNameSlashCommand } from "@src/domain/slash-commands";
 import { SPEECH_SECRET_ACCOUNTS } from "@src/features/app-settings/secret-accounts";
 import { CORE_SETTING_KEYS, CoreSettingsPatchSchema } from "@src/features/core-settings/schema";
@@ -55,9 +56,9 @@ const ListName = z.enum(Object.keys(SESSION_SHARES) as [SessionListName, ...Sess
 const SettingPath = z.array(z.string().min(1).max(500)).min(1).max(3);
 const Display = z.string().min(1).max(500).optional();
 
-/** The files go under the words as paths, as every client of the daemon sends them. */
+/** The files go under the words as paths, as every client of the daemon sends them. The white space around a message goes. */
 function messageText({ text, attachments = [] }: { text: string; attachments?: string[] }): string {
-  const whole = attachments.length === 0 ? text : submissionTextWithAttachments(text, attachments);
+  const whole = submissionTextWithAttachments(text, attachments);
   if (whole === "") throw new CommandRefusal("invalid", "The message is empty.");
   return whole;
 }
@@ -146,12 +147,25 @@ const ROWS: Rows<CommandName> = {
   },
   "session.archive": {
     args: OnSession.extend({ mode: z.enum(["continue", "stopThenArchive"]).optional() }),
-    run: ({ sessionId, mode }, context) =>
-      sendToSession(context, { type: "setPickleArchived", sessionId, archived: true, ...(mode ? { archiveMode: mode } : {}) }),
+    run: async ({ sessionId, mode }, context) => {
+      try {
+        return await sendToSession(context, { type: "setPickleArchived", sessionId, archived: true, ...(mode ? { archiveMode: mode } : {}) });
+      } catch (error) {
+        throw archiveRefusal(error);
+      }
+    },
   },
   "session.restore": {
     args: OnSession,
-    run: ({ sessionId }, context) => sendToSession(context, { type: "setPickleArchived", sessionId, archived: false }),
+    run: async ({ sessionId }, context) => {
+      const restored = sendToSession(context, { type: "setPickleArchived", sessionId, archived: false });
+      context.restoring.set(sessionId, restored);
+      try {
+        return await restored;
+      } finally {
+        if (context.restoring.get(sessionId) === restored) context.restoring.delete(sessionId);
+      }
+    },
   },
   "session.markRead": {
     args: OnSession,
@@ -527,6 +541,14 @@ function requireWholeRead(context: CommandContext, sessionId: string, lists: Arr
       throw new CommandRefusal("cutItem", "This message was not read in full. Open it again before you change it.");
     }
   }
+}
+
+/** The daemon has one code for every refusal of an archive; two of its texts, which the CLI prints, are choices of the user's. */
+function archiveRefusal(error: unknown): unknown {
+  if (!(error instanceof HostCommandError)) return error;
+  if (error.message === ARCHIVE_MODE_REQUIRED_MESSAGE) return new CommandRefusal("archive_mode_required", error.message);
+  if (error.message === ARCHIVE_UNSUPPORTED_MESSAGE) return new CommandRefusal("unsupported", error.message);
+  return error;
 }
 
 function isActive(context: CommandContext, sessionId: string): boolean {

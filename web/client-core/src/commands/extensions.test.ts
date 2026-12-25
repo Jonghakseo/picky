@@ -42,7 +42,7 @@ async function world(answers: Record<string, (command: SentCommand, reply: Reply
 }
 const completed = (part: Record<string, unknown> = {}) => ({ id }: SentCommand, reply: Reply) => reply({ type: "packageOperationCompleted", requestId: id, ok: true, ...part });
 
-// parity: P09-024, P09-028, P10-119
+// parity: P09-024, P09-028, P10-119, P22-245, P23-198
 it("installs a package past its progress, shows the new state before the result, and tells the conversations", async () => {
   const { page, disk, plugin, sent } = await world({
     installPackage: (command, reply) => {
@@ -71,7 +71,7 @@ it("gives a package's failure with its code, and applies it only when files had 
   expect(sent("reloadPlugins")).toHaveLength(1);
 });
 
-// parity: P09-046, P09-035, P09-006
+// parity: P09-046, P09-035, P09-006, P23-198
 it("decides anew for updates, second copies, and what a card is doing, without asking the Host again", async () => {
   const web = `${NPM}web-access`;
   const { page, disk, plugin, sent } = await world({

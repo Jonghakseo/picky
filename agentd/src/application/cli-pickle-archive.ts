@@ -1,11 +1,8 @@
 import { isAsyncTracked } from "../domain/async-work-aggregate.js";
+import { ARCHIVE_MODE_REQUIRED_MESSAGE, ARCHIVE_UNSUPPORTED_MESSAGE } from "../domain/archive-refusals.js";
 import type { PickyAgentSession } from "../protocol.js";
 import { ControlFailure, type AsyncControlCoordinator } from "./async-control-coordinator.js";
 
-/** What `picky pickle-archive` prints when a Pickle with async work running needs a choice the command did not make. */
-export const ARCHIVE_MODE_REQUIRED_MESSAGE = "archive_mode_required (continue | stopThenArchive)";
-/** The owner cannot prove it covers all of the Pickle's async work, so stopping it cannot be confirmed. */
-export const ARCHIVE_UNSUPPORTED_MESSAGE = "async_control_unsupported";
 /** A running Pickle advances its work revision while the command is in flight, so a stale reply is tried again with the same choice. */
 const STALE_ARCHIVE_ATTEMPTS = 3;
 

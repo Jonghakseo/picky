@@ -101,6 +101,22 @@ describe("the Host's process", () => {
   });
 
   // parity: P21-062
+  // parity: P21-050
+  it("gets the settings as they are at each start", async () => {
+    const { made, root, started, nextRun } = await launcher();
+    const save = async (settings: object): Promise<void> => {
+      await mkdir(join(root, "support", "Settings"), { recursive: true });
+      await writeFile(join(root, "support", "Settings", "settings.json"), JSON.stringify(settings));
+    };
+    await save({ mainAgentDisplayName: "Juno", archivedPickleAutoDeleteEnabled: true });
+    made.start();
+    const first = await nextRun(1);
+    await save({ mainAgentDisplayName: "Mina", archivedPickleAutoDeleteEnabled: false });
+    first.ends(1);
+    await nextRun(2);
+    expect(started.map(({ environment }) => [environment.PICKY_MAIN_AGENT_DISPLAY_NAME, environment.PICKY_ARCHIVED_PICKLE_AUTO_DELETE])).toEqual([["Juno", "1"], ["Mina", "0"]]);
+  });
+
   it("forgets earlier crashes after a run that lasted", async () => {
     const { made, nextRun } = await launcher({ stableAfterMs: 0 });
     made.start();

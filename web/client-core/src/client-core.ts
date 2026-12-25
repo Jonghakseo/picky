@@ -8,7 +8,7 @@ import type { PickyExtensionUiRequest } from "@src/protocol";
 import { runCommand } from "./commands";
 import { resourcesKey } from "./commands/composer";
 import { readMeeting } from "./commands/meetings";
-import { SESSION_COMMAND_TIMEOUT_MS, type CommandContext, type HostService } from "./commands/context";
+import { isArchived, SESSION_COMMAND_TIMEOUT_MS, type CommandContext, type HostService } from "./commands/context";
 import { Desktop } from "./desktop/desktop";
 import { Drafts, MAIN_DRAFT_ID } from "./drafts";
 import { FileAccess, type Conversation } from "./files";
@@ -263,7 +263,8 @@ export class ClientCore {
       },
       isExpected: (sessionId) => this.expected.has(sessionId),
       dropExpected: (sessionId) => this.dropExpected(sessionId),
-      waitForSession: (sessionId, timeoutMs) => this.waitForSession(sessionId, timeoutMs),
+      waitForSession: (sessionId, timeoutMs, active) => this.waitForSession(sessionId, timeoutMs, active),
+      restoring: new Map(),
       touch: (topic) => this.hub.touch(topic),
       log: this.log,
       extensions: this.extensions,
@@ -780,15 +781,19 @@ export class ClientCore {
     if (this.expected.delete(sessionId)) this.hub.touch(`session/${sessionId}`);
   }
 
-  private waitForSession(sessionId: string, timeoutMs: number): Promise<boolean> {
-    if (this.sessions.get(sessionId)) return Promise.resolve(true);
+  private waitForSession(sessionId: string, timeoutMs: number, active = false): Promise<boolean> {
+    const isThere = (): boolean => {
+      const session = this.sessions.get(sessionId);
+      return session !== undefined && !(active && isArchived(session));
+    };
+    if (isThere()) return Promise.resolve(true);
     return new Promise((resolve) => {
       const end = (found: boolean): void => {
         clearTimeout(timer);
         this.sessionWaiters.delete(check);
         resolve(found);
       };
-      const check = (): void => { if (this.sessions.get(sessionId)) end(true); };
+      const check = (): void => { if (isThere()) end(true); };
       const timer = setTimeout(() => end(false), timeoutMs);
       this.sessionWaiters.add(check);
     });

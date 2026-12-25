@@ -56,10 +56,6 @@ export class TopicHub {
     this.onLeft(topic);
   }
 
-  isWatched(topic: Topic): boolean {
-    return this.topics.has(topic);
-  }
-
   touch(topic: Topic): void {
     if (!this.topics.has(topic)) return;
     this.dirty.add(topic);

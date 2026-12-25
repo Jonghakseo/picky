@@ -23,7 +23,7 @@ function actionsOf(host: HubHost): InboxPageActions {
   return {
     mailbox: (event) => host.shared(mailbox).step(event),
     setArrivalNotices: (isOn) => void changeSetting(host, ["inbox", "arrivalNotices"], isOn),
-    send: async (recipient, text, inboxItem) => (recipient.kind === "main" ? source.command("main.send", { text, inboxItem }) : source.command("session.send", { sessionId: recipient.sessionId, kind: "followUp", text, inboxItem })).then(({ ok }) => ok),
+    send: async (recipient, text, inboxItem) => (recipient.kind === "main" ? source.command("main.send", { text, inboxItem }) : source.command("session.send", { sessionId: recipient.sessionId, kind: "followUp", text, inboxItem, aside: true })).then(({ ok }) => ok),
     openPickle: (id) => void host.openPickle(id),
     // The page shows the Meetings page next, which takes the request.
     openMeeting: (meetingId) => navigator.send({ type: "open", link: { kind: "meeting", target: { meetingId } } }),

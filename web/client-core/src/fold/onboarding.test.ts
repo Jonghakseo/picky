@@ -205,6 +205,10 @@ describe("a request before setup is done", () => {
     shell.calls.length = 0;
     expect(await page.client.command("session.send", { sessionId: "a", kind: "followUp", text: "hello" })).toMatchObject({ ok: false, error: { code: "setupNeeded" } });
     expect([shell.calls, host.commandsOf("followUp"), state(page, "draft/a").text]).toEqual([[HUB], [], "hello"]);
+    // Also one for later.
+    expect(await page.client.command("session.schedule", { sessionId: "a", text: "hello", delayMs: 60_000 })).toMatchObject({ ok: false, error: { code: "setupNeeded" } });
+    expect([shell.calls, host.commandsOf("scheduleMessage"), state(page, "draft/a").text]).toEqual([[HUB, HUB], [], "hello"]);
+    shell.calls.length = 1;
     expect(await page.client.command("pickle.create", { cwd: "/work" })).toMatchObject({ ok: true, value: { firstMessage: "none" } });
     expect([shell.calls, host.commandsOf("createEmptyPickleSession")]).toEqual([[HUB], [expect.objectContaining({ type: "createEmptyPickleSession" })]]);
     // What the phone or the CLI sends goes to the Host by itself; here it only shows.

@@ -6,7 +6,7 @@ export interface CardMemory {
   laterAt?: string;
   /** Reviewers asked again from the popover who have not answered. */
   askedAgain?: string[];
-  /** A message of a composer is on its way; no other one leaves until it is answered. */
+  /** A message of a composer is on its way; no other one leaves until it is answered. client-core runs the send, and says so. */
   sending?: boolean;
 }
 
@@ -17,7 +17,7 @@ export interface CardTopicStates {
 
 export interface CardCommands {
   /** Replaces the fields that are given. Never refused: a card may be faster than its Pickle's list. */
-  "ui.keepCard": { args: { sessionId: string } & CardMemory; result: null };
+  "ui.keepCard": { args: { sessionId: string } & Omit<CardMemory, "sending">; result: null };
 }
 
 /** `reconcileTodoProgress`: a plan folds once when it ends, and starts folded when it starts again or went away. Undefined: no plan. */

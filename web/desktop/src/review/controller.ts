@@ -611,7 +611,7 @@ export class ReviewController {
     if (text === undefined) return;
     this.change({ sendState: { kind: "sending" } });
     const { source, sessionId } = this.host;
-    const outcome = await source.command("session.send", { sessionId, kind: "followUp", text, ...(outgoing.length > 0 ? { reviewComments: outgoing.length } : {}) });
+    const outcome = await source.command("session.send", { sessionId, kind: "followUp", text, aside: true, ...(outgoing.length > 0 ? { reviewComments: outgoing.length } : {}) });
     if (!outcome.ok) {
       this.change({ sendState: { kind: "failed", message: outcome.error.uncertain ? t("desktop.review.sendUncertain") : outcome.error.message } });
       return this.forgetFailureOfNothing();

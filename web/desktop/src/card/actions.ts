@@ -148,6 +148,7 @@ export function cardActions(host: CardHost): CardActions {
   let savedRevision = -1;
   let isClosed = false;
   let reply: DraftState["replyTo"] | undefined;
+  let isFirstReply = true;
   let saving: Promise<void> = Promise.resolve();
   const save = async (text: string, more: { attachments?: readonly string[]; replyTo?: DraftState["replyTo"] } = {}): Promise<void> => {
     // The second try takes the revision another window made: the text typed last stays.
@@ -249,7 +250,12 @@ export function cardActions(host: CardHost): CardActions {
     loadDraft: () => unsaved ?? host.draft()?.text ?? "",
     loadReply: () => host.draft()?.replyTo ?? null,
     saveReply: (replyTo) => {
-      if (isClosed || JSON.stringify(replyTo) === JSON.stringify(reply === undefined ? (host.draft()?.replyTo ?? null) : reply)) return;
+      if (isClosed) return;
+      const isKept = JSON.stringify(replyTo) === JSON.stringify(reply === undefined ? (host.draft()?.replyTo ?? null) : reply);
+      // The room first repeats the draft's own; any other reply is the user's, also to the same message again (`setComposerReply`).
+      if (replyTo && !(isKept && isFirstReply)) void source.command("ui.select", { sessionId });
+      isFirstReply = false;
+      if (isKept) return;
       reply = replyTo;
       const text = unsaved;
       saving = saving.then(() => save(text ?? host.draft()?.text ?? "", { replyTo }));

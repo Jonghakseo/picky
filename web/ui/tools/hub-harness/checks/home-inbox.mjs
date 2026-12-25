@@ -337,7 +337,7 @@ export default (check) => {
     assert.equal(marks.size, 4);
   });
 
-  // parity: P11-196, P23-253
+  // parity: P11-196, P23-253, P21-154
   check("inbox: a full mailbox and a refused change are said above the tabs", INBOX, async (page) => {
     await fill(page);
     await page.evaluate("inboxActions.mailbox({ type: 'snapshot', revision: 99, items: inboxItems, usage: { items: 1900, maxItems: 2000, attachmentBytes: 0, maxAttachmentBytes: 1 } }); inboxActions.mailbox({ type: 'changeFailed' })");

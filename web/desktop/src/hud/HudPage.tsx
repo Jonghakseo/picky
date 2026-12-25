@@ -39,6 +39,7 @@ import { availableRailLength, cardFrame, clampedAnchor, minimizedButtonOrigin, r
 import { Dialog, Menu, RenameDialog, type MenuItem } from "./Popups";
 import { actionFailure, actionOf, refusedName, type FailedAction } from "./action-failure";
 import { followPlan } from "../card/disclosure";
+import { followRequests } from "../card/github/pull-request";
 import { prefetchGit } from "../card/git";
 import { reportHitShapes } from "./hit-shapes";
 import { useShortcuts } from "./shortcuts";
@@ -189,6 +190,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   useEffect(() => { if (shown !== undefined && unread && focused && !minimized) void source.command("session.markRead", { sessionId: shown }); }, [shown, unread, focused, minimized]);
   useEffect(() => { if (shown !== undefined) void source.command("session.warm", { sessionId: shown }); }, [shown]);
 
+  useEffect(() => followRequests(source), []);
   const plans = useRef(new Map<string, boolean>());
   useEffect(() => { for (const id of ids) { const { todo } = rows[id]!; followPlan(source, plans.current, id, todo && todo.done === todo.total); } }, [dock?.rows]);
   // A Pickle that completes while this page watches flashes; one that was already done does not.
@@ -243,8 +245,9 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       if (outcome === "kept") return;
       if (!outcome.ok) return actionFailed("archiveGroup", outcome.error);
     }
-    const outcome = await source.command("dock.removeGroup", { groupId });
-    if (!outcome.ok) actionFailed("archiveGroup", outcome.error);
+    // A Host that cannot change the dock is not asked, and one that does not answer comes to the same (`perform` of the Mac's dock).
+    const outcome = topics.dock.value.peek()?.canEdit === true ? await source.command("dock.removeGroup", { groupId }) : undefined;
+    if (!outcome?.ok) actionFailed("archiveGroup", !outcome || DOCK_AWAY.has(outcome.error.code) ? { code: "notReady", message: DOCK_NOT_READY, uncertain: false } : outcome.error);
   };
   const moveSession = (sessionId: string, destination: Parameters<typeof placeSession>[2]): void => {
     if (dock?.canEdit !== true) return;
@@ -556,7 +559,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     return [
       { label: t(sticky ? "dock.contextMenu.unpinInput" : "dock.contextMenu.pinInput"), checked: sticky, onSelect: () => void change("ui.toggleArmed", { sessionId, sticky: true }) },
       ...(sticky ? [] : [{ label: t(isArmed ? "dock.contextMenu.cancelNextInput" : "dock.contextMenu.sendNextInput"), onSelect: () => void change("ui.toggleArmed", { sessionId, sticky: false }) }]),
-      { label: t("dock.contextMenu.compact"), disabled: !canCompact(at), onSelect: () => void change("session.send", { sessionId, kind: at === "failed" || at === "cancelled" ? "steer" : "followUp", text: "/compact" }) },
+      { label: t("dock.contextMenu.compact"), disabled: !canCompact(at), onSelect: () => void change("session.send", { sessionId, kind: at === "failed" || at === "cancelled" ? "steer" : "followUp", text: "/compact", aside: true }) },
       ...(targets.length > 0 || homeEntry ? ["separator" as const] : []),
       ...(targets.length > 0 ? [{ label: t("group.list.menu.move"), submenu: targets.map((group): MenuItem => ({ label: groupName(group), onSelect: () => moveSession(sessionId, { groupId: group.id, placement: { kind: "end" } }) })) }] : []),
       ...(homeEntry?.kind === "group" ? [{ label: t("group.list.menu.ungroup"), onSelect: () => moveSession(sessionId, { placement: { kind: "after", anchorId: homeEntry.group.id } }) }] : []),
@@ -649,6 +652,10 @@ const FAILED_WORKTREE_MS = 5_000;
 
 /** `PickyPickleFoldersHostCoordinator.Unavailable`. */
 const FOLDERS_NOT_READY = "The Pickle folder lists are not ready to change yet.";
+
+/** `PickyDockGroupManagementError.layoutUnavailable`. */
+const DOCK_NOT_READY = "The Pickle dock cannot be changed right now. Try again in a moment.";
+const DOCK_AWAY: ReadonlySet<string> = new Set(["notConnected", "noAnswer", "dockLayoutNotSeeded"]);
 
 const NO_FOLDERS: PickleFolders = { pinned: [], recent: [], frequent: [] };
 /** The name before a user gives one; no topic says it yet. */

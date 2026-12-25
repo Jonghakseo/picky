@@ -1,13 +1,11 @@
 /** What the cards of one Pickle share across displays (`PickySessionDisclosureState`, `PickyGithubSessionModel`, the composer's submission lock). */
 import { foldsPlan, type CardMemory } from "./page/protocol-cards";
 
-/** Longer than any answer takes: the lock of a page that went away ends by itself. */
-const SENDING_LIMIT_MS = 70_000;
-
 export class CardMemories {
   private readonly held = new Map<string, CardMemory>();
   private readonly plans = new Map<string, boolean>();
-  private readonly locks = new Map<string, NodeJS.Timeout>();
+  /** Messages of composers on their way, by Pickle. */
+  private readonly sends = new Map<string, number>();
 
   constructor(private readonly onChanged: () => void) {}
 
@@ -16,13 +14,31 @@ export class CardMemories {
   }
 
   keep(sessionId: string, change: CardMemory): void {
-    if (change.sending !== undefined) {
-      clearTimeout(this.locks.get(sessionId));
-      this.locks.delete(sessionId);
-      if (change.sending) this.locks.set(sessionId, setTimeout(() => this.keep(sessionId, { sending: false }), SENDING_LIMIT_MS).unref());
-    }
     this.held.set(sessionId, { ...this.held.get(sessionId), ...change });
     this.onChanged();
+  }
+
+  /**
+   * No composer of the Pickle sends while `send` is under way, however long it takes and whether or not the page that asked for it is
+   * still there: only its end ends the lock.
+   */
+  async whileSending<T>(sessionId: string, send: () => Promise<T>): Promise<T> {
+    this.count(sessionId, 1);
+    try {
+      return await send();
+    } finally {
+      this.count(sessionId, -1);
+    }
+  }
+
+  private count(sessionId: string, by: 1 | -1): void {
+    const before = this.sends.get(sessionId);
+    // The Pickle was deleted meanwhile, and its memory with it.
+    if (before === undefined && by < 0) return;
+    const now = (before ?? 0) + by;
+    if (now === 0) this.sends.delete(sessionId);
+    else this.sends.set(sessionId, now);
+    this.keep(sessionId, { sending: now > 0 });
   }
 
   /** `isComplete` is undefined for a Pickle without a plan. */
@@ -35,8 +51,7 @@ export class CardMemories {
 
   forget(sessionIds: readonly string[]): void {
     for (const sessionId of sessionIds) {
-      clearTimeout(this.locks.get(sessionId));
-      this.locks.delete(sessionId);
+      this.sends.delete(sessionId);
       this.plans.delete(sessionId);
       this.held.delete(sessionId);
     }

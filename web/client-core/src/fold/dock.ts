@@ -22,6 +22,8 @@ export interface DockParts {
   cronRunsOf?(sessionId: string): CronRun[] | undefined;
   /** Its restore is on its way: it is in the dock from the click on, and archived again only when that failed (P22-087). */
   isRestoring?(sessionId: string): boolean;
+  /** Its archive is on its way since then: it is in the archive from the click on, and back in the dock only when that failed (P22-080). */
+  archivingSince?(sessionId: string): string | undefined;
   /** Where the Host's layout as last seen outlives this process. */
   copies?: RecordStore;
 }
@@ -142,7 +144,7 @@ export class Dock {
   }
 
   private isArchived({ id, archived }: { id: string; archived?: boolean | undefined }): boolean {
-    return archived === true && this.parts.isRestoring?.(id) !== true;
+    return (archived === true || this.parts.archivingSince?.(id) !== undefined) && this.parts.isRestoring?.(id) !== true;
   }
 
   private known() {
@@ -157,6 +159,7 @@ export class Dock {
   private archived(): ArchivedRow[] {
     return this.known()
       .filter((meta) => this.isArchived(meta))
+      .map((meta) => ({ ...meta, archivedAt: meta.archived ? meta.archivedAt : this.parts.archivingSince?.(meta.id) }))
       .sort((left, right) => descending(left.archivedAt ?? "", right.archivedAt ?? "") || -byCreation(left, right) || descending(right.id, left.id))
       .map(({ id, title, titleOrigin, status, cwd, createdAt, archivedAt }) => ({
         id, title, status, createdAt,

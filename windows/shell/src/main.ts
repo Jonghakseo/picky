@@ -146,6 +146,7 @@ function run(): void {
       page.disconnect();
     },
     onCall: (call) => void answerCall(port, call, (message) => core.send(message)),
+    onBeep: () => port.beep?.(),
     // Every toast is shown or its failure is in the log; the dock marks the Pickle unread either way.
     onUnacknowledged: ({ completionId }) => log("nobody showed a notice", { completionId }),
     onLog: (line) => log.line(line),

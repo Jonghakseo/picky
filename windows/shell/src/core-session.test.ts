@@ -21,7 +21,7 @@ async function until(what: string, test: () => boolean): Promise<void> {
   }
 }
 
-/** Says ready with its pid as the port, answers `issueLink`, crashes when told `retryHost`, and ends as `ending` says. */
+/** Says ready with its pid as the port, answers `issueLink`, crashes when told `retryHost`, beeps when told `dockShown`, and ends as `ending` says. */
 const program = (ending: string): string => `
   const say = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
   const url = "http://127.0.0.1:" + process.pid;
@@ -35,6 +35,7 @@ const program = (ending: string): string => `
       const message = JSON.parse(line);
       if (message.type === "issueLink") say({ type: "link", id: message.id, link: url + "/" + (links += 1) });
       if (message.type === "retryHost") process.exit(7);
+      if (message.type === "dockShown") say({ type: "beep" });
       if (message.type === "shutdown") { ${ending} }
     }
   });
@@ -49,7 +50,7 @@ function start(ending = "process.exit(0)", options: Partial<CoreSessionOptions> 
   let lost = 0;
   const session = new CoreSession({
     command: { node: process.execPath, arguments: [script], environment: process.env, folder },
-    onReady: ({ link }) => ready.push(link), onLost: () => { lost += 1; }, onCall: () => {}, onUnacknowledged: () => {}, onLog: (line) => log.push(line), log: (event) => log.push(event),
+    onReady: ({ link }) => ready.push(link), onLost: () => { lost += 1; }, onCall: () => {}, onBeep: () => {}, onUnacknowledged: () => {}, onLog: (line) => log.push(line), log: (event) => log.push(event),
     timing: { backoffMs: () => 20, stopGraceMs: 300 },
     ...options,
   });
@@ -85,6 +86,17 @@ it.each([["ends when it is asked", "process.exit(0)"], ["is ended when it does n
   expect(isPidAlive(pid)).toBe(false);
   await new Promise((resolve) => setTimeout(resolve, 100));
   expect([session.pid, lost()]).toEqual([undefined, 0]);
+});
+
+it("the system's warning sound plays once for each time client-core asks for it", async () => {
+  let beeps = 0;
+  const { session } = start(undefined, { onBeep: () => { beeps += 1; } });
+  await session.issueLink();
+  expect(beeps).toBe(0);
+  for (const isShown of [true, false]) session.send({ type: "dockShown", isShown });
+  // Its answer comes after both.
+  await session.issueLink();
+  expect(beeps).toBe(2);
 });
 
 it("every question of client-core's end is answered, with a refusal where the shell refuses", async () => {

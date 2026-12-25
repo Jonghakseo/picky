@@ -10,6 +10,8 @@ export interface CoreSessionOptions extends Omit<CoreProcessOptions, "onMessage"
   onReady(address: PageAddress): void;
   onLost(): void;
   onCall(call: Extract<ToShell, { type: "call" }>): void;
+  /** Something the user asked for cannot be done. */
+  onBeep(): void;
   onUnacknowledged(notice: Extract<ToShell, { type: "unacknowledged" }>["notice"]): void;
 }
 
@@ -59,6 +61,7 @@ export class CoreSession {
     switch (message.type) {
       case "ready": return this.ready(message);
       case "call": return this.options.onCall(message);
+      case "beep": return this.options.onBeep();
       case "unacknowledged": return this.options.onUnacknowledged(message.notice);
       case "link": {
         const resolve = this.links.get(String(message.id));

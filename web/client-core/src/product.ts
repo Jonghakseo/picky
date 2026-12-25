@@ -95,7 +95,7 @@ export async function startProduct(options: ProductOptions, pipes: { input: Read
         const act = { shown: events.noticeShown, clicked: events.noticeClicked, dismissed: events.noticeDismissed }[message.event];
         return act(message.id);
       }
-      case "issueLink": return shell.send({ type: "link", id: message.id, link: server.issueLink() });
+      case "issueLink": return shell.send({ type: "link", id: message.id, link: server.issueLink(message.page) });
       case "retryHost": return launcher?.retry();
       case "stopOtherHost": return launcher?.stopOtherHostAndStart();
       case "shutdown": void stop();

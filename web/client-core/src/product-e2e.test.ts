@@ -104,9 +104,9 @@ it("serves pages, keeps its Host running through a crash, asks the shell, and le
   const { url, link } = main.find("ready")!;
   await until("the Host runs", () => main.host()?.status === "running", WAIT);
   const command = await openPage(url, link);
-  main.say({ type: "issueLink", id: "w2" });
+  main.say({ type: "issueLink", id: "w2", page: "hub.html" });
   await until("another window gets a link", () => main.find("link")?.id === "w2");
-  expect((await fetch(main.find("link")!.link)).status).toBe(200);
+  expect(await (await fetch(main.find("link")!.link)).text()).toContain('location.replace("/hub.html")');
 
   await until("the primary is ready", () => daemonPids(at.supportDir).length > 0, WAIT);
   const created = async () => (await command("pickle.create", { cwd: at.supportDir })).ok;

@@ -69,6 +69,18 @@ function openSocket(headers: Record<string, string>, path = "/pages"): Promise<W
   });
 }
 
+it("opens the page the link names, and never an address of somebody else's choice", async () => {
+  const goesTo = async (link: string) => /location\.replace\((.*?)\);<\/script>/.exec((await get(link)).body)?.[1];
+  expect(await goesTo(server.issueLink())).toBe('"/"');
+  expect(await goesTo(server.issueLink("hub.html"))).toBe('"/hub.html"');
+  const about = `review.html?${new URLSearchParams({ sessionId: "a/b c", path: "보고서 \"1\".md" }).toString()}`;
+  expect(await goesTo(server.issueLink(about))).toBe(JSON.stringify(`/${about}`));
+  for (const page of ["//evil.example/x.html", "https://evil.example/x.html", "../x.html", 'hub.html?"</script>', "hub.html#x", ""]) {
+    expect(() => server.issueLink(page), page).toThrow("not the address of a page");
+    expect(await goesTo(`${server.issueLink()}&page=${encodeURIComponent(page)}`), page).toBe('"/"');
+  }
+});
+
 describe("the page server", () => {
   it("serves nothing without the one-time link, and the link works once and for a minute", async () => {
     expect((await get(`${origin}/`)).status).toBe(403);

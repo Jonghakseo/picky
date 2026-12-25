@@ -4,6 +4,7 @@
  */
 import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
+import { PAGE_ADDRESS } from "../bridge/page-server";
 import type { HostServiceState, CompletionNotice, ShellWindow } from "../page/protocol";
 import type { ShellNotice, ShellPort } from "./port";
 
@@ -26,7 +27,7 @@ export const FromShellSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("visibleCards"), cards: z.array(z.object({ sessionId: z.string(), display: z.string() })) }),
   z.object({ type: z.literal("dockShown"), isShown: z.boolean() }),
   z.object({ type: z.literal("notice"), id: z.string(), event: z.enum(["shown", "clicked", "dismissed"]) }),
-  z.object({ type: z.literal("issueLink"), id: Id }),
+  z.object({ type: z.literal("issueLink"), id: Id, page: z.string().regex(PAGE_ADDRESS).optional() }),
   z.object({ type: z.literal("retryHost") }),
   z.object({ type: z.literal("stopOtherHost") }),
   z.object({ type: z.literal("shutdown") }),

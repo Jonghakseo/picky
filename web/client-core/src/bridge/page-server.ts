@@ -32,6 +32,8 @@ const OPEN_PATH = "/open";
 /** A file a page asked for with `file.describe`, by its `fileId`. */
 const FILES_PATH = "/files/";
 export const PAGE_SOCKET_PATH = "/pages";
+/** A page of the static folder and what it is about, as `URLSearchParams` writes it: `hub.html`, `review.html?sessionId=a`. It goes into a script. */
+export const PAGE_ADDRESS = /^[\w-]{1,100}\.html(?:\?[\w.*%&=+-]{0,2000})?$/;
 const MAX_SESSIONS = 32;
 export const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
 const SIGN_IN_TIMEOUT_MS = 10_000;
@@ -82,9 +84,11 @@ export class PageServer {
     return this.origin;
   }
 
-  /** A link that signs one browser in, once, within a minute. */
-  issueLink(): string {
-    return `${this.origin}${OPEN_PATH}?token=${this.tokens.issue()}`;
+  /** A link that signs one browser in, once, within a minute, and opens `page`: without one the folder's first page. */
+  issueLink(page?: string): string {
+    if (page !== undefined && !PAGE_ADDRESS.test(page)) throw new Error("This is not the address of a page.");
+    const query = new URLSearchParams({ token: this.tokens.issue(), ...(page === undefined ? {} : { page }) });
+    return `${this.origin}${OPEN_PATH}?${query.toString()}`;
   }
 
   async stop(): Promise<void> {
@@ -122,7 +126,7 @@ export class PageServer {
       if (request.headers.host !== this.authority) return refuse(response, 421, "Wrong host");
       if (method !== "GET" && method !== "HEAD") return refuse(response, 405, "Method not allowed");
       const url = new URL(request.url ?? "/", this.origin);
-      if (url.pathname === OPEN_PATH && method === "GET") return this.signIn(url.searchParams.get("token") ?? "", response);
+      if (url.pathname === OPEN_PATH && method === "GET") return this.signIn(url.searchParams, response);
       if (!this.sessionOf(request)) return refuse(response, 403, "Open this page from Picky again: the link works once.");
       if (url.pathname.startsWith(FILES_PATH)) return await this.serveFile(url.pathname.slice(FILES_PATH.length), response);
       await this.site.serve(response, url.pathname, this.authority, method, request.headers);
@@ -156,15 +160,16 @@ export class PageServer {
     } else await pipeline(file.handle.createReadStream({ end: file.size - 1 }), response);
   }
 
-  private signIn(token: string, response: ServerResponse): void {
-    if (!this.tokens.consume(token)) return refuse(response, 403, "Open this page from Picky again: the link works once.");
+  private signIn(link: URLSearchParams, response: ServerResponse): void {
+    if (!this.tokens.consume(link.get("token") ?? "")) return refuse(response, 403, "Open this page from Picky again: the link works once.");
     const id = randomBytes(32).toString("base64url");
     const key = randomBytes(32).toString("base64url");
+    const page = link.get("page") ?? "";
     const nonce = randomBytes(16).toString("base64url");
     this.sessions.set(id, { key, usedAt: this.now(), open: 0 });
     if (this.sessions.size > MAX_SESSIONS) this.sessions.delete(this.sessions.keys().next().value!);
     // The document itself moves on to the page: a redirect from another site's link would not carry a Strict cookie.
-    const script = `sessionStorage.setItem(${JSON.stringify(PAGE_KEY_STORAGE)}, ${JSON.stringify(key)}); location.replace("/");`;
+    const script = `sessionStorage.setItem(${JSON.stringify(PAGE_KEY_STORAGE)}, ${JSON.stringify(key)}); location.replace(${JSON.stringify(`/${PAGE_ADDRESS.test(page) ? page : ""}`)});`;
     sendBytes(response, 200, Buffer.from(`<!doctype html><script nonce="${nonce}">${script}</script>`), "text/html; charset=utf-8", {
       "Set-Cookie": `${this.cookieName}=${id}; Path=/; HttpOnly; SameSite=Strict`,
       "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'`,

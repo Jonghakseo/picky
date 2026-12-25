@@ -23,7 +23,8 @@
  * - `{type:"presenter", attached}`: it can (or can no longer) show notices and overlays.
  * - `{type:"visibleCards", cards}`, `{type:"dockShown", isShown}`: the whole of it, at every change.
  * - `{type:"notice", id, event}`: `shown`, `clicked`, or `dismissed`.
- * - `{type:"issueLink", id}`: a link for another window.
+ * - `{type:"issueLink", id, page?}`: a link for another window. `page` is a file of the pages' folder with what it is about
+ *   (`hub.html`, `review.html?sessionId=a`); without it the link opens the HUD's.
  * - `{type:"retryHost"}`, `{type:"stopOtherHost"}`: the user's answer to a failed Host.
  * - `{type:"shutdown"}`: as is the end of stdin, so nothing is left when the shell crashes.
  *

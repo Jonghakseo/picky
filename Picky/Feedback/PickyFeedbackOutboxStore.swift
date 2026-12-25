@@ -15,12 +15,21 @@
 
 import Foundation
 
+/// Which entry point a submission came through.
+nonisolated enum PickyFeedbackSource: String, Codable, Sendable {
+    /// The form in the Hub's feedback dialog.
+    case form
+    /// `picky feedback`.
+    case cli
+}
+
 /// What the user confirmed, before anything is uploaded.
 struct PickyFeedbackOutboxDraft: Sendable {
     /// Identity of this submission, decided before the snapshot starts. It
     /// becomes the job id, so repeating the same submission writes the same
     /// record instead of queueing a second copy of one press of Send.
     var submissionID: UUID = UUID()
+    var source: PickyFeedbackSource
     var category: PickyFeedbackCategory
     var message: String
     var appVersion: String
@@ -130,6 +139,8 @@ nonisolated struct PickyFeedbackOutboxItem: Codable, Equatable, Sendable, Identi
     var state: PickyFeedbackOutboxState
     var attemptCount: Int
     var lastAttemptAt: Date?
+    /// Nil in a `job.json` written before the source was stored.
+    var source: PickyFeedbackSource?
 
     var payload: PickyFeedbackPayload {
         PickyFeedbackPayload(
@@ -198,6 +209,14 @@ struct PickyFeedbackOutboxStore: Sendable {
             .sorted { $0.createdAt < $1.createdAt }
     }
 
+    /// The record of one job, if its directory still holds a readable one.
+    func load(id: UUID) -> PickyFeedbackOutboxItem? {
+        guard let data = try? Data(contentsOf: directory(for: id).appendingPathComponent(Self.recordName)) else {
+            return nil
+        }
+        return try? Self.decoder.decode(PickyFeedbackOutboxItem.self, from: data)
+    }
+
     func directory(for id: UUID) -> URL {
         root.appendingPathComponent(id.uuidString, isDirectory: true)
     }
@@ -240,7 +259,8 @@ struct PickyFeedbackOutboxStore: Sendable {
                 attachments: attachments,
                 state: .pending,
                 attemptCount: 0,
-                lastAttemptAt: nil
+                lastAttemptAt: nil,
+                source: draft.source
             )
             let data = try Self.encoder.encode(item)
             try data.write(to: staging.appendingPathComponent(Self.recordName), options: .atomic)
@@ -294,6 +314,13 @@ struct PickyFeedbackOutboxStore: Sendable {
         }
     }
 
+    /// Drops a job's attachment copies but keeps its record.
+    func removeAttachments(of item: PickyFeedbackOutboxItem) {
+        try? FileManager.default.removeItem(
+            at: directory(for: item.id).appendingPathComponent(Self.attachmentsName, isDirectory: true)
+        )
+    }
+
     /// Deletes staging directories left behind by an enqueue that never
     /// finished — a crash or a quit mid-copy. They hold private copies of the
     /// user's attachments, so they must not sit around forever.
@@ -330,7 +357,7 @@ struct PickyFeedbackOutboxStore: Sendable {
     private func snapshotAttachments(_ sources: [URL], into staging: URL) throws -> [PickyFeedbackOutboxAttachment] {
         guard !sources.isEmpty else { return [] }
         let fileManager = FileManager.default
-        let attachmentsDirectory = staging.appendingPathComponent("attachments", isDirectory: true)
+        let attachmentsDirectory = staging.appendingPathComponent(Self.attachmentsName, isDirectory: true)
         do {
             try fileManager.createDirectory(at: attachmentsDirectory, withIntermediateDirectories: true)
         } catch {
@@ -350,7 +377,7 @@ struct PickyFeedbackOutboxStore: Sendable {
             let byteCount = (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             attachments.append(PickyFeedbackOutboxAttachment(
                 filename: filename,
-                relativePath: "attachments/\(storedName)",
+                relativePath: "\(Self.attachmentsName)/\(storedName)",
                 byteCount: byteCount
             ))
         }
@@ -366,6 +393,7 @@ struct PickyFeedbackOutboxStore: Sendable {
     }
 
     private static let recordName = "job.json"
+    private static let attachmentsName = "attachments"
     private static let stagingPrefix = ".staging-"
 
     private static func stagingName(for id: UUID) -> String {

@@ -13,6 +13,11 @@
 //  deleted. A crash between the two is then read conservatively — the job is
 //  surfaced to the user instead of being replayed behind their back.
 //
+//  A confirmed delivery goes: mark sent, write the history record
+//  (`PickySentFeedbackStore`), delete the directory. When the history cannot be
+//  written, the sent marker stays so the next launch can write it; a job marked
+//  sent is never delivered again, whatever happens to its history.
+//
 
 import Combine
 import Foundation
@@ -39,20 +44,23 @@ enum PickyFeedbackOutboxPolicy {
         var visible: [PickyFeedbackOutboxItem] = []
         /// Jobs whose state was rewritten during recovery.
         var repairedIDs: Set<UUID> = []
-        /// Finished jobs whose directory still needs deleting.
+        /// Finished jobs whose directory still needs deleting. A delivered one
+        /// goes into the history first, unless it is already there.
         var finished: [PickyFeedbackOutboxItem] = []
     }
 
     /// Reads persisted records the careful way. An attempt that was running
     /// when the process died becomes "unconfirmed", never "queued": Slack may
-    /// have published it before the crash.
+    /// have published it before the crash. A job in `deliveredIDs` (the sent
+    /// history) was confirmed even if its own record could not be updated.
     static func recover(
         _ items: [PickyFeedbackOutboxItem],
+        deliveredIDs: Set<UUID> = [],
         interruptedReason: String = L10n.t("feedback.outbox.interrupted.reason")
     ) -> Recovery {
         var recovery = Recovery()
         for item in items.sorted(by: { $0.createdAt < $1.createdAt }) {
-            if item.state.isTerminal {
+            if item.state.isTerminal || deliveredIDs.contains(item.id) {
                 recovery.finished.append(item)
                 continue
             }
@@ -96,11 +104,17 @@ enum PickyFeedbackOutboxPolicy {
 
 @MainActor
 final class PickyFeedbackOutboxCenter: ObservableObject {
-    static let shared = PickyFeedbackOutboxCenter()
+    static let shared = PickyFeedbackOutboxCenter(
+        store: PickyFeedbackOutboxStore(),
+        history: PickySentFeedbackStore()
+    )
 
     @Published private(set) var items: [PickyFeedbackOutboxItem] = []
+    /// Confirmed deliveries, newest first.
+    @Published private(set) var sent: [PickySentFeedbackRecord] = []
 
     private let store: PickyFeedbackOutboxStore
+    private let history: PickySentFeedbackStore
     private let delivery: PickyFeedbackOutboxDelivering
     private var drainTask: Task<Void, Never>?
     /// Snapshots in progress, keyed by submission. A repeated Send for the
@@ -108,10 +122,12 @@ final class PickyFeedbackOutboxCenter: ObservableObject {
     private var enqueueTasks: [UUID: Task<PickyFeedbackOutboxItem, Error>] = [:]
 
     init(
-        store: PickyFeedbackOutboxStore = PickyFeedbackOutboxStore(),
+        store: PickyFeedbackOutboxStore,
+        history: PickySentFeedbackStore,
         delivery: PickyFeedbackOutboxDelivering = PickyFeedbackSlackOutboxDelivery()
     ) {
         self.store = store
+        self.history = history
         self.delivery = delivery
     }
 
@@ -124,7 +140,8 @@ final class PickyFeedbackOutboxCenter: ObservableObject {
     /// Reads persisted jobs and starts delivering the ones that are safe to
     /// resume. Called once at launch.
     func resumePendingJobs() {
-        let recovery = PickyFeedbackOutboxPolicy.recover(store.loadAll())
+        sent = history.loadAll()
+        let recovery = PickyFeedbackOutboxPolicy.recover(store.loadAll(), deliveredIDs: Set(sent.map(\.id)))
         items = recovery.visible
 
         // Private attachment copies from an enqueue that never finished. No
@@ -132,7 +149,11 @@ final class PickyFeedbackOutboxCenter: ObservableObject {
         store.removeOrphanedStaging(activeIDs: Set(enqueueTasks.keys))
 
         for item in recovery.finished {
-            removeDirectory(for: item)
+            if item.state == .discarded {
+                removeDirectory(for: item)
+            } else {
+                archiveDelivered(item, sentAt: item.lastAttemptAt ?? item.createdAt, isMarkedSent: item.state == .sent)
+            }
         }
         // Re-labelling an interrupted attempt is a courtesy for the next
         // launch. If the write fails, recovery derives the same state again.
@@ -235,6 +256,26 @@ final class PickyFeedbackOutboxCenter: ObservableObject {
         removeDirectory(for: tombstoned)
     }
 
+    /// Removes one record from the history. Returns false, leaving the record
+    /// listed, when the disk refuses.
+    func deleteSent(id: UUID) -> Bool {
+        do {
+            // A sent marker that outlived its cleanup would write the record
+            // again on the next launch.
+            if var leftover = store.load(id: id) {
+                leftover.state = .discarded
+                try store.save(leftover)
+                removeDirectory(for: leftover)
+            }
+            try history.remove(id: id)
+        } catch {
+            recordHistoryFailure(id: id, stage: "history.delete")
+            return false
+        }
+        sent.removeAll { $0.id == id }
+        return true
+    }
+
     /// Test seam: completes when no delivery is in flight.
     func waitForDeliveries() async {
         while let task = drainTask {
@@ -316,17 +357,20 @@ final class PickyFeedbackOutboxCenter: ObservableObject {
         }
     }
 
-    /// Slack confirmed the message. The job is recorded as sent before its
-    /// directory goes away, so a failed deletion cannot cause a second post.
+    /// Slack confirmed the message. The job is marked sent before anything else,
+    /// so neither a failed history write nor a failed deletion can cause a
+    /// second post.
     private func finishDelivered(_ item: PickyFeedbackOutboxItem) {
         var delivered = item
         delivered.state = .sent
+        var isMarkedSent = true
         do {
             try store.save(delivered)
         } catch {
             // The record stays `.inFlight`, which recovery surfaces as
-            // unconfirmed. Conservative: the user may resend, nothing does it
-            // automatically.
+            // unconfirmed unless the history has it. Conservative: the user
+            // may resend, nothing does it automatically.
+            isMarkedSent = false
             PickyFeedbackStageLog.record(
                 correlationID: item.id.uuidString,
                 stage: "outbox.markSent",
@@ -335,7 +379,57 @@ final class PickyFeedbackOutboxCenter: ObservableObject {
             )
         }
         items.removeAll { $0.id == item.id }
-        removeDirectory(for: delivered)
+        archiveDelivered(delivered, sentAt: Date(), isMarkedSent: isMarkedSent)
+    }
+
+    /// Writes the history record of a delivered job, then deletes the job.
+    private func archiveDelivered(_ item: PickyFeedbackOutboxItem, sentAt: Date, isMarkedSent: Bool) {
+        var delivered = item
+        delivered.state = .sent
+        var record = PickySentFeedbackRecord(item: delivered, sentAt: sentAt)
+        var isRecorded = true
+        do {
+            record = try history.add(record)
+        } catch {
+            isRecorded = false
+            recordHistoryFailure(id: item.id, stage: "history.add")
+        }
+        // Listed even when the disk refused: the feedback did arrive.
+        if !sent.contains(where: { $0.id == record.id }) {
+            sent.append(record)
+            sent.sort { $0.sentAt > $1.sentAt }
+        }
+
+        if isRecorded || !isMarkedSent {
+            // Without a sent marker the job would come back as unconfirmed and
+            // invite a second post, so it goes even if its history is lost.
+            removeDirectory(for: delivered)
+        } else {
+            // The marker keeps the text for the next launch to record.
+            store.removeAttachments(of: delivered)
+        }
+        trimHistory()
+    }
+
+    private func trimHistory() {
+        guard sent.count > history.limit else { return }
+        for record in sent.dropFirst(history.limit) {
+            do {
+                try history.remove(id: record.id)
+            } catch {
+                recordHistoryFailure(id: record.id, stage: "history.trim")
+            }
+        }
+        sent = Array(sent.prefix(history.limit))
+    }
+
+    private func recordHistoryFailure(id: UUID, stage: String) {
+        PickyFeedbackStageLog.record(
+            correlationID: id.uuidString,
+            stage: stage,
+            startedAt: Date(),
+            outcome: .failed("storage")
+        )
     }
 
     private func removeDirectory(for item: PickyFeedbackOutboxItem) {

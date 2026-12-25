@@ -327,6 +327,38 @@ struct PickyHubTextLink: View {
     }
 }
 
+// MARK: - Tabs
+
+/// One tab of a small text tab row.
+struct PickyHubTabButton: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            Text(verbatim: title)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                .monospacedDigit()
+                .foregroundColor(isSelected ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textTertiary)
+                .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
+                .frame(minHeight: PickyHubTheme.Control.minimumHeight)
+                .background(
+                    RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                        .fill(isSelected || isHovering ? PickyHubTheme.Colors.navHighlight : Color.clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .focused($isFocused)
+        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
+        .onHover { isHovering = $0 }
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
 // MARK: - Card chrome
 
 struct PickyHubCardStyle: ViewModifier {

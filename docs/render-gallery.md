@@ -108,6 +108,14 @@ TEST_RUNNER_PICKY_MEETING_HUB_GALLERY_OUTPUT=/private/tmp/meeting-hub xcodebuild
 
 Judge these images against `design/proposals/meeting-ux-2026-11.md`. Nothing here is a substitute for a live check of hover, popovers, or the dock's real panel.
 
+## Feedback dialog
+
+```bash
+TEST_RUNNER_PICKY_FEEDBACK_GALLERY_OUTPUT=/private/tmp/feedback xcodebuild test -only-testing:PickyTests/PickyFeedbackHistoryRenderGalleryTests ...
+```
+
+`PickyFeedbackHistoryRenderGalleryTests` writes eleven PNGs of the production feedback dialog with example feedback: the sent feedback tab (failed, unconfirmed, and sent entries), one opened entry, the empty state, and the write tab with its notice, in light and dark, plus the list and the opened entry at 130% font scale, and, from an unshown window, the list scrolled to an old failed entry below ten sent ones (that test also asserts the scroll offset). It sends nothing. The renders do not show scrolling, copying, or deleting.
+
 ## Theme row (Settings)
 
 ```bash

@@ -29257,18 +29257,242 @@
         }
       }
     },
-    "feedback.outbox.title": {
+    "feedback.tab.write": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Feedback not finished sending"
+            "value": "Write"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 보내지 못한 피드백"
+            "value": "작성"
+          }
+        }
+      }
+    },
+    "feedback.tab.sent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent feedback"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보낸 피드백"
+          }
+        }
+      }
+    },
+    "feedback.attention.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback that needs your attention: %1$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인이 필요한 피드백이 %1$lld개 있어요."
+          }
+        }
+      }
+    },
+    "feedback.attention.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보기"
+          }
+        }
+      }
+    },
+    "feedback.history.state.sent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보냄"
+          }
+        }
+      }
+    },
+    "feedback.history.copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy text"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원문 복사"
+          }
+        }
+      }
+    },
+    "feedback.history.copied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복사됨"
+          }
+        }
+      }
+    },
+    "feedback.history.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete record"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 삭제"
+          }
+        }
+      }
+    },
+    "feedback.history.deleteFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t delete the record. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록을 삭제하지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "feedback.history.source.form": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent with the form"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작성 양식으로 보냄"
+          }
+        }
+      }
+    },
+    "feedback.history.source.cli": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent with picky feedback"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "picky feedback 명령으로 보냄"
+          }
+        }
+      }
+    },
+    "feedback.history.attachments": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachments: %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첨부 파일: %1$@"
+          }
+        }
+      }
+    },
+    "feedback.history.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac keeps your %1$lld most recent sent records. Deleting a record doesn’t withdraw feedback the Picky team received."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보낸 기록은 최근 %1$lld개까지 이 Mac에 남아요. 기록을 삭제해도 Picky 팀이 받은 피드백은 그대로 남아요."
+          }
+        }
+      }
+    },
+    "feedback.history.empty.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No feedback to show"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표시할 피드백이 없어요"
+          }
+        }
+      }
+    },
+    "feedback.history.empty.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback you send from now on is kept here. Feedback sent before this list was added can’t be shown, because Picky didn’t keep its text on this Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금부터 보내는 피드백이 여기에 남아요. 이 목록이 생기기 전에 보낸 피드백은 이 Mac에 원문을 저장하지 않아서 표시할 수 없어요."
           }
         }
       }

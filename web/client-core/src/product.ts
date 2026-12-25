@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { defaultPickyAppSupportDir } from "@src/platform/app-support-dir";
 import { PageServer } from "./bridge/page-server";
 import { ClientCore } from "./client-core";
+import { pruneReports } from "./documents/report-files";
 import { HostLauncher, type HostLauncherOptions } from "./launcher/host-launcher";
 import { errorMessage, type Log } from "./log";
 import { StdioShell, type FromShell } from "./shell/stdio";
@@ -121,5 +122,7 @@ export async function startProduct(options: ProductOptions, pipes: { input: Read
   shell.send({ type: "ready", protocol: 1, url, link: server.issueLink() });
   core.start();
   launcher?.start();
+  // Beside a Mac app the folder is that app's.
+  if (isProduct) void pruneReports(supportDir, log);
   return { stopped, stop };
 }

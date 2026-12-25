@@ -4,6 +4,7 @@ import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import { isNonSkillSlashCommand } from "@src/domain/slash-commands";
 import { parseUserBashInput } from "@src/domain/user-bash-format";
 import { commandClass } from "@src/host/command-classes";
+import type { DocumentSide } from "../documents/side";
 import type { Drafts } from "../drafts";
 import type { Extensions } from "../extensions/side";
 import type { FileAccess } from "../files";
@@ -83,6 +84,8 @@ export interface CommandContext {
   log: Log;
   /** Plugins, integrations, memory, and remote access. */
   extensions: Extensions;
+  /** Reviews, reports, and tool histories in windows of their own. */
+  documents: DocumentSide;
 }
 
 export class CommandRefusal extends Error {

@@ -43,6 +43,7 @@ import type { OverlayState } from "../voice/overlay-state";
 import type { StatisticsPageCommands, StatisticsTopicStates } from "./protocol-statistics";
 import type { VaultPageCommands, VaultPageTopicStates } from "./protocol-vault-items";
 import type { HubHomeCommands, HubHomeTopicStates, MeetingState, MeetingTopic } from "./protocol-hub-home";
+import type { DocumentCommands, WindowState, WindowTopic } from "./protocol-documents";
 import type { ConnectorsState, GithubConnectorState, IntegrationCommands, McpState } from "./protocol-integrations";
 import type { MemoryCommands, MemoryState } from "./protocol-memory";
 import type { PluginCommands, PluginsState } from "./protocol-plugins";
@@ -52,6 +53,7 @@ export type * from "./protocol-hub-home";
 export type { InboxItemSummary, OverlayState, PickyAutocompleteItem, PickyRewindTarget, VaultNotice };
 export type * from "./protocol-statistics";
 export type * from "./protocol-vault-items";
+export type * from "./protocol-documents";
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
@@ -89,7 +91,7 @@ export type DraftTopic = `draft/${string}`;
 export type DisplayTopic = `display/${string}`;
 /** What a turn shows on one display, by the helper's name for it. Null while the voice is off or that display is not connected. */
 export type OverlayTopic = `overlay/${string}`;
-export type Topic = keyof FixedTopicStates | SessionTopic | DraftTopic | DisplayTopic | OverlayTopic | MeetingTopic;
+export type Topic = keyof FixedTopicStates | SessionTopic | DraftTopic | DisplayTopic | OverlayTopic | MeetingTopic | WindowTopic;
 
 export type TopicState<T extends Topic> =
   T extends keyof FixedTopicStates ? FixedTopicStates[T]
@@ -98,7 +100,8 @@ export type TopicState<T extends Topic> =
         : T extends DisplayTopic ? DisplayState
           : T extends OverlayTopic ? OverlayState | null
             : T extends MeetingTopic ? MeetingState
-              : never;
+              : T extends WindowTopic ? WindowState
+                : never;
 
 export type HostConnectionStatus =
   /** Trying to reach the Host. */
@@ -531,9 +534,12 @@ export type ShellWindow =
    * link names it.
    */
   | { kind: "hub"; page?: string; itemId?: string; section?: string; atMs?: number }
-  | { kind: "review"; sessionId: string }
-  | { kind: "report"; sessionId: string; messageId?: string; path?: string }
-  | { kind: "toolHistory"; sessionId: string; toolCallId?: string }
+  /** `show`: the uncommitted changes, or the whole branch. Without it the window picks what has changes, else the files. */
+  | { kind: "review"; sessionId: string; show?: "uncommitted" | "branch" }
+  /** A tab for the message, or for the answer of a subagent's run. `noRoom`: it opened because there was no room beside the card. */
+  | { kind: "report"; sessionId: string; messageId?: string; path?: string; run?: { invocationId: string; runId: number }; noRoom?: true }
+  /** The calls that started in `[start, end)`: a turn. Without both the whole conversation. */
+  | { kind: "toolHistory"; sessionId: string; toolCallId?: string; start?: string; end?: string }
   /** `at`: where the user asked for it, in the points of the helper (global, y growing upward). */
   | { kind: "quickInput"; at?: { x: number; y: number } };
 
@@ -550,7 +556,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a
@@ -689,7 +695,7 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands,
    * One question to the Host's repository service. The document may itself describe a failure (`notGitRepository`, ...). It can be
    * many megabytes: it then arrives in parts, between other messages, and `cancel` stops it also while it arrives.
    */
-  "repository.query": { args: { cwd: string; query: { kind: string; [key: string]: unknown } }; result: { document: unknown; fingerprint: string } };
+  "repository.query": { args: { cwd: string; query: { kind: string; [key: string]: unknown } }; result: { document: unknown; fingerprint: string; /** Of the document's text. */ bytes: number } };
   /** Whether the answer would be another one: compare with the `fingerprint` of the document held. */
   "repository.fingerprint": { args: { cwd: string; query: { kind: string; [key: string]: unknown } }; result: { fingerprint: string } };
   /** Runs to its end, also when the page goes away. */
@@ -732,6 +738,7 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands,
   /** Without `value` the name is forgotten. One display holds 64 KiB. */
   "display.set": { args: { display: string; key: string; value?: unknown }; result: Done };
   /** These need a desktop shell and are refused with `noShell` in a browser. */
+  /** A window of a Pickle that does not exist opens nothing. Asked again for one that is open, it comes to the front and gets the request. */
   "shell.openWindow": { args: { window: ShellWindow }; result: Done };
   /** A `picky://` link in a text. Refused with `notFound` when it names nothing, or a Pickle: what an agent wrote opens no card. */
   "shell.openLink": { args: { url: string }; result: Done };

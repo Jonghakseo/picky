@@ -20,7 +20,7 @@ const FIXED_TOPICS: ReadonlySet<string> = new Set([
   "meetings", "mailbox", "cronJobs", "handedPickles",
   "plugins", "connectors", "mcp", "githubConnector", "memory", "remote", "remoteActivity",
 ]);
-const TopicSchema = z.custom<Topic>((value) => typeof value === "string" && (FIXED_TOPICS.has(value) || /^(session|draft|meeting)\/[^/\s]{1,200}$/.test(value) || /^(display|overlay)\/.{1,500}$/.test(value)), "unknown topic");
+const TopicSchema = z.custom<Topic>((value) => typeof value === "string" && (FIXED_TOPICS.has(value) || /^(session|draft|meeting)\/[^/\s]{1,200}$/.test(value) || /^(display|overlay)\/.{1,500}$/.test(value) || /^window\/(review|report|toolHistory):[^/\s]{1,200}$/.test(value)), "unknown topic");
 const PageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("subscribe"), topic: TopicSchema }),
   z.object({ type: z.literal("unsubscribe"), topic: TopicSchema }),

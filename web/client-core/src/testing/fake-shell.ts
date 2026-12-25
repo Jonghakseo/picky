@@ -60,6 +60,10 @@ export class FakeShell implements ShellPort, ShellVault {
     return Promise.resolve();
   }
 
+  beep(): void {
+    this.calls.push(["beep", undefined]);
+  }
+
   private note(name: string, value: unknown): Promise<void> {
     if (this.fails) return Promise.reject(new Error(this.fails));
     this.calls.push([name, value]);

@@ -12,10 +12,14 @@ const ANSWER_TIMEOUT_MS = 10_000;
 /** A clipboard can hold a lot; nothing else is long. */
 const MAX_LINE_CHARS = 16 * 1024 * 1024;
 
+type ShellCall = Exclude<keyof ShellPort, "beep">;
+
 export type ToShell =
   | { type: "ready"; protocol: 1; url: string; link: string }
   | { type: "host"; state: HostServiceState }
-  | { type: "call"; id?: number; method: keyof ShellPort; args: unknown }
+  | { type: "call"; id?: number; method: ShellCall; args: unknown }
+  /** `ShellPort.beep`. Nothing answers it, and a shell that does not know it stays quiet. */
+  | { type: "beep" }
   | { type: "link"; id: string | number; link: string }
   | { type: "unacknowledged"; notice: CompletionNotice }
   | { type: "stopped" };
@@ -81,7 +85,11 @@ export class StdioShell implements ShellPort, ShellVault {
     this.send({ type: "call", method: "withdrawNotice", args: { id: noticeId } });
   }
 
-  private call(method: keyof ShellPort | keyof ShellVault, args: unknown, timeoutMs: number | null = this.answerTimeoutMs): Promise<unknown> {
+  beep(): void {
+    this.send({ type: "beep" });
+  }
+
+  private call(method: ShellCall | keyof ShellVault, args: unknown, timeoutMs: number | null = this.answerTimeoutMs): Promise<unknown> {
     if (this.ended) return Promise.reject(new Error("The shell is gone."));
     const id = (this.nextId += 1);
     return new Promise<unknown>((resolve, reject) => {
@@ -93,7 +101,7 @@ export class StdioShell implements ShellPort, ShellVault {
       };
       this.waiting.set(id, { resolve: (value) => settle(() => resolve(value)), reject: (error) => settle(() => reject(error)) });
       // A shell answers a method it does not know with an error (`ShellVault`), so its own list need not name every one.
-      this.send({ type: "call", id, method: method as keyof ShellPort, args });
+      this.send({ type: "call", id, method: method as ShellCall, args });
     });
   }
 

@@ -8,7 +8,10 @@ import type { HostCommand, HostFrame } from "../host/host-client";
 import type { CommandArgs } from "../page/protocol";
 import { CommandRefusal, Folder, unlessCancelled, type CommandContext, type Rows } from "./context";
 
+/** `TimeLimit` of PickyReviewHostLoader.swift: the Host ends each git command after 30 s, and these ask for several or for a lot. */
 const QUERY_TIMEOUT_MS = 60_000;
+const LARGE_QUERY_TIMEOUT_MS = 120_000;
+const LARGE_KINDS: ReadonlySet<string> = new Set(["diff", "files", "file"]);
 /** The Host ends git after 300 s. */
 const REMOTE_TIMEOUT_MS = 330_000;
 /** The dock, the card, and the header ask these about one folder at the same time (P22-153). The others belong to one window. */
@@ -30,7 +33,9 @@ export function repositoryRows(): Rows<"repository.query" | "repository.fingerpr
       args: Question,
       run: async (args, context, signal) => {
         const { text, fingerprint } = await (SHARED_KINDS.has(args.query.kind) ? askShared(shared, context, args, signal) : question(context, args, signal));
-        return { document: JSON.parse(text) as unknown, fingerprint };
+        const document = JSON.parse(text) as unknown;
+        if (args.query.kind === "probe") context.documents.probed(args.cwd, document);
+        return { document, fingerprint, bytes: Buffer.byteLength(text) };
       },
     },
     "repository.fingerprint": {
@@ -76,9 +81,9 @@ async function askShared(shared: Map<string, SharedQuestion>, context: CommandCo
   }
 }
 
-function question(context: CommandContext, args: CommandArgs<"repository.query"> & { fingerprintOnly?: boolean }, signal: AbortSignal): Promise<RepositoryAnswer> {
+export function question(context: CommandContext, args: CommandArgs<"repository.query"> & { fingerprintOnly?: boolean }, signal: AbortSignal): Promise<RepositoryAnswer> {
   const assembler = new RepositoryAnswerAssembler();
-  return streamed(context, { type: "queryRepository", ...args }, QUERY_TIMEOUT_MS, (frame): RepositoryAnswer | undefined => {
+  return streamed(context, { type: "queryRepository", ...args }, LARGE_KINDS.has(args.query.kind) ? LARGE_QUERY_TIMEOUT_MS : QUERY_TIMEOUT_MS, (frame): RepositoryAnswer | undefined => {
     const { part, final, body, fingerprint } = frame;
     if (typeof part !== "number" || typeof final !== "boolean" || typeof body !== "string") throw new Error("A part of the repository's answer is unreadable.");
     return assembler.accept({ part, final, body, ...(typeof fingerprint === "string" ? { fingerprint } : {}) });

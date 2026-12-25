@@ -10,6 +10,7 @@ import { resourcesKey } from "./commands/composer";
 import { readMeeting } from "./commands/meetings";
 import { isArchived, SESSION_COMMAND_TIMEOUT_MS, type CommandContext, type HostService } from "./commands/context";
 import { Desktop } from "./desktop/desktop";
+import { DocumentSide } from "./documents/side";
 import { Drafts, MAIN_DRAFT_ID } from "./drafts";
 import { FileAccess, type Conversation } from "./files";
 import { Dock } from "./fold/dock";
@@ -143,6 +144,7 @@ export class ClientCore {
   private readonly settings: Settings;
   private readonly voice: VoiceSide;
   private readonly extensions: Extensions;
+  private readonly documents: DocumentSide;
   private hasNative = false;
   /** A page can show waiting Vault uses. True until one was missed. */
   private showsVault = true;
@@ -229,6 +231,11 @@ export class ClientCore {
     this.voice = this.makeVoice();
     this.voice.setPresenting(options.presenter !== undefined);
     this.extensions = this.makeExtensions();
+    this.documents = new DocumentSide({
+      supportDir: options.supportDir, stores: this.stores, touch: (topic) => this.hub.touch(topic),
+      session: (sessionId) => this.sessions.get(sessionId), // As in `pruneStores`: an empty list is too weak a reason to close what a user reads.
+      isMissing: (sessionId) => this.connection.sessions === "complete" && this.sessions.entries().size > 0 && !this.expected.has(sessionId),
+    });
     this.nativeEvents = { attach: (native) => this.attachNative(native) };
     this.warmHints = new WarmHints((sessionId) => this.sendQuietly({ type: "warmSession", sessionId }));
     this.context = {
@@ -269,6 +276,7 @@ export class ClientCore {
       touch: (topic) => this.hub.touch(topic),
       log: this.log,
       extensions: this.extensions,
+      documents: this.documents,
     };
   }
 
@@ -483,7 +491,7 @@ export class ClientCore {
       case "hubActivity": case "vaultItems": case "vaultImport": return this.hubRecords.state(topic);
       case "alarms": case "github": case "inbox": case "vault": return this.boards.state(topic);
     }
-    const extension = this.extensions.read(topic);
+    const extension = this.extensions.read(topic) ?? this.documents.read(topic);
     if (extension) return extension;
     return this.readOne(topic);
   }
@@ -699,6 +707,7 @@ export class ClientCore {
     if (presence) this.voice.running?.sessionChanged(presence);
     this.desktop?.sessionChanged(sessionId, session);
     this.hub.touch(`session/${sessionId}`);
+    this.documents.sessionChanged(sessionId);
     this.hub.touch("dock");
     this.hubHome.sessionChanged();
     for (const check of [...this.sessionWaiters]) check();
@@ -721,8 +730,10 @@ export class ClientCore {
       if (reason === "deleted") {
         this.drafts.delete(sessionId);
         this.stores.positions.delete(sessionId);
+        this.documents.forget(sessionId);
       }
       this.hub.touch(`session/${sessionId}`);
+      this.documents.sessionChanged(sessionId);
     }
     this.syncSelection();
     this.hub.touch("dock");
@@ -733,6 +744,7 @@ export class ClientCore {
     this.connection = { ...this.connection, sessions: outcome, everLoaded: true };
     this.hub.touch("connection");
     this.hub.touchAll("session/");
+    this.hub.touchAll("window/");
     this.syncSelection();
     if (outcome === "complete") {
       for (const sessionId of this.expectedBefore) this.dropExpected(sessionId);
@@ -749,6 +761,7 @@ export class ClientCore {
       this.drafts.delete(draftId);
     }
     for (const sessionId of this.stores.positions.ids()) if (!this.sessions.get(sessionId)) this.stores.positions.delete(sessionId);
+    this.documents.prune();
   }
 
   /** A file attached before a restart may be gone (P22-098). One look at a time: a network drive that is away answers late. */

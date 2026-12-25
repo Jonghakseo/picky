@@ -29,7 +29,12 @@ export type NoticeTarget = { kind: "session"; sessionId: string } | { kind: "inb
 export type FolderUse = "newPickle" | "continuePickle";
 
 export interface ShellPort {
-  /** Opens a window, or brings the one it already has for this request to the front. */
+  /**
+   * Opens a window, or brings the one it already has for this request to the front, with the keyboard. A `review`, `report` or
+   * `toolHistory` is one window for each kind and Pickle, whatever else the request says; its page (`review.html`, `report.html`,
+   * `tool-history.html`, with the request's text fields as its address) hears of every request from client-core. It is closed with
+   * `close()`, never destroyed, also when the app quits: its page stores what was typed as it goes.
+   */
   openWindow(window: ShellWindow): Promise<void>;
   /** The shell says `noticeShown` once the system took it. Asked only while a presenter is attached. */
   showNotice(notice: ShellNotice): void;
@@ -47,6 +52,8 @@ export interface ShellPort {
   chooseFile(options: { extensions: string[] }): Promise<string | null>;
   readClipboardText(): Promise<string>;
   writeClipboardText(text: string): Promise<void>;
+  /** The system's warning sound: what was asked for cannot be done here. */
+  beep?(): void;
 }
 
 /** A conversation card the user can really see: not on a hidden or minimized dock, not on another virtual desktop. */

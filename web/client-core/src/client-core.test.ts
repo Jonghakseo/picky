@@ -492,7 +492,7 @@ describe("command results", () => {
       reply({ type: "repositoryResult", commandId: command.id, part: 1, final: true, body: '"main"}', fingerprint: "f1" });
       return "handled";
     };
-    expect(await page.client.command("repository.query", { cwd: "/work", query: { kind: "summary" } })).toEqual({ ok: true, value: { document: { branch: "main" }, fingerprint: "f1" } });
+    expect(await page.client.command("repository.query", { cwd: "/work", query: { kind: "summary" } })).toEqual({ ok: true, value: { document: { branch: "main" }, fingerprint: "f1", bytes: 17 } });
     const controller = new AbortController();
     const waiting = page.client.command("repository.query", { cwd: "/work", query: { kind: "probe" } }, controller.signal);
     await until("the question left", () => host.commandsOf("queryRepository").length === 2);

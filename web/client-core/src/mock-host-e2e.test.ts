@@ -3,7 +3,7 @@
  * folder, and real child daemons. What only a real Host can prove: the registration it accepts, Pickles it creates, its
  * layout, and a restart that changes port, token, and run.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -114,7 +114,7 @@ it("creates, talks to, arranges, archives, and deletes Pickles, and keeps them t
   expect(dock().archived.count).toBe(0);
 }, 240_000);
 
-// parity: P22-134, P21-168, P21-169, P21-171, P23-034, P23-061, P22-148, P22-149, P06-017, P22-150
+// parity: P22-134, P21-168, P21-169, P21-171, P23-034, P23-061, P22-148, P22-149, P06-017, P22-150, P23-243
 it("answers what the composer, the tool history, and the review window ask", async () => {
   await until("the Host is ready", ready, WAIT);
   const cwd = join(supportDir, "work");
@@ -150,6 +150,9 @@ it("answers what the composer, the tool history, and the review window ask", asy
   const diff = { cwd: root, query: { kind: "diff", scope: { kind: "uncommitted" }, repository: { isGitRepository: true } } };
   const answer = await run("repository.query", diff);
   expect(JSON.stringify(answer.document)).toContain("new.txt");
+  // Megabytes, in parts: all of it is here, and the fingerprint alone says that nothing changed.
+  expect(answer.bytes).toBeGreaterThan(1_000_000);
+  expect(createHash("sha256").update(JSON.stringify(answer.document)).digest("hex")).toBe(answer.fingerprint);
   expect(await run("repository.fingerprint", diff)).toEqual({ fingerprint: answer.fingerprint });
 
   await until("the Host sent the lists of the dock's notices", () => page.client.state("inbox")?.loaded === true && page.client.state("vault") !== undefined, WAIT);

@@ -28,7 +28,7 @@ export const WRITE_DELAY_MS = 60;
 const RETRY_DELAY_MS = 1_000;
 /** How long an earlier client-core that is just ending may still hold the file. */
 const LOCK_WAIT_MS = 2_000;
-const TABLES: readonly StoreTable[] = ["drafts", "displays", "reads", "selection", "positions"];
+const TABLES: readonly StoreTable[] = ["drafts", "displays", "reads", "selection", "positions", "reviews", "branchPins"];
 const SQLITE_CORRUPT = 11;
 const SQLITE_NOTADB = 26;
 

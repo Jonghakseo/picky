@@ -19,6 +19,7 @@ import {
   CommandRefusal, CREATED_SESSION_TIMEOUT_MS, EditedText, Folder, Id, isArchived, MAX_TEXT_CHARS, Nothing, OnSession, sendMessage, sendToHost, sendToSession,
   sessionOrRefuse, type CommandContext, type Row, type Rows,
 } from "./commands/context";
+import { DOCUMENT_ROWS } from "./commands/documents";
 import { integrationRows } from "./commands/integrations";
 import { MAILBOX_ROWS } from "./commands/mailbox";
 import { MEETING_ROWS } from "./commands/meetings";
@@ -123,6 +124,7 @@ const ROWS: Rows<CommandName> = {
   ...integrationRows(createPickle),
   ...MEMORY_ROWS,
   ...REMOTE_ROWS,
+  ...DOCUMENT_ROWS,
   "session.send": {
     args: OnSession.extend({
       kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional(), reviewComments: z.number().int().min(1).max(10_000).optional(),

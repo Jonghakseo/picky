@@ -3,6 +3,7 @@ import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { ALARM_SNOOZE_MAX_MINUTES } from "@src/features/alarms/schema";
 import { GithubActionKindSchema, GithubMergeMethodSchema, GithubNumberSchema, GithubRepoSchema, GITHUB_NOTE_MAX, GITHUB_STYLE_INSTRUCTION_MAX } from "@src/host/github/protocol";
+import { DOCUMENT_WINDOWS, isDocument } from "../documents/windows";
 import type { HostFrame } from "../host/host-client";
 import type { CommandName } from "../page/protocol";
 import type { ShellPort } from "../shell/port";
@@ -19,14 +20,12 @@ const PullRequest = OnSession.extend({ repo: GithubRepoSchema, number: GithubNum
 const StyleId = z.string().min(1).max(100);
 const Window = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("hub"), page: Id.optional(), itemId: Id.optional(), section: Id.optional(), atMs: z.number().int().nonnegative().optional() }),
-  z.object({ kind: z.literal("review"), sessionId: Id }),
-  z.object({ kind: z.literal("report"), sessionId: Id, messageId: Id.optional(), path: FilePath.optional() }),
-  z.object({ kind: z.literal("toolHistory"), sessionId: Id, toolCallId: Id.optional() }),
+  ...DOCUMENT_WINDOWS,
   z.object({ kind: z.literal("quickInput"), at: z.object({ x: z.number(), y: z.number() }).optional() }),
 ]);
 const WebUrl = z.string().max(8_192).refine((value) => URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol), "only a web address can be opened");
 
-export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `alarm.${string}` | `inbox.${string}` | `vault.${string}` | `github.${string}` | `presentation.${string}` | `display.${string}` | `shell.${string}` | `host.${string}`>> = {
+export const SURROUNDINGS_ROWS: Rows<Exclude<Extract<CommandName, `file.${string}` | `alarm.${string}` | `inbox.${string}` | `vault.${string}` | `github.${string}` | `presentation.${string}` | `display.${string}` | `shell.${string}` | `host.${string}`>, "shell.beep">> = {
   "file.describe": { args: OnSession.extend({ path: FilePath }), run: ({ sessionId, path }, context) => context.files.describe(sessionId, path) },
   "file.exist": {
     args: OnSession.extend({ paths: z.array(FilePath).max(200) }),
@@ -123,7 +122,7 @@ export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `al
   "host.retry": { args: Nothing, run: async (_args, context) => onService(context, (service) => service.retry()) },
   "host.stopOther": { args: Nothing, run: async (_args, context) => onService(context, (service) => service.stopOtherHostAndStart()) },
 
-  "shell.openWindow": { args: z.object({ window: Window }), run: ({ window }, context) => done(shellOf(context).openWindow(window)) },
+  "shell.openWindow": { args: z.object({ window: Window }), run: ({ window }, context) => done(isDocument(window) ? context.documents.open(window, shellOf(context)) : shellOf(context).openWindow(window)) },
   "shell.openLink": {
     args: z.object({ url: z.string().max(2_000) }),
     run: async ({ url }, context) => {
@@ -148,7 +147,7 @@ export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `al
   "shell.writeClipboard": { args: z.object({ text: z.string().max(MAX_TEXT_CHARS) }), run: ({ text }, context) => done(shellOf(context).writeClipboardText(text)) },
 };
 
-function shellOf({ shell }: CommandContext): ShellPort {
+export function shellOf({ shell }: CommandContext): ShellPort {
   if (!shell) throw noShell();
   return shell;
 }

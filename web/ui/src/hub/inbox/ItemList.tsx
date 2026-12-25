@@ -4,8 +4,9 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { InboxItemSummary } from "@src/domain/inbox";
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { t } from "../../i18n";
+import { HubMenu, menuPoint, type HubMenuItem } from "../components/menu";
+import type { PopoverPoint } from "../components/popover";
 import { counted } from "../dashboard/counted";
-import { ContextMenu, menuPlace, type ContextAction, type MenuPlace } from "./ContextMenu";
 import { adjacentId, REMINDERS, reminderAt, rowTime, stateAction } from "./presentation";
 
 export interface RowActions {
@@ -28,11 +29,11 @@ export interface ItemListProps {
 
 const QuickButton = ({ title, icon, onPress }: { title: string; icon: SymbolName; onPress: () => void }): JSX.Element => <button type="button" tabIndex={-1} aria-label={title} title={title} onClick={(event) => { event.stopPropagation(); onPress(); }}><Icon name={icon} size={12} /></button>;
 
-function rowMenu(item: InboxItemSummary, canRemind: boolean, actions: RowActions): ContextAction[] {
+function rowMenu(item: InboxItemSummary, canRemind: boolean, actions: RowActions): HubMenuItem[] {
   const { done, title } = stateAction(item.state);
   return [
     { title, onSelect: () => actions.setDone(item, done) },
-    ...(canRemind ? [{ heading: t(item.state === "scheduled" ? "hub.inbox.action.changeTime" : "hub.inbox.action.remind") }, ...REMINDERS.map(({ days, titleKey }) => ({ title: t(titleKey), onSelect: () => actions.remind(item, reminderAt(days, Date.now())) })), "divider" as const] : []),
+    ...(canRemind ? [{ title: t(item.state === "scheduled" ? "hub.inbox.action.changeTime" : "hub.inbox.action.remind"), items: REMINDERS.map(({ days, titleKey }) => ({ title: t(titleKey), onSelect: () => actions.remind(item, reminderAt(days, Date.now())) })) }] : []),
     { title: t("hub.inbox.action.copyLink"), onSelect: () => actions.copyLink(item) },
     "divider",
     { title: t("hub.inbox.action.delete"), isDestructive: true, onSelect: () => actions.remove(item) },
@@ -42,7 +43,7 @@ function rowMenu(item: InboxItemSummary, canRemind: boolean, actions: RowActions
 export function ItemList({ items, selectedId, label, now, sourceOf, canRemind, onSelect, actions }: ItemListProps): JSX.Element {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ item: InboxItemSummary; place: MenuPlace }>();
+  const [menu, setMenu] = useState<{ item: InboxItemSummary; place: PopoverPoint }>();
   const selected = items.find((item) => item.id === selectedId);
   useEffect(() => { box.current!.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }); }, [selectedId]);
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -59,7 +60,7 @@ export function ItemList({ items, selectedId, label, now, sourceOf, canRemind, o
   };
   const openMenu = (item: InboxItemSummary) => (event: MouseEvent): void => {
     event.stopPropagation();
-    setMenu({ item, place: menuPlace(event) });
+    setMenu({ item, place: menuPoint(event) });
   };
   return (
     <div
@@ -90,7 +91,7 @@ export function ItemList({ items, selectedId, label, now, sourceOf, canRemind, o
           </div>
         );
       })}
-      {menu && <ContextMenu key={menu.item.id} place={menu.place} label={menu.item.title} actions={rowMenu(menu.item, canRemind(menu.item), actions)} onClose={() => setMenu(undefined)} />}
+      {menu && <HubMenu key={menu.item.id} anchor={menu.place} label={menu.item.title} items={rowMenu(menu.item, canRemind(menu.item), actions)} onClose={() => setMenu(undefined)} />}
     </div>
   );
 }

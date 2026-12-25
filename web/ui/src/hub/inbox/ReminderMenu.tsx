@@ -7,9 +7,9 @@ import { relativeTitle } from "../../room/policy/schedule";
 import { HubButton, HubGlyphButton } from "../components/buttons";
 import { HubTextField } from "../components/fields";
 import { HubMenuPicker } from "../components/menus";
+import { HubPopover } from "../components/popover";
 import { clock, fullDate, monthDayWeekday } from "../calendar/model/clock";
 import { isSameDay } from "../calendar/model/days";
-import { PlacedPopover } from "../calendar/view/PlacedPopover";
 import { answerOf, canShowMonth, dayTitle, listedDays, monthDays, monthTitle, openDraft, reduceDraft, timeSlots, weekdayInitials } from "./custom-time";
 import { REMINDERS, reminderAt } from "./presentation";
 
@@ -37,6 +37,7 @@ function CustomTime({ title, arrival, onBack, onCancel, onConfirm }: { title: st
           <span class="hin-custom-slots"><HubMenuPicker label={t("hud.composer.sendTiming.custom.timeSlots")} value={answer.kind === "valid" && slots.includes(answer.at) ? answer.at : undefined} options={slots.map((at) => ({ value: at, title: clock(at) }))} isEnabled={slots.length > 0} onChange={(at) => at !== undefined && send({ type: "slot", at })} /></span>
         </span>
       </div>
+      {/* Not `HubMonth`: the Mac has a month of its own here, six weeks high, that leaves out the past (`PickyCustomSendTimeView`). */}
       {draft.showsMonth && (
         <div class="hin-month">
           <header><strong>{monthTitle(draft)}</strong>{([-1, 1] as const).map((by) => <HubGlyphButton key={by} icon={by < 0 ? "chevron.left" : "chevron.right"} size={12} isRound label={t(by < 0 ? "hud.composer.sendTiming.custom.previousMonth" : "hud.composer.sendTiming.custom.nextMonth")} isEnabled={canShowMonth(draft, by, now)} onPress={() => send({ type: "month", by })} />)}</header>
@@ -70,8 +71,8 @@ export function ReminderMenu({ anchor, title, arrival, onConfirm, onClose }: Rem
     onConfirm(at);
   };
   return (
-    // A popover is placed once, for its first size.
-    <PlacedPopover key={String(isCustom)} anchor={anchor} label={title} onClose={onClose}>
+    // Each of the two takes the focus when it opens.
+    <HubPopover key={String(isCustom)} edge="above" anchor={anchor} label={title} onClose={onClose}>
       {isCustom ? <CustomTime title={title} {...(arrival === undefined ? {} : { arrival })} onBack={() => setCustom(false)} onCancel={onClose} onConfirm={finish} /> : (
         <div class="hin-remind">
           <h3 class="hin-remind-title">{title}</h3>
@@ -83,6 +84,6 @@ export function ReminderMenu({ anchor, title, arrival, onConfirm, onClose }: Rem
           <button type="button" class="hin-remind-row hb-focus" onClick={() => setCustom(true)}><span>{t("hud.composer.sendTiming.custom")}</span><Icon name="chevron.right" size={11} /></button>
         </div>
       )}
-    </PlacedPopover>
+    </HubPopover>
   );
 }

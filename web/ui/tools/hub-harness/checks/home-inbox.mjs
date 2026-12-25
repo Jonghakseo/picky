@@ -76,12 +76,16 @@ export default (check) => {
     await fill(page);
     const open = (title) => page.evaluate(`${row(title)}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 250 }))`).then(() => page.settle());
     await open("The release");
-    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hb-menu > *')].map((node) => node.textContent)"), ["Handled", "Remind me again", "Tomorrow, same time", "In 3 days", "In a week", "", "Copy link", "", "Delete"]);
+    const rows = (menu) => page.evaluate(`[...document.querySelectorAll('.hb-menu')].at(${menu}).querySelectorAll(':scope > .hb-menu-rows > [role]').values().map((node) => node.textContent).toArray()`);
+    assert.deepEqual(await rows(0), ["Handled", "Remind me again", "Copy link", "", "Delete"]);
+    // The times are a menu of their own, as on the Mac.
+    await press(page, menu("Remind me again"));
+    assert.deepEqual(await rows(1), ["Tomorrow, same time", "In 3 days", "In a week"]);
     await press(page, menu("In 3 days"));
     const [{ id, at: when }] = (await page.evaluate("asked('inbox.host.reschedule')"))[0];
     assert.deepEqual([id, Math.round((when - Date.now()) / 86_400_000), when % 60_000], ["release", 3, 0]);
     await open("Design review");
-    assert.equal(await page.evaluate("document.querySelectorAll('.hin-menu-heading').length"), 0);
+    assert.equal(await page.evaluate("document.querySelectorAll('.hb-menu [aria-haspopup]').length"), 0);
     await press(page, menu("Copy link"));
     assert.deepEqual(await page.evaluate("asked('inbox.copy')"), [["picky://inbox/brief"]]);
     await page.press(row("Weekly"));

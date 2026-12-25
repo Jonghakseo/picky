@@ -5,13 +5,13 @@ import type { InboxAttachment, InboxItem, InboxItemSummary } from "@src/domain/i
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { HubButton, HubGlyphButton, Spinner } from "../components/buttons";
-import { isComposingKey } from "../components/fields";
+import { HubFramedField } from "../components/fields";
+import { useWrapMark } from "../components/fit";
+import { HubMenu, useContextMenu } from "../components/menu";
+import { HubPopover } from "../components/popover";
 import { HubInlineStatus } from "../components/states";
 import { HubSwitch } from "../components/toggles";
 import { Reading } from "../conversation/Reading";
-import { PlacedPopover } from "../calendar/view/PlacedPopover";
-import { useWrapMark } from "../calendar/view/use-fits";
-import { ContextMenu, menuPlace, type MenuPlace } from "./ContextMenu";
 import { latestArrived, metadata, openTitle, scheduledTime, sizeText, sourceIcon, stateAction, topicTime } from "./presentation";
 import { ReminderMenu } from "./ReminderMenu";
 
@@ -67,7 +67,7 @@ function TopicMenu({ topic, openId, now, onOpen }: { topic: readonly InboxItemSu
     <>
       <button ref={button} type="button" class="hin-topic hb-focus" aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{t("hub.inbox.topic.menu", topic.length)}<Icon name="chevron.down" size={10} /></button>
       {isOpen && (
-        <PlacedPopover anchor={button} label={t("hub.inbox.topic.menu", topic.length)} onClose={() => setOpen(false)}>
+        <HubPopover edge="above" anchor={button} label={t("hub.inbox.topic.menu", topic.length)} onClose={() => setOpen(false)}>
           <div class="hin-topic-menu">
             {topic.map((item) => (
               <button key={item.id} type="button" class="hb-focus" aria-current={item.id === openId || undefined} data-state={item.state} onClick={() => { setOpen(false); if (item.id !== openId) onOpen(item.id); }}>
@@ -80,22 +80,22 @@ function TopicMenu({ topic, openId, now, onOpen }: { topic: readonly InboxItemSu
               </button>
             ))}
           </div>
-        </PlacedPopover>
+        </HubPopover>
       )}
     </>
   );
 }
 
 function Attachment({ file, onOpen }: { file: InboxAttachment; onOpen: (path: string, reveals: boolean) => void }): JSX.Element {
-  const [menu, setMenu] = useState<MenuPlace>();
+  const menu = useContextMenu();
   return (
     <>
-      <button type="button" class="hb-card hin-file hb-focus" title={file.name} onClick={() => onOpen(file.path, false)} onContextMenu={(event) => setMenu(menuPlace(event))}>
+      <button type="button" class="hb-card hin-file hb-focus" title={file.name} onClick={() => onOpen(file.path, false)} onContextMenu={menu.open}>
         <Icon name="doc" size={15} />
         {/* Cut in the middle: the end of a name says what the file is. */}
         <span><strong><span>{file.name.slice(0, -10)}</span><span>{file.name.slice(-10)}</span></strong><em>{sizeText(file.size)}</em></span>
       </button>
-      {menu && <ContextMenu place={menu} label={file.name} actions={[{ title: t("hub.inbox.attachment.reveal"), onSelect: () => onOpen(file.path, true) }]} onClose={() => setMenu(undefined)} />}
+      {menu.at && <HubMenu anchor={menu.at} label={file.name} items={[{ title: t("hub.inbox.attachment.reveal"), onSelect: () => onOpen(file.path, true) }]} onClose={menu.close} />}
     </>
   );
 }
@@ -105,10 +105,9 @@ function ContinueField({ recipient, draft, isSending, hasFailed, onDraft, onSend
   const label = t("hub.inbox.continue.placeholder", recipient);
   return (
     <div class="hin-continue">
-      <div class="hb-field">
-        <input type="text" autocomplete="off" aria-label={label} placeholder={label} value={draft} onInput={(event) => onDraft(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === "Enter" && !isComposingKey(event) && canSend) { event.preventDefault(); onSend(); } }} />
+      <HubFramedField label={label} placeholder={label} value={draft} onInput={onDraft} onSubmit={() => { if (canSend) onSend(); }}>
         <button type="button" class="hin-send hb-focus" disabled={!canSend} aria-label={t("hub.inbox.continue.send")} title={t("hub.inbox.continue.send")} onClick={onSend}>{isSending ? <Spinner size={12} /> : <Icon name="arrow.up" size={13} />}</button>
-      </div>
+      </HubFramedField>
       {hasFailed && <HubInlineStatus tone="error" message={t("hub.inbox.continue.failed")} />}
     </div>
   );

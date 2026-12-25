@@ -19,6 +19,7 @@ describe("unreadAfterCommit", () => {
     expect(unreadAfterCommit(state("running"), state(status))).toBe(true);
   });
 
+  // parity: P23-031
   it("does not mark a completion the user muted, but still marks a failure or a question", () => {
     const muted = (status: SessionStatus) => ({ ...state(status), muteCompletionUnread: true });
     expect(unreadAfterCommit(state("running"), muted("completed"))).toBeUndefined();

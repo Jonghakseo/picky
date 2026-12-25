@@ -14,7 +14,7 @@ const ledgerPath = path.join(root, "contracts/windows-parity/ledger.jsonl");
 const differencesPath = path.join(root, "contracts/windows-parity/differences.jsonl");
 const CLASSES = new Set(["W", "W+S", "N", "H", "X"]);
 const FIELDS = ["id", "chunk", "area", "behavior", "swift", "macApis", "hostLink", "persisted", "pinnedBy", "class", "windowsNotes"];
-const SCAN_ROOTS = ["web", "agentd/src"];
+const SCAN_ROOTS = ["web", "agentd/src", "agentd/vendor/async-task-providers/tests"];
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", ".git"]);
 const ID = /^P\d{2}-\d{3}$/;
 

@@ -60,6 +60,7 @@ async function settings(): Promise<Record<string, unknown>> {
 }
 
 describe("listPluginResources", () => {
+  // parity: P22-249
   it("lists packages and local folders, offering the Trash only for auto-discovered folders", async () => {
     const { resources, live } = await listed();
 
@@ -83,6 +84,7 @@ describe("listPluginResources", () => {
     });
   });
 
+  // parity: P22-249
   it("lists a project folder's resources separately and never offers to remove them", async () => {
     const folder = join(root, "project");
     await writeFixture(".agents/skills/proj/SKILL.md", "---\nname: proj\ndescription: Project only.\n---\n", folder);
@@ -101,6 +103,7 @@ describe("listPluginResources", () => {
     expect(listing.folder).toBeUndefined();
   });
 
+  // parity: P22-249
   it("joins a live session's registrations, load errors, and skill collisions by path", async () => {
     const notify = join(agentDir, "extensions", "notify", "index.ts");
     const solo = join(agentDir, "extensions", "solo.ts");

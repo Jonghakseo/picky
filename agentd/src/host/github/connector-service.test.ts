@@ -98,6 +98,7 @@ describe("the card state", () => {
     expect(h.last()).toMatchObject({ state: "connected", login: "octocat", scopes: ["gist", "read:org", "repo"], tool: { source: "homebrew", version: "2.99.0" }, watching: true });
   });
 
+  // parity: P22-183
   it("offers the download when no gh is found", async () => {
     const h = harness();
     h.service.attach(h.client);
@@ -106,6 +107,7 @@ describe("the card state", () => {
     expect(h.last().tool).toBeUndefined();
   });
 
+  // parity: P22-183
   it("asks for a login, or for permissions, depending on the account", async () => {
     const out = harness({ tool: brew, auth: { kind: "signedOut" } });
     out.service.attach(out.client);
@@ -187,6 +189,7 @@ describe("looking again", () => {
 });
 
 describe("the master switch", () => {
+  // parity: P23-216
   it("is on until the user turns it off, is kept in the store, and reaches every client", async () => {
     const h = harness({ tool: brew });
     h.service.attach(h.client);
@@ -212,6 +215,7 @@ describe("the master switch", () => {
 });
 
 describe("downloading gh", () => {
+  // parity: P22-184, P23-211
   it("shows progress, then connects once the downloaded copy is found", async () => {
     const h = harness();
     h.service.attach(h.client);
@@ -258,6 +262,7 @@ describe("downloading gh", () => {
     expect(h.install.calls).toBe(2);
   });
 
+  // parity: P22-184, P23-211
   it("goes back to the offer, with no failure, when the user cancels", async () => {
     const h = harness();
     h.service.attach(h.client);
@@ -338,6 +343,7 @@ describe("downloading gh", () => {
 });
 
 describe("signing in", () => {
+  // parity: P22-185
   it("shows the one-time code and when it runs out, then connects once gh finishes", async () => {
     const h = harness({ tool: brew, auth: { kind: "signedOut" } });
     h.service.attach(h.client);
@@ -366,6 +372,7 @@ describe("signing in", () => {
     expect(() => h.service.startLogin("login")).toThrowError(expect.objectContaining({ code: "githubBusy" }));
   });
 
+  // parity: P22-185
   it("adds permissions only for a signed-in account, and ends connected once they are granted", async () => {
     const out = harness({ tool: brew, auth: { kind: "signedOut" } });
     out.service.attach(out.client);
@@ -406,6 +413,7 @@ describe("signing in", () => {
     expect(h.last()).toMatchObject({ state: "signedOut", failure: { kind: "login", code: "loginTimedOut" } });
   });
 
+  // parity: P22-185
   it("goes back quietly when the user cancels", async () => {
     const h = harness({ tool: brew, auth: { kind: "signedOut" } });
     h.service.attach(h.client);

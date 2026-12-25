@@ -66,6 +66,7 @@ afterEach(async () => {
 });
 
 describe("MemoryFileStore", () => {
+  // parity: P22-240
   it("lists what the extension wrote under the IDs memory_recall reports", async () => {
     await writeFiles(EXTENSION_FILES);
     const snapshot = await store.list();
@@ -293,6 +294,7 @@ describe("MemoryFileStore", () => {
       expect((await store.list()).entries).toHaveLength(3);
     });
 
+    // parity: P22-240
     it("offers a memory for cleanup only after it went unread for its tier's time across enough sessions", async () => {
       await writeFiles({ ...EXTENSION_FILES, ...EXTENSION_TIME_FILES });
       const index = async (name: string) => store.recordIndexed(name, (await store.list()).entries);

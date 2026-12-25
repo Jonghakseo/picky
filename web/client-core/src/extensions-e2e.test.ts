@@ -62,7 +62,7 @@ it("keeps memories: what a page changes is what the daemon lists next", async ()
   expect(page.client.state("memory")).toMatchObject({ cleanup: null });
 }, 120_000);
 
-// parity: P10-119, P22-237, P22-239
+// parity: P10-119, P22-237, P22-239, P23-199
 it("keeps MCP servers: a page's change is in mcp.json, and a change by somebody else reaches the page and the conversations", async () => {
   const file = join(agentDir, "mcp.json");
   const entry = JSON.stringify({ command: "definitely-not-a-program", env: { API_TOKEN: "s3cret" } });
@@ -80,7 +80,7 @@ it("keeps MCP servers: a page's change is in mcp.json, and a change by somebody 
   expect((await run(page, "mcp.list", {})).servers).toEqual([]);
 }, 180_000);
 
-// parity: P22-235
+// parity: P22-235, P23-199
 it("answers for services: a refused sign-in names its reason, and GitHub's card has a state", async () => {
   const outcome = await page.client.command("connectors.connect", { id: "gmail" });
   // The mock runtime has no connectors, and says so.

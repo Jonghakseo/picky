@@ -333,6 +333,7 @@ describe("room order, groups and folders from the Host", () => {
     session("older", { archived: true, updatedAt: "2026-01-01T00:00:00Z" }),
   ];
 
+  // parity: P24-026, P24-027
   it("lists rooms in the Mac Dock's order with no app: Picky first, pinned up, group members together, unplaced last, archive newest first", () => {
     const result = buildRoomList({ sessions: new Map(sessions().map((item) => [item.id, item])), main: IDLE_MAIN, hostLayout: seededLayout() });
     expect(result.rooms.map((room) => room.id)).toEqual([MAIN_ROOM_ID, "pinned", "a", "c", "b", "fresh", "old", "older"]);

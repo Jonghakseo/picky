@@ -180,6 +180,7 @@ describe("a background Host", () => {
     await waitUntil(() => !isPidAlive(working), 120_000, "the working child to end after its work");
   }, 300_000);
 
+  // parity: P23-191
   it("stops for stopHost with 0 and for retireHost now with 75, taking its daemons along", async () => {
     const supportDir = await supportFolder();
     const host = await startHost(supportDir);

@@ -60,6 +60,7 @@ describe("CoreSettingsStore", () => {
     expect(restarted.snapshot()).toEqual({ revision: 1, settings: appValues, unsetKeys: [] });
   });
 
+  // parity: P23-196
   it("lets a value set before the hand-over win, and keeps the default for a handed-over value it cannot use", async () => {
     const store = await openStore();
     await store.update({ "mainAgent.model": "anthropic/claude" });

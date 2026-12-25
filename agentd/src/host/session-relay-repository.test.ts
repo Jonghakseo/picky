@@ -143,6 +143,7 @@ describe("repository queries through the relay", () => {
     expect(resultsOf(peer.client).map((frame) => [frame.part, frame.final])).toEqual([[0, false], [1, true]]);
   });
 
+  // parity: P23-245
   it("ends a query on cancelRepositoryQuery and sends nothing more for it", async () => {
     const peer = await registered();
     peer.send(queryCommand("q1"));

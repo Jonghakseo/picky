@@ -48,6 +48,7 @@ async function runningChildren(control: Peer): Promise<string[]> {
 }
 
 describe("the CLI's Pickle commands through the Host", () => {
+  // parity: P23-159
   it("lists the Pickles of every daemon, archived ones included, newest activity first, without their journals", async () => {
     host = await startRealHost({ seed: seedFlatPickles });
     const client = await app(host);
@@ -74,6 +75,7 @@ describe("the CLI's Pickle commands through the Host", () => {
     expect(cli.frames.filter((frame) => frame.type === "pickleSessionsSnapshot").length).toBe(1);
   }, 300_000);
 
+  // parity: P23-031, P23-159
   it("answers getPickle, setPickleNotifications, and a follow-up from the daemon that holds the Pickle, and starts no child for a stopped one", async () => {
     host = await startRealHost({ seed: seedFlatPickles });
     const control = await host.open("/host");

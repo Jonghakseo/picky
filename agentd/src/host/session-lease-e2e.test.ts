@@ -110,6 +110,7 @@ describe("a child session the primary holds the lease of", () => {
     expect(await children(control)).toEqual([]);
   }, 300_000);
 
+  // parity: P21-152
   it("answers a read mark, a notification toggle, and a rename without starting a child", async () => {
     await seedChildSession(SESSION_ID, { cwd: supportDir });
     const hostPort = await startHost();

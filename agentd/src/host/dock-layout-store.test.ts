@@ -33,6 +33,7 @@ describe("dock layout store", () => {
     expect(store.snapshot()).toEqual({ revision: 0, seeded: false, layout: { entries: [] } });
   });
 
+  // parity: P23-173
   it("takes the first seed, marks it seeded, and keeps it across a restart", async () => {
     const store = new DockLayoutStore(file);
     const result = await store.seed(offered);
@@ -44,6 +45,7 @@ describe("dock layout store", () => {
     expect(reopened.snapshot()).toEqual({ revision: 1, seeded: true, layout: offered });
   });
 
+  // parity: P23-175
   it("ignores a second seed and returns what it holds, so two clients cannot both win", async () => {
     const store = new DockLayoutStore(file);
     await store.seed(offered);
@@ -52,6 +54,7 @@ describe("dock layout store", () => {
     expect(second.snapshot).toEqual({ revision: 1, seeded: true, layout: offered });
   });
 
+  // parity: P23-175
   it("treats an intentionally empty seeded dock as seeded, not as waiting for a seed", async () => {
     const store = new DockLayoutStore(file);
     await store.seed({ entries: [] });

@@ -30,6 +30,7 @@ describe("async task shared contract", () => {
     });
   }
 
+  // parity: P21-108
   it("rejects duplicate attempts, wrong owner roots, invalid cycles and oversized details", () => {
     const value = detail();
     expect(AsyncTaskDetailSchema.safeParse({ ...value, tasks: [...value.tasks, ...value.tasks] }).success).toBe(false);

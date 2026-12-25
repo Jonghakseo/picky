@@ -201,7 +201,7 @@ describe("what the pages keep", () => {
 describe("skills the Host looks after when it starts", () => {
   const text = (name: string): Promise<string> => readFile(agent("skills", name, "SKILL.md"), "utf8");
 
-  // parity: P10-118
+  // parity: P10-118, P21-013
   it("installs missing subagent skills, updates unedited skills once per build, and tells the first client", async () => {
     const page = await connect();
     await page.ask("installBundledPlugin", { name: "picky-cli" });

@@ -412,6 +412,7 @@ describe("what is forgotten with a Pickle's following", () => {
 });
 
 describe("unlinking", () => {
+  // parity: P23-232
   it("removes the chip's data, remembers the PR for a relink, and relinking follows it again", async () => {
     await h.linked();
     h.service.unlink("s1", REF);
@@ -1217,6 +1218,7 @@ describe("response styles", () => {
     return { client: { sendPullRequests: () => {}, sendResponseStyles: (event) => void events.push(event) }, events };
   };
 
+  // parity: P23-234
   it("lists the three built-ins first, the default marked, in the language the app last told the Host", () => {
     const { client, events } = asker();
     h.service.listStyles(client, "c1");
@@ -1232,6 +1234,7 @@ describe("response styles", () => {
     expect(h.styleEvents.length).toBe(before);
   });
 
+  // parity: P22-190, P23-236
   it("creates, edits, and deletes custom styles, with names of 1 to 40 characters that are unique without regard to case", () => {
     const { client, events } = asker();
     h.service.saveStyle(client, "c1", { name: "Fix CI only", instruction: "Fix the failing job." });
@@ -1258,6 +1261,7 @@ describe("response styles", () => {
     expect(() => h.service.deleteStyle(client, "c7", "ask")).toThrow(expect.objectContaining({ code: "githubInvalid" }));
   });
 
+  // parity: P22-190, P23-236
   it("keeps an edited built-in until it is reset, and an edit back to the default text is no edit", () => {
     const { client, events } = asker();
     h.service.saveStyle(client, "c1", { styleId: "act", name: "Act on its own", instruction: "Only fix lint." });
@@ -1273,6 +1277,7 @@ describe("response styles", () => {
     expect(() => h.service.resetStyle(client, "c5", "style-nope" as "ask")).toThrow(expect.objectContaining({ code: "githubStyleNotFound" }));
   });
 
+  // parity: P22-190, P23-234
   it("has exactly one default, which falls back to the built-in ask when it is deleted", () => {
     const { client, events } = asker();
     h.service.saveStyle(client, "c1", { name: "Mine", instruction: "Do it my way.", makeDefault: true });
@@ -1418,6 +1423,7 @@ describe("response styles", () => {
   });
 
   describe("the preview", () => {
+    // parity: P22-193, P23-237
     it("is the message the hand-off sends: the header Picky writes, the instruction, and the PR's note", async () => {
       const pr = await h.linked();
       h.service.setAutoManage("s1", REF, false, { styleId: "act", note: sendToken });
@@ -1442,6 +1448,7 @@ describe("response styles", () => {
       expect(h.service.preview({}).context).toContain("owner/repo#482");
     });
 
+    // parity: P23-237
     it("uses a fixed example header without a PR, the unsaved text when given, and refuses a half-named PR or an unknown style", () => {
       const example = h.service.preview({ instruction: "  Draft text  " });
       expect(example).toMatchObject({ example: true, instruction: "Draft text" });
@@ -1737,6 +1744,7 @@ describe("reading", () => {
     }
   });
 
+  // parity: P22-169
   it("reads a PR whose popover is open every 30 seconds until it closes", async () => {
     await h.linked();
     await h.service.detail("s1", REF, true);
@@ -1758,6 +1766,7 @@ describe("the popover's actions", () => {
     return h.linked("s1", overrides);
   }
 
+  // parity: P23-224
   it("merges in the Pickle's folder with the confirmed commit, leaves a note without a turn, and reads the PR again", async () => {
     const pr = await ready();
     const reads = h.github.graphqlQueries.length;
@@ -1769,6 +1778,7 @@ describe("the popover's actions", () => {
     expect(h.github.graphqlQueries.length).toBeGreaterThan(reads);
   });
 
+  // parity: P23-224
   it("deletes only the remote head branch after a merge, never with gh's --delete-branch, and says the local branch stays", async () => {
     const pr = await ready({ branch: "feature/dock-fix" });
     const result = await h.service.runAction("s1", REF, { kind: "merge", method: "squash", headSha: pr.headSha, deleteBranch: true });
@@ -1810,6 +1820,7 @@ describe("the popover's actions", () => {
     expect(h.ghRuns.map((run) => run.args[0])).toEqual(["pr"]);
   });
 
+  // parity: P23-224
   it("builds the gh arguments of auto-merge, branch update, and re-requesting a review", async () => {
     const pr = await ready({ mergeState: "BLOCKED" });
     await h.service.runAction("s1", REF, { kind: "enableAutoMerge", method: "squash", headSha: pr.headSha });

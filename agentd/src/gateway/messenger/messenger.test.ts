@@ -1381,6 +1381,7 @@ describe("voice memos", () => {
 });
 
 describe("/new", () => {
+  // parity: P24-039
   it("refuses while a request runs and starts a new conversation once the main conversation is idle", async () => {
     const harness = await startHarness();
     await pairOwner(harness);

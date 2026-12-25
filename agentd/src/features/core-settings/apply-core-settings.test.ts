@@ -48,6 +48,7 @@ function recordingTargets(options: { failModel?: boolean; withoutTasks?: boolean
 }
 
 describe("applyCoreSettings", () => {
+  // parity: P23-096
   it("applies every value the daemon acts on when there is no previous value", async () => {
     const { targets, calls } = recordingTargets();
     await applyCoreSettings(targets, stored);

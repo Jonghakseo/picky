@@ -94,6 +94,7 @@ async function fixture(options: { missing?: boolean; fail?: "suppressDelivery" |
   return { root, settleUnconsumedGrant, setFailure: (fail?: "suppressDelivery" | "cancel") => { options.fail = fail; }, supervisor, store, bridge, owner, calls, persistedAtClose, projected, handle, addTask, command, archive, register, holdClose: (promise: Promise<void>) => { hold = promise; } };
 }
 
+// parity: P21-183
 it("persists the cut before provider effects and returns the same stopped result after a lost ACK", async () => {
   const f = await fixture(); await f.addTask();
   const first = await f.supervisor.asyncControls.stop("session-1", "stop-1");
@@ -165,6 +166,7 @@ it("rejects stale preparation revision, owner and reused request content", async
   expect((await f.store.loadReadOnly("session-1"))?.archived).not.toBe(true);
 });
 
+// parity: P22-093
 it("allows tracked stop of an archived Pickle without allowing follow-up", async () => {
   const f = await fixture(); await f.addTask(false); await f.archive();
   await expect(f.supervisor.abort("session-1")).resolves.toMatchObject({ archived: true });
@@ -193,6 +195,7 @@ it("fences late registration while the generation save is pending, without locki
   expect(f.calls.some((call) => call.action === "closeAdmission")).toBe(true);
 });
 
+// parity: P21-185, P23-186
 it("cancels one task without cancelling or suppressing an unrelated root", async () => {
   const f = await fixture(); await f.addTask(); await f.addTask(false, "task-2");
   const result = await f.supervisor.executeAsyncTaskCommand(f.command("cancelAsyncTask", { owner: f.owner, taskId: "task-1" }));
@@ -370,6 +373,7 @@ it("does not send provider effects when the durable generation cut fails", async
   expect((await f.store.loadReadOnly("session-1"))?.asyncTasks?.[0]?.presence).toBe("active");
 });
 
+// parity: P21-185
 it("returns owner-scoped task detail without mutating the persisted task family", async () => {
   const f = await fixture(); await f.addTask();
   const before = await f.store.loadReadOnly("session-1");
@@ -380,6 +384,7 @@ it("returns owner-scoped task detail without mutating the persisted task family"
   expect(await f.store.loadReadOnly("session-1")).toEqual(before);
 });
 
+// parity: P21-181
 it("revokes release on unarchive and reopens only on explicit fresh input", async () => {
   const f = await fixture(); await f.archive();
   const prepared = await f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1" }));
@@ -652,6 +657,7 @@ it("requires archive choice for missing provider coverage and for a lost owner",
   expect(restarted.asyncControls.context("session-1")).toMatchObject({ requiresArchiveChoice: true, tracking: "unsupported" });
 });
 
+// parity: P21-178
 it("archives and restores a tracked Pickle whose runtime cannot be attached, without an owner choice", async () => {
   const f = await settledAsyncPickle();
   // The daemon restarted and this runtime cannot resume Pi sessions, as when the working folder is gone.

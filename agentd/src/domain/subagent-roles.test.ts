@@ -25,6 +25,7 @@ describe("built-in roles", () => {
     expect(view.deletedBuiltins).toEqual([]);
   });
 
+  // parity: P23-202
   it("show an edit as modified, and saving the shipped values again clears it", () => {
     const edited = saveSubagentRole(fresh(), builtins, { name: "reviewer", tier: "balanced", prompt: "My reviewer prompt." });
     expect(subagentsView(edited, builtins).roles[1]).toMatchObject({ tier: "balanced", prompt: "My reviewer prompt.", modified: true });
@@ -40,6 +41,7 @@ describe("built-in roles", () => {
     expect(subagentsView(edited, improved).roles[0]).toMatchObject({ tier: "fast", prompt: "Improved worker prompt." });
   });
 
+  // parity: P23-202
   it("can be deleted and brought back as shipped", () => {
     const edited = saveSubagentRole(fresh(), builtins, { name: "reviewer", tier: "fast", prompt: "Mine." });
     const deleted = deleteSubagentRole(edited, builtins, "reviewer");
@@ -69,6 +71,7 @@ describe("roles the user wrote", () => {
     });
   });
 
+  // parity: P23-202
   it("can be renamed and deleted", () => {
     const renamed = saveSubagentRole(withCustom(), builtins, { name: "writer", originalName: "doc-writer", description: "Writes", tier: "balanced", prompt: "Write." });
     expect(renamed.custom.map((role) => role.name)).toEqual(["writer"]);

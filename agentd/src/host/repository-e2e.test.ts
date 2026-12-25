@@ -198,6 +198,7 @@ describe("repository queries through a real Host", () => {
     expect(second.frames.filter((frame) => frame.type === "repositoryResult" && frame.commandId === a.commandId)).toEqual([]);
   }, 120_000);
 
+  // parity: P23-245
   it("ends a query's git processes when it is cancelled, and when its client disconnects", async () => {
     const repository = createRepository();
     repositories.push(repository);
@@ -291,6 +292,7 @@ describe("repository queries through a real Host", () => {
       return { commandId, result };
     }
 
+    // parity: P22-155, P23-246
     it("pushes to the origin and answers with git's exit code and output", async () => {
       const { repository, headAtOrigin } = repositoryWithOrigin();
       repository.write("a.txt", "b\n");
@@ -303,6 +305,7 @@ describe("repository queries through a real Host", () => {
       expect(headAtOrigin()).toBe(repository.git("rev-parse", "HEAD").trim());
     }, 120_000);
 
+    // parity: P22-155
     it("answers a pull with git's own message in the output, for a pull that fails and for one that succeeds", async () => {
       const { repository } = repositoryWithOrigin();
       const peer = await client();
@@ -334,6 +337,7 @@ describe("repository queries through a real Host", () => {
       expect(await registered.requestRaw({ type: "runRepositoryRemote", cwd: "tmp", action: "push" })).toMatchObject({ type: "error", code: "invalidCommand" });
     }, 60_000);
 
+    // parity: P22-157, P23-246
     it("lets a push finish when its client cancels and disconnects, longer than the worker's idle time, and logs no output", async () => {
       const { repository, headAtOrigin } = repositoryWithOrigin();
       const hooks = path.join(repository.root, "..", "hooks");
@@ -371,6 +375,7 @@ describe("repository queries through a real Host", () => {
     const calls = (): string[] => (existsSync(path.join(standIn, "calls")) ? readFileSync(path.join(standIn, "calls"), "utf8").split("\n").filter(Boolean) : []);
     const badge = (extra: Record<string, unknown> = {}): RepositoryQuery => ({ kind: "pullRequest", repositoryURL: "https://github.com/acme/product", branch: "feature/x", artifactURLs: [], ...extra }) as RepositoryQuery;
 
+    // parity: P22-160
     it("runs gh in the session folder and answers the pull request it prints", async () => {
       const repository = createRepository();
       repositories.push(repository);

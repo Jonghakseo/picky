@@ -72,6 +72,7 @@ afterAll(async () => {
 });
 
 describe("a phone while Picky.app is closed", () => {
+  // parity: P21-223, P24-031
   it("uses Pickles through the gateway the Host started, and is told what needs the app", async () => {
     const state = await hostState();
     expect(state?.gateway).toEqual({ state: "running", port: gatewayPort });
@@ -164,6 +165,7 @@ describe("a phone while Picky.app is closed", () => {
     }
   }, 60_000);
 
+  // parity: P24-026, P24-030
   it("gives the phone the Mac Dock's groups and order and the New Pickle folders from the Host, and creates and pins with them", async () => {
     // A git checkout to start a Pickle in a new worktree of, and a plain folder.
     const repo = join(supportDir, "repo");

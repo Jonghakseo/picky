@@ -2102,6 +2102,7 @@ describe("AgentdServer", () => {
     cli.ws.close();
   });
 
+  // parity: P23-096
   it("stops and resets the main agent itself when no desktop app is connected, and refuses to open a window", async () => {
     const abortMainAgent = vi.spyOn(supervisor, "abortMainAgent");
     const { ws } = await connectWithHello();
@@ -2264,6 +2265,7 @@ describe("AgentdServer", () => {
     cli.ws.close();
   });
 
+  // parity: P25-108
   it("refuses a CLI feedback report when no feedback-capable app is connected", async () => {
     const { ws } = await connectWithHello();
     ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-feedback-alone", type: "submitFeedback", category: "bug", message: "x", diagnostics: "off" }));
@@ -2352,6 +2354,7 @@ describe("AgentdServer", () => {
     }
   });
 
+  // parity: P24-038
   it("posts the app's main question to every client, answers the asking command with the answer from another client, and settles it", async () => {
     const app = await connectWithHello();
     const phone = await connectWithHello();

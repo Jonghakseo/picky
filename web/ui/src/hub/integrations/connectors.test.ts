@@ -110,7 +110,7 @@ describe("Gmail's card", () => {
 });
 
 describe("the Google dialog", () => {
-  // parity: P09-102
+  // parity: P09-102, P22-233
   it("opens with the defaults, the last request, or what is allowed now", () => {
     const google = status("google", { state: "partial", grantedServices: ["calendar"], requestedServices: ["calendar", "docs"] });
     expect([openingChoice("connect", google), openingChoice("requestAgain", google), openingChoice("changeServices", google), openingChoice("reconnect", status("google"))]).toEqual([["calendar", "docs", "drive"], ["calendar", "docs"], ["calendar"], ["calendar", "docs", "drive"]]);

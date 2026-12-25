@@ -51,6 +51,7 @@ describe("ExtensionUiBridge", () => {
     expect(bridge.hasPendingDialog).toBe(false);
   });
 
+  // parity: P21-167
   it("maps cancelled confirm to false and cancelled input to undefined", async () => {
     const bridge = new ExtensionUiBridge("session-1");
     const context = bridge.createContext();

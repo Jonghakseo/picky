@@ -1177,6 +1177,7 @@ describe("SessionSupervisor", () => {
     expect(pickle.logs).toContain("Picky handoff: continue");
   });
 
+  // parity: P21-115, P23-180
   it("duplicates a Pickle session by snapshotting its Pi transcript and resuming the copy", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-duplicate-"));
     const runtime = new ResumableRuntime();
@@ -5348,6 +5349,7 @@ describe("SessionSupervisor", () => {
     expect(restored?.lastSummary).toMatch(/previous question can no longer be answered/);
   });
 
+  // parity: P21-190
   it("does not reattach archived non-terminal sessions during startup", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
     const store = new SessionStore(dir);
@@ -5376,6 +5378,7 @@ describe("SessionSupervisor", () => {
 
     const restored = supervisor.get("archived-running-with-pi-file");
     expect(runtime.resumeCalls).toEqual([]);
+    expect(restored?.archived).toBe(true);
     expect(restored?.status).toBe("cancelled");
     expect(restored?.lastSummary).toBe("Archived session was not resumed after daemon restart");
     expect(restored?.thinkingPreview).toBeUndefined();
@@ -8595,6 +8598,7 @@ describe("SessionSupervisor", () => {
     expect(new Set(events.map((event) => event.seq)).size).toBe(events.length);
   });
 
+  // parity: P21-206, P23-305
   it("syncs Pi terminal transcript additions into canonical session messages without duplicating prior HUD history", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-terminal-sync-"));
     const piSessionFile = join(dir, "pi-session.jsonl");
@@ -9293,6 +9297,7 @@ describe("SessionSupervisor", () => {
     expect(todoEvents).toEqual([undefined]);
   });
 
+  // parity: P21-206, P23-305
   it("emits a baseline-not-found terminalSessionSyncOutcome when the baseline is no longer on the active path", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-terminal-baseline-miss-"));
     const piSessionFile = join(dir, "pi-session.jsonl");
@@ -10368,6 +10373,7 @@ describe("SessionSupervisor lifecycle evidence", () => {
 });
 
 describe("SessionSupervisor unread mark", () => {
+  // parity: P21-191, P23-031
   it("keeps a settled session unread until it is read, put back to work, or archived, and persists the mark", async () => {
     const runtime = new ManualRuntime();
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-unread-"));

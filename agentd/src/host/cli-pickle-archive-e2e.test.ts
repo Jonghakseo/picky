@@ -30,6 +30,7 @@ const archived = (reply: Record<string, unknown>) => (reply.session as { archive
 const storedSession = (real: RealHost, id: string) => JSON.parse(readFileSync(`${real.supportDir}/sessions/${id}/${id}.json`, "utf8")) as { title: string; archived?: boolean };
 
 describe("archive and restore from the CLI", () => {
+  // parity: P21-175
   it("archives a tracked Pickle only once the continue-or-stop choice is made, and prints the owner's refusals as the app did", async () => {
     const { control, cli } = await start();
     await cli.request({ type: "controlPickle", pickleAction: "followUp", sessionId: "s1", text: "work" }, 60_000);
@@ -67,6 +68,7 @@ describe("archive and restore from the CLI", () => {
     expect(storedSession(host!, "s1").archived).toBe(true);
   }, 300_000);
 
+  // parity: P21-182
   it("cancels a prepared release when another client restores the Pickle, and the late commit fails cleanly", async () => {
     const { control, app, cli } = await start();
     await cli.request({ type: "setPickleArchived", sessionId: "s1", archived: true, archiveMode: "stopThenArchive" }, 60_000);
@@ -86,6 +88,7 @@ describe("archive and restore from the CLI", () => {
 });
 
 describe("delete from the CLI", () => {
+  // parity: P23-159
   it("refuses a Pickle that is not archived, and deletes an archived one: its child stops once, the other clients are told, nothing is left", async () => {
     const { control, app, cli } = await start();
     const childPid = await pidOf(host!, (await children(control))[0]!.port);
@@ -141,6 +144,7 @@ describe("delete from the CLI", () => {
     expect(await children(control)).toEqual([]);
   }, 300_000);
 
+  // parity: P21-182
   it("ends a prepared release when another client deletes the Pickle: the late commit is refused and nothing is released twice", async () => {
     const { control, app, cli } = await start();
     await cli.request({ type: "setPickleArchived", sessionId: "s1", archived: true, archiveMode: "stopThenArchive" }, 60_000);
@@ -183,6 +187,7 @@ describe("rename racing another client", () => {
     expect(((await cli.request({ type: "listPickles" })).sessions as unknown[])).toEqual([]);
   }, 300_000);
 
+  // parity: P21-181
   it("never answers a rename that the child's release then loses: a rename that was answered is the stored title", async () => {
     const { control, app, cli } = await start();
     await cli.request({ type: "setPickleArchived", sessionId: "s1", archived: true, archiveMode: "stopThenArchive" }, 60_000);

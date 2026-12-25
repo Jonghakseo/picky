@@ -219,7 +219,7 @@ describe("several plugins", () => {
 });
 
 describe("looking things up", () => {
-  // parity: P09-012, P09-046
+  // parity: P09-012, P09-046, P22-243
   it("reads everything again on each visit, and asks for updates at most every ten minutes, after a failure at once", async () => {
     const { model, port, clock } = world();
     port.checkUpdates.mockResolvedValueOnce({ ok: false, failure: { kind: "timedOut" } });

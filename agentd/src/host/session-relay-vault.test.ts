@@ -299,6 +299,7 @@ describe("a web login through the endpoint (10.6)", () => {
   const OTP = "481516";
   const loginDraft = { id: "login-1", name: "GitHub", kind: "login", target: { hosts: ["github.com"], username: "me@example.com" }, approval: "direct" };
 
+  // parity: P23-299
   it("creates a login, registers and removes its one-time code settings, and shows each grant's secret", async () => {
     const app = connect();
     app.send(register("r1", ["vault"]));
@@ -386,6 +387,7 @@ describe("a web login through the endpoint (10.6)", () => {
     expect(app.client.framesOfType("error").map((frame) => frame.code)).toEqual(["vaultInvalid", "vaultInvalid"]);
   });
 
+  // parity: P23-299
   it("takes back one secret's grant with revokeVaultGrant", async () => {
     vault.createItem({ id: "login-1", name: "GitHub", kind: "login", target: { hosts: ["github.com"], username: "me@example.com" }, approval: "ask" });
     const app = connect();
@@ -417,6 +419,7 @@ describe("an import through the endpoint (11.4)", () => {
     return app;
   }
 
+  // parity: P23-301
   it("creates the good ones in order, rejects the others by place, and sends one snapshot", async () => {
     vault.createItem({ id: "old", name: "Stored.example.com", kind: "login", target: { hosts: ["stored.example.com"], username: "me" } });
     const app = await openApp();
@@ -491,6 +494,7 @@ describe("an import through the endpoint (11.4)", () => {
     expect(vault.snapshot().items).toEqual([]);
   });
 
+  // parity: P23-301
   it("takes exactly 500 items", async () => {
     const app = await openApp();
     app.send(command("i1", "createVaultItems", { items: Array.from({ length: 500 }, (_, n) => login(n)) }));
@@ -521,6 +525,7 @@ describe("removing several items through the endpoint (11.7)", () => {
     return app;
   }
 
+  // parity: P23-301
   it("answers with the ids it removed in the order sent, skips the unknown, sends one snapshot, and no daemon sees it", async () => {
     const app = await openApp(3);
     const before = app.client.framesOfType("vaultSnapshot").length;
@@ -584,6 +589,7 @@ describe("changing several items through the endpoint (12)", () => {
     return app;
   }
 
+  // parity: P23-301
   it("answers with the ids it changed in the order sent, skips the unknown, sends one snapshot, and no daemon sees it", async () => {
     const app = await openApp(3);
     const before = app.client.framesOfType("vaultSnapshot").length;

@@ -40,6 +40,7 @@ describe("SessionStore (legacy / primary layout)", () => {
     expect(all.map((session) => session.id).sort()).toEqual(["alpha", "beta"]);
   });
 
+  // parity: P21-108
   it("compatibility matrix legacy persistence: normalizes a session without revision to zero", async () => {
     const root = tmpRoot();
     const store = new SessionStore(root);

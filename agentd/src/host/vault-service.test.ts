@@ -4,7 +4,7 @@
  * the user, for a notice, or for the value, and the service has to look again before it goes on.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { VaultRequestError, type VaultHttpAction, type VaultItemDraft, type VaultOutcome } from "../domain/vault.js";
+import { VaultItemDraftSchema, VaultRequestError, type VaultHttpAction, type VaultItemDraft, type VaultOutcome } from "../domain/vault.js";
 import { PickyDatabase } from "./picky-db.js";
 import { VAULT_MAX_TICKETS, VAULT_TICKET_SWEEP_GRACE_MS, VaultError, VaultService, type VaultClient, type VaultSnapshot, type VaultValueProvider } from "./vault-service.js";
 import { VAULT_USE_LIMITS, VaultStore } from "./vault-store.js";
@@ -118,6 +118,23 @@ const needsApproval = (outcome: VaultOutcome) => {
   expect(outcome.status).toBe("needsApproval");
   return outcome as Extract<VaultOutcome, { status: "needsApproval" }>;
 };
+
+// parity: P25-020
+it("gives a new item what its maker left out: the usual header, every method and path, both users, and a notice of 5 seconds", () => {
+  const made = service.createItem(VaultItemDraftSchema.parse({ id: "item-1", name: "Sentry API", kind: "token", target: { hosts: ["sentry.io"] } }));
+  expect(made).toMatchObject({ enabled: true, subject: "both", approval: "notify", notifySeconds: 5, target: { header: "Authorization", prefix: "Bearer " } });
+  expect(made.target).not.toHaveProperty("methods");
+  expect(made.target).not.toHaveProperty("pathPrefixes");
+});
+
+// parity: P23-300
+it("lists the newest 50 uses unless asked for another number", async () => {
+  service.createItem(draft({ enabled: false }));
+  for (let index = 0; index < 60; index += 1) await refusal(begin(PICKLE, { callId: `call-${index}` }));
+  expect(uses()).toHaveLength(50);
+  expect(uses()[0]).toMatchObject({ outcome: "refused", requester: { label: "릴리즈 준비" } });
+  expect(service.listUses({ itemId: "item-1", limit: 60 })).toHaveLength(60);
+});
 
 describe("rules at the start (5.1 steps 1 and 2)", () => {
   it("leaves no record for a name that no item has", async () => {

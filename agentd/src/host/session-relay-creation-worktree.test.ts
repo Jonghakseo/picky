@@ -76,6 +76,7 @@ function readyChild(sessionId: string): void {
 }
 
 describe("a Pickle created in a new worktree", () => {
+  // parity: P23-176
   it("gives the child the worktree as its folder, without the flag, and keeps the worktree once the child created the session", async () => {
     readyChild("new");
     kid.onReceive = (connection, frame) => {

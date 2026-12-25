@@ -142,6 +142,7 @@ function modelImageBlocks(handle: ModelInputHandle): number {
 
 describe("a stop with queued screen images", () => {
   // Log of the report: 05:52:12 a steer with imageCount=1 waited, 05:52:15 the stop, then only its 17 characters came back.
+  // parity: P21-148
   it("holds a queued screen capture instead of discarding it, and sends it again with its one image", async () => {
     const { supervisor, handle, sessionId, shotsDir } = await world();
     await supervisor.steer(sessionId, "이 화면에서 버튼 위치 봐 줘", await screenContext(shotsDir, "capture", 1));

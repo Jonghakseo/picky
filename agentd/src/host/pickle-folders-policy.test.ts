@@ -3,7 +3,6 @@ import {
   countFolderStart,
   EMPTY_PICKLE_FOLDERS,
   forgetFolderStarts,
-  FREQUENT_PICKLE_FOLDER_WINDOW_MS,
   frequentFolders,
   MAX_RECENT_PICKLE_FOLDERS,
   normalizeFolders,
@@ -45,6 +44,7 @@ describe("normalizing both lists", () => {
 });
 
 describe("recording", () => {
+  // parity: P23-177
   it("puts the folder first, once, and keeps at most eight", () => {
     let current = EMPTY_PICKLE_FOLDERS;
     for (let index = 1; index <= 10; index += 1) current = recordFolder(current, `/r/${index}`, HOME, "darwin");
@@ -92,6 +92,7 @@ describe("pinning and unpinning", () => {
 });
 
 describe("reordering the pinned folders", () => {
+  // parity: P23-177
   it("applies the new order and keeps pinned folders it leaves out at the end", () => {
     const start = folders(["/p/a", "/p/b", "/p/c"], []);
     // a is hidden in the picker: the visible subset (c, b) is reordered, a stays pinned.
@@ -116,11 +117,12 @@ describe("frequent folders", () => {
     expect(frequentFolders(result, now + 100, "darwin")).toEqual(["/a", "/c", "/b"]);
   });
 
+  // parity: P23-177
   it("stops counting starts older than 30 days", () => {
     const old = startAll(EMPTY_PICKLE_FOLDERS, ["/a", "/a"], 0);
-    const later = countFolderStart(old, "/a", FREQUENT_PICKLE_FOLDER_WINDOW_MS + 10, HOME, "darwin");
-    expect(frequentFolders(later, FREQUENT_PICKLE_FOLDER_WINDOW_MS + 10, "darwin")).toEqual([]);
-    expect(later.starts).toEqual({ "/a": [FREQUENT_PICKLE_FOLDER_WINDOW_MS + 10] });
+    const later = countFolderStart(old, "/a", 30 * DAY + 10, HOME, "darwin");
+    expect(frequentFolders(later, 30 * DAY + 10, "darwin")).toEqual([]);
+    expect(later.starts).toEqual({ "/a": [30 * DAY + 10] });
   });
 
   it("leaves pinned folders out, and keeps the starts through pin, unpin, and remove", () => {

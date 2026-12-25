@@ -64,6 +64,7 @@ function harness(options: { seeded?: boolean; appOwner?: boolean; primary?: bool
 }
 
 describe("core settings commands", () => {
+  // parity: P23-196
   it("answers with the defaults before any hand-over, then applies and broadcasts the app's hand-over once", async () => {
     const { handlers, sent, broadcast, applied, defaults } = harness();
 

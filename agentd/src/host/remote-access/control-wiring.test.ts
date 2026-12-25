@@ -31,11 +31,13 @@ it("tells the windows which turn is a phone's before the primary starts it, with
   expect(context).toMatchObject({ id: input.contextId, transcript: "main", screenshots: [], replyTo, warnings: ["remote=true", "channel=telegram"] });
 });
 
+// parity: P24-036
 it("keeps the id a messenger chose for its turn", async () => {
   const { steps } = await run({ type: "main.send", text: "hi", contextId: "context-12345678" });
   expect(steps).toMatchObject([["window", { contextId: "context-12345678" }], ["primary", { type: "routeTask", context: { id: "context-12345678" } }]]);
 });
 
+// parity: P24-035
 it("sends nothing for an empty message, and names each failure as the gateway knows it", async () => {
   expect(await run({ type: "main.send", text: "  " })).toMatchObject({ steps: [], error: { code: "invalid" } });
   expect(await run({ type: "main.abort" }, "The primary did not answer in time.")).toMatchObject({ error: { code: "timeout" } });

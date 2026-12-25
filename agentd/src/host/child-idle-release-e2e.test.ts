@@ -71,6 +71,7 @@ describe("a quiet Pickle's child", () => {
     expect(journalLength(host)).toBeLessThanOrEqual(1);
   }, 300_000);
 
+  // parity: P23-032
   it("is woken by warmSession alone, releases itself again after the view threshold, and never fails a command that arrives while it commits", async () => {
     const host = await startHost();
     const { control, client } = await createPickle(host);

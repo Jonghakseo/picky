@@ -303,6 +303,7 @@ describe("Gmail through the user's own client", () => {
     expect(status).toMatchObject({ id: "gmail", state: "disconnected", clientConfigured: true, clientProjectId: "picky-gmail-4821" });
   });
 
+  // parity: P22-233
   it("signs in with the user's client for Gmail alone, and Gmail tools get Gmail's token while Workspace keeps its own", async () => {
     const { service, broker } = setup({ signIn: async (request) => request.services.includes("gmail") ? gmailSignIn(request) : { accessToken: "w", refreshToken: "rw", expiresAt: 9e12, scope: scopesForServices(request.services).join(" "), email: "work@example.com" } });
     await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} });

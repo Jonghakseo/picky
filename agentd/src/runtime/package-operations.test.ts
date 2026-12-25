@@ -121,6 +121,7 @@ describe("PackageOperations Cron lifecycle sequencing", () => {
     expect(events).toContainEqual({ type: "packageUpdatesAvailable", commandId: "safety-check", sources: [CRON_PACKAGE_SOURCE, "npm:@ryan_nookpi/pi-extension-memory-layer", "npm:@example/plugin"] });
   });
 
+  // parity: P22-243
   it("reports the registry version for unranged npm updates and omits it when unresolvable", async () => {
     const getLatestNpmVersion = vi.fn(async (name: string) => {
       if (name === "@example/offline") throw new Error("registry unavailable");
@@ -223,6 +224,7 @@ describe("PackageOperations Cron lifecycle sequencing", () => {
     }));
   });
 
+  // parity: P22-245
   it("reports installed-but-unconfigured Cron as a retryable partial success", async () => {
     const reconcile = vi.fn(async () => ({ ok: false, errorMessage: "launchctl did not load Cron" }));
     const { operations, events, manager } = subject({ reconcile });

@@ -117,6 +117,7 @@ describe("creating a Pickle through the Host", () => {
     expect(await runningChildren(control)).toMatchObject([{ sessionId: "session-abandoned", generation: 2 }]);
   }, 300_000);
 
+  // parity: P21-110
   it("gives a creation that names no notification flags the user's new-Pickle defaults, and leaves a creation that names them alone", async () => {
     host = await startRealHost();
     const client = await real(host);
@@ -252,6 +253,7 @@ describe("creating a Pickle through the primary, as the CLI and the Pi handoff e
     await expectRunsInAChild(client, control, snapshot!.sessionId as string);
   }, 300_000);
 
+  // parity: P23-180
   it("pins an idle Pi task (pinPickleSession) into a child home without starting a process, and the first runtime command starts its child", async () => {
     host = await startRealHost();
     const control = await host.open("/host");

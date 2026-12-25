@@ -238,6 +238,7 @@ describe("a runtime command for a child session whose child is not running", () 
     expect(world.primaryArrivals).toEqual([]);
   });
 
+  // parity: P23-032
   it("starts the child for a warmSession hint, the inverse of a read mark, and delivers the hint to it", async () => {
     const world = new World();
     const { send } = world.connect();
@@ -572,6 +573,7 @@ describe("a creation command", () => {
     expect(world.primaryArrivals).toEqual([]);
   });
 
+  // parity: P21-115
   it("refuses a duplicate whose source's folder is gone instead of starting a child that would recreate it", async () => {
     const world = new World(undefined, undefined, { folderExists: (cwd) => cwd !== "/work/deleted" });
     const { client, send } = world.connect();

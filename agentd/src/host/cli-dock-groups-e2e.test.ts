@@ -85,6 +85,7 @@ describe("the CLI's group commands through the Host", () => {
 });
 
 describe("a Pickle created into a group", () => {
+  // parity: P21-110, P23-176
   it("is in the group for every client before its first frame, when the HUD's command names the group", async () => {
     host = await startRealHost();
     const client = await app(host, [{ kind: "group", group: { id: "g-1", name: "Work", colorRaw: 6, memberSessionIDs: [], isCollapsed: false } }]);

@@ -37,6 +37,7 @@ describe("title origin", () => {
     expect(userRenameTitlePatch("이름")).toEqual({ title: "이름", titleOrigin: "user" });
   });
 
+  // parity: P22-123
   it("is a no-op only when the same name is already user-owned", () => {
     expect(isRenameNoOp({ title: "이름", titleOrigin: "user" }, "이름")).toBe(true);
     // Same text, but Pi picked it: the rename must still record the user origin.

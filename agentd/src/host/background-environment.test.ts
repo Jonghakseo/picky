@@ -16,6 +16,7 @@ function build(settings: Parameters<typeof buildBackgroundLaunchEnvironment>[0][
 }
 
 describe("a background Host's launch environment", () => {
+  // parity: P21-050
   it("is what the app passed for a Host it started, from the app's settings", () => {
     const env = build({
       defaultCwd: "~/work", piCodingAgentDir: "~/custom-pi", mainAgentThinkingLevel: "high", mainAgentModelPattern: " opus ",

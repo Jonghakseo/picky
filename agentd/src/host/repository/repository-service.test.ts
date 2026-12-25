@@ -490,6 +490,7 @@ describe("push and pull", () => {
     expect(result.output).toMatch(/does not appear to be a git repository/);
   });
 
+  // parity: P23-246
   it("is exit code -1 with the reason when git cannot run", async () => {
     const result = await runRepositoryRemote({ runner: stubRunner({ spawnError: "spawn git ENOENT" }) }, tmpdir(), "push");
     expect(result).toEqual({ exitCode: -1, output: "spawn git ENOENT" });

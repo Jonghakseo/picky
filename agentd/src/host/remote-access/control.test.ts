@@ -112,6 +112,7 @@ describe("the gateway and its socket", () => {
     expect(harness.state.gateway).toEqual({ kind: "starting" });
   });
 
+  // parity: P24-037, P24-040
   it("runs what a phone asks of the main agent, tells the windows first, and answers with the failure's code", async () => {
     const harness = await connected();
     harness.say({ type: "gateway.request", requestId: "r1", deviceId: "d1", request: { type: "main.send", text: "hello" } });
@@ -434,6 +435,7 @@ describe("the temporary address", () => {
     expect(check.asked).toHaveLength(3);
   });
 
+  // parity: P24-050
   it("looks for cloudflared again when the page comes back, and leaves a running tunnel alone", async () => {
     const harness = await connected(TEMPORARY);
     harness.tunnel({ state: "notInstalled" });

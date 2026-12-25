@@ -137,7 +137,7 @@ describe("a review", () => {
 });
 
 describe("carrying out a plan", () => {
-  // parity: P25-032, P25-033
+  // parity: P25-032, P25-033, P23-301
   it("adds new logins turned off with the review's settings and their source, and changes only the password of a kept one", async () => {
     const kept = login("Kept", "kept.example", "old");
     await read([["https://new.example", "me", "new-pw"], ["https://kept.example", "me", "changed-pw"]]);

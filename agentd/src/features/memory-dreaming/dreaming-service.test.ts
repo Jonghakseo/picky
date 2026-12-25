@@ -89,6 +89,7 @@ afterEach(async () => {
 });
 
 describe("MemoryDreamingService", () => {
+  // parity: P23-208
   it("removes a secret without review and never sends its value to the model", async () => {
     await memory.save(draft("GitHub 토큰 위치", `배포 스크립트는 ${GITHUB_TOKEN} 토큰을 써요.`));
     const model = new FakeModel(() => "{\"changes\": []}");
@@ -129,6 +130,7 @@ describe("MemoryDreamingService", () => {
     expect(state.proposal?.changes.map((change) => change.title)).toEqual(["재시작 규칙 합치기"]);
   });
 
+  // parity: P23-208
   it("applies the selected proposal, skips a change whose memory was edited meanwhile, and undoes the batch", async () => {
     const a = await memory.save(draft("릴리즈 규칙", "베타는 숫자만 올려요."));
     const b = await memory.save(draft("오래된 기획", "설정 격리는 미적용이에요.", { tier: "log" }));
@@ -198,6 +200,7 @@ describe("MemoryDreamingService", () => {
     expect(again.filter((line) => line.unused).map((line) => line.id)).toEqual([rule.memoryId]);
   });
 
+  // parity: P22-241
   it("drops what a memory's lock forbids, tells the model, and keeps a suggestion locked afterwards from being applied", async () => {
     const pinned = await memory.save(draft("제품 저장소 경로", "작업은 전용 worktree에서 해요."));
     const other = await memory.save(draft("지난 배포 메모", "10월 배포가 끝났어요.", { tier: "note" }));
@@ -234,6 +237,7 @@ describe("MemoryDreamingService", () => {
     expect(after.find((entry) => entry.title === "제품 저장소 경로")).toMatchObject({ content: "작업은 항상 전용 worktree에서 해요.", locks: { move: true, edit: false, delete: false } });
   });
 
+  // parity: P23-207
   it("gives the user's cleanup rules to every pass as instructions, and keeps them across a restart", async () => {
     await memory.save(draft("공통 규칙", "모든 곳에서"));
     compactions = [compaction("main", "2026-10-18T01:00:00.000Z")];
@@ -388,6 +392,7 @@ describe("MemoryDreamingService", () => {
     expect(state.pendingCompactions).toBe(1);
   });
 
+  // parity: P23-204
   it("stops automatic cleanup after repeated failures until a manual run", async () => {
     await memory.save(draft("규칙", "내용"));
     compactions = [compaction("a", "2026-10-18T01:00:00.000Z")];

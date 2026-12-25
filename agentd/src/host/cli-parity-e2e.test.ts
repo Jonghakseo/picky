@@ -53,6 +53,7 @@ interface ShownPickle {
 }
 
 describe("the picky CLI's Pickle commands against a real Host", () => {
+  // parity: P23-159
   it("starts a Pickle on a chosen thinking level, then shows, re-models, queues, stops, and waits on it by id, title, or latest", async () => {
     host = await startRealHost();
 

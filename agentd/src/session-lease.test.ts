@@ -695,6 +695,7 @@ describe("the lent sessions", () => {
 });
 
 describe("a stop of a Pickle that runs in its child daemon", () => {
+  // parity: P21-184
   it("answers the app's stop of a tracked Pickle with an error at once, so the app does not wait for an owner result until it times out", async () => {
     const root = await tmpRoot();
     await childWrites(root, releasedArchive("released-1"));

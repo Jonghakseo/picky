@@ -281,6 +281,7 @@ describe("the followed pull request commands", () => {
     expect(calls[0]).toEqual(["runAction", "s1", REF, { kind: "merge", method: "squash", headSha: "9fceb02", deleteBranch: true, rebase: undefined, login: undefined }]);
   });
 
+  // parity: P22-190
   it("turn the follow's refusal into the command's error, and reject a bad repository name or kind before the follow is asked", async () => {
     const { follow, state, calls } = fakeFollow();
     const app = connect(endpointWith(service, follow));

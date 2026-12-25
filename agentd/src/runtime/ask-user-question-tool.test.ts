@@ -48,6 +48,7 @@ describe("picky ask_user_question tool", () => {
     expect(result.details).toEqual({ value: { priority: "P1", scope: ["api"], memo: "확인" }, cancelled: false });
   });
 
+  // parity: P21-167
   it("returns a cancellation result when the bridge resolves without an answer", async () => {
     const tool = createPickyAskUserQuestionTool();
 

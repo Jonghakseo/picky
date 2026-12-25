@@ -126,6 +126,7 @@ describe("group operations", () => {
     expect(groupsOf(next)[0]).toEqual({ id: "G", name: "Work", colorRaw: DOCK_GROUP_COLORS.blue, memberSessionIDs: [], isCollapsed: false });
   });
 
+  // parity: P22-007
   it("picks a new group's colour among the accents no group uses yet, never gray", () => {
     const used = layout(g("A", [], { colorRaw: DOCK_GROUP_COLORS.teal }), g("B", [], { colorRaw: DOCK_GROUP_COLORS.red }));
     const picks = new Set([0, 0.2, 0.4, 0.6, 0.8, 0.999].map((r) => pickNewGroupColor(used, () => r)));
@@ -135,6 +136,7 @@ describe("group operations", () => {
     expect(empty.size).toBe(6);
   });
 
+  // parity: P22-007
   it("falls back to the least used accent once every accent is taken", () => {
     const accents = [DOCK_GROUP_COLORS.teal, DOCK_GROUP_COLORS.amber, DOCK_GROUP_COLORS.blue, DOCK_GROUP_COLORS.pink, DOCK_GROUP_COLORS.purple, DOCK_GROUP_COLORS.red];
     const groups = accents.map((colorRaw, index) => g(`G${index}`, [], { colorRaw }));

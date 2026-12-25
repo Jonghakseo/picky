@@ -201,6 +201,7 @@ describe("picky cli", () => {
     expect(server.received).toEqual([]);
   }, CLI_SEQUENCE_TIMEOUT_MS);
 
+  // parity: P22-122
   it("does not report success when a rename response contains a stale title", async () => {
     server.onCommand("renamePickle", (command, send) => {
       send({ type: "pickleSessionUpdated", commandId: (command as { id: string }).id, session: sessionFixture({ id: "pickle-self", title: "Old name" }) });

@@ -58,6 +58,7 @@ describe("hub wire examples", () => {
     expect(HubMacPresenceSchema.parse(data)).toEqual({ idleSeconds: 42.5, locked: false });
   });
 
+  // parity: P24-036
   it("takes a messenger's context id only in the gateway's own shape", () => {
     expect(HubRequestSchema.safeParse({ type: "main.send", text: "hi", contextId: "context-3f2b8c1e-9d4a" }).success).toBe(true);
     expect(HubRequestSchema.safeParse({ type: "main.send", text: "hi" }).success).toBe(true);

@@ -762,6 +762,7 @@ describe("session endpoint command routing", () => {
     expect(client.framesOfType("error")).toMatchObject([{ code: "sessionOwnerUnavailable", commandId: "f1" }]);
   });
 
+  // parity: P21-093
   it("queues commands until the primary is ready, in order, then delivers them", async () => {
     const h = new Harness({ primaryReady: false });
     const { client, send } = h.connect();
@@ -777,6 +778,7 @@ describe("session endpoint command routing", () => {
     expect(client.framesOfType("error")).toEqual([]);
   });
 
+  // parity: P21-093
   it("answers primaryUnavailable when the primary stays unreachable for 10 s", async () => {
     vi.useFakeTimers();
     const h = new Harness({ primaryReady: false });

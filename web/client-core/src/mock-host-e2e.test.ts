@@ -62,7 +62,7 @@ function view(sessionId: string): SessionView | undefined {
   return state?.availability === "ready" ? state.session : undefined;
 }
 
-// parity: P22-012, P22-017, P22-031, P22-045, P23-001
+// parity: P22-012, P22-017, P22-031, P22-045, P23-001, P23-191, P26-136
 it("creates, talks to, arranges, archives, and deletes Pickles, and keeps them through a Host restart", async () => {
   await until("the Host is ready", ready, WAIT);
   await until("the Host took the empty layout and folder list", () => dock().canEdit && dock().canEditFolders, WAIT);

@@ -89,6 +89,7 @@ it("refuses a bad role without changing what a Pickle gets", async () => {
   expect(Object.keys(provided()).sort()).toEqual(["challenger", "reviewer", "searcher", "verifier", "worker"]);
 });
 
+// parity: P23-201
 it("marks subagents off for the provider, and on again", async () => {
   const roles = service();
   expect((await roles.view()).enabled).toBe(true);

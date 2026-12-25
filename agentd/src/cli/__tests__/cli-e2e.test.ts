@@ -181,6 +181,7 @@ describe("picky CLI against a real agentd server", () => {
     expect(stale.stderr).toContain("replaced");
   });
 
+  // parity: P22-122, P23-158
   it("renames an empty Pickle through the daemon that holds it and the durable v2 projection without starting work", async () => {
     const created = await supervisor.createEmptyPickleSession(context("rename empty"));
     const before = supervisor.get(created.id)!;

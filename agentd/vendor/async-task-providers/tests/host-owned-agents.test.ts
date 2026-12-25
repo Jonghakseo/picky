@@ -75,6 +75,7 @@ function fakePi() {
 	return { pi: pi as unknown as ExtensionAPI, frames, handlers, registered };
 }
 
+// parity: P23-201
 it("registers nothing but still answers the host's provider handshake while the host turned it off", async () => {
 	const marker = join(root, "host", "disabled");
 	await writeFile(marker, "");

@@ -5,7 +5,7 @@ import { onRadioGroupKeyDown } from "../../../use-dialog";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, Spinner } from "../../components/buttons";
-import { classes } from "../../components/environment";
+import { HubDropArea } from "../../components/drop";
 import { HubModalHeader } from "../../components/modal";
 import { HubBadgePill } from "../../components/states";
 import { SmallLink } from "../../plugins/shared/parts";
@@ -39,6 +39,7 @@ function Choice({ onClose, onDelegate, onNext }: { onClose: () => void; onDelega
       <div class="hi-methods" role="radiogroup" aria-label={t("hub.connectors.gmail.setup.title")} onKeyDown={onRadioGroupKeyDown}>
         {options.map(({ value, title, detail, badge }) => (
           <button key={value} type="button" role="radio" class="hi-method hb-focus" aria-checked={value === method} tabIndex={value === method ? 0 : -1} onClick={() => setMethod(value)}>
+            {/* Not `HubRadio`: a card with a larger title and a tint (`PickyHubGmailSetupOption`), which only this dialog has. */}
             <Icon name={value === method ? "largecircle.fill.circle" : "circle"} size={17} /><span><span class="hi-method-title">{title}{badge && <HubBadgePill text={badge} />}</span><span>{detail}</span></span>
           </button>
         ))}
@@ -50,21 +51,17 @@ function Choice({ onClose, onDelegate, onNext }: { onClose: () => void; onDelega
 
 /** Takes the file itself only: a web link that is dropped is refused, never fetched. */
 function DropZone({ file, onFile, onChoose }: { file: FileState; onFile: (file: ClientFile | undefined) => void; onChoose: () => void }): JSX.Element {
-  const [isTarget, setTarget] = useState(false);
   const look = { empty: { icon: "doc.badge.plus", tone: "tertiary" }, checking: { icon: "doc.badge.plus", tone: "tertiary" }, saved: { icon: "checkmark.circle.fill", tone: "success" }, rejected: { icon: "xmark.octagon.fill", tone: "danger" } } as const;
   const { icon, tone } = look[file.kind];
   return (
-    <div
-      class={classes("hi-drop", `hi-drop-${file.kind}`)} data-target={isTarget || undefined} role="group" aria-label={t("hub.connectors.gmail.file.drop")} onDragOver={(event) => { event.preventDefault(); setTarget(true); }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setTarget(false); }}
-      onDrop={(event) => { event.preventDefault(); setTarget(false); onFile(event.dataTransfer?.files[0]); }}
-    >
+    <HubDropArea label={t("hub.connectors.gmail.file.drop")} layout="row" class={`hi-drop hi-drop-${file.kind}`} onFile={onFile}>
       <Icon name={icon} size={20} class={`hb-tone-${tone}`} />
       <div role="status">
         {file.kind === "saved" ? <><strong>{t("hub.connectors.gmail.file.saved")}</strong><span>{file.project ? t("hub.connectors.gmail.file.saved.project", file.project) : t("hub.connectors.gmail.file.saved.detail")}</span></>
           : <><strong class={file.kind === "rejected" ? "hb-tone-danger" : undefined}>{file.kind === "rejected" ? file.text : t("hub.connectors.gmail.file.drop")}</strong><SmallLink title={file.kind === "rejected" ? t("hub.connectors.gmail.file.chooseAgain") : t("hub.connectors.gmail.file.choose")} isEnabled={file.kind !== "checking"} onPress={onChoose} /></>}
       </div>
       {file.kind === "checking" && <Spinner size={16} />}
-    </div>
+    </HubDropArea>
   );
 }
 

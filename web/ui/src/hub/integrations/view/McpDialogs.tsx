@@ -4,10 +4,11 @@ import { useState } from "preact/hooks";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, HubTextLink } from "../../components/buttons";
-import { HubTextField } from "../../components/fields";
+import { HubTextArea, HubTextField, TEXT_INSETS } from "../../components/fields";
 import { HubModalHeader } from "../../components/modal";
 import { HubInlineStatus } from "../../components/states";
-import { CompactSegments, LabeledField, TextBox } from "../../plugins/shared/parts";
+import { HubSegments } from "../../components/toggles";
+import { LabeledField } from "../../plugins/shared/parts";
 import { DOT } from "../../plugins/shared/text";
 import { mcpState, type McpProposal, type McpScope, type McpServer } from "../model/mcp";
 import { formText, parsePasted, readForm, type EntryForm } from "../model/mcp-draft";
@@ -66,7 +67,7 @@ function AskForm({ model, text, onText, onSent, onClose }: { model: McpModel; te
   return (
     <>
       <LabeledField title={t("hub.mcp.ask.label")}>
-        <TextBox label={t("hub.mcp.ask.label")} value={text} placeholder={t("hub.mcp.ask.placeholder")} least={REQUEST_HEIGHT.least} most={REQUEST_HEIGHT.most} onInput={onText} />
+        <HubTextArea label={t("hub.mcp.ask.label")} value={text} placeholder={t("hub.mcp.ask.placeholder")} heights={[REQUEST_HEIGHT.least - TEXT_INSETS, REQUEST_HEIGHT.most - TEXT_INSETS]} onInput={onText} />
         <div class="hi-examples-chips">{SERVICES.map((name) => <button key={name} type="button" class="hi-chip hb-focus" onClick={() => onText(t("hub.mcp.ask.example", name))}>{name}</button>)}</div>
       </LabeledField>
       <HubInlineStatus tone="neutral" message={t("hub.mcp.ask.hint")} />
@@ -86,7 +87,7 @@ export function AddDialog({ model, seed: firstSeed, onClose }: { model: McpModel
       <HubModalHeader title={t("hub.mcp.add.title")} onClose={onClose} />
       {flow ? <ProposalFlow model={model} start={flow} request={text.trim()} onAskAgain={() => setFlow(undefined)} onOpenAsJson={({ name }, json) => { setSeed({ name, json }); setTab("manual"); setFlow(undefined); }} onClose={onClose} /> : (
         <>
-          {model.canAsk && !firstSeed && <CompactSegments label={t("hub.mcp.add.title")} options={[{ value: "ask", title: t("hub.mcp.tab.ask"), icon: "sparkles" }, { value: "manual", title: t("hub.mcp.tab.manual"), icon: "curlybraces" }]} value={tab} onChange={setTab} />}
+          {model.canAsk && !firstSeed && <HubSegments size="large" label={t("hub.mcp.add.title")} options={[{ value: "ask", title: t("hub.mcp.tab.ask"), icon: "sparkles" }, { value: "manual", title: t("hub.mcp.tab.manual"), icon: "curlybraces" }]} value={tab} onChange={setTab} />}
           {tab === "ask" ? <AskForm model={model} text={text} onText={setText} onSent={(since) => setFlow({ kind: "waiting", since })} onClose={onClose} /> : <PasteForm key={seed?.json} model={model} seed={seed} onClose={onClose} />}
         </>
       )}

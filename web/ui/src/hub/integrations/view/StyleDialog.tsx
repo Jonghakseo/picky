@@ -5,11 +5,11 @@ import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton } from "../../components/buttons";
 import { useHub } from "../../components/environment";
-import { HubTextField } from "../../components/fields";
-import { HubModalHeader } from "../../components/modal";
+import { HubTextArea, HubTextField, TEXT_INSETS } from "../../components/fields";
+import { HubModalHeader, initialFocus } from "../../components/modal";
 import { HubInlineStatus } from "../../components/states";
 import { HubCheckbox } from "../../components/toggles";
-import { focusFirst, InlineQuestion, LabeledField, TextBox } from "../../plugins/shared/parts";
+import { InlineQuestion, LabeledField } from "../../plugins/shared/parts";
 import { settled, type Result } from "../../plugins/shared/result";
 import type { GithubErrorCode } from "@src/host/github/protocol";
 import type { ModalHost } from "../../model/modal-host";
@@ -102,9 +102,9 @@ export function StyleDialog({ model, styleId, gate, onClose }: { model: GithubMo
   return (
     <div class="hp-form hp-form-spaced">
       <HubModalHeader title={isNew ? t("hub.github.styles.edit.titleNew") : t("hub.github.styles.edit.title")} {...(isBuiltIn ? { meta: t("hub.github.styles.edit.builtIn") } : {})} onClose={tryClose} />
-      <LabeledField title={t("hub.github.styles.edit.name")} {...nameProblem}><HubTextField label={t("hub.github.styles.edit.name")} value={draft.name} isInvalid={nameProblem.problem !== undefined} {...(isNew ? { inputRef: focusFirst } : {})} onInput={(name) => edit({ name })} onSubmit={save} /></LabeledField>
+      <LabeledField title={t("hub.github.styles.edit.name")} {...nameProblem}><HubTextField label={t("hub.github.styles.edit.name")} value={draft.name} isInvalid={nameProblem.problem !== undefined} {...(isNew ? { inputRef: initialFocus } : {})} onInput={(name) => edit({ name })} onSubmit={save} /></LabeledField>
       <LabeledField title={t("hub.github.styles.edit.instruction")} {...textProblem} end={style?.edited && <button type="button" class="hi-reset hb-focus" disabled={isBusy} onClick={reset}><Icon name="arrow.counterclockwise" size={12} />{t("hub.github.styles.edit.reset")}</button>}>
-        <TextBox label={t("hub.github.styles.edit.instruction")} value={draft.instruction} isInvalid={textProblem.problem !== undefined} least={TEXT_HEIGHT.least * fontScale} most={TEXT_HEIGHT.most * fontScale} {...(isNew ? {} : { inputRef: focusFirst })} onInput={(instruction) => edit({ instruction })} />
+        <HubTextArea label={t("hub.github.styles.edit.instruction")} value={draft.instruction} isInvalid={textProblem.problem !== undefined} heights={[TEXT_HEIGHT.least * fontScale - TEXT_INSETS, TEXT_HEIGHT.most * fontScale - TEXT_INSETS]} {...(isNew ? {} : { inputRef: initialFocus })} onInput={(instruction) => edit({ instruction })} />
       </LabeledField>
       <span class="hi-default" title={style?.isDefault ? t("hub.github.styles.edit.makeDefault.locked") : undefined}><HubCheckbox label={t("hub.github.styles.edit.makeDefault")} isOn={draft.isDefault} isEnabled={!style?.isDefault} onChange={(isDefault) => edit({ isDefault })} /></span>
       <Preview model={model} instruction={draft.instruction} />

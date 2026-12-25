@@ -4,9 +4,8 @@ import { useState } from "preact/hooks";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubTextLink, Spinner } from "../../components/buttons";
-import { HubTextField } from "../../components/fields";
+import { HubTextArea, HubTextField, TEXT_INSETS } from "../../components/fields";
 import { HubMenuPicker } from "../../components/menus";
-import { TextBox } from "../../plugins/shared/parts";
 import { SCOPES, scopeTitle, type McpScope, type McpSecret, type PlainError } from "../model/mcp";
 import { addedPair, type Pair } from "../model/mcp-draft";
 import { secretKey, type FieldChange } from "../model/mcp-proposal";
@@ -48,7 +47,7 @@ export function Steps({ steps }: { steps: readonly Step[] }): JSX.Element {
 export const ScopeRow = ({ scope, onChange }: { scope: McpScope; onChange: (scope: McpScope) => void }): JSX.Element => <div class="hi-scope"><span>{t("hub.mcp.scope.label")}</span><HubMenuPicker label={t("hub.mcp.scope.label")} options={SCOPES.map((value) => ({ value, title: scopeTitle(value) }))} value={scope} onChange={onChange} /></div>;
 
 const JSON_HEIGHT = { least: 150, most: 240 } as const;
-export const JsonBox = ({ label, value, least = JSON_HEIGHT.least, onInput }: { label: string; value: string; least?: number; onInput: (text: string) => void }): JSX.Element => <TextBox label={label} value={value} isMono least={least} most={JSON_HEIGHT.most} onInput={onInput} />;
+export const JsonBox = ({ label, value, least = JSON_HEIGHT.least, onInput }: { label: string; value: string; least?: number; onInput: (text: string) => void }): JSX.Element => <HubTextArea label={label} value={value} isMonospaced textClass="hp-box-code" heights={[least - TEXT_INSETS, JSON_HEIGHT.most - TEXT_INSETS]} onInput={onInput} />;
 
 /** Environment variables or headers. A stored secret is an empty field that keeps it. */
 export function Pairs({ pairs, addTitle, onChange }: { pairs: readonly Pair[]; addTitle: string; onChange: (pairs: Pair[]) => void }): JSX.Element {

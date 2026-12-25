@@ -143,7 +143,7 @@ export default (check) => {
     assert.equal(await page.evaluate("document.querySelectorAll('.hi-steps li').length"), 4);
     await page.press("document.querySelectorAll('.hi-steps [role=link]')[3]");
     assert.deepEqual(await page.evaluate("asked('connectors.openUrl')"), [["https://console.cloud.google.com/auth/clients/create"]]);
-    const drop = (files) => page.evaluate(`(() => { const data = new DataTransfer(); ${files} const zone = $('.hi-drop'); zone.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data })); globalThis.lit = null; requestAnimationFrame(() => { globalThis.lit = zone.dataset.target !== undefined; zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data })); }); })()`);
+    const drop = (files) => page.evaluate(`(() => { const data = new DataTransfer(); ${files} const zone = $('.hi-drop'); zone.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data })); globalThis.lit = null; requestAnimationFrame(() => { globalThis.lit = zone.dataset.over !== undefined; zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data })); }); })()`);
     await drop("data.setData('text/uri-list', 'https://example.com/client.json');");
     await page.until("a link is refused", "document.querySelector('.hi-drop-rejected')");
     assert.deepEqual(await page.evaluate("[globalThis.lit, asked('connectors.setGmailClient').length]"), [true, 0]);
@@ -352,7 +352,7 @@ export default (check) => {
   check("integrations: asking Picky goes from the request over the review to the connected server", INTEGRATIONS, async (page) => {
     await ready(page);
     await page.press(button("Add server"));
-    assert.deepEqual(await page.evaluate(`[[...${DIALOG}.querySelectorAll('.hp-segment')].map((node) => [node.textContent, node.ariaChecked]), ${dialogButton("Ask")}.disabled]`), [[["Ask Picky", "true"], ["Enter JSON", "false"]], true]);
+    assert.deepEqual(await page.evaluate(`[[...${DIALOG}.querySelectorAll('.hb-segment')].map((node) => [node.textContent, node.ariaChecked]), ${dialogButton("Ask")}.disabled]`), [[["Ask Picky", "true"], ["Enter JSON", "false"]], true]);
     await page.press(dialogButton("Sentry"));
     await page.settle();
     assert.equal(await page.evaluate(`${field("What do you want to connect?")}.value`), "Connect Sentry");

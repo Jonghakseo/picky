@@ -5,10 +5,11 @@ import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton, HubTextLink, Spinner } from "../../components/buttons";
 import { classes, useHub } from "../../components/environment";
+import { HubMiddleCut } from "../../components/fit";
 import { confirm } from "../../components/modal";
 import { HubEmptyState, HubInlineStatus, HubLoadingRow } from "../../components/states";
 import { HubSwitch } from "../../components/toggles";
-import { MiddleCut, StateLabel } from "../../plugins/shared/parts";
+import { StateLabel } from "../../plugins/shared/parts";
 import { configFileError, connectionError, isNotionServer, mcpRow, mcpState, type McpMenuItem, type McpProposal, type McpServer } from "../model/mcp";
 import { proposalView } from "../model/mcp-proposal";
 import { isLate, type McpModel } from "../model/mcp-store";
@@ -37,7 +38,7 @@ function ProposalCard({ proposal, onDismiss, onReview }: { proposal: McpProposal
   return (
     <article class="hb-card hi-server hi-proposal" aria-label={name} data-proposal={proposal.id}>
       <div class="hi-server-row"><div class="hi-server-name"><strong class="hb-cut">{name}</strong><StateLabel icon={hasFailed ? "exclamationmark.triangle.fill" : "sparkles"} tone={hasFailed ? "warning" : "action"} text={badge} /></div><HubButton title={t("hub.mcp.proposal.dismiss")} role="secondary" onPress={onDismiss} /><HubButton title={t("hub.mcp.proposal.review")} onPress={onReview} /></div>
-      <div class="hi-target"><MiddleCut text={target} /></div>
+      <div class="hi-target"><HubMiddleCut text={target} /></div>
       {error !== undefined && <p class="hi-proposal-error">{connectionError(error).summary}</p>}
     </article>
   );
@@ -59,7 +60,7 @@ function ServerCard({ server, model, onSelect }: { server: McpServer; model: Mcp
         <span title={t("hub.mcp.enabled.help")}><HubSwitch label={t("hub.mcp.enabled.accessibility", name)} isOn={enabled} isEnabled={!isBusy} onChange={(isOn) => void model.setEnabled(server, isOn)} /></span>
         <ServerMenu items={row.menu} scope={pickyScope} isEnabled={!isBusy} onSelect={onSelect} onScope={(scope) => void model.setScope(server, scope)} />
       </div>
-      <div class="hi-server-run"><div class="hi-target"><MiddleCut text={row.summary} /></div>{row.scope && <span>{row.scope}</span>}</div>
+      <div class="hi-server-run"><div class="hi-target"><HubMiddleCut text={row.summary} /></div>{row.scope && <span>{row.scope}</span>}</div>
       {isSigningIn ? <HubInlineStatus tone="neutral" message={t("hub.mcp.signingIn")} /> : error !== undefined && server.state !== "connected" && <ErrorLine error={connectionError(error)} />}
     </article>
   );

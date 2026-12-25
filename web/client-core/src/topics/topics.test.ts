@@ -282,7 +282,7 @@ describe("the message budget", () => {
     expect(await Promise.all([first, second])).toEqual([large("a"), large("b")]);
   });
 
-  // parity: P22-158, P06-018
+  // parity: P22-158
   it("stops a large result half way when the page cancels it", async () => {
     const { client, messages, transport } = pageOn(() => ({}), async () => large("a"));
     transport.buffered = 2 * MAX_PAGE_MESSAGE_BYTES;

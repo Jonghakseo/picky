@@ -222,7 +222,7 @@ try {
       await page.until("closed", "document.querySelector('.rv-editor') === null");
     }],
     ["unsent work survives the window, typing in the sheet is saved within a second, and a new window starts at the top", async (page) => {
-      // parity: P06-165, P07-140, P07-141, P07-014, P06-102, P07-011, P07-012
+      // parity: P06-165, P07-140, P07-141, P07-014, P06-102, P07-012
       await documents.open(page, review("uncommitted"), { width: 900, height: 480 });
       await page.until("the changes", `document.querySelector('${NEW_LINE}')`);
       await comment(page, "Is this rounded?");
@@ -248,6 +248,7 @@ try {
       same((await saved())?.comments.map(({ text }) => text), ["Is this rounded?"]);
     }],
     ["the review goes to the Pickle once, is counted for the badges, and leaves nothing behind", async (page) => {
+      // parity: P06-085
       documents.client.subscribe("hubActivity", () => {});
       documents.client.subscribe(`session/${one}`, () => {});
       await documents.open(page, review("uncommitted"));
@@ -261,6 +262,8 @@ try {
       await page.until("nothing is pending", "document.querySelector('.rv-send') === null && document.querySelector('.rv-card[data-sent]')");
       const session = () => { const state = documents.client.state(`session/${one}`); return state?.availability === "ready" ? state.session : undefined; };
       await settled("the Pickle has it", () => session()?.messages?.items.some(({ kind, text }) => kind === "user_text" && text?.includes("Is this rounded?") === true && text.includes("Close, but not there.")) === true);
+      // The quote is the commented line itself.
+      ok(session()!.messages!.items.some(({ text }) => text?.includes(": Is this rounded?\n  > const twenty = 20;") === true), "with the line it is about");
       await settled("it counts for the badges", () => counted() === before + 1);
       same((await run("review.load", { sessionId: one })).saved, null);
     }],
@@ -287,7 +290,7 @@ try {
       await page.until("the changes", `document.querySelector('${NEW_LINE}')`);
       const before = await readFile(at("src/cart.ts"), "utf8");
       // Every line below the first two has another number, and says which.
-      await page.evaluate("(() => { const look = () => ({ version: __document.review.state.peek().review.diff, rows: [...document.querySelectorAll('.rv-section .rv-line')].map((node) => [node.querySelectorAll('.rv-number')[1]?.innerText ?? '', node.querySelector('.rv-text').innerText]), height: document.querySelector('.rv-content').offsetHeight }); globalThis.__frames = []; let step = 0; const frame = () => { const scroller = document.querySelector('.rv-scroller'); scroller.scrollTop = (step += 9) % Math.max(1, scroller.scrollHeight - scroller.clientHeight); requestAnimationFrame(() => { globalThis.__frames.push(look()); if (!globalThis.__stop) frame(); }); }; frame(); })()");
+      await page.evaluate("(() => { const look = () => ({ version: __document.review.state.peek().review.diff, rows: [...document.querySelectorAll('.rv-section .rv-line')].map((node) => [node.querySelectorAll('.rv-number')[1]?.innerText ?? '', node.querySelector('.rv-text').innerText]), holes: (() => { const view = document.querySelector('.rv-scroller').getBoundingClientRect(); const rows = [...document.querySelectorAll('.rv-section .rv-row')].map((node) => node.getBoundingClientRect()).filter(({ top, bottom }) => bottom > view.top && top < view.bottom).sort((a, b) => a.top - b.top); let end = view.top; const holes = []; for (const { top, bottom } of rows) { if (top - end > 12.5) holes.push([end - view.top, top - view.top]); end = Math.max(end, bottom); } if (view.bottom - end > 12.5) holes.push([end - view.top, view.height]); return holes; })(), height: document.querySelector('.rv-content').offsetHeight }); globalThis.__frames = []; let step = 0; const frame = () => { const scroller = document.querySelector('.rv-scroller'); scroller.scrollTop = (step += 9) % Math.max(1, scroller.scrollHeight - scroller.clientHeight); requestAnimationFrame(() => { globalThis.__frames.push(look()); if (!globalThis.__stop) frame(); }); }; frame(); })()");
       await writeFile(at("src/cart.ts"), `// a new first line\n// and a second\n${before}`);
       try {
         await press(page, ".rv-refresh");
@@ -301,16 +304,19 @@ try {
           return [versions.length, globalThis.__frames.filter(({ rows }) => rows.length === 0 || !versions.some((version) => rows.every(([number, text]) => linesOf(version).has(number.trim() + '|' + text.replace(/\\n$/, ''))))).length];
         })()`);
         same(wrong, [2, 0]);
+        // And none is missing: between two rows in view there is at most the gap after a file.
+        same(await page.evaluate("globalThis.__frames.flatMap(({ holes }) => holes).slice(0, 5)"), []);
       } finally {
         await writeFile(at("src/cart.ts"), before);
       }
     }],
     ["a folder outside Git shows its files and has no branch or commits", async (page) => {
-      // parity: P07-046
+      // parity: P07-046, P07-022
       await documents.open(page, `review.html?sessionId=${folder}`);
       await files(page, ["todo.txt"]);
       same(await page.evaluate("[document.querySelector('.rv-git'), document.querySelector('.rv-timeline'), document.querySelector('.rv-changed-only')]"), [null, null, null]);
       await rename(plain, `${plain}-away`);
+      // parity: P06-022
       try {
         await documents.open(page, `review.html?sessionId=${folder}`);
         await page.until("an empty list and no error", "document.querySelector('.rv-tree-empty')?.innerText === 'No files to show'");

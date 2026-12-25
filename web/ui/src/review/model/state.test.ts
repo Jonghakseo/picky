@@ -24,8 +24,16 @@ const edited = draftAnchor({ path: "src/app.ts" }, [app().hunks[0]!.lines[4]!])!
 
 describe("a diff arriving", () => {
   // parity: P07-071, P06-045
-  it("folds what is generated and leaves the rest open", () => {
+  it("folds what is generated, more than 800 lines long or viewed before, and leaves the rest open", () => {
     expect([...opened.collapsedPaths]).toEqual(["yarn.lock"]);
+    const long = (path: string, count: number) => fileDiff({ path, status: "added", hunks: [numberedHunk(`@@ -0,0 +1,${count} @@`, Array.from({ length: count }, (_, index) => ({ kind: "addition", oldNumber: 0, newNumber: index + 1, text: "x" })))] });
+    // A mark without a fold, as the reader leaves one by opening a viewed file again.
+    const viewed = { ...review.INITIAL_STATE, viewed: review.toggleViewed(opened, "README.md").viewed };
+    expect(viewed.collapsedPaths.size).toBe(0);
+    expect([...review.receiveDiff(viewed, diffOf([app(), readme, long("801.ts", 801), long("800.ts", 800)])).collapsedPaths].sort()).toEqual(["801.ts", "README.md"]);
+    // One the window already showed keeps how the reader left it.
+    const reopened = review.toggleCollapsed(opened, "yarn.lock");
+    expect(review.receiveDiff(reopened, diffOf([app("line ten"), readme, lock])).collapsedPaths.size).toBe(0);
   });
 
   // parity: P07-029
@@ -109,6 +117,19 @@ describe("hidden lines and previews", () => {
   });
 });
 
+describe("what a viewer draws from", () => {
+  // parity: P06-016
+  it("is one value that nothing which happens later changes", () => {
+    const { state } = review.beginDraft({ ...opened, comments: [{ id: "c", anchor: edited, excerpt: "", text: "t", isSent: false }] }, edited, "", newId);
+    const snapshot = review.snapshotOf(state);
+    const before = structuredClone({ segments: snapshot.segments, files: snapshot.files.map(({ path, hunks }) => [path, hunks.map(({ lines }) => lines)]), comments: snapshot.comments, draft: snapshot.draft });
+    expect(rowTypes(state).filter((type) => type === "comment" || type === "draft")).toEqual(["comment", "draft"]);
+    const later = review.deleteComment(review.receiveDiff({ ...state, draftText: "x" }, diffOf([readme])), "c");
+    expect(review.snapshotOf(later).segments).not.toEqual(snapshot.segments);
+    expect({ segments: snapshot.segments, files: snapshot.files.map(({ path, hunks }) => [path, hunks.map(({ lines }) => lines)]), comments: snapshot.comments, draft: snapshot.draft }).toEqual(before);
+  });
+});
+
 describe("comments", () => {
   // parity: P06-073, P06-080, P07-136
   it("are written, edited and kept when an edit is emptied", () => {
@@ -178,7 +199,7 @@ describe("comments", () => {
     expect(review.submitDraft(editing, "later thought", newId).comments.map((comment) => [comment.text, comment.isSent])).toEqual([["first", true], ["later thought", false]]);
   });
 
-  // parity: P06-108, P06-009, P07-139
+  // parity: P06-108, P06-009, P07-139, P06-008
   it("written in Files count in the version shown there and appear in the matching diff", () => {
     const files = { ...opened, mode: "files" as const, openFile: { path: "src/app.ts", revision: "workingTree" as const, content: { state: "text" as const, lines: text, isTruncated: false } } };
     const saved = review.submitDraft(review.beginDraft(files, lineAnchor({ path: "src/app.ts", side: "new", startLine: 10, endLine: 10 }), "", newId).state, "here", newId);

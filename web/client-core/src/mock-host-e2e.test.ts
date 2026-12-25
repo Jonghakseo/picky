@@ -150,6 +150,7 @@ it("answers what the composer, the tool history, and the review window ask", asy
   const diff = { cwd: root, query: { kind: "diff", scope: { kind: "uncommitted" }, repository: { isGitRepository: true } } };
   const answer = await run("repository.query", diff);
   expect(JSON.stringify(answer.document)).toContain("new.txt");
+  // parity: P06-018
   // Megabytes, in parts: all of it is here, and the fingerprint alone says that nothing changed.
   expect(answer.bytes).toBeGreaterThan(1_000_000);
   expect(createHash("sha256").update(JSON.stringify(answer.document)).digest("hex")).toBe(answer.fingerprint);

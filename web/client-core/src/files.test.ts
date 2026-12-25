@@ -30,7 +30,7 @@ async function pickle(session: Partial<PickyAgentSession>): Promise<{ host: Fake
 const describeFile = (page: InProcessPage, path: string, sessionId = "a") => page.client.command("file.describe", { sessionId, path });
 
 describe("files a conversation names", () => {
-  // parity: P23-051, P22-141
+  // parity: P01-073, P23-051, P22-141
   it("opens an image a tool read, a linked file, an artifact and a changed file, and nothing else", async () => {
     for (const name of ["linked.md", "report.html", "changed.ts"]) await writeFile(join(folder, name), `# ${name}`);
     const { page } = await pickle({
@@ -51,6 +51,13 @@ describe("files a conversation names", () => {
     expect(await run(page, "file.exist", { sessionId: "a", paths: ["linked.md", "changed.ts", "secret.txt", "missing.txt"] })).toEqual({ exist: { "linked.md": true, "changed.ts": true, "secret.txt": false, "missing.txt": false } });
     expect(await describeFile(page, "missing.txt")).toMatchObject({ ok: false, error: { code: "notFound" } });
     expect(await describeFile(page, "linked.md", "another")).toMatchObject({ ok: false, error: { code: "notFound" } });
+  });
+
+  // parity: P01-073
+  it("opens a file whose name has a space, linked with %20", async () => {
+    await writeFile(join(folder, "my plan.md"), "# plan");
+    const { page } = await pickle({ messages: [{ id: "m", kind: "agent_text", createdAt: AT, text: "[plan](my%20plan.md)" }] });
+    expect(await describeFile(page, "my plan.md")).toMatchObject({ ok: true, value: { name: "my plan.md" } });
   });
 
   it("is not fooled by a link planted beside a named file", async () => {

@@ -55,7 +55,19 @@ export function collectMarkdownLinks(text: string, into: Set<string>): void {
   for (const match of text.matchAll(MARKDOWN_LINK)) {
     const raw = match[1].startsWith("<") ? match[1].slice(1, -1) : match[1];
     const target = localLinkTarget(raw);
-    if (target) into.add(target);
+    if (!target) continue;
+    into.add(target);
+    // A link is an address, where a space reads `%20`: the file it names has the space. A `file:` address was decoded above.
+    if (!/^file:/i.test(raw.trim())) into.add(decodedPath(target));
+  }
+}
+
+/** The path as given when it has a `%` that starts no code. */
+function decodedPath(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
   }
 }
 

@@ -168,7 +168,7 @@ describe("mail", () => {
 });
 
 describe("picky:// links", () => {
-  // parity: P21-018, P23-151, P19-064, P19-065, P19-067, P19-068, P19-069
+  // parity: P01-071, P21-018, P23-151, P19-064, P19-065, P19-067, P19-068, P19-069
   it.each([
     ["picky://hub", { kind: "hub" }],
     ["picky://hub/statistics", { kind: "hub", page: "statistics" }],

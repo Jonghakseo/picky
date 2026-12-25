@@ -3,7 +3,7 @@
  * from the preload script, no way to another address and no request to anything but client-core.
  */
 import { BrowserWindow, ipcMain, session, shell, type BrowserWindowConstructorOptions, type IpcMainEvent, type WebContents } from "electron";
-import { isExternalUrl } from "./links";
+import { isExternalUrl, leave } from "./links";
 import type { Log } from "./log";
 import { READ_STORAGE, VALID, type FromPage, type ToPage } from "./preload/channels";
 import type { StateFile } from "./state-file";
@@ -138,8 +138,7 @@ export class PageMessages {
     const sender = this.from(event);
     if (!sender || !VALID[channel](value)) return this.log("a page's message was dropped", { channel, isKnown: sender !== undefined });
     if (channel === "page:storage") this.state.setStorage(sender.entry.name, value as Record<string, string>);
-    else if (channel === "page:external") {
-      if (isExternalUrl(value)) void shell.openExternal(value);
-    } else sender.entry.listener(channel, value);
+    else if (channel === "page:external") leave(value, shell);
+    else sender.entry.listener(channel, value);
   }
 }

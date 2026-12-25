@@ -19,8 +19,17 @@ export function linkTarget(href: string): LinkTarget | undefined {
   if (/^(?:https?:\/\/|picky:\/\/|mailto:)/i.test(address)) return { kind: "address", url: address };
   if (/^file:/i.test(address)) return fileOf(address);
   if (!DRIVE.test(address) && /^[a-z][a-z0-9+.-]*:/i.test(address)) return undefined;
-  const path = address.split(/[?#]/, 1)[0]!;
+  const path = decoded(address.split(/[?#]/, 1)[0]!);
   return path === "" || /^[\\/]{2}/.test(path) ? { kind: "unresolved", path: address } : { kind: "file", path };
+}
+
+/** A space is written `%20` in an address. A `%` that starts no such code is one of the name. */
+function decoded(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
 }
 
 function fileOf(address: string): LinkTarget {

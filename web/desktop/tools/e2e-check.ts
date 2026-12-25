@@ -150,7 +150,7 @@ try {
       await page.click(row(second));
       await page.until("the card", "document.querySelector('.settings-chip')");
       await page.click(".settings-chip");
-      await page.until("the settings", "document.querySelector('.settings-row')");
+      await page.until("the settings", "document.querySelector('.st .st-row')");
       // The context line asks the Host about a folder that is no repository.
       same(await page.evaluate("[document.querySelector('.cx-line') !== null, document.querySelector('.cx-remote')]"), [true, null]);
     }],

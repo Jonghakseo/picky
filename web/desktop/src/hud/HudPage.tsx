@@ -19,7 +19,6 @@ import { MinimizedDock, Rail } from "../dock/Rail";
 import { MeetingPanel } from "./MeetingPanel";
 import { ArchivedPopover } from "./ArchivedPopover";
 import { CornerNotices } from "./CornerNotices";
-import type { MeetingLive } from "./meeting-rules";
 import { ALARM_SNOOZE_MINUTES, dockAlarm, dockMail, DOWNLOAD_PAGE, firstAlarm, serviceNotice } from "./notices";
 import { PanelWindowView, usePanelWindows } from "./Windows";
 import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName } from "../dock/text";
@@ -58,8 +57,8 @@ export interface HudPageProps {
   display: DisplayStore;
   positions: { get(sessionId: string): string | undefined; set(sessionId: string, messageId: string): void };
   locale: "ko" | "en";
-  /** Drawings only: a fixed clock, what a recorder says of a meeting, and an expanded dock at rest. */
-  recorded?: { now?: number; live?: MeetingLive; expanded?: boolean };
+  /** Drawings only: a fixed clock, and an expanded dock at rest. */
+  recorded?: { now?: number; expanded?: boolean };
 }
 
 const point = ({ x, y }: { x: number; y: number }): Anchor => ({ left: x, top: y, right: x, bottom: y });
@@ -269,7 +268,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     void source.command("inbox.dismissArrival", { itemId: mail.itemId });
   };
   const meetings = useMeetings({
-    source, live: recorded?.live, fixedNow: recorded?.now, isMinimized: minimized, change, failed, openHub, openUrl,
+    source, display: shell.display, fixedNow: recorded?.now, isMinimized: minimized, failed, openHub, openUrl,
     openPickle: (id) => { 
       if (rows[id]) return showCard(id, shown);
       // Archived: its card opens when it is back in the dock.
@@ -286,6 +285,14 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     });
     checkouts.current.set(cwd, known);
     return known;
+  };
+
+  const firstFolder = async (): Promise<string | undefined> => {
+    for (const cwd of [...(dock?.folders.pinned ?? []), ...(dock?.folders.recent ?? [])]) {
+      const outcome = await source.command("repository.query", { cwd, query: { kind: "probe" } });
+      if (outcome.ok || outcome.error.code !== "folderMissing") return cwd;
+    }
+    return undefined;
   };
 
   const dragFrom = useRef<{ x: number; y: number } | undefined>(undefined);
@@ -422,7 +429,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       {popup ? renderPopup(popup) : null}
       {question ? <Fragment key={questionKeyOf(question)}>{renderQuestion(question)}</Fragment> : null}
       {meetings.card && !minimized && connection?.everLoaded ? (
-        <MeetingPanel key={meetings.card.id} meeting={meetings.card} firstFolder={firstFolder(dock?.folders)} chrome={cardBox ? unionOf(shellBox ?? frame, cardBox) : (shellBox ?? frame)} area={area} side={position.side} place={{ home: shell.home }} requests={meetings.requests} pickFolder={chooseFolder} onHover={setOnMeeting} onClose={meetings.close} />
+        <MeetingPanel key={meetings.card.id} meeting={meetings.card} firstFolder={firstFolder} chrome={cardBox ? unionOf(shellBox ?? frame, cardBox) : (shellBox ?? frame)} area={area} side={position.side} place={{ home: shell.home }} requests={meetings.requests} pickFolder={chooseFolder} onHover={setOnMeeting} onClose={meetings.close} />
       ) : null}
       {windows.list.map((window) => {
         const group = groupOf(window.sessionId);
@@ -457,6 +464,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
         <NewPicklePopover
           at={open.at} side={position.side} folders={dock?.folders ?? { pinned: [], recent: [], frequent: [] }} canEditFolders={dock?.canEditFolders === true} canCreateGroup={dock?.canEdit === true}
           rows={ids.map((id) => rows[id]!)} groupColors={layout.entries.flatMap((entry) => (entry.kind === "group" ? [entry.group.colorRaw] : []))} onClose={close}
+          meeting={{ ...meetings.record, press: () => { close(); meetings.record.press(); } }}
           onStart={(cwd, more) => { close(); void startPickle(cwd, open.group, more); }} isCheckout={isCheckout}
           onChooseFolder={() => { close(); void chooseFolder().then((cwd) => { if (cwd !== undefined) void startPickle(cwd, open.group); }); }}
           onPin={(cwd, pin) => void change(pin ? "folders.pin" : "folders.unpin", { cwd })}
@@ -590,8 +598,6 @@ const NO_FOLDERS: PickleFolders = { pinned: [], recent: [], frequent: [] };
 const MAIN_AGENT = "Picky";
 
 /** Where a hand-off starts: the first pinned or recent folder. The Host refuses one that is gone, and the action then says so. */
-const firstFolder = (folders: PickleFolders | undefined): string | undefined => folders && [...folders.pinned, ...folders.recent][0];
-
 /** The Host's answer as the words for it need it. */
 const ASYNC_OUTCOMES: ReadonlySet<string> = new Set(["blocked_cleanup", "blocked_delivery", "stale", "rejected", "unsupported"]);
 function archiveError({ code, message, uncertain }: CommandFailure, action: Parameters<typeof wordsFor>[1]): ArchiveError {

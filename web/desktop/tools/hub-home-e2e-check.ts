@@ -86,7 +86,8 @@ try {
     ["calendar: a meeting planned on the Host, and what a missing calendar and missing jobs say", async (page) => {
       // parity: P11-179, P11-188
       await openPage(page, "calendar");
-      const start = new Date(new Date().setHours(12, 0, 0, 0));
+      // The page opens around the hour it is, and a block outside of what it shows cannot be clicked.
+      const start = new Date(new Date().setHours(Math.min(new Date().getHours(), 22), 0, 0, 0));
       await other.send({ type: "planMeeting", event: { title: "Design review", start: start.toISOString(), end: new Date(start.getTime() + 3_600_000).toISOString(), attendees: [{ name: "Sam" }], origin: "google", ref: "google:review" } });
       await page.until("it is on the calendar", "document.querySelector('.hc-block[data-kind=planned]')?.textContent.includes('Design review')", 30_000);
       await page.click(".hc-block[data-kind=planned]");

@@ -9,6 +9,7 @@ import type { CommandArgs, CommandName } from "../../../../client-core/src/page/
 import type { HubHost, HubPageModule } from "../host";
 import { PendingPage } from "../Pending";
 import { connectionResult, coreChanges, readArchive, saveFailure, saveSettings, settingsData, SHORTCUT_DEFAULTS, type Archive } from "../settings-data";
+import { meetingSettings } from "../shared/meeting-settings";
 import { statistics } from "../shared/statistics";
 import { useTopic } from "../topics";
 
@@ -49,7 +50,8 @@ function settingsActions(host: HubHost): SettingsActions {
     accounts: { refresh: () => {}, signIn: pending, cancelSignIn: pending, signOut: pending, use: pending, rename: pending, copyCode: pending },
     setLoginItem: pending, setBackgroundHost: pending, restartBackgroundHost: pending,
     resetTheme: async () => (await saveSettings(source, [{ path: ["uiTheme"], value: null }])).ok,
-    runUpdate: pending, requestPermission: pending, changeMeetings: pending,
+    runUpdate: pending, requestPermission: pending,
+    changeMeetings: (part) => void host.shared(meetingSettings).change(part),
     // Cards ask for these by themselves when they appear, so nothing is said.
     loadEdgeVoices: () => {}, reloadModels: () => {},
     async checkKey(provider, request) {
@@ -84,7 +86,7 @@ function Settings({ host, ...props }: HubPageProps & { host: HubHost }): JSX.Ele
   useEffect(() => { if (props.isActive && isConnected) host.shared(statistics).refreshIfNeeded(); }, [props.isActive, isConnected]);
   const data = settingsData(host.settings.value, dock?.folders, archive, host.shared(statistics).state.value);
   if (!data) return <PendingPage page="settings" />;
-  return <SettingsPage {...props} data={data} actions={actions} shortcutDefaults={SHORTCUT_DEFAULTS} />;
+  return <SettingsPage {...props} data={{ ...data, meetings: host.shared(meetingSettings).state.value }} actions={actions} shortcutDefaults={SHORTCUT_DEFAULTS} />;
 }
 
 export const page: HubPageModule = (host) => ({ ownsScrolling: true, component: (props) => <Settings {...props} host={host} /> });

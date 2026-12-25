@@ -1,67 +1,27 @@
 /**
  * Which meeting the dock shows, and what its row and card say: a port of PickyMeetingPresentationBuilder.swift, PickyMeetingRecordWindow.swift,
- * PickyMeetingBriefingStatus.swift and the policy in PickyHUDDockMeetingViews.swift. The Host's records come from the `meetings` topic. What
- * only a recorder knows (the words, the sound, whose turn it is) is a `MeetingLive`; until something records on this PC there is none.
+ * PickyMeetingBriefingStatus.swift and the policy in PickyHUDDockMeetingViews.swift. The Host's records come from the `meetings` topic, what
+ * only the recorder knows (the words, the sound, whose turn it is) from `meetingLive`, and what the user did with a row from `meetingDesk`.
  */
 import type { MeetingAction, MeetingDetail, MeetingSettings, MeetingStatus, MeetingSummary } from "@src/domain/meeting";
 import type { SymbolName } from "@ui/icon/Icon";
 import { t } from "@ui/i18n";
-import { clockText, elapsedText, isMicOpen, type ActionState, type BriefingState, type Floor, type MeetingAction as CardAction, type MeetingCardModel, type MeetingHealth, type MeetingLine, type MeetingPhase, type TalkMode } from "@ui/hud-panels/model/meeting";
+import { clockText, elapsedText, isMicOpen, type ActionState, type BriefingState, type Floor, type MeetingAction as CardAction, type MeetingCardModel, newestLines, type MeetingLine, type MeetingPhase, type TalkMode } from "@ui/hud-panels/model/meeting";
+import type { LiveMeeting, MeetingDeskState, MeetingLiveLine, MeetingLiveState } from "../../../client-core/src/page/protocol";
 import type { MeetingNotice, MeetingNoticeButton } from "../dock/model";
+
+type DetectedCall = NonNullable<MeetingLiveState["call"]>;
 
 const MINUTE = 60_000;
 const DEFAULT_LEAD_MINUTES = 10;
 
-export interface MeetingLive {
-  meetingId: string;
-  /** Seconds, without the pauses. */
-  elapsed: number;
-  lines: MeetingLine[];
-  health: MeetingHealth;
-  /** A conversation's turn and what went wrong with the last answer. */
-  floor?: Floor;
-  failure?: "reply" | "voice";
-}
-
-/* What the page remembers ------------------------------------------------------------------------------------------------------ */
-
-export interface MeetingMemory {
-  /** Seen recording or on the way to their first notes: only these come back when they are ready or failed. */
-  observed: ReadonlySet<string>;
-  /** Conversations continued after they had notes, until their new notes were seen. */
-  continued: ReadonlySet<string>;
-  openedFailures: ReadonlySet<string>;
-  /** Planned meetings the recording does not move to. */
-  declined: ReadonlySet<string>;
-  /** Planned meetings whose row was closed. */
-  dismissed: ReadonlySet<string>;
-}
-export const NO_MEMORY: MeetingMemory = { observed: new Set(), continued: new Set(), openedFailures: new Set(), declined: new Set(), dismissed: new Set() };
+/** Nothing seen yet, and before client-core said what it saw. */
+export const NO_DESK: MeetingDeskState = { observed: [], continued: [], openedFailures: [], declined: [], dismissed: [], card: null };
+/** A detected call has no meeting yet; its card and its no are kept under this. */
+export const callCardId = ({ id }: DetectedCall): string => `call:${id}`;
 
 const isRecording = (status: MeetingStatus): boolean => status === "recording" || status === "paused";
 const isProcessing = (status: MeetingStatus): boolean => status === "transcribing" || status === "waitingApp" || status === "summarizing";
-
-/** After one more look at the list. Rewritten notes belong to a meeting the user looks at in the Hub, so they do not come back. */
-export function remember(memory: MeetingMemory, meetings: readonly MeetingSummary[]): MeetingMemory {
-  const observed = new Set(memory.observed);
-  const continued = new Set([...memory.continued].filter((id) => meetings.some((meeting) => meeting.id === id)));
-  for (const { id, status, hasNotes, virtual } of meetings) {
-    if (isRecording(status)) {
-      observed.add(id);
-      if (virtual && hasNotes) continued.add(id);
-    } else if (isProcessing(status)) {
-      if (!hasNotes) observed.add(id);
-      else if (!virtual) observed.delete(id);
-    }
-  }
-  const isSame = observed.size === memory.observed.size && continued.size === memory.continued.size && [...observed].every((id) => memory.observed.has(id)) && [...continued].every((id) => memory.continued.has(id));
-  return isSame ? memory : { ...memory, observed, continued };
-}
-
-export function without(memory: MeetingMemory, list: keyof MeetingMemory, id: string): MeetingMemory {
-  return memory[list].has(id) ? { ...memory, [list]: new Set([...memory[list]].filter((held) => held !== id)) } : memory;
-}
-export const withId = (memory: MeetingMemory, list: keyof MeetingMemory, id: string): MeetingMemory => ({ ...memory, [list]: new Set([...memory[list], id]) });
 
 /* Which one -------------------------------------------------------------------------------------------------------------------- */
 
@@ -73,25 +33,31 @@ export interface DockChoice {
 
 const startOf = ({ event }: MeetingSummary): number => Date.parse(event?.start ?? "");
 const newest = (meetings: MeetingSummary[]): MeetingSummary | undefined => meetings.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
-const soonest = (meetings: readonly MeetingSummary[], skipped: ReadonlySet<string>, lead: number, grace: number, now: number): MeetingSummary | undefined =>
-  meetings.filter((meeting) => meeting.status === "planned" && !skipped.has(meeting.id) && startOf(meeting) - now <= lead && now - startOf(meeting) <= grace).sort((a, b) => startOf(a) - startOf(b))[0];
+const soonest = (meetings: readonly MeetingSummary[], skipped: readonly string[], lead: number, grace: number, now: number): MeetingSummary | undefined =>
+  meetings.filter((meeting) => meeting.status === "planned" && !skipped.includes(meeting.id) && startOf(meeting) - now <= lead && now - startOf(meeting) <= grace).sort((a, b) => startOf(a) - startOf(b))[0];
 
-export const nextWhileRecording = (meetings: readonly MeetingSummary[], { declined }: MeetingMemory, now: number): MeetingSummary | undefined => soonest(meetings, declined, MINUTE, 15 * MINUTE, now);
+export const nextWhileRecording = (meetings: readonly MeetingSummary[], { declined }: MeetingDeskState, now: number): MeetingSummary | undefined => soonest(meetings, declined, MINUTE, 15 * MINUTE, now);
 
-export function dockChoice(meetings: readonly MeetingSummary[], memory: MeetingMemory, { settings, openId, now }: { settings: MeetingSettings | null; openId?: string | undefined; now: number }): DockChoice | undefined {
+export function dockChoice(meetings: readonly MeetingSummary[], memory: MeetingDeskState, { settings, now }: { settings: MeetingSettings | null; now: number }): DockChoice | undefined {
   const recording = meetings.find(({ status }) => isRecording(status));
   if (recording) {
     // A conversation is one the user chose to have now.
     const next = recording.virtual ? undefined : nextWhileRecording(meetings, memory, now);
     return { meeting: recording, ...(next ? { next } : {}) };
   }
-  const { observed, continued, openedFailures, dismissed } = memory;
+  const { observed, continued, openedFailures, dismissed, card } = memory;
   // Before notes and progress of earlier ones; a failure asks for a retry, so it comes before notes that only wait.
   const meeting = soonest(meetings, dismissed, (settings?.briefingLeadMinutes ?? DEFAULT_LEAD_MINUTES) * MINUTE, 10 * MINUTE, now)
-    ?? newest(meetings.filter(({ id, status, hasNotes }) => isProcessing(status) && (!hasNotes || continued.has(id))))
-    ?? newest(meetings.filter(({ id, status }) => status === "failed" && observed.has(id) && !openedFailures.has(id)))
-    ?? newest(meetings.filter(({ id, status, notesUnread }) => status === "ready" && observed.has(id) && (notesUnread || id === openId || continued.has(id))));
+    ?? newest(meetings.filter(({ id, status, hasNotes }) => isProcessing(status) && (!hasNotes || continued.includes(id))))
+    ?? newest(meetings.filter(({ id, status }) => status === "failed" && observed.includes(id) && !openedFailures.includes(id)))
+    ?? newest(meetings.filter(({ id, status, notesUnread }) => status === "ready" && observed.includes(id) && (notesUnread || id === card?.meetingId || continued.includes(id))));
   return meeting && { meeting };
+}
+
+/** A call is asked about unless a meeting records or is about to; it comes before the notes and progress of earlier ones. */
+export function callToAsk(call: DetectedCall | null, choice: DockChoice | undefined, { dismissed }: MeetingDeskState): DetectedCall | undefined {
+  if (!call || dismissed.includes(callCardId(call)) || (choice && (isRecording(choice.meeting.status) || choice.meeting.status === "planned"))) return undefined;
+  return call;
 }
 
 /* What it says ------------------------------------------------------------------------------------------------------------------ */
@@ -112,14 +78,14 @@ export function briefingState(meeting: MeetingSummary, settings: MeetingSettings
   return settings?.briefingAuto === false ? "offered" : "off";
 }
 
-const liveOf = ({ id }: MeetingSummary, live: MeetingLive | undefined): MeetingLive | undefined => (live?.meetingId === id ? live : undefined);
+const liveOf = ({ id }: MeetingSummary, live: LiveMeeting | undefined): LiveMeeting | undefined => (live?.meetingId === id ? live : undefined);
 const minutesUntil = (meeting: MeetingSummary, now: number): number => Math.max(0, Math.ceil((startOf(meeting) - now) / MINUTE));
-export function elapsedOf(meeting: MeetingSummary, live: MeetingLive | undefined, now: number): number {
+export function elapsedOf(meeting: MeetingSummary, live: LiveMeeting | undefined, now: number): number {
   return liveOf(meeting, live)?.elapsed ?? Math.max(0, (now - Date.parse(meeting.startedAt ?? new Date(now).toISOString())) / 1_000);
 }
 const modeOf = (meeting: MeetingSummary): TalkMode => meeting.virtual?.mode ?? "pushToTalk";
 /** The Host's pause wins. Without the engine's own word the conversation waits for the user. */
-function floorOf(meeting: MeetingSummary, live: MeetingLive | undefined): Floor {
+function floorOf(meeting: MeetingSummary, live: LiveMeeting | undefined): Floor {
   if (meeting.status === "paused") return meeting.virtual?.pausedBySilence ? "pausedBySilence" : "paused";
   return liveOf(meeting, live)?.floor ?? (modeOf(meeting) === "pushToTalk" ? "waitingForKey" : "listening");
 }
@@ -150,7 +116,7 @@ const FLOOR_ROWS: Readonly<Record<Exclude<Floor, "paused" | "pausedBySilence">, 
 };
 
 /** Only a row that needs an answer has buttons; the others open with a click. A recording has no End here: a stray click would end it. */
-export function dockMeeting({ meeting, next }: DockChoice, { live, settings, now }: { live?: MeetingLive | undefined; settings: MeetingSettings | null; now: number }): MeetingNotice {
+export function dockMeeting({ meeting, next }: DockChoice, { live, settings, now }: { live?: LiveMeeting | undefined; settings: MeetingSettings | null; now: number }): MeetingNotice {
   const { title, status, virtual } = meeting;
   const row = (symbol: SymbolName, tone: MeetingNotice["tone"], detail: string, more: Partial<MeetingNotice> = {}): MeetingNotice => ({ title, detail, tone, symbol, ...more });
   const timer = elapsedText(elapsedOf(meeting, live, now));
@@ -204,6 +170,11 @@ export function dockMeeting({ meeting, next }: DockChoice, { live, settings, now
   }
 }
 
+export const callNotice = ({ appName }: DetectedCall): MeetingNotice => ({
+  title: t("meeting.dock.detected.title", appName), detail: t("meeting.dock.detected"), tone: "accent", symbol: "phone.fill", needsDetailLine: true,
+  buttons: [button("decline", t("meeting.dock.decline"), "xmark"), button("start", t("meeting.dock.startRecording"), "mic.fill", true)],
+});
+
 /* The card --------------------------------------------------------------------------------------------------------------------- */
 
 /** The Host's own sentence (`PickyMeetingFailureCopy.pickleDeletedReason`). */
@@ -225,7 +196,9 @@ export function cardAction({ number, title, owner, ownerName, status, reason, pi
 
 export interface CardInput {
   detail?: MeetingDetail | undefined;
-  live?: MeetingLive | undefined;
+  live?: LiveMeeting | undefined;
+  /** How far Groq got before its share ran out. */
+  groqFinishedMs?: number | undefined;
   settings: MeetingSettings | null;
   next?: MeetingSummary | undefined;
   briefingBody?: string | undefined;
@@ -249,7 +222,23 @@ export function meetingCard(meeting: MeetingSummary, input: CardInput): MeetingC
   };
 }
 
-function phaseOf(meeting: MeetingSummary, { detail, live, briefingBody, isContinuing, pickleTitle, now }: CardInput): MeetingPhase | undefined {
+export const callCard = (call: DetectedCall): MeetingCardModel => ({ id: callCardId(call), title: t("meeting.dock.detected.title", call.appName), attendees: [], elapsed: 0, phase: { kind: "detectedCall" } });
+
+/** A promise sits under the line closest to its time, the earlier one in a tie. One whose line scrolled away is listed apart. */
+function placePromises(lines: readonly MeetingLiveLine[], promises: MeetingSummary["liveCandidates"]): { lines: MeetingLine[]; strayCandidates: string[] } {
+  const visible = new Set(newestLines(lines).map(({ id }) => id));
+  const placed = new Map<string, string[]>();
+  const strayCandidates: string[] = [];
+  for (const { atMs, title } of promises) {
+    const away = (line: MeetingLiveLine): number => Math.abs((line.atMs ?? 0) - atMs);
+    const nearest = lines.reduce<MeetingLiveLine | undefined>((best, line) => (best && away(best) <= away(line) ? best : line), undefined);
+    if (nearest && visible.has(nearest.id)) placed.set(nearest.id, [...(placed.get(nearest.id) ?? []), title]);
+    else strayCandidates.push(title);
+  }
+  return { lines: lines.map((line) => ({ ...line, ...(placed.has(line.id) ? { candidates: placed.get(line.id)! } : {}) })), strayCandidates };
+}
+
+function phaseOf(meeting: MeetingSummary, { detail, live, groqFinishedMs, briefingBody, isContinuing, pickleTitle, now }: CardInput): MeetingPhase | undefined {
   const { status, virtual } = meeting;
   const minutes = Math.floor((meeting.durationMs ?? 0) / MINUTE);
   const own = liveOf(meeting, live);
@@ -259,10 +248,13 @@ function phaseOf(meeting: MeetingSummary, { detail, live, briefingBody, isContin
         return { kind: "conversation", personaName: virtual.personaName, mode: virtual.mode, floor: floorOf(meeting, live), lines: own?.lines ?? [], materialsReading: detail?.materials.filter(({ state }) => state === "reading").length ?? 0, ...(own?.failure ? { failure: own.failure } : {}) };
       }
       const isPaused = status === "paused";
-      return own ? { kind: "live", lines: own.lines, isPaused, health: own.health } : { kind: "liveUnavailable", isPaused, health: "listening" };
+      return own && own.health !== "unavailable" ? { kind: "live", ...placePromises(own.lines, meeting.liveCandidates), isPaused, health: own.health } : { kind: "liveUnavailable", isPaused, health: "listening" };
     }
     case "transcribing": case "waitingApp": case "summarizing": {
       if (virtual) return { kind: "summarizing", savedMinutes: minutes, transcriber: "local", stage: "summarizing", hasTranscriptAlready: true };
+      const resumeAt = groqWaitUntil(meeting);
+      const doneMinutes = Math.floor((groqFinishedMs ?? 0) / MINUTE);
+      if (resumeAt !== undefined && doneMinutes > 0 && doneMinutes < minutes) return { kind: "groqWait", savedMinutes: minutes, doneMinutes, remainingMinutes: minutes - doneMinutes, resumeAt };
       const groqStartedAt = detail?.runs.filter(({ state, transcriber }) => (state === "queued" || state === "running") && transcriber.startsWith("groq:")).map(({ createdAt }) => createdAt).sort().at(-1);
       return { kind: "summarizing", savedMinutes: minutes, transcriber: meeting.transcriber?.startsWith("groq:") ? "groq" : "local", stage: status === "summarizing" ? "summarizing" : "transcribing", ...(groqStartedAt === undefined ? {} : { groqStartedAt }) };
     }

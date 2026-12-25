@@ -51,7 +51,7 @@ describe("lines", () => {
     expect([playerLabel(252_000, 2_528_000), playerLabel(252_000, 4_000_000)]).toEqual(["04:12 / 42:08", "0:04:12 / 1:06:40"]);
   });
 
-  // parity: P11-124, P11-125
+  // parity: P11-124, P11-125, P23-264
   it("name who speaks", () => {
     const labels = [speakerLabel(segment(0, 1, "", { speaker: "me" }), undefined), speakerLabel(segment(0, 1, "", { speaker: "them" }), undefined), speakerLabel(segment(0, 1, "", { voice: 3 }), undefined), speakerLabel(segment(0, 1, "", { speaker: "me", voice: 2 }), { voice: 2, name: "Dana" }), speakerLabel(segment(0, 1, "", { voice: 1 }), { voice: 1, me: true }), speakerLabel(segment(0, 1, ""), undefined)];
     expect(labels).toEqual(["Me", "Them", "Speaker 3", "Dana", "Me", undefined]);

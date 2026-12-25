@@ -23,6 +23,7 @@ export function dockChange(visibility: DockVisibility, display: string, isVisibl
 export function useSidebar(host: HubHost): Omit<HubSidebarProps, "navigator"> {
   const { source, shell, say } = host;
   const inbox = useTopic(host, "inbox");
+  const unreadNotes = useTopic(host, "meetings")?.unreadNotes ?? 0;
   const isLocked = useTopic(host, "remote")?.access?.lock !== undefined;
   const settings = host.settings.value;
   const visibility = dockVisibility(settings);
@@ -34,7 +35,7 @@ export function useSidebar(host: HubHost): Omit<HubSidebarProps, "navigator"> {
   };
   const newCount = inbox?.newCount ?? 0;
   return {
-    badges: { inbox: { count: newCount, label: t(newCount === 1 ? "hub.inbox.newCount.one" : "hub.inbox.newCount.other", newCount) }, ...(isLocked ? { remote: { isLocked } } : {}) },
+    badges: { inbox: { count: newCount, label: t(newCount === 1 ? "hub.inbox.newCount.one" : "hub.inbox.newCount.other", newCount) }, meetings: { count: unreadNotes, label: t(unreadNotes === 1 ? "hub.meetings.unreadNotesCount.one" : "hub.meetings.unreadNotesCount.other", unreadNotes) }, ...(isLocked ? { remote: { isLocked } } : {}) },
     dock: { displays: shell.displays.value, visibility, ...(display === undefined ? {} : { hubDisplay: display }) },
     quit: { requiresRestart: false, hostRunsInBackground: host.connection.value?.host?.lifetime === "background", isBusy: false },
     appearance: (settings?.app?.values as AppSettings | undefined)?.appearance ?? "dark",

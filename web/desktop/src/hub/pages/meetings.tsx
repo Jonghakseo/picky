@@ -1,26 +1,20 @@
 import "@ui/hub/meetings/meetings.css";
-import { signal } from "@preact/signals";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { t } from "@ui/i18n";
 import { MeetingsPage } from "@ui/hub/meetings/MeetingsPage";
-import type { BriefingPostState, MeetingFailure, MeetingsActions, MeetingsData, PlaybackPort, PlaybackState, RememberedTalk } from "@ui/hub/meetings/types";
+import type { BriefingPostState, MeetingFailure, MeetingsActions, MeetingsData, RememberedTalk } from "@ui/hub/meetings/types";
 import type { HubPageProps } from "@ui/hub/shell/registry";
 import type { CommandArgs, CommandName, MeetingChanges } from "../../../../client-core/src/page/protocol";
 import type { HubHost, HubPageModule } from "../host";
 import { changeSetting, copyText, sayFailure, useWhole, valueOf } from "../shared/home";
+import { meetingPlayback } from "../shared/meeting-playback";
 import { personaSeeds } from "../shared/persona-seeds";
 import { useTopic } from "../topics";
 
-/** Nothing here makes a sound yet: a line's time is a label, and there is no player. */
-const silent: PlaybackPort = {
-  state: signal<PlaybackState>({ isReady: false, isPlaying: false, positionMs: 0, durationMs: 0 }),
-  load: () => {}, play: () => {}, pause: () => {}, seek: () => {}, stop: () => {},
-};
-
 type Selected = { id: string | undefined; set: (id: string | undefined) => void };
 
-function actionsOf(host: HubHost, select: Selected["set"], isLive: (sessionId: string) => boolean): MeetingsActions {
+function actionsOf(host: HubHost, select: Selected["set"], isLive: (sessionId: string) => boolean, elapsedMs: (id: string) => number | undefined): MeetingsActions {
   const { source } = host;
   const change = async <N extends keyof MeetingChanges & CommandName>(name: N, args: CommandArgs<N>): Promise<void> => void await valueOf(source.command(name, args));
   const quietly = <N extends CommandName>(name: N, args: CommandArgs<N>): void => void sayFailure(host, source.command(name, args));
@@ -29,16 +23,26 @@ function actionsOf(host: HubHost, select: Selected["set"], isLive: (sessionId: s
     select,
     // One that fails leaves the meeting unread, and the next look at it asks again.
     markNotesRead: (meetingId) => void source.command("meeting.markNotesRead", { meetingId }),
-    // The dock's meeting notice is not drawn here yet.
-    conversationNotesSeen: () => {},
+    conversationNotesSeen: (meetingId) => void source.command("meetingDesk.notesSeen", { meetingId }),
+    openMeetingCard: (meetingId) => void source.command("meetingDesk.openCard", { meetingId }),
+    liveElapsedMs: elapsedMs,
     search: async (query) => (await valueOf(source.command("meeting.search", { query }))).hits,
     transcript: async (meetingId, runId) => (await valueOf(source.command("meeting.transcript", { meetingId, ...(runId === undefined ? {} : { runId }) }))).segments,
     calendarEvents: (from, to) => valueOf(source.command("calendar.events", { from, to })),
     changeSettings: (part) => quietly("meeting.changeSettings", part),
 
-    chooseFiles: async () => { needsApp(); return []; },
-    droppedPaths: () => { needsApp(); return undefined; },
-    inspectFile: async () => { throw { code: "meetingImportInvalid" } satisfies MeetingFailure; },
+    chooseFiles: async () => {
+      const outcome = await source.command("meeting.chooseFiles", {});
+      if (!outcome.ok) needsApp();
+      return outcome.ok ? outcome.value.paths : [];
+    },
+    droppedPaths: (files) => {
+      const paths = files.map((file) => host.shell.pathOf?.(file)).filter((path) => path !== undefined);
+      if (paths.length === files.length) return paths;
+      needsApp();
+      return undefined;
+    },
+    inspectFile: (path) => valueOf(source.command("meeting.inspectFile", { path })),
     importFile: async (path, options) => {
       const { meetingId, duplicate } = await valueOf(source.command("meeting.importFile", { path, ...options } as CommandArgs<"meeting.importFile">));
       return { meetingId, isDuplicate: duplicate };
@@ -115,7 +119,14 @@ function Meetings({ host, ...props }: HubPageProps & { host: HubHost }): JSX.Ele
   // A card is asked at the press, so the actions stay the same object.
   const rows = useMemo(() => ({ current: dock?.rows }), []);
   rows.current = dock?.rows;
-  const actions = useMemo(() => actionsOf(host, setSelected, (id) => rows.current?.[id] !== undefined), []);
+  const recorder = useTopic(host, "meetingLive");
+  const live = useMemo(() => ({ current: recorder?.live }), []);
+  live.current = recorder?.live;
+  const chosen = useMemo(() => ({ current: selected }), []);
+  chosen.current = selected;
+  const playback = useMemo(() => meetingPlayback(host.source, () => chosen.current), []);
+  useEffect(() => playback.follow(), []);
+  const actions = useMemo(() => actionsOf(host, setSelected, (id) => rows.current?.[id] !== undefined, (id) => (live.current?.meetingId === id ? live.current.elapsed * 1_000 : undefined)), []);
   const briefingPosts = useMemo(() => Object.fromEntries((posts ?? []).filter(({ source }) => source.kind === "meeting").map(({ id, state }): [string, BriefingPostState] => [id, state])), [posts]);
   useEffect(() => {
     const personas = isLoaded ? personaSeeds() : [];
@@ -129,10 +140,10 @@ function Meetings({ host, ...props }: HubPageProps & { host: HubHost }): JSX.Ele
     briefingPosts,
     ...(dock ? { folders: dock.folders } : {}),
     remembered: rememberedTalk(host.settings.value?.values.virtualMeeting),
-    // Windows hears no end of speech by itself yet.
-    hasHandsFree: false,
+    // The helper hears the end of speech by itself.
+    hasHandsFree: recorder?.canRecord === true,
   };
-  return <MeetingsPage {...props} data={data} actions={actions} playback={silent} />;
+  return <MeetingsPage {...props} data={data} actions={actions} playback={playback.port} />;
 }
 
 export const page: HubPageModule = (host) => ({ component: (props) => <Meetings {...props} host={host} />, ownsScrolling: true });

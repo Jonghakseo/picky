@@ -632,10 +632,16 @@ check("a memo is sent with Enter, not with the Enter of an input method, and the
   assert.deepEqual(await hint(), ["", "Write a memo during the meeting"]);
 }, CARD);
 
-// parity: P08-141, P08-130
+// parity: P08-141, P08-130, P08-140
 check("a live card shows the newest five lines at one edge, and the x overhangs the corner", { scene: "meeting:live", lang: "en" }, async (page) => {
   const lines = await page.evaluate("[...document.querySelectorAll('.pn-talk-text')].map((node) => node.getBoundingClientRect().x)");
   assert.deepEqual([lines.length, new Set(lines).size], [5, 1]);
+  assert.deepEqual(await text(page, ".pn-meeting-caption"), ["Live transcript"]);
+  assert.deepEqual(await text(page, ".pn-speaker > .is-shown"), ["Them", "Me", "Them", "Me", "Them"]);
+  const colors = (selector) => page.evaluate(`[...new Set([...document.querySelectorAll(${JSON.stringify(selector)})].map((node) => getComputedStyle(node).color))]`);
+  const [mine, theirs, settled, revised] = [await colors('.pn-speaker[data-speaker="me"]'), await colors('.pn-speaker[data-speaker="them"]'), await colors(".pn-talk[data-final] p"), await colors(".pn-talk:not([data-final]) p")];
+  assert.deepEqual([mine, theirs, settled, revised].map(({ length }) => length), [1, 1, 1, 1]);
+  assert.ok(mine[0] !== theirs[0] && settled[0] !== revised[0]);
   assert.deepEqual(await text(page, ".pn-candidate"), ["Action candidate · 마야 님에게 가격표 메일", "Action candidate · 지난달 금액 알려 주기"]);
   const [card, close] = [await page.box(".pn-meeting"), await page.box(".pn-meeting-close")];
   assert.deepEqual([card.width, close.width, close.x + close.width - card.x - card.width, card.y - close.y], [446, 18, 6, 6]);

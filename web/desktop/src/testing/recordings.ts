@@ -4,7 +4,6 @@
  */
 import type { ConnectionState, DockGroup, DockRow, DockState, PresenceLine, SessionStatus, SessionView, UiState } from "../../../client-core/src/page/protocol";
 import type { AlarmNotice, MailNotice } from "../dock/model";
-import type { MeetingLive } from "../hud/meeting-rules";
 import { orientationOf, type DockSide, type DockSizePreset } from "../tokens";
 import type { DisplayState } from "../hud/display-state";
 import type { Recording } from "../page/source";
@@ -24,7 +23,7 @@ export type ReferenceScene = (typeof REFERENCE_SCENES)[number];
 export interface RecordedState {
   topics: Recording;
   display: Partial<DisplayState>;
-  page?: { now?: number; live?: MeetingLive; expanded?: boolean };
+  page?: { now?: number; expanded?: boolean };
 }
 
 const CONNECTED: ConnectionState = { status: "connected", sessions: "complete", everLoaded: true, host: null };
@@ -151,7 +150,7 @@ const NAMED: Record<string, () => RecordedState> = {
     const connection: ConnectionState = { ...CONNECTED, service: { status: "failed", failure: { cause: "portInUse", message: "EADDRINUSE", restartAttempts: 0, port: 17631 } } };
     const alarms = { alarms: [{ id: "al1", message: "퇴근 10분 전이에요", fireAt: FIXTURE_AT, state: "ringing", createdAt: FIXTURE_AT }, { id: "al2", message: "약 먹기", fireAt: "2026-05-03T04:00:00Z", state: "missed", createdAt: FIXTURE_AT }] };
     const inbox = { loaded: true, newCount: 2, arrivals: ["i1", "i2"].map((id) => ({ id, title: `배포 결과 ${id}`, source: { kind: "pickle", label: "결제" }, state: "new", createdAt: FIXTURE_AT, updatedAt: FIXTURE_AT, attachmentCount: 0, updates: 0 })) };
-    return { ...state, topics: { ...state.topics, connection, alarms, inbox, vault: VAULT, meetings: meetingsState(meeting()) }, page: { now: REFERENCE_NOW, live: LIVE } };
+    return { ...state, topics: { ...state.topics, connection, alarms, inbox, vault: VAULT, meetings: meetingsState(meeting()), meetingLive: { canRecord: true, live: LIVE, groqFinishedMs: {}, call: null } }, page: { now: REFERENCE_NOW } };
   },
   /** A meeting that starts in six minutes. */
   meeting: () => {

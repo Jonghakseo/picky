@@ -16,8 +16,8 @@ export type MeetingRequests = Omit<MeetingCardActions, "handOff"> & { handOff(nu
 
 export interface MeetingPanelProps {
   meeting: MeetingCardModel;
-  /** Where a hand-off starts. */
-  firstFolder: string | undefined;
+  /** Where a hand-off starts: the first pinned or recent folder that is still there. */
+  firstFolder(): Promise<string | undefined>;
   /** The dock's visible shell and an open card, together. */
   chrome: Rect;
   area: Size;
@@ -54,7 +54,7 @@ export function MeetingPanel({ meeting, firstFolder, chrome, area, side, place, 
   return (
     <>
       <div ref={node} class="hud-meeting" data-chrome={14} style={{ left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px` }}>
-        <MeetingCard meeting={meeting} place={place} actions={{ ...rest, handOff: (only) => setHandoff({ ...(only === undefined ? {} : { only }), ...(firstFolder === undefined ? {} : { folder: firstFolder }) }) }} onClose={onClose} />
+        <MeetingCard meeting={meeting} place={place} actions={{ ...rest, handOff: (only) => void firstFolder().then((folder) => setHandoff({ ...(only === undefined ? {} : { only }), ...(folder === undefined ? {} : { folder }) })) }} onClose={onClose} />
       </div>
       {handoff && meeting.phase.kind === "done" ? (
         <div ref={sheet} class="hud-handoff" data-chrome={14} style={beside ? { left: `${beside.x}px`, top: `${beside.y}px` } : { visibility: "hidden" }}>

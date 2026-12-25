@@ -80,6 +80,10 @@ h1.hdr-title { margin: 0; }
 .hud-folder-handle:active { cursor: grabbing; }
 .hud-folder.is-moving { opacity: 0.5; }
 .hud-icon-button[data-hover] { background: var(--ds-color-surface4); }
+.hud-new-meeting { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 28px; border-radius: 6px; font: var(--hud-type-supporting-medium); color: var(--ds-color-accent-text); }
+.hud-new-meeting[data-hover] { background: var(--ds-color-surface2); }
+.hud-new-meeting.is-recording svg { color: var(--ds-color-destructive); }
+.hud-new-meeting-clock { color: var(--ds-color-destructive-text); font-variant-numeric: tabular-nums; }
 .hud-text-button { margin-top: 8px; padding: 4px 6px; border-radius: 6px; font: var(--hud-type-supporting-medium); color: var(--ds-color-accent-text); }
 .hud-text-button[data-hover] { background: var(--ds-color-surface2); }
 

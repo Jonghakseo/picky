@@ -339,7 +339,7 @@ export default (check) => {
     assert.ok(await page.evaluate("$('.hm-action .hm-action-text .hm-tag')"));
   }, NARROW);
 
-  // parity: P11-075, P11-076
+  // parity: P11-075, P11-076, P08-179
   check("meetings: the hand-off lists the actions and the dock's folders", MEETINGS, async (page) => {
     await open(page);
     await page.press(button("Hand to a Pickle\u2026"));

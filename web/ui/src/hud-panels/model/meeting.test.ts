@@ -32,7 +32,7 @@ describe("an action", () => {
     expect(ownerText({ kind: "other", name: "  " })).toBe("meeting.action.owner.someone");
   });
 
-  // parity: P08-165
+  // parity: P08-165, P17-147
   it("says why it came back, the Host's own words only as a tooltip", () => {
     const reason = (text: string) => actionReason(action(1, { kind: "failed", reason: text }), place);
     expect(reason("Working folder does not exist: /Users/kim/x")).toEqual({ text: "meeting.action.reason.folderMissing", isWarning: true });
@@ -50,7 +50,7 @@ describe("an action", () => {
 });
 
 describe("handing off", () => {
-  // parity: P08-173, P08-170
+  // parity: P08-173, P08-170, P17-148
   it("starts with everything that can go except someone else's", () => {
     const rows = [action(1), action(2, { kind: "failed", reason: "x" }), action(3, { kind: "open" }, { kind: "other", name: "민지" }), action(4, { kind: "running" }), action(5, { kind: "pickleDeleted" }), action(6, { kind: "done" })];
     expect([...checkedAtFirst(rows)]).toEqual([1, 2, 5]);
@@ -110,12 +110,12 @@ describe("the card", () => {
     expect(newestLines([1, 2, 3, 4, 5, 6].map((id) => ({ id: String(id), text: "", isFinal: true }))).map((line) => line.id)).toEqual(["2", "3", "4", "5", "6"]);
   });
 
-  // parity: P08-137
+  // parity: P08-137, P17-138
   it("previews four lines of a briefing", () => {
     expect([briefingPreview("a\n\n b\n \nc\nd\ne"), briefingPreview(" \n"), briefingPreview(undefined)]).toEqual(["a\n b\nc\nd", undefined, undefined]);
   });
 
-  // parity: P08-146
+  // parity: P08-146, P17-142
   it("shows where the notes stand", () => {
     const states = (phase: Parameters<typeof meetingSteps>[0]) => meetingSteps(phase).map((step) => step.state);
     const summarizing = { kind: "summarizing" as const, savedMinutes: 42, transcriber: "groq" as const };
@@ -137,6 +137,14 @@ describe("the card", () => {
     expect([composerText(live()), composerText({ kind: "done", summary: "", actions: [] }), composerText({ kind: "detectedCall" })]).toEqual([
       { placeholder: "meeting.card.composer.memo", sent: "meeting.card.composer.memo.done" }, { placeholder: "meeting.card.composer.ask", sent: "meeting.card.composer.ask.done" }, undefined]);
     expect([composerText(talk("listening")), composerText(talk("preparing")), composerText(talk("pausedBySilence"))]).toEqual([{ placeholder: "meeting.virtual.composer" }, undefined, undefined]);
+  });
+
+  // parity: P08-154
+  it("of a conversation says whose turn it is and how to cut in", () => {
+    const says = (floor: Parameters<typeof conversationStatus>[0]["floor"], mode: "pushToTalk" | "handsFree" = "pushToTalk") => conversationStatus({ kind: "conversation", personaName: "P", mode, floor, lines: [], materialsReading: 0 }).text;
+    expect((["preparing", "listening", "thinking", "waitingForKey", "paused", "pausedBySilence"] as const).map((floor) => says(floor)))
+      .toEqual(["preparing", "listening", "thinking", "waitingForKey", "paused", "paused"].map((name) => `meeting.virtual.status.${name}`));
+    expect([says("speaking"), says("speaking", "handsFree")]).toEqual(["meeting.virtual.status.speaking.pushToTalk", "meeting.virtual.status.speaking.handsFree"]);
   });
 
   // parity: P08-155, P08-156

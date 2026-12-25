@@ -1,9 +1,8 @@
 /** Topics for what stands around the card: a turn with tool calls, a pull request, links, messages that wait, notices and a meeting. */
 import type { PickyArtifact, PickySessionMessage, PickyToolActivity } from "@src/protocol";
 import type { MeetingDetail, MeetingSettings, MeetingSummary } from "@src/domain/meeting";
-import type { GithubSession, GithubState, MeetingsState, SessionView, VaultState } from "../../../client-core/src/page/protocol";
+import type { GithubSession, GithubState, LiveMeeting, MeetingsState, SessionView, VaultState } from "../../../client-core/src/page/protocol";
 import type { Summary } from "../card/github/presentation";
-import type { MeetingLive } from "../hud/meeting-rules";
 
 const START = Date.parse("2026-12-20T02:00:00Z");
 export const minute = (at: number): string => new Date(START + at * 60_000).toISOString();
@@ -83,6 +82,6 @@ export const meetingDetail = (more: Partial<MeetingDetail> = {}): MeetingDetail 
   actions: [{ meetingId: "m", number: 1, title: "가격표 보내기", owner: "me", status: "open", updatedAt: minute(56) }, { meetingId: "m", number: 2, title: "계약서 보기", owner: "other", ownerName: "하르샤", status: "open", updatedAt: minute(56) }], ...more,
 });
 export const MEETING_SETTINGS: MeetingSettings = { transcriber: "apple", calendarSync: true, briefings: true, briefingAuto: false, briefingLeadMinutes: 10, briefingInstructions: "", detectCalls: true, liveCandidates: true };
-export const meetingsState = (...items: MeetingSummary[]): MeetingsState => ({ loaded: true, meetings: { items, more: 0, moreVersion: 0 }, settings: MEETING_SETTINGS, personas: [] });
+export const meetingsState = (...items: MeetingSummary[]): MeetingsState => ({ loaded: true, meetings: { items, more: 0, moreVersion: 0 }, unreadNotes: items.filter(({ notesUnread }) => notesUnread).length, settings: MEETING_SETTINGS, personas: [] });
 /** What a recorder on this PC would say. */
-export const LIVE: MeetingLive = { meetingId: "m", elapsed: 1_421, health: "listening", lines: [{ id: "1", speaker: "them", text: "가격표는 언제 받을 수 있을까요?", isFinal: true }, { id: "2", speaker: "me", text: "오늘 안에 보내 드릴게요", isFinal: false }] };
+export const LIVE: LiveMeeting = { meetingId: "m", elapsed: 1_421, health: "listening", lines: [{ id: "1", speaker: "them", text: "가격표는 언제 받을 수 있을까요?", isFinal: true }, { id: "2", speaker: "me", text: "오늘 안에 보내 드릴게요", isFinal: false }] };

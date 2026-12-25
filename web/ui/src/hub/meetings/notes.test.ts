@@ -125,7 +125,7 @@ describe("materials", () => {
 });
 
 describe("action items", () => {
-  // parity: P11-074
+  // parity: P11-074, P23-274
   it("show one thing at their end, by state", () => {
     const deleted = action(1, { reason: "The Pickle was deleted." });
     expect([action(1), action(1, { owner: "me" }), action(1, { owner: "other", ownerName: "Maya" }), action(1, { owner: "other" }), deleted].map((one) => trailingOf(one))).toEqual([undefined, { kind: "tag", text: "Me", isOwner: true }, { kind: "tag", text: "Maya", isOwner: true }, { kind: "tag", text: "Someone else", isOwner: true }, undefined]);

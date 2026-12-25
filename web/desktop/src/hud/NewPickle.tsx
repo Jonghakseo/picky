@@ -52,6 +52,8 @@ export interface NewPickleProps {
   /** Active Pickles in dock order, for a new group's members. */
   rows: DockRow[];
   groupColors: number[];
+  /** The recording that runs, by its clock, or a new one. */
+  meeting: { elapsed?: string; press: () => void };
   onStart: (cwd: string, more?: { newWorktree: true }) => void;
   /** Any other folder: the system's dialog. */
   onChooseFolder: () => void;
@@ -74,7 +76,7 @@ export function NewPicklePopover(props: NewPickleProps): JSX.Element {
   );
 }
 
-function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFolder, isCheckout, onPin, onForget, onReorder, onNewGroup }: NewPickleProps & { onNewGroup: () => void }): JSX.Element {
+function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFolder, isCheckout, onPin, onForget, onReorder, onNewGroup, meeting }: NewPickleProps & { onNewGroup: () => void }): JSX.Element {
   const [moving, setMoving] = useState<{ cwd: string; order: string[] } | undefined>(undefined);
   const sections = folderSections(moving ? { ...folders, pinned: moving.order } : folders);
   const titles = { pinned: "dock.recentFolders.pinned.title", frequent: "dock.recentFolders.frequent.title", recent: "dock.recentFolders.recent.title" } as const;
@@ -89,6 +91,12 @@ function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFol
   return (
     <>
       <h2>{t("dock.newMenu")}</h2>
+      {/* A meeting starts at a set time, so it comes first. */}
+      <button type="button" class={`hud-new-meeting${meeting.elapsed === undefined ? "" : " is-recording"}`} aria-description={t(meeting.elapsed === undefined ? "dock.newMenu.meeting.start.hint" : "dock.newMenu.meeting.open.hint")} onClick={meeting.press}>
+        <Icon name={meeting.elapsed === undefined ? "mic" : "mic.fill"} size={12} /><span>{t(meeting.elapsed === undefined ? "dock.newMenu.meeting.start" : "dock.newMenu.meeting.open")}</span>
+        {meeting.elapsed === undefined ? null : <span class="hud-new-meeting-clock">{meeting.elapsed}</span>}
+      </button>
+      <div class="hud-menu-separator" role="separator" />
       {shown.length === 0 ? <p>{t("dock.recentFolders.empty.newPickle")}</p> : null}
       {shown.map((section, index) => (
         <section key={section}>

@@ -84,6 +84,18 @@ export const checks: HubCheck[] = [
       [{ path: ["hudDockVisibilityByDisplayID", "browser"], value: false }], [{ path: ["appearance"], value: "light" }],
     ]);
   }],
+  // parity: P17-167
+  ["the sidebar counts the meetings with new notes", async (page, hub) => {
+    await hub.open();
+    await hub.set("connection", HOST);
+    await hub.settings();
+    const count = "document.querySelector('#hub-nav-meetings .hb-nav-count')?.textContent";
+    const meetings = (unreadNotes: number): Promise<void> => hub.set("meetings", { loaded: true, meetings: { items: [], more: 0, moreVersion: 0 }, unreadNotes, settings: null, personas: [] });
+    await meetings(2);
+    await page.until("two", `${count} === '2'`);
+    await meetings(0);
+    await page.until("none", `${count} === undefined`);
+  }],
   ["a refused change says why and leaves the control as the Host has it", async (page, hub) => {
     await hub.open();
     await hub.set("connection", HOST);

@@ -1,12 +1,15 @@
 #!/usr/bin/env tsx
 /** What stands around the card and the dock, in a real browser, on recorded states. `pnpm --dir web/desktop run check:panels [name part ...]`. */
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import type { CommandName } from "../../client-core/src/page/protocol";
 import type { Rect } from "../src/dock/layout";
-import { DETAIL, github, meeting, meetingDetail, meetingsState, minute, pullRequest } from "../src/testing/panels";
+import { DETAIL, github, LIVE, meeting, meetingDetail, meetingsState, minute, pullRequest } from "../src/testing/panels";
 import { serveRecordings } from "./browser.mjs";
 import { near, ok, runChecks, same, type Page } from "./checks";
 
 const site = await serveRecordings();
+const meetingDesk = (await build({ entryPoints: [fileURLToPath(new URL("meeting-desk-page.ts", import.meta.url))], bundle: true, write: false, format: "iife", platform: "browser" })).outputFiles[0]!.text;
 const AREA = { width: 1400, height: 860 };
 const CTRL = 2;
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -22,6 +25,7 @@ const DETAIL_PAGE = "({ toolCallId, part }) => ({ ok: true, value: { status: 're
 async function start(page: Page, recording: string, { area = AREA, lang = "en" } = {}): Promise<void> {
   await page.size(area.width, area.height);
   await page.open(`${site.origin}/?lang=${lang}&theme=light&recording=${recording}`);
+  await page.evaluate(meetingDesk);
   await page.move({ x: 5, y: 5 });
 }
 async function open(page: Page, table: Record<string, string> = {}, options: Parameters<typeof start>[2] = {}): Promise<void> {
@@ -605,9 +609,9 @@ try {
       same(await texts(page, ".pn-meeting-heading h2"), ["가격 협의"]);
     }],
     ["a meeting about to start asks in the dock, and its answers go to the Host", async (page) => {
-      // parity: P04-146, P04-150, P04-151, P04-157, P04-158, P04-160, P08-134, P08-136
+      // parity: P04-146, P04-150, P04-151, P04-157, P04-158, P04-160, P08-134, P08-136, P17-120
       await start(page, "meeting");
-      await answers(page, { "meeting.startRecording": "() => ({ ok: false, error: { code: 'meetingNoWorker', message: 'Nothing here records.', uncertain: false } })" });
+      await answers(page, { "meeting.startRecording": "() => ({ ok: false, error: { code: 'meetingNoWorker', message: 'Nothing here records.', uncertain: false } })", "meetingDesk.problem": NO_SHELL });
       const row = '[data-notice="meeting"]';
       near((await box(page, row)).height, 38, 0.5, "two lines where a Pickle has one");
       await page.move(await page.centre('[data-row="one"]'));
@@ -623,6 +627,7 @@ try {
       await page.evaluate("[...document.querySelectorAll('.is-meeting-buttons button')].at(-1).click()");
       await page.until("why nothing records", "document.querySelector('.hud-toast')?.innerText.includes('Nothing here records.')");
       same(await sent(page, "meeting.startRecording"), [{ meetingId: "m" }]);
+      same(await sent(page, "meetingDesk.problem"), [{ meetingId: "m", text: "Nothing here records." }]);
       await press(page, ".dock-meeting-open");
       await page.until("its card", has(".hud-meeting"));
       await page.evaluate(`__picky.source.set("meetings", ${JSON.stringify(meetingsState(meeting({ status: "planned", autoRecord: true, event: { ...meeting().event!, start: minute(66) } })))})`);
@@ -631,9 +636,10 @@ try {
       same(await sent(page, "meeting.setAutoRecord"), [{ meetingId: "m", on: false }]);
     }],
     ["a finished meeting comes to the dock, is read on its card, and hands its actions over from a sheet", async (page) => {
-      // parity: P08-150, P08-175
+      // parity: P08-150, P08-175, P17-128, P17-145, P17-148
       await start(page, "meeting");
-      await answers(page, { "shell.chooseFolder": "() => ({ ok: true, value: { path: '/Users/me/other' } })", "main.send": "() => ({ ok: true, value: { contextId: 'c' } })" });
+      await answers(page, { "shell.chooseFolder": "() => ({ ok: true, value: { path: '/Users/me/other' } })", "main.send": "() => ({ ok: true, value: { contextId: 'c' } })", "repository.query": "({ cwd }) => (cwd === '/gone' ? { ok: false, error: { code: 'folderMissing', message: 'gone', uncertain: false } } : { ok: true, value: { document: {} } })" });
+      await page.evaluate("(() => { let dock; __picky.source.subscribe('dock', (state) => { dock = state; })(); __picky.source.set('dock', { ...dock, folders: { pinned: ['/gone'], recent: ['/Users/me/there'], frequent: [] } }); })()");
       const show = (...items: Array<ReturnType<typeof meeting>>): Promise<void> => page.evaluate(`__picky.source.set("meetings", ${JSON.stringify(meetingsState(...items))})`);
       await show(meetingDetail());
       await page.until("notes that were there before stay away", "document.querySelector('[data-notice=meeting]') === null");
@@ -658,6 +664,7 @@ try {
       const [card, sheet] = [await box(page, ".hud-meeting"), await box(page, ".hud-handoff")];
       ok(sheet.x + sheet.width <= card.x, "toward the middle of the screen");
       same(await page.evaluate("[...document.querySelectorAll('.hud-handoff [role=checkbox]')].map((node) => node.getAttribute('aria-checked'))"), ["true", "false"]);
+      ok((await texts(page, ".pn-handoff-folder button"))[0]!.includes("there"), "the first folder that is still there");
       await page.click(".pn-handoff-folder button");
       await page.until("the folder", "document.querySelector('.pn-handoff-folder').innerText.includes('/Users/me/other')");
       await page.evaluate("[...document.querySelectorAll('.hud-handoff .pn-card-button')].at(-1).click()");
@@ -665,6 +672,97 @@ try {
       same(await sent(page, "meeting.handOff"), [{ meetingId: "m", numbers: [1], mode: "group", cwd: "/Users/me/other" }]);
       await page.evaluate("document.querySelector('.pn-meeting-close').click()");
       await page.until("read, it leaves the dock with its card", "document.querySelector('[data-notice=meeting]') === null");
+    }],
+    ["a call is asked about on the dock and on its card, and a no takes both away", async (page) => {
+      // parity: P08-139, P17-139
+      await start(page, "conversation");
+      await answers(page, { "meeting.startRecording": "() => ({ ok: true, value: { meeting: { meetingId: 'new' } } })" });
+      const call = (value: object | null): Promise<void> => page.evaluate(`__picky.source.set("meetingLive", ${JSON.stringify({ canRecord: true, live: null, groqFinishedMs: {}, call: value })})`);
+      await call({ id: "z1", appName: "Zoom" });
+      await page.until("the row", "document.querySelector('[data-notice=meeting]')?.title.includes('Zoom call')");
+      await press(page, ".dock-meeting-open");
+      await page.until("the card", "document.querySelector('.hud-meeting')?.innerText.includes('Record this call?')");
+      await call(null);
+      await page.until("the call ended", "document.querySelector('.hud-meeting') === null && document.querySelector('[data-notice=meeting]') === null");
+      await call({ id: "z2", appName: "Zoom" });
+      await page.until("another call", has("[data-notice=meeting]"));
+      await press(page, ".dock-meeting-open");
+      await page.until("its card", has(".hud-meeting"));
+      await page.evaluate("[...document.querySelectorAll('.hud-meeting .pn-card-button')].at(-1).click()");
+      await page.until("it records", "__picky.source.sent.some(({ name }) => name === 'meeting.startRecording')");
+      same(await sent(page, "meeting.startRecording"), [{ title: "Zoom call" }]);
+      await press(page, ".dock-meeting-open");
+      await page.until("the call's card again", "document.querySelector('.hud-meeting')?.innerText.includes('Record this call?')");
+      await page.evaluate("[...document.querySelectorAll('.hud-meeting .pn-card-button')].at(-2).click()");
+      await page.until("a no", "document.querySelector('.hud-meeting') === null && document.querySelector('[data-notice=meeting]') === null");
+    }],
+    ["the recording's card takes a memo at its clock, pauses and ends it; the New menu starts one or opens it", async (page) => {
+      // parity: P17-133, P17-134, P08-124, P08-126
+      await start(page, "conversation");
+      await answers(page, {});
+      const click = (selector: string, nth = 0): Promise<void> => page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].at(${nth}).click()`);
+      await click(".dock-utility.is-new");
+      await page.until("the menu", has(".hud-new-meeting"));
+      same(await texts(page, ".hud-new-meeting"), ["Record Meeting"]);
+      await click(".hud-new-meeting");
+      same(await sent(page, "meeting.startRecording"), [{}]);
+      await page.evaluate(`__picky.source.set("meetings", ${JSON.stringify(meetingsState(meeting()))})`);
+      await page.evaluate(`__picky.source.set("meetingLive", ${JSON.stringify({ canRecord: true, live: LIVE, groqFinishedMs: {}, call: null })})`);
+      await page.until("the row", has("[data-notice=meeting]"));
+      await click(".dock-utility.is-new");
+      await page.until("the menu again", has(".hud-new-meeting"));
+      same(await texts(page, ".hud-new-meeting"), ["Open Recording 23:41"]);
+      await click(".hud-new-meeting");
+      await page.until("its card", "document.querySelector('.hud-meeting')?.innerText.includes('오늘 안에 보내 드릴게요')");
+      // Only the card itself takes the mouse, not a margin around it, and it takes no keyboard: the user types in the call's app.
+      await page.until("its box was told to the shell", "(() => { const box = document.querySelector('.hud-meeting').getBoundingClientRect(); return __picky.shell.hitShapes.rects.some((rect) => ['x', 'y', 'width', 'height'].every((side) => Math.abs(rect[side] - box[side]) < 0.5)); })()");
+      same(await page.evaluate("document.querySelector('.hud-meeting').contains(document.activeElement)"), false);
+      await page.click(".hud-meeting input");
+      await page.type("VAT");
+      await page.key("Enter", { keyCode: 13, text: "\r" });
+      await page.until("the memo", "__picky.source.sent.some(({ name }) => name === 'meeting.addMemo')");
+      same(await sent(page, "meeting.addMemo"), [{ meetingId: "m", text: "VAT", atMs: 1_421_000 }]);
+      await click(".hud-meeting .pn-card-button", -2);
+      await click(".hud-meeting .pn-card-button", -1);
+      same([await sent(page, "meeting.pauseRecording"), await sent(page, "meeting.stopRecording")], [[{ meetingId: "m" }], [{ meetingId: "m" }]]);
+      // The card belongs to one display: from another it leaves this one, and this dock's row brings it back.
+      await page.evaluate("__picky.source.command('meetingDesk.openCard', { meetingId: 'm', display: 'elsewhere' })");
+      await page.until("it moved away", "document.querySelector('.hud-meeting') === null");
+      await press(page, ".dock-meeting-open");
+      await page.until("it is back", has(".hud-meeting"));
+      await press(page, ".dock-meeting-open");
+      await page.until("the same row closes it", "document.querySelector('.hud-meeting') === null");
+    }],
+    ["a failed meeting's row opens the Hub and is done with, and a later success still comes back", async (page) => {
+      // parity: P17-129
+      await start(page, "conversation");
+      await answers(page, {});
+      const show = (item: ReturnType<typeof meeting>): Promise<void> => page.evaluate(`__picky.source.set("meetings", ${JSON.stringify(meetingsState(item))})`);
+      await show(meeting());
+      await show(meeting({ status: "failed" }));
+      await page.until("the failure", "document.querySelector('[data-notice=meeting]')?.dataset.tone === 'warning'");
+      await press(page, ".dock-meeting-open");
+      await page.until("it is done with", "document.querySelector('[data-notice=meeting]') === null");
+      same(await sent(page, "shell.openWindow"), [{ window: { kind: "hub", page: "meetings", itemId: "m" } }]);
+      same(await page.evaluate("document.querySelector('.hud-meeting')"), null);
+      await show(meeting({ status: "summarizing" }));
+      await show(meetingDetail());
+      await page.until("its notes", "document.querySelector('[data-notice=meeting]')?.dataset.tone === 'success'");
+    }],
+    ["the dock is drawn again only when the meeting's row says something else", async (page) => {
+      // parity: P17-132
+      await start(page, "conversation");
+      const live = (more: object = {}): Promise<void> => page.evaluate(`__picky.source.set("meetingLive", ${JSON.stringify({ canRecord: true, live: { ...LIVE, ...more }, groqFinishedMs: {}, call: null })})`);
+      await page.evaluate(`__picky.source.set("meetings", ${JSON.stringify(meetingsState(meeting()))})`);
+      await live();
+      await page.until("the row", has("[data-notice=meeting]"));
+      await pause(400);
+      await page.evaluate("(() => { globalThis.__drawn = 0; new MutationObserver((list) => { __drawn += list.length; }).observe(document.querySelector('.dock'), { subtree: true, childList: true, characterData: true, attributes: true }); })()");
+      await live({ lines: [{ id: "0", text: "an older line", isFinal: true }, ...LIVE.lines] });
+      await pause(200);
+      same(await page.evaluate("__drawn"), 0);
+      await live({ elapsed: LIVE.elapsed + 1 });
+      await page.until("the clock moved", "__drawn > 0");
     }],
     ["archived Pickles come back, go for good with a second click, or all at once after a question", async (page) => {
       // parity: P03-193, P03-195, P03-196, P03-198, P05-120

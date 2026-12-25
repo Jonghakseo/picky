@@ -130,7 +130,7 @@ describe("the selected meeting", () => {
     expect((["transcribing", "summarizing", "waitingApp", "recording"] as MeetingStatus[]).map((status) => isWorking(meeting("a", { status })))).toEqual([true, true, false, false]);
   });
 
-  // parity: P11-070
+  // parity: P11-070, P17-159, P17-160
   it("explains a failure in plain words and runs the step that stopped", () => {
     const failed = (failure?: string, visibleRunId?: string): MeetingSummary => meeting("a", { status: "failed", ...(failure ? { failure } : {}), ...(visibleRunId ? { visibleRunId } : {}) });
     expect([retryStep(failed()), retryStep(failed(undefined, "r")), retryStep(meeting("a"))]).toEqual(["retranscribe", "summarize", undefined]);

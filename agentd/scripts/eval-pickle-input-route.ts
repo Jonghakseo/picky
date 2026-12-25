@@ -1,11 +1,12 @@
 /**
  * Asks a real model to decide the made-up messages below with auto delivery's own prompt, and prints what it got wrong. Run it
- * after changing the prompt or the model; it calls the provider, so no test suite runs it. Never add a real user's message.
+ * after changing the prompt or the model; it calls the provider, so no test suite runs it. A reply that fails or misses the
+ * app's time limit counts as wrong, even where a steer was expected: the app would have sent a steer without a decision. Never add a real user's message.
  *
  *   pnpm --dir agentd exec tsx scripts/eval-pickle-input-route.ts [provider/model] [repeats]
  */
 import { tmpdir } from "node:os";
-import { PICKLE_INPUT_ROUTE_MAX_TOKENS, type PickleInputRoute } from "../src/domain/pickle-input-route.js";
+import { PICKLE_INPUT_ROUTE_MAX_TOKENS, PICKLE_INPUT_ROUTE_TIMEOUT_MS, type PickleInputRoute } from "../src/domain/pickle-input-route.js";
 import { PickleInputRouteService } from "../src/features/pickle-input-routes/service.js";
 import { PiTextCompleter } from "../src/runtime/pi-text-completer.js";
 
@@ -51,8 +52,13 @@ let right = 0;
 let asked = 0;
 for (const [expected, message, work] of CASES) {
   const routes = await Promise.all(Array.from({ length: Number(repeats) }, async () => {
-    const suggestion = await service.suggest(message, work);
-    return "route" in suggestion ? suggestion.route : suggestion.skipped;
+    try {
+      const suggestion = await service.suggest(message, work, AbortSignal.timeout(PICKLE_INPUT_ROUTE_TIMEOUT_MS));
+      return "route" in suggestion ? suggestion.route : suggestion.skipped;
+    } catch (error) {
+      process.stdout.write(`failed: ${error instanceof Error ? error.message : String(error)}\n`);
+      return "failed";
+    }
   }));
   asked += routes.length;
   right += routes.filter((route) => route === expected).length;

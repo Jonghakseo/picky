@@ -43,7 +43,9 @@ describe("paths on Windows", () => {
     expect(displayPath("D:\\work\\app2\\a.ts", WINDOWS)).toBe("D:\\work\\app2\\a.ts");
   });
 
+  // parity: P23-179
   it("shorten the home folder in every notation", () => {
+    expect(homeRelative("C:\\Users\\kimberly\\a", WINDOWS)).toBe("C:\\Users\\kimberly\\a");
     expect(homeRelative("C:\\Users\\kim\\notes\\a.md", WINDOWS)).toBe("~\\notes\\a.md");
     expect(homeRelative("/c/Users/kim/notes", WINDOWS)).toBe("~/notes");
     expect(homeRelative("C:/Users/kim", WINDOWS)).toBe("~");

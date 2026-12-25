@@ -322,7 +322,7 @@ describe("a Pickle's own commands", () => {
     expect(await page.client.command("session.retry", { sessionId: "b", how: "resend" })).toMatchObject({ ok: false, error: { code: "notFound" } });
   });
 
-  // parity: P21-205, P22-230
+  // parity: P21-205, P22-230, P03-062
   it("continues in a terminal", async () => {
     const { page } = await desktop([{ id: "a", cwd: "/work", piSessionFilePath: "/s/a.jsonl" }, { id: "b" }]);
     expect((await run(page, "session.resumeCommand", { sessionId: "a" })).command).toContain("a.jsonl");

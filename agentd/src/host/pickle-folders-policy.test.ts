@@ -146,6 +146,7 @@ describe("folders on Windows", () => {
     expect(normalizePickleFolder("c:\\", WINDOWS_HOME, "win32")).toBe("C:\\");
   });
 
+  // parity: P22-034
   it("keeps a folder once in every list, however it is written", () => {
     expect(normalizeFolders(folders([spellings[0]!, spellings[1]!], spellings), WINDOWS_HOME, "win32")).toEqual(folders(["C:\\work\\picky"], []));
     const recent = spellings.reduce((current, cwd) => recordFolder(current, cwd, WINDOWS_HOME, "win32"), EMPTY_PICKLE_FOLDERS);

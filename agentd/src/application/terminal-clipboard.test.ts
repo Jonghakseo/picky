@@ -16,6 +16,7 @@ function setup() {
 }
 
 describe("a daemon's stdout with terminal sequences", () => {
+  // parity: P21-059
   it("copies an OSC 52 request, ended by BEL or ST, and leaves a note instead of the sequence", () => {
     const { copied, run } = setup();
 

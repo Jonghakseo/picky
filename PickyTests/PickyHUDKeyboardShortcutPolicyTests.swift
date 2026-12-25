@@ -101,6 +101,28 @@ struct PickyHUDKeyboardShortcutPolicyTests {
         #expect(PickyHUDKeyboardShortcutPolicy.isScreenContextTargetShortcut(keyCode: 0, charactersIgnoringModifiers: "K", modifiers: .command) == true)
     }
 
+    /// Where the layout types an ASCII letter, that letter decides; only a layout without one (Korean, Russian) goes by the key's place.
+    @Test func commandShortcutMatchersFollowTheLetterTheLayoutTypes() {
+        typealias Policy = PickyHUDKeyboardShortcutPolicy
+        let matchers: [(name: String, letter: String, place: UInt16, korean: String, russian: String, dvorak: String,
+                        matches: (UInt16, String) -> Bool)] = [
+            ("terminal w", "w", 13, "ㅈ", "ц", ",", { Policy.shouldInterceptWhileTerminalFocused(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
+            ("terminal e", "e", 14, "ㄷ", "у", ".", { Policy.shouldInterceptWhileTerminalFocused(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
+            ("report r", "r", 15, "ㄱ", "к", "p", { Policy.isLatestResponseReportShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
+            ("notify n", "n", 45, "ㅜ", "т", "b", { Policy.isNotifyOnCompletionShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
+            ("terminal panel e", "e", 14, "ㄷ", "у", ".", { Policy.isExtendedTerminalShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
+            ("screen context k", "k", 40, "ㅏ", "л", "t", { Policy.isScreenContextTargetShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
+        ]
+        for matcher in matchers {
+            #expect(matcher.matches(matcher.place, matcher.letter), "\(matcher.name): QWERTY")
+            #expect(matcher.matches(matcher.place, matcher.korean), "\(matcher.name): Korean")
+            #expect(matcher.matches(matcher.place, matcher.russian), "\(matcher.name): Russian")
+            #expect(!matcher.matches(matcher.place, matcher.dvorak), "\(matcher.name): Dvorak has another key there")
+            #expect(matcher.matches(99, matcher.letter), "\(matcher.name): the letter at another place")
+        }
+        #expect(!Policy.shouldInterceptWhileTerminalFocused(keyCode: 13, charactersIgnoringModifiers: "z", modifiers: .command), "AZERTY Cmd+Z")
+    }
+
     @Test func archiveSessionUsesCommandDeleteOnly() {
         #expect(PickyHUDKeyboardShortcutPolicy.isArchiveSessionShortcut(keyCode: 51, modifiers: .command) == true)
         #expect(PickyHUDKeyboardShortcutPolicy.isArchiveSessionShortcut(keyCode: 51, modifiers: []) == false)

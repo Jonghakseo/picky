@@ -960,6 +960,7 @@ struct PickyHUDView: View {
             }
             if !PickyHUDKeyboardShortcutPolicy.shouldInterceptWhileTerminalFocused(
                 keyCode: event.keyCode,
+                characters: event.characters,
                 charactersIgnoringModifiers: event.charactersIgnoringModifiers,
                 modifiers: flags
             ) {
@@ -982,7 +983,7 @@ struct PickyHUDView: View {
             return true
         }
 
-        if flags == .command, event.keyCode == Self.wKeyCode, heldSession != nil {
+        if PickyPanelKeyboardShortcut.isCloseWindowShortcut(event), heldSession != nil {
             closeHeldSession()
             return true
         }
@@ -1011,6 +1012,7 @@ struct PickyHUDView: View {
 
         if PickyHUDKeyboardShortcutPolicy.isLatestResponseReportShortcut(
             keyCode: event.keyCode,
+            characters: event.characters,
             charactersIgnoringModifiers: event.charactersIgnoringModifiers,
             modifiers: flags
         ), let activeCard,
@@ -1021,6 +1023,7 @@ struct PickyHUDView: View {
 
         if PickyHUDKeyboardShortcutPolicy.isNotifyOnCompletionShortcut(
             keyCode: event.keyCode,
+            characters: event.characters,
             charactersIgnoringModifiers: event.charactersIgnoringModifiers,
             modifiers: flags
         ), let activeCard {
@@ -1030,6 +1033,7 @@ struct PickyHUDView: View {
 
         if PickyHUDKeyboardShortcutPolicy.isExtendedTerminalShortcut(
             keyCode: event.keyCode,
+            characters: event.characters,
             charactersIgnoringModifiers: event.charactersIgnoringModifiers,
             modifiers: flags
         ), let activeCard {
@@ -1039,6 +1043,7 @@ struct PickyHUDView: View {
 
         if PickyHUDKeyboardShortcutPolicy.isScreenContextTargetShortcut(
             keyCode: event.keyCode,
+            characters: event.characters,
             charactersIgnoringModifiers: event.charactersIgnoringModifiers,
             modifiers: flags
         ), let activeCard,
@@ -1224,7 +1229,6 @@ struct PickyHUDView: View {
         )
     }
 
-    private static let wKeyCode: UInt16 = 13
     private static let escKeyCode: UInt16 = 53
 }
 

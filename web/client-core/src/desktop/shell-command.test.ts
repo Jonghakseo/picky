@@ -1,21 +1,16 @@
 /** The `picky` command on disk (`PickyTests/ShellCommandInstallerTests.swift`). The files are Windows', and this system's Node runs them too. */
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
-import { fakeHost, run, startCore } from "../testing/core-page";
+import { describe, expect, it } from "vitest";
+import { fakeHost, run, startCore, testFolder } from "../testing/core-page";
 import { until } from "../testing/fake-host";
 import { ShellCommand, type ShellCommandOptions } from "./shell-command";
 
-const cleanups: string[] = [];
-afterEach(async () => { for (const folder of cleanups.splice(0)) await rm(folder, { recursive: true, force: true }); });
-
 async function place() {
-  const root = await mkdtemp(join(tmpdir(), "picky it's-"));
-  cleanups.push(root);
+  const root = await testFolder("picky it's-");
   const onPath: Array<[string, boolean]> = [];
   const app = async (name: string, says = name): Promise<string> => {
     const agentdRoot = join(root, name, "resources", "runtime", "agentd");

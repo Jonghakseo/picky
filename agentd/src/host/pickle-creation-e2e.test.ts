@@ -11,8 +11,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { SessionStore } from "../session-store.js";
+import { homeVariables } from "../__tests__/test-home.js";
 import { SESSION_ALREADY_EXISTS_MESSAGE } from "./child-lifecycle.js";
-import { contextPacket, Peer, startRealHost, type RealHost } from "./__tests__/real-host.js";
+import { contextPacket, folderNobodyCanMake, Peer, startRealHost, type RealHost } from "./__tests__/real-host.js";
 
 let host: RealHost | undefined;
 afterEach(async () => {
@@ -83,7 +84,7 @@ describe("creating a Pickle through the Host", () => {
     const control = await host.open("/host");
     const client = await app(host);
 
-    const reply = await client.requestRaw({ type: "createEmptyPickleSession", sessionId: "session-broken", context: contextPacket("context-1", "/nonexistent/picky-e2e-folder") }, 120_000);
+    const reply = await client.requestRaw({ type: "createEmptyPickleSession", sessionId: "session-broken", context: contextPacket("context-1", await folderNobodyCanMake(host.supportDir)) }, 120_000);
 
     expect(reply).toMatchObject({ type: "error" });
     expect(await runningChildren(control)).toEqual([]);
@@ -286,7 +287,8 @@ describe("creating a Pickle through the primary, as the CLI and the Pi handoff e
     const control = await host.open("/host");
     const primary = await primaryConnection(host, control);
 
-    const reply = await primary.requestRaw({ type: "createPickleFromHandoff", title: "Broken", instructions: "go", cwd: "/nonexistent/picky-e2e-folder", context: contextPacket("context-broken", "/nonexistent/picky-e2e-folder") }, 120_000);
+    const folder = await folderNobodyCanMake(host.supportDir);
+    const reply = await primary.requestRaw({ type: "createPickleFromHandoff", title: "Broken", instructions: "go", cwd: folder, context: contextPacket("context-broken", folder) }, 120_000);
 
     expect(reply).toMatchObject({ type: "error" });
     expect(await runningChildren(control)).toEqual([]);
@@ -345,7 +347,7 @@ describe("`picky pickle-create --worktree`", () => {
       execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
       host = await startRealHost();
 
-      const result = await startPickyCli(host, ["pickle-create", "Login fix", "--instructions", "fix it", "--no-context", "--worktree", repo, "--branch", "fix/login", "--json"], { HOME: home });
+      const result = await startPickyCli(host, ["pickle-create", "Login fix", "--instructions", "fix it", "--no-context", "--worktree", repo, "--branch", "fix/login", "--json"], homeVariables(home));
 
       const worktreePath = join(home, ".worktrees", "product", "login");
       expect(result.code).toBe(0);

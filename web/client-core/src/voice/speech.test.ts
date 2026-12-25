@@ -526,6 +526,15 @@ describe("Edge", () => {
     for (const primaryHttpUrl of ["http://example.com:1", "ftp://127.0.0.1", "nothing"]) expect(() => edgeEndpoint({ ...primary, primaryHttpUrl })).toThrow();
   });
 
+  it("reads the primary's address and token from the connection file, and says so when there is none", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "picky-edge-"));
+    await expect(readEdgeEndpoint(folder)).rejects.toThrow("unavailable");
+    await writeFile(connectionInfoPath(folder), JSON.stringify({ url: "ws://127.0.0.1:1", token: "t", primaryHttpUrl: "http://127.0.0.1:50123" }), { mode: 0o600 });
+    expect(await readEdgeEndpoint(folder)).toEqual({ base: new URL("http://127.0.0.1:50123"), token: "t" });
+    await rm(folder, { recursive: true });
+  });
+
+  // Windows keeps the file private by its folder's access list (`platform/private-directory.ts`).
   it.skipIf(process.platform === "win32")("does not use a connection file that others can read", async () => {
     const folder = await mkdtemp(join(tmpdir(), "picky-edge-"));
     const text = JSON.stringify({ url: "ws://127.0.0.1:1", token: "t" });

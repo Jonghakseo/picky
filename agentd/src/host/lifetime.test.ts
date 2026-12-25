@@ -1,12 +1,14 @@
 import { EventEmitter } from "node:events";
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import { expectPrivateToUser } from "../__tests__/private-path.js";
 import { ControlledProcesses, controlDirPrefix, hang, windowsSeams } from "../platform/__tests__/controlled-process.js";
 import { readControlKey, readOrCreateControlKey } from "../platform/control-key.js";
+import { shutFile } from "../platform/__tests__/shut-file.js";
 import { newControlId, openProcessControl } from "../platform/process-control.js";
 import { acquireHostLock, acquireHostLockExclusively, describeHostHolder, findHostHolder, probePort, formatHostAlreadyRunningLine, parseHostAlreadyRunningLine, hostControlPath, hostPidPath, hostTokenPath, isHostOfFolder, takeHostLock, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
 
@@ -85,30 +87,31 @@ describe("one Host per support folder on Windows", () => {
     }
   });
 
-  // A file without read permission stands in for one another program keeps shut; Windows has no such mode.
-  it.skipIf(process.platform === "win32")("does not take over a file it cannot read, which may be a running Host's", async () => {
+  it("does not take over a file it cannot read, which may be a running Host's", async () => {
     const dir = supportDir();
     mkdirSync(join(dir, "Host"), { recursive: true });
     writeFileSync(hostPidPath(dir), "100\n");
-    chmodSync(hostPidPath(dir), 0o000);
-    await expect(acquireHostLockExclusively(dir, 200, effects([100], [100]))).rejects.toMatchObject({ code: "EACCES" });
-    chmodSync(hostPidPath(dir), 0o600);
+    const shut = await shutFile(hostPidPath(dir));
+    await expect(acquireHostLockExclusively(dir, 200, effects([100], [100]))).rejects.toMatchObject({ code: shut.code });
+    await shut.reopen();
     expect(readFileSync(hostPidPath(dir), "utf8").trim()).toBe("100");
 
-    chmodSync(hostPidPath(dir), 0o000);
-    setTimeout(() => chmodSync(hostPidPath(dir), 0o600), 300);
+    const again = await shutFile(hostPidPath(dir));
+    const reopened = delay(300).then(again.reopen);
     expect(await acquireHostLockExclusively(dir, 200, effects([100], [100]))).toEqual({ acquired: false, holderPid: 100 });
-  });
+    await reopened;
+  }, 60_000);
 
-  it.skipIf(process.platform === "win32")("writes how it can be asked as soon as an earlier Host's record is no longer held open", async () => {
+  it("writes how it can be asked as soon as an earlier Host's record is no longer held open", async () => {
     const dir = supportDir();
     mkdirSync(join(dir, "Host"), { recursive: true });
     writeFileSync(hostControlPath(dir), "{}");
-    chmodSync(hostControlPath(dir), 0o000);
-    setTimeout(() => chmodSync(hostControlPath(dir), 0o600), 200);
+    const shut = await shutFile(hostControlPath(dir));
+    const reopened = delay(200).then(shut.reopen);
     expect((await acquireHostLockExclusively(dir, 200, effects([], []), "name")).acquired).toBe(true);
     expect(JSON.parse(readFileSync(hostControlPath(dir), "utf8"))).toEqual({ pid: 200, controlId: "name" });
-  });
+    await reopened;
+  }, 60_000);
 
   it("waits for the pid of a Host that is just writing the file", async () => {
     const dir = supportDir();

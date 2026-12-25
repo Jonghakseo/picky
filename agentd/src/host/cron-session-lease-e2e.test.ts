@@ -11,11 +11,12 @@
  *
  * Everything is throwaway: free ports, a temporary support directory and socket, `PICKY_AGENTD_PARENT_PID` set to this test process.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { hostRunsScheduledJobs } from "../platform/job-scheduler.js";
 import { contextPacket, startRealHost, type Peer, type RealHost } from "./__tests__/real-host.js";
 
 const SESSION_ID = "pickle-cron";
@@ -94,7 +95,8 @@ function deliver(endpoint: string): Promise<Record<string, unknown>> {
   });
 }
 
-describe("a sleeping Pickle's cron session lease", () => {
+// The package's daemon does not run on Windows, so there is no lease to hold there: the test below is its counterpart.
+describe.skipIf(hostRunsScheduledJobs())("a sleeping Pickle's cron session lease", () => {
   it("is held by the Host while the Pickle sleeps, wakes it for a delivery, goes to the next child, and comes back when it sleeps again", async () => {
     scratch = mkdtempSync(join(tmpdir(), "pcl-"));
     const modulePath = join(scratch, "session-delegate.mjs");
@@ -165,5 +167,34 @@ describe("a sleeping Pickle's cron session lease", () => {
     await host.terminate();
     expect(lease(host)).toBeUndefined();
     expect(existsSync(again.endpoint)).toBe(false);
+  }, 300_000);
+});
+
+describe.runIf(hostRunsScheduledJobs())("a sleeping Pickle's scheduled job where the Host is the scheduler", () => {
+  it("wakes the Pickle and says its prompt there", async () => {
+    const host = await startRealHost({ env: { PICKY_AGENTD_MOCK_ASYNC_TRACKING: "1", PICKY_AGENTD_MOCK_PI_SESSION_FILES: "1", PICKY_AGENTD_MOCK_RESUME: "1", PICKY_CHILD_IDLE_RELEASE_MS: "700", PICKY_CHILD_VIEW_IDLE_RELEASE_MS: "500" } });
+    real = host;
+    const control = await host.open("/host");
+    const client = await host.open();
+    await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
+    await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: contextPacket("context-1", host.supportDir) }, 120_000);
+    await exited(control, 1);
+    expect(await children(control)).toEqual([]);
+
+    // What the `cron` tool stores for a job of this conversation, due now.
+    const { piSessionFilePath: sessionFile } = JSON.parse(readFileSync(join(host.supportDir, "sessions", SESSION_ID, `${SESSION_ID}.json`), "utf8")) as { piSessionFilePath: string };
+    // The mock runtime's session file is empty; Pi starts one with the session's id.
+    writeFileSync(sessionFile, `${JSON.stringify({ type: "session", id: "pi-session-1" })}\n`);
+    const cronDir = join(host.supportDir, "pi-agent", "cron");
+    mkdirSync(cronDir, { recursive: true });
+    const promptFile = join(cronDir, "check.md");
+    writeFileSync(promptFile, "check the PR group\n");
+    const job = { id: "check", name: "Check", enabled: true, kind: "cron", schedule: "0 9 1 1 *", nextRunAt: "2026-01-01T00:00:00.000Z", promptFile, cwd: host.supportDir, scope: "session", sessionId: "pi-session-1", sessionFile };
+    writeFileSync(join(cronDir, "jobs.json"), JSON.stringify({ version: 2, jobs: [job], history: [] }));
+
+    const said = async () => JSON.stringify((await client.request({ type: "getPickle", sessionId: SESSION_ID, messages: 20 })).session).includes("check the PR group");
+    await expect.poll(said, { timeout: 120_000, interval: 500 }).toBe(true);
+    const generations = [...(await children(control)).map((child) => child.generation), ...control.frames.filter((frame) => frame.type === "pickleDaemonExited").map((frame) => frame.generation)];
+    expect(Math.max(...generations as number[])).toBeGreaterThanOrEqual(2);
   }, 300_000);
 });

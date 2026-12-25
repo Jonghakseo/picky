@@ -29,6 +29,9 @@ const children = async (control: Peer) => (await control.request({ type: "listPi
 const archived = (reply: Record<string, unknown>) => (reply.session as { archived?: boolean }).archived;
 const storedSession = (real: RealHost, id: string) => JSON.parse(readFileSync(`${real.supportDir}/sessions/${id}/${id}.json`, "utf8")) as { title: string; archived?: boolean };
 
+/** The child may leave its emptied folder behind; the primary removes it when the session comes back to it, just after the child has exited. */
+const expectNoSessionHome = (real: RealHost, id: string) => expect.poll(() => existsSync(`${real.supportDir}/sessions/${id}`), { timeout: 30_000 }).toBe(false);
+
 describe("archive and restore from the CLI", () => {
   // parity: P21-175
   it("archives a tracked Pickle only once the continue-or-stop choice is made, and prints the owner's refusals as the app did", async () => {
@@ -105,7 +108,7 @@ describe("delete from the CLI", () => {
     while (Date.now() < deadline && ((await children(control)).length > 0 || isPidAlive(childPid))) await new Promise((done) => setTimeout(done, 100));
     expect(await children(control)).toEqual([]);
     expect(isPidAlive(childPid)).toBe(false);
-    expect(existsSync(`${host!.supportDir}/sessions/s1`)).toBe(false);
+    await expectNoSessionHome(host!, "s1");
     expect(((await cli.request({ type: "listPickles" })).sessions as unknown[])).toEqual([]);
   }, 300_000);
 
@@ -160,7 +163,7 @@ describe("delete from the CLI", () => {
     while (Date.now() < deadline && isPidAlive(childPid)) await new Promise((done) => setTimeout(done, 100));
     expect(isPidAlive(childPid)).toBe(false);
     expect(await children(control)).toEqual([]);
-    expect(existsSync(`${host!.supportDir}/sessions/s1`)).toBe(false);
+    await expectNoSessionHome(host!, "s1");
   }, 300_000);
 });
 

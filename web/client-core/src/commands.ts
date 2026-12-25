@@ -29,6 +29,7 @@ import { MAIN_AGENT_ROWS } from "./commands/main-agent";
 import { MEMORY_ROWS } from "./commands/memory";
 import { PLUGIN_ROWS } from "./commands/plugins";
 import { REMOTE_ROWS } from "./commands/remote";
+import { LINK_ICON_ROWS } from "./commands/link-icon";
 import { repositoryRows } from "./commands/repository";
 import { SHELL_COMMAND_ROWS } from "./commands/shell-command";
 import { STATISTICS_ROWS } from "./commands/statistics";
@@ -133,6 +134,7 @@ const ROWS: Rows<CommandName> = {
   ...MEETING_SIDE_ROWS,
   ...ACCOUNT_ROWS,
   ...SHELL_COMMAND_ROWS,
+  ...LINK_ICON_ROWS,
   "session.send": {
     args: OnSession.extend({
       kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional(), reviewComments: z.number().int().min(1).max(10_000).optional(),

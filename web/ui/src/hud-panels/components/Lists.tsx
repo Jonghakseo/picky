@@ -3,7 +3,7 @@
  * Picky/HUD/Artifacts/) and the archived Pickles (PickyHUDArchivedSessionsListView.swift), with the questions archiving asks.
  */
 import type { PickyArtifact } from "@src/protocol";
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../icon/Icon";
 import { Mark, type MarkName } from "../../icon/Mark";
@@ -29,20 +29,22 @@ export interface ArtifactListProps {
   place: PathPlace;
   /** Whether a file is still there; the page looks before it shows the list. */
   exists(path: string): boolean;
+  /** The icon of a site without a logo here, in place of the link symbol; it shows the symbol itself until there is one. */
+  siteIcon?: (url: string, size: number) => ComponentChildren;
   actions: Pick<PanelActions, "copyText" | "openUrl" | "revealFile">;
 }
 
-export function ArtifactList({ kind, artifacts, place, exists, actions }: ArtifactListProps): JSX.Element {
+export function ArtifactList({ kind, artifacts, place, exists, siteIcon, actions }: ArtifactListProps): JSX.Element {
   const shown = kind === "files" ? fileArtifacts(artifacts) : artifacts.filter((artifact) => artifact.kind !== "file");
   return (
     <section class="pn pn-tray" style={panelStyle} aria-label={kind === "files" ? t("hud.artifacts.accessibilityLabel") : t("hud.artifactTray.title")}>
       <h2>{t("hud.artifactTray.title")}</h2>
-      {shown.length === 0 ? <p class="pn-tray-empty">{t("hud.artifacts.empty")}</p> : <ul class="pn-tray-list">{shown.map((artifact) => <ArtifactRow key={artifact.id} artifact={artifact} place={place} exists={exists} actions={actions} />)}</ul>}
+      {shown.length === 0 ? <p class="pn-tray-empty">{t("hud.artifacts.empty")}</p> : <ul class="pn-tray-list">{shown.map((artifact) => <ArtifactRow key={artifact.id} artifact={artifact} place={place} exists={exists} {...(siteIcon ? { siteIcon } : {})} actions={actions} />)}</ul>}
     </section>
   );
 }
 
-function ArtifactRow({ artifact, place, exists, actions }: Omit<ArtifactListProps, "kind" | "artifacts"> & { artifact: PickyArtifact }): JSX.Element {
+function ArtifactRow({ artifact, place, exists, siteIcon, actions }: Omit<ArtifactListProps, "kind" | "artifacts"> & { artifact: PickyArtifact }): JSX.Element {
   const [isCopied, copy] = useCopy(actions.copyText);
   const badge = linkBadgeKind(artifact);
   const file = artifact.url ? undefined : fileRow(artifact, place, exists);
@@ -55,7 +57,7 @@ function ArtifactRow({ artifact, place, exists, actions }: Omit<ArtifactListProp
   return (
     <li class="pn-artifact" data-state={state}>
       <button type="button" class="pn-artifact-open" disabled={state !== "available"} title={artifact.url ? t("hud.artifactTray.openURL") : state === "missing" ? t("hud.artifactTray.missing") : t("hud.artifactTray.revealPath")} onClick={open}>
-        <span class="pn-artifact-icon">{badge === null || badge === "generic" ? <Icon name={badge === "generic" ? "link" : artifact.path === undefined ? "doc.text" : "doc"} size={15} /> : <Mark name={LOGOS[badge]} size={15} />}</span>
+        <span class="pn-artifact-icon">{badge === "generic" && siteIcon && artifact.url ? siteIcon(artifact.url, 15) : badge === null || badge === "generic" ? <Icon name={badge === "generic" ? "link" : artifact.path === undefined ? "doc.text" : "doc"} size={15} /> : <Mark name={LOGOS[badge]} size={15} />}</span>
         <span class="pn-artifact-text">
           <span class="pn-artifact-title"><MiddleText text={artifactTitle(artifact)} />{reference === undefined || artifactTitle(artifact).includes(reference) ? null : <span class="pn-artifact-reference">{reference}</span>}</span>
           {artifact.url ? <span class="pn-artifact-where">{subtitle}</span> : <MiddleText class="pn-artifact-where" text={subtitle} />}

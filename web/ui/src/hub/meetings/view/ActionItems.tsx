@@ -56,10 +56,10 @@ function Row({ action }: { action: MeetingAction }): JSX.Element {
 }
 
 export function ActionItems({ actions }: { actions: readonly MeetingAction[] }): JSX.Element {
-  const { handOff } = useSelected();
+  const { handOff, isHandOffOpening } = useSelected();
   return (
     <section class="hm-actions">
-      <header><Label text={t("hub.meetings.actions.title", actions.length)} />{actions.some(canHandOff) && <HubButton title={t("hub.meetings.actions.handOff")} icon="arrow.turn.up.right" onPress={() => handOff()} />}</header>
+      <header><Label text={t("hub.meetings.actions.title", actions.length)} />{actions.some(canHandOff) && <HubButton title={t("hub.meetings.actions.handOff")} icon="arrow.turn.up.right" isBusy={isHandOffOpening} onPress={() => handOff()} />}</header>
       <ul class="hm-panel">{actions.map((action) => <Row key={action.number} action={action} />)}</ul>
     </section>
   );

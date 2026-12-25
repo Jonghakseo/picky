@@ -22,7 +22,8 @@ const INSTRUCTIONS_LIMIT = 2_000;
 
 export function transcriberName(transcriber: string): string {
   switch (transcriber) {
-    case "apple": return "Apple";
+    // The recognizer of this computer: the Mac calls it by Apple's name, Windows by the PC.
+    case "apple": return t("hub.meetings.transcriber.apple");
     case "file": return t("hub.meetings.transcriber.file");
     case "virtual": return t("hub.meetings.virtual.transcriber");
     case "groq:whisper-large-v3-turbo": return t("hub.meetings.transcriber.groqFast");

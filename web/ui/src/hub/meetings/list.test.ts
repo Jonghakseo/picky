@@ -1,6 +1,8 @@
 /** The list and what a meeting says of itself (`PickyMeetingHubPresentationTests`). */
 import { beforeAll, describe, expect, it } from "vitest";
-import { setLocale, t } from "../../i18n";
+import windowsStrings from "../../../i18n/windows/strings.json";
+import { overrideStrings, setLocale, t } from "../../i18n";
+import { transcriberName } from "../settings/model/meetings";
 import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
 import { attendeeNames, banner, canEditEvent, canSummarizeAgain, canTranscribeAgain, eventStartToOffer, hasAudio, headerMeta, isWorking, memoTime, recordControl, retranscriber, retryStep, showsSpeakerCount, speakerCountFollowUp, speakerCountQuestion } from "./model/detail";
 import { errorMessage } from "./model/failure";
@@ -142,6 +144,19 @@ describe("the selected meeting", () => {
     expect(banner(failed("The primary is not reachable"), NOW)).toBe("Couldn't finish transcribing.");
     expect(banner(failed("The primary is not reachable", "r"), NOW)).toBe("Couldn't finish the notes.");
     expect(banner(failed("No Groq API key is saved. Add one in Picky's settings, or transcribe with Apple instead."), NOW)).toBe(t("hub.meetings.failure.groqKey"));
+  });
+
+  // The user decided it (2026-12): each system has its own name for the recognizer of the computer, and the Host's id stays.
+  it("calls the recognizer of the computer Apple on the Mac and by the PC on Windows, in both languages", () => {
+    const names = () => (["en", "ko"] as const).map((locale) => { setLocale(locale); return [transcriberName("apple"), t("hub.meetings.import.sheet.transcriber.apple")]; });
+    try {
+      expect(names()).toEqual([["Apple", "On this Mac"], ["Apple", "\uc774 Mac \uc548\uc5d0\uc11c \ubc1b\uc544\uc368\uc694"]]);
+      overrideStrings(windowsStrings);
+      expect(names()).toEqual([["This PC", "On-device"], ["\uc774 PC", "\uae30\uae30 \uc548\uc5d0\uc11c \ubc1b\uc544\uc368\uc694"]]);
+    } finally {
+      (globalThis as any).__STRINGS__ = hubStrings();
+      setLocale("en");
+    }
   });
 
   // parity: P11-009

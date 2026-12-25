@@ -2,11 +2,10 @@
  * How every window of Picky is made. Its page is Picky's own and still gets no more than its bridge: no Node, a sandbox, a world apart
  * from the preload script, no way to another address and no request to anything but client-core.
  */
-import { BrowserWindow, ipcMain, session, shell, type BrowserWindowConstructorOptions, type IpcMainEvent, type WebContents } from "electron";
+import { BrowserWindow, session, shell, type BrowserWindowConstructorOptions, type IpcMainEvent, type WebContents } from "electron";
 import { isExternalUrl } from "./links";
 import type { Log } from "./log";
-import { READ_STORAGE, VALID, type FromPage, type ToPage } from "./preload/channels";
-import type { StateFile } from "./state-file";
+import type { ToPage } from "./preload/channels";
 
 export interface PageAddress {
   /** `http://127.0.0.1:<port>`, of the client-core that runs now. */
@@ -113,33 +112,4 @@ export function refusePermissionsOf(window: PageWindow): void {
   const target = window.contents.session;
   target.setPermissionRequestHandler((_contents, permission, answer) => answer(permission === "clipboard-sanitized-write"));
   target.setPermissionCheckHandler((_contents, permission) => permission === "clipboard-sanitized-write");
-}
-
-/** Messages of all windows, each to the one it came from. What is not valid, or not from a page of ours, is dropped. */
-export class PageMessages {
-  private readonly windows = new Map<PageWindow, { name: string; listener(channel: keyof FromPage, value: unknown): void }>();
-
-  constructor(private readonly state: StateFile, private readonly log: Log) {
-    ipcMain.on(READ_STORAGE, (event) => { event.returnValue = this.from(event) ? this.state.storage(this.from(event)!.entry.name) : {}; });
-    for (const channel of Object.keys(VALID) as Array<keyof FromPage>) ipcMain.on(channel, (event, value: unknown) => this.receive(event, channel, value));
-  }
-
-  add(window: PageWindow, name: string, listener: { [Channel in keyof FromPage]?: (value: FromPage[Channel]) => void }): void {
-    this.windows.set(window, { name, listener: (channel, value) => (listener[channel] as ((value: unknown) => void) | undefined)?.(value) });
-    window.window.once("closed", () => this.windows.delete(window));
-  }
-
-  private from(event: IpcMainEvent) {
-    for (const [window, entry] of this.windows) if (window.isFrom(event)) return { window, entry };
-    return undefined;
-  }
-
-  private receive(event: IpcMainEvent, channel: keyof FromPage, value: unknown): void {
-    const sender = this.from(event);
-    if (!sender || !VALID[channel](value)) return this.log("a page's message was dropped", { channel, isKnown: sender !== undefined });
-    if (channel === "page:storage") this.state.setStorage(sender.entry.name, value as Record<string, string>);
-    else if (channel === "page:external") {
-      if (isExternalUrl(value)) void shell.openExternal(value);
-    } else sender.entry.listener(channel, value);
-  }
 }

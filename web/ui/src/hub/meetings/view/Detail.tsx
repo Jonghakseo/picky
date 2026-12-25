@@ -1,6 +1,6 @@
 /** The right side: the title, which is renamed in place, the facts under it, the tabs and the menu (`PickyHubMeetingDetailView`). */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../../icon/Icon";
 import { t } from "../../../i18n";
 import { HubButton } from "../../components/buttons";
@@ -19,7 +19,10 @@ import { TranscriptTab } from "./TranscriptTab";
 const TAB_KEY: Record<DetailTab, string> = { notes: "hub.meetings.tab.notes", transcript: "hub.meetings.tab.transcript", info: "hub.meetings.tab.info" };
 const TABS = ["notes", "transcript", "info"] as const;
 
-/** Return or leaving the field saves, Esc does not; an empty title goes back to the old one. */
+/**
+ * Return or leaving the field saves, Esc does not; an empty title goes back to the old one. Another meeting takes the field away with
+ * what was typed: `commitTitle` in Swift returns once the renaming is over, and a press in the list does not take the field's focus.
+ */
 function TitleField({ title, onDone }: { title: string; onDone: (title: string | undefined) => void }): JSX.Element {
   const [text, setText] = useState(title);
   const isDone = useRef(false);
@@ -28,8 +31,14 @@ function TitleField({ title, onDone }: { title: string; onDone: (title: string |
     isDone.current = true;
     onDone(next);
   };
+  // Taken off the page it loses the focus too, which is no leaving.
+  useLayoutEffect(() => () => { isDone.current = true; }, []);
+  const onFocusOut = ({ relatedTarget }: FocusEvent): void => {
+    // The menu of a row gives the focus back, or ends the renaming.
+    if (!(relatedTarget instanceof Element && relatedTarget.closest(".hm-list .hb-menu"))) finish(text);
+  };
   const label = t("hub.meetings.event.editor.title.placeholder");
-  return <div class="hm-title-field"><HubTextArea focusKey={0} selectsAll label={label} placeholder={label} lines={[1, 5]} insets={4} value={text} onInput={setText} onSubmit={() => finish(text)} onCancel={() => finish(undefined)} onFocusChange={(isFocused) => { if (!isFocused) finish(text); }} /></div>;
+  return <div class="hm-title-field" onFocusOut={onFocusOut}><HubTextArea focusKey={0} selectsAll label={label} placeholder={label} lines={[1, 5]} insets={4} value={text} onInput={setText} onSubmit={() => finish(text)} onCancel={() => finish(undefined)} /></div>;
 }
 
 function Title(): JSX.Element {

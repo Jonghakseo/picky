@@ -11,7 +11,8 @@ import { colorRef } from "../../../web/desktop/src/page/window-colors";
 import { centered, restoredFrame, type Size } from "./geometry";
 import { displaysOf } from "./hud-windows";
 import type { Log } from "./log";
-import { PageWindow, refusePermissionsOf, type PageAddress, type PageMessages } from "./page-windows";
+import type { PageMessages } from "./page-messages";
+import { PageWindow, refusePermissionsOf, type PageAddress } from "./page-windows";
 import { asArgument } from "./preload/channels";
 import type { StateFile } from "./state-file";
 

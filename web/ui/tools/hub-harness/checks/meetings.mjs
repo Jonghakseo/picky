@@ -172,9 +172,25 @@ export default (check) => {
     await page.type("Half a name");
     await open(page, "Kick-off");
     assert.equal(await page.evaluate("$('.hm-title-field')"), null);
-    // The words typed so far were saved as the field was left.
-    await open(page, "Half a name");
-    assert.deepEqual(await page.evaluate(`[$('.hm-title-field'), ${TITLE}]`), [null, "Half a name"]);
+    await open(page);
+    assert.deepEqual([await page.evaluate(`[$('.hm-title-field'), ${TITLE}]`), await asked(page, "edit")], [[null, PRICE_TITLE], []]);
+    // The same by a row's menu, which renames the other one, and by a link.
+    await page.press("$('.hm-title button')");
+    await page.type("Half a name");
+    const right = await page.evaluate(`(() => { const { x, y } = ${listed("Kick-off")}.getBoundingClientRect(); return { x: x + 40, y: y + 10 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, ...right, button: "right", clickCount: 1 });
+    await page.until("the menu is open", "document.querySelector('.hb-menu')");
+    await page.press(find(".hb-menu-row", "Rename"));
+    await page.until("the other title is a field", "document.activeElement.value === 'Kick-off'");
+    await page.type("Another half");
+    await page.evaluate("harness.open('picky://meeting/price')");
+    await page.until("the link's meeting is open", `${TITLE} === ${JSON.stringify(PRICE_TITLE)}`);
+    assert.deepEqual([await asked(page, "edit"), await page.evaluate("[...document.querySelectorAll('.hm-row-title')].some((node) => node.textContent.includes('alf'))")], [[], false]);
+    // A press beside the list leaves the field, which saves.
+    await page.press("$('.hm-title button')");
+    await page.type("Whole name");
+    await page.press("$('.hm-meta')");
+    assert.deepEqual(await asked(page, "edit"), [["price", { title: "Whole name" }]]);
   });
 
   // parity: P11-013, P11-014
@@ -364,6 +380,17 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[$('.hm-list input').value, Boolean($('.hm-row'))]"), ["", true]);
   });
 
+  // parity: P11-042
+  check("meetings: a search result brings its line to the middle", MEETINGS, async (page) => {
+    await page.press("$('.hm-list input')");
+    await page.type("plan B");
+    await page.until("the hit is there", "document.querySelector('.hm-hit')");
+    await page.press("$('.hm-hit')");
+    await page.until("the line is there", "document.querySelector('.hm-line[data-target]')");
+    await page.until("it stands in the middle", "(() => { const [lines, line] = [box('.hm-lines'), box('.hm-line[data-target]')]; return Math.abs(line.y + line.height / 2 - lines.y - lines.height / 2) < 3; })()");
+    assert.ok(await page.evaluate("$('.hm-lines').scrollTop > 0 && $('.hm-line[data-target] .hm-line-text').textContent.includes('plan B')"));
+  }, { size: [1020, 560] });
+
   // parity: P11-046, P11-047, P11-050
   check("meetings: dropped files are asked about one after another", ON_WINDOWS, async (page) => {
     await drop(page, "notes.pdf");
@@ -382,9 +409,9 @@ export default (check) => {
     assert.equal(await page.evaluate("$('.hm-transcriber').textContent"), "TranscriptionGroq \u00b7 FastChange");
     await page.press(inDialog("Change"));
     assert.deepEqual(await page.evaluate("[$('.hm-transcriber'), ...[...document.querySelectorAll('.hb-dialog [aria-label=Transcription] [role=radio]')].map((node) => [node.querySelector('.hb-radio-title').textContent, node.querySelector('.hb-radio-detail').textContent, node.ariaChecked])]"), [
-      null, ["Apple", "On this PC", "false"], ["Groq \u00b7 Fast", "Faster, a little less accurate", "true"], ["Groq \u00b7 Accurate", "Most accurate, takes longer", "false"],
+      null, ["This PC", "On-device", "false"], ["Groq \u00b7 Fast", "Faster, a little less accurate", "true"], ["Groq \u00b7 Accurate", "Most accurate, takes longer", "false"],
     ]);
-    await page.press(find(".hb-dialog .hb-radio-title", "Apple"));
+    await page.press(find(".hb-dialog .hb-radio-title", "This PC"));
     // The chosen radio has the focus, and Return is still the sheet's.
     await enter(page);
     await page.until("the third file", "document.querySelector('.hm-file-name')?.textContent === 'c.txt'");
@@ -644,9 +671,13 @@ export default (check) => {
 
   // parity: P11-076
   check("meetings: the hand-off offers no folder that is gone, and starts on the first that is there", MEETINGS, async (page) => {
-    await page.evaluate("meetingHost.gone = ['/Users/me/work/shop', '/Users/me/work/api']");
+    await page.evaluate("meetingHost.gone = ['/Users/me/work/shop', '/Users/me/work/api']; meetingHost.isHolding = true");
     await open(page);
-    await page.press(button("Hand to a Pickle\u2026"));
+    const handOff = button("Hand to a Pickle\u2026");
+    await page.press(handOff);
+    await page.until("the button is busy until the disk has answered", `${handOff}.getAttribute("aria-busy") === "true" && ${handOff}.querySelector(".hb-spinner")`);
+    assert.equal(await page.evaluate("$('.hb-dialog')"), null);
+    await page.evaluate("meetingHost.release(); meetingHost.isHolding = false");
     await page.until("the sheet is open", "document.querySelector('.hm-hand-off')");
     assert.equal(await page.evaluate("$('.hm-hand-off-folder > button').title"), "/Users/me/work/site");
     await page.press("$('.hm-hand-off-folder > button')");
@@ -833,6 +864,7 @@ export default (check) => {
   check("meetings: the memo editor's keys, buttons, height and clock", ON_WINDOWS, async (page) => {
     await open(page, "Stand-up");
     await page.press(button("Write Memo"));
+    // parity: P11-090
     assert.deepEqual(await page.evaluate("[box('.hb-md-editor').height, $('.hm-editor-text > p').textContent.startsWith('e.g.'), $('.hm-editor-buttons > span').textContent]"), [84, true, "Ctrl+Enter Save \u00b7 Esc Cancel"]);
     await page.press("$('[aria-label=\"Insert Current Time\"]')");
     const value = () => page.evaluate("editor.value");
@@ -854,6 +886,7 @@ export default (check) => {
     assert.equal(await value(), "- [ ] **one**\n  - [ ] two");
     await page.key("z", { modifiers: 4, commands: ["undo"] });
     assert.equal(await value(), "- [ ] one\n  - [ ] two");
+    // parity: P11-090
     await page.evaluate("editor.select()");
     await page.type("line\n".repeat(60));
     assert.equal(await page.evaluate("box('.hb-md-editor').height"), 320);
@@ -1217,6 +1250,64 @@ export default (check) => {
     assert.equal((await value("Size"))[0], "None");
     assert.equal((await value("Time"))[1], false);
   });
+
+  for (const [lang, own, line, again, failed] of [["en", "This PC", "On-device", "Transcribing again (This PC)", "Couldn't transcribe again (This PC)"], ["ko", "\uc774 PC", "\uae30\uae30 \uc548\uc5d0\uc11c \ubc1b\uc544\uc368\uc694"]]) {
+    check(`meetings: no screen names Apple on Windows (${lang})`, { ...ON_WINDOWS, lang }, async (page) => {
+      const words = () => page.evaluate("[document.body.innerText, ...[...document.querySelectorAll('[title], [aria-label], [placeholder]')].flatMap((node) => ['title', 'aria-label', 'placeholder'].map((name) => node.getAttribute(name)))].filter(Boolean).join('\\n')");
+      const seen = async (...expected) => {
+        await page.settle();
+        const text = await words();
+        assert.doesNotMatch(text, /Apple|\uc560\ud50c|\bMac\b|macOS/);
+        for (const one of expected.filter(Boolean)) assert.ok(text.includes(one), `${one} in ${text}`);
+      };
+      const tab = (index) => page.press(`$('.hm-tab', ${index})`);
+      await page.evaluate("changeMeetings({ settings: { ...meetings.value.settings, transcriber: 'apple' } })");
+      await change(page, "price", "{ transcriber: 'apple' }");
+      await open(page);
+      await seen();
+      await page.press("$('.hm-tab-actions [aria-haspopup=menu]')");
+      await page.press("$('.hb-menu-row', 1)");
+      await seen(own);
+      await escape(page);
+      await escape(page);
+      await tab(2);
+      await seen(own);
+      await page.press(`$('.hm-fact [aria-haspopup=menu]')`);
+      await page.press("$('[role=menuitemradio]', 5)");
+      await page.until("the question is there", "document.querySelector('.hb-dialog .hm-transcriber')");
+      await seen(own);
+      await page.press("$('.hb-dialog footer button')");
+      await gone(page);
+      await tab(1);
+      await page.until("the lines are there", "document.querySelector('.hm-line')");
+      await page.press("$('.hm-run [role=combobox]')");
+      await seen(`${own} \u00b7 `);
+      await escape(page);
+      for (const [state, sentence] of [["running", again], ["failed", failed]]) {
+        await change(page, "price", "{}", `{ runs: [...meetings.value.detail.runs.slice(0, 2), { id: 'run-9', meetingId: 'price', transcriber: 'apple', state: '${state}', createdAt: '2090-01-01T00:00:00Z' }] }`);
+        await seen(`(${own})`, sentence);
+      }
+      await change(page, "failed", `{ failure: "No Groq API key is saved. Add one in Picky's settings, or transcribe with Apple instead." }`);
+      await open(page, "Customer call");
+      await seen("Groq API");
+      await open(page, "Can we raise");
+      await tab(2);
+      await seen(own);
+      await drop(page, "talk.m4a");
+      await page.evaluate("dropped()");
+      await page.until("the sheet is open", "document.querySelector('.hm-transcriber')");
+      await seen(own);
+      await page.press("$('.hm-transcriber button')");
+      await seen(`${own}\n${line}`);
+      await escape(page);
+      await gone(page);
+      await page.evaluate(`change({ meetings: { changeFailed: false, settings: { ...meetings.value.settings, transcriber: "apple" } } }); harness.navigator.send({ type: "showSettings", leaf: "meetingTranscriber" })`);
+      const card = "$('#hub-settings-leaf-meetingTranscriber')";
+      await page.until("the settings card is there", card);
+      await page.press(`${card}.querySelector('[role=combobox]')`);
+      assert.deepEqual([await page.evaluate("$('.hb-menu-row').textContent"), await page.evaluate(`/Apple|\uc560\ud50c/.test(${card}.innerText + $('.hb-menu').innerText)`)], [own, false]);
+    });
+  }
 
   // parity: P11-139, P11-141
   check("meetings: deleting asks first and says what is lost", MEETINGS, async (page) => {

@@ -9,7 +9,7 @@ name: Full checks
 # are not part of it (isolated-ui-tests.yml, docs/test-desktop-isolation.md).
 on:
   push:
-    branches: [main, ci/full-checks-on-main] # temporary: remove the branch before merging
+    branches: [main]
   workflow_dispatch:
 
 permissions:

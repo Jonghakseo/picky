@@ -207,6 +207,7 @@ export const RemoteAccessActivityEventSchema = EventBaseSchema.extend({
   isLoading: z.boolean(),
   deviceFilter: z.string().optional(),
 });
+export type RemoteActivity = Pick<z.infer<typeof RemoteAccessActivityEventSchema>, "entries" | "hasMore" | "isLoading" | "deviceFilter">;
 
 /** An address for the client to open in the user's session. Those of `browser` and `telegram` work once: never log them. */
 export const RemoteAccessOpenEventSchema = EventBaseSchema.extend({

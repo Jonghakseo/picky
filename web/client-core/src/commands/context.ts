@@ -5,6 +5,7 @@ import { isNonSkillSlashCommand } from "@src/domain/slash-commands";
 import { parseUserBashInput } from "@src/domain/user-bash-format";
 import { commandClass } from "@src/host/command-classes";
 import type { Drafts } from "../drafts";
+import type { Extensions } from "../extensions/side";
 import type { FileAccess } from "../files";
 import type { Dock } from "../fold/dock";
 import type { HubRecords } from "../fold/hub-records";
@@ -78,6 +79,8 @@ export interface CommandContext {
   /** State this client owns changed: the next flush sends it. */
   touch(topic: "main" | "ui" | "github" | "inbox" | "vault" | "presentation" | `display/${string}` | `session/${string}`): void;
   log: Log;
+  /** Plugins, integrations, memory, and remote access. */
+  extensions: Extensions;
 }
 
 export class CommandRefusal extends Error {

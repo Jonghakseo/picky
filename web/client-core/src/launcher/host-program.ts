@@ -57,6 +57,8 @@ export function hostEnvironment(options: { base: NodeJS.ProcessEnv; supportDir: 
   return {
     ...buildBackgroundLaunchEnvironment({ env: base, appSupportDir: supportDir, token, build, settings: readAppLaunchSettings(supportDir), homeDir: homedir() }),
     [HOST_LIFETIME_ENV]: "app",
+    // There is no Mac app beside it: this Host keeps the settings and runs remote access itself (`HOST_APP_SETTINGS_ENV`).
+    PICKY_HOST_APP_SETTINGS: "host",
     PICKY_AGENTD_PARENT_PID: String(parentPid),
     PICKY_APP_RUN_ID: runId,
   };

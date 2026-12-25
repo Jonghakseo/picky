@@ -17,7 +17,7 @@ describe("connecting to the Host", () => {
   // parity: P23-002, P23-010
   it.each([
     { name: "a core client, which takes no notice from another client, without a presenter", presenter: undefined, profile: "core", capabilities: [] },
-    { name: "a desktop client with one", presenter: { onUnacknowledged: () => {} }, profile: "desktop", capabilities: ["inbox", "vault", "hubActivity", "vaultImport"] },
+    { name: "a desktop client with one", presenter: { onUnacknowledged: () => {} }, profile: "desktop", capabilities: ["inbox", "vault", "hubActivity", "vaultImport", "remoteAccess"] },
   ])("registers as $name, with the capabilities it serves, and keeps the token out of page messages", async ({ presenter, profile, capabilities }) => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -25,7 +25,7 @@ describe("connecting to the Host", () => {
     await listed(page);
     const registrations = host.commandsOf("registerAppCapabilities");
     expect(registrations).toHaveLength(1);
-    expect(registrations[0]).toMatchObject({ profile, capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "github", "appSettings", "meetings", ...capabilities] });
+    expect(registrations[0]).toMatchObject({ profile, capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "github", "appSettings", "meetings", "pluginCatalog", ...capabilities] });
     expect(host.connections[0]?.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
     expect(page.received.join("")).not.toContain(FAKE_TOKEN);
   });

@@ -43,6 +43,10 @@ import type { OverlayState } from "../voice/overlay-state";
 import type { StatisticsPageCommands, StatisticsTopicStates } from "./protocol-statistics";
 import type { VaultPageCommands, VaultPageTopicStates } from "./protocol-vault-items";
 import type { HubHomeCommands, HubHomeTopicStates, MeetingState, MeetingTopic } from "./protocol-hub-home";
+import type { ConnectorsState, GithubConnectorState, IntegrationCommands, McpState } from "./protocol-integrations";
+import type { MemoryCommands, MemoryState } from "./protocol-memory";
+import type { PluginCommands, PluginsState } from "./protocol-plugins";
+import type { RemoteActivityState, RemoteCommands, RemoteTopicState } from "./protocol-remote";
 
 export type * from "./protocol-hub-home";
 export type { InboxItemSummary, OverlayState, PickyAutocompleteItem, PickyRewindTarget, VaultNotice };
@@ -68,6 +72,14 @@ export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicS
   /** For a page that speaks and draws for the main agent itself, when no native helper does (see `voice`). */
   presentation: PresentationState;
   voice: VoiceState;
+  plugins: PluginsState;
+  connectors: ConnectorsState;
+  mcp: McpState;
+  githubConnector: GithubConnectorState;
+  memory: MemoryState;
+  remote: RemoteTopicState;
+  /** Apart from `remote`, because it is long. */
+  remoteActivity: RemoteActivityState;
 }
 
 export type SessionTopic = `session/${string}`;
@@ -523,7 +535,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted.

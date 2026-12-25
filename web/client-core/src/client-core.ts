@@ -23,6 +23,7 @@ import { sessionList, sessionView } from "./fold/session-view";
 import { metaOf, Sessions, type RemovalReason } from "./fold/sessions";
 import { SlashCommands } from "./fold/slash-commands";
 import { UnreadMarks, type Mark } from "./fold/unread";
+import { Extensions } from "./extensions/side";
 import { WarmHints } from "./fold/warm-hints";
 import type { HostEndpoint, VerifyHost } from "./host/connection-info";
 import { HostCommandError } from "./host/errors";
@@ -139,6 +140,7 @@ export class ClientCore {
   private connection: ConnectionState = { status: "stopped", sessions: "pending", everLoaded: false, host: null };
   private readonly settings: Settings;
   private readonly voice: VoiceSide;
+  private readonly extensions: Extensions;
   private hasNative = false;
   /** A page can show waiting Vault uses. True until one was missed. */
   private showsVault = true;
@@ -224,6 +226,7 @@ export class ClientCore {
     });
     this.voice = this.makeVoice();
     this.voice.setPresenting(options.presenter !== undefined);
+    this.extensions = this.makeExtensions();
     this.nativeEvents = { attach: (native) => this.attachNative(native) };
     this.warmHints = new WarmHints((sessionId) => this.sendQuietly({ type: "warmSession", sessionId }));
     this.context = {
@@ -262,6 +265,7 @@ export class ClientCore {
       waitForSession: (sessionId, timeoutMs) => this.waitForSession(sessionId, timeoutMs),
       touch: (topic) => this.hub.touch(topic),
       log: this.log,
+      extensions: this.extensions,
     };
   }
 
@@ -278,6 +282,7 @@ export class ClientCore {
     this.hubRecords.stop();
     this.presentation.stop();
     this.voice.stop();
+    this.extensions.stop();
     this.desktop?.stop();
     for (const page of this.pages) page.close();
     this.pages.clear();
@@ -339,6 +344,7 @@ export class ClientCore {
     if (topic === "vault") this.vaultShown(true);
     this.hubRecords.watched(topic);
     if (HubHome.owns(topic)) this.hubHome.watched(topic);
+    this.extensions.watched(topic);
   }
 
   /** Nobody looks at the topic any more. */
@@ -391,6 +397,20 @@ export class ClientCore {
       },
       gesture: (event) => this.gesture(event),
       dictated: (draftId, text) => this.drafts.append(draftId, text),
+    });
+  }
+
+  private makeExtensions(): Extensions {
+    const { shell } = this.options;
+    return new Extensions({
+      host: this.host,
+      send: (command) => this.sendQuietly(command),
+      language: () => this.settings.language,
+      onChanged: (topic) => this.hub.touch(topic),
+      isPresenting: () => this.presenter !== undefined,
+      ...(shell ? { openUrl: (url) => shell.openUrl(url), openRemotePage: () => this.desktop?.openWindow({ kind: "hub", page: "remote" }) } : {}),
+      onRemoteTurn: (contextId, remoteChannel) => this.voice.receive({ type: "remoteMainInput", contextId, remoteChannel }),
+      log: this.log,
     });
   }
 
@@ -467,6 +487,8 @@ export class ClientCore {
       case "hubActivity": case "vaultItems": case "vaultImport": return this.hubRecords.state(topic);
       case "alarms": case "github": case "inbox": case "vault": return this.boards.state(topic);
     }
+    const extension = this.extensions.read(topic);
+    if (extension) return extension;
     const id = topic.slice(topic.indexOf("/") + 1);
     if (topic.startsWith("overlay/")) return this.voice.overlay(id);
     if (topic.startsWith("display/")) return { values: this.stores.displays.get(id) };
@@ -534,11 +556,13 @@ export class ClientCore {
       this.sendQuietly({ type: "listMainMessages" });
       this.sendQuietly({ type: "getCoreSettings" });
       this.boards.connected();
+      this.extensions.connected();
       return;
     }
     this.boards.disconnected();
     this.hubRecords.disconnected();
     this.hubHome.disconnected();
+    this.extensions.disconnected();
     this.sessions.disconnected();
     this.main.disconnected();
     this.dock.setLive(false);
@@ -556,11 +580,12 @@ export class ClientCore {
   }
 
   private receive(frame: HostFrame): void {
-    this.presentation.receive(frame);
+    if (!this.extensions.isOfRemoteTurn(frame)) this.presentation.receive(frame);
     this.hubHome.receive(frame);
     if (this.desktop?.receive(frame)) return;
     this.voice.receive(frame);
     if (this.settings.receive(frame)) return this.settingsChanged();
+    if (this.extensions.receive(frame)) return;
     if (this.sessions.receive(frame) || this.receiveBoards(frame)) return;
     if (this.main.receive(frame)) return this.hub.touch("main");
     if (this.dock.receive(frame)) {
@@ -594,7 +619,10 @@ export class ClientCore {
     this.hub.touch("settings");
     this.voice.running?.settingsChanged();
     const { language } = this.settings;
-    if (this.language !== undefined && this.language !== language) this.boards.languageChanged();
+    if (this.language !== undefined && this.language !== language) {
+      this.boards.languageChanged();
+      this.extensions.languageChanged();
+    }
     this.language = language;
   }
 

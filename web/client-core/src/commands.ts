@@ -17,8 +17,12 @@ import {
   CommandRefusal, CREATED_SESSION_TIMEOUT_MS, EditedText, Folder, Id, isArchived, MAX_TEXT_CHARS, Nothing, OnSession, sendMessage, sendToHost, sendToSession,
   sessionOrRefuse, type CommandContext, type Row, type Rows,
 } from "./commands/context";
+import { integrationRows } from "./commands/integrations";
 import { MAILBOX_ROWS } from "./commands/mailbox";
 import { MEETING_ROWS } from "./commands/meetings";
+import { MEMORY_ROWS } from "./commands/memory";
+import { PLUGIN_ROWS } from "./commands/plugins";
+import { REMOTE_ROWS } from "./commands/remote";
 import { repositoryRows } from "./commands/repository";
 import { STATISTICS_ROWS } from "./commands/statistics";
 import { SURROUNDINGS_ROWS } from "./commands/surroundings";
@@ -113,6 +117,10 @@ const ROWS: Rows<CommandName> = {
   ...VAULT_ITEMS_ROWS,
   ...MEETING_ROWS,
   ...MAILBOX_ROWS,
+  ...PLUGIN_ROWS,
+  ...integrationRows(createPickle),
+  ...MEMORY_ROWS,
+  ...REMOTE_ROWS,
   "session.send": {
     args: OnSession.extend({ kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional() }),
     run: async ({ sessionId, kind, replyTo, inboxItem, ...message }, context) => {

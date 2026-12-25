@@ -285,11 +285,11 @@ check("the conversation opens at its question, turns solid on a real scroll, and
   assert.equal((await calls(page, "newConversation")).length, 1);
 }, [342, 420]);
 
-// parity: P10-177, P10-178, P10-179
 check("a message has its speaker in color and its time, no bubble, one text to select, and a reply on a right click", { scene: "history", short: "", opaque: "", lang: "en" }, async (page) => {
   const shown = await page.evaluate(`[...document.querySelectorAll(".qi-message")].slice(0, 2).map((node) => { const [name, time] = [node.querySelector("header b"), node.querySelector("header time")]; return { role: node.dataset.role, name: name.textContent, color: getComputedStyle(name).color, right: Math.round(node.getBoundingClientRect().right - time.getBoundingClientRect().right), fill: getComputedStyle(node).backgroundColor }; })`);
   assert.deepEqual(shown.map(({ role, name, right, fill }) => [role, name, right, fill]), [["user", "You", 0, "rgba(0, 0, 0, 0)"], ["assistant", "Picky", 0, "rgba(0, 0, 0, 0)"]]);
-  assert.notEqual(shown[0].color, shown[1].color);
+  const token = (name) => page.evaluate(`(() => { const node = document.querySelector(".qi").appendChild(document.createElement("i")); node.style.color = "var(${name})"; const { color } = getComputedStyle(node); node.remove(); return color; })()`);
+  assert.deepEqual(shown.map(({ color }) => color), [await token("--ds-color-accent-text"), await token("--ds-color-text-secondary")]);
   await page.evaluate(`harness.say("First **bold**.\\n\\n- one\\n- two\\n\\n| a | b |\\n|---|---|\\n| 1 | 2 |")`);
   await page.settle();
   const answer = `[...document.querySelectorAll('.qi-message[data-role="assistant"]')].at(-1)`;
@@ -300,10 +300,20 @@ check("a message has its speaker in color and its time, no bubble, one text to s
   for (const part of ["bold", "one", "two", "2"]) assert.ok(words.includes(part), JSON.stringify(words));
   await page.evaluate("getSelection().removeAllRanges()");
   const said = await page.evaluate(`document.querySelector('.qi-message[data-role="user"] > p').textContent`);
-  await page.evaluate(`document.querySelector('.qi-message[data-role="user"] > p').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
-  await page.until("the menu", `document.querySelector(".rd-menu")`);
-  await page.evaluate(`[...document.querySelectorAll(".rd-menu button")].find((node) => node.textContent === "Reply").click()`);
-  assert.deepEqual(await calls(page, "reply"), [[{ role: "user", excerpt: said }]]);
+  // Anywhere on the row, also beside its text; the answer's text has the same choice in its own menu.
+  const replyAt = async (node) => {
+    await page.evaluate(`${node}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
+    await page.until("the menu", `document.querySelector(".rd-menu")`);
+    assert.equal(await count(page, ".rd-menu"), 1);
+    await page.evaluate(`[...document.querySelectorAll(".rd-menu button")].find((node) => node.textContent === "Reply").click()`);
+    await page.until("the menu has gone", `!document.querySelector(".rd-menu")`);
+  };
+  await replyAt(`document.querySelector('.qi-message[data-role="user"] > p')`);
+  await replyAt(`document.querySelector('.qi-message[data-role="user"] header')`);
+  await replyAt(`${answer}.querySelector("header")`);
+  await replyAt(`${answer}.querySelector("strong")`);
+  assert.deepEqual((await calls(page, "reply")).map(([{ role, excerpt }]) => [role, excerpt.startsWith("First") || excerpt === said]), [["user", true], ["user", true], ["assistant", true], ["assistant", true]]);
+  assert.equal(await count(page, ".qi-message header button"), 0);
   await page.evaluate(`harness.say("and *plain*", { role: "user", replyTo: { role: "assistant", excerpt: "First\\nbold." } })`);
   await page.settle();
   const last = await page.evaluate(`(() => { const node = [...document.querySelectorAll(".qi-message")].at(-1); return [node.querySelector(".qi-message-quote").textContent, node.querySelector(".qi-message-quote").title, node.querySelector("p").textContent, node.querySelectorAll("em").length]; })()`);

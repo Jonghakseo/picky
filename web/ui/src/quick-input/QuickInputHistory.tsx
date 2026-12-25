@@ -41,35 +41,27 @@ export interface QuickInputHistoryProps {
   readonly onOpenPickle?: (sessionID: string) => void;
 }
 
-/** The user's own words, plain, with the message they reply to and the menu of a text (`PickyReplyQuoteView`, `contextMenu`). */
-function UserText({ text, replyTo, onReply }: { text: string; replyTo: PickyReplyReference | undefined; onReply: (selection?: string) => void }): JSX.Element {
-  const { open, menu } = useTextMenu(onReply);
-  const preview = replyTo && replyPreview(replyTo.excerpt);
-  return (
-    <>
-      {preview && <div class="qi-message-quote" title={replyTo.excerpt} role="note" aria-label={t("hud.message.replyQuote.accessibilityLabel", preview)}>{preview}</div>}
-      <p onContextMenu={open}>{text}</p>
-      {menu && <ReadingMenu {...menu} />}
-    </>
-  );
-}
-
+/** `PickyMainAgentTranscriptRow`: a right click anywhere on the row offers the reply; the text of an answer has a menu of its own with it. */
 function Message({ message: { role, text, createdAt, replyTo }, agentName, onReply, ...links }: { message: RemoteMainMessage } & Pick<QuickInputHistoryProps, "agentName" | "onReply" | "onOpenLink" | "onOpenFile">): JSX.Element {
   const time = new Intl.DateTimeFormat(currentLocale(), { hour: "numeric", minute: "2-digit" }).format(new Date(createdAt));
-  const reply = replyReference(role, text);
+  const preview = replyTo && replyPreview(replyTo.excerpt);
   const quote = (selection?: string): void => {
     const quoted = replyReference(role, selection ?? text);
     if (quoted) onReply(selection === undefined ? quoted : { ...quoted, partial: true });
   };
+  const { open, menu } = useTextMenu(quote);
   return (
-    <article class="qi-message" data-role={role}>
-      <header>
-        <b>{role === "user" ? t("hub.conversation.you") : agentName}</b>
-        {reply && <button type="button" class="qi-message-reply" title={t("hud.message.reply")} aria-label={t("hud.message.reply")} onClick={() => onReply(reply)}><Icon name="arrowshape.turn.up.left" size={11} /></button>}
-        <time dateTime={createdAt}>{time}</time>
-      </header>
-      {role === "user" ? <UserText text={text} replyTo={replyTo} onReply={quote} /> : <ReadingDocument preset="compact" text={text} {...links} onReply={quote} />}
-    </article>
+    <>
+      <article class="qi-message" data-role={role} onContextMenu={open}>
+        <header>
+          <b>{role === "user" ? t("hub.conversation.you") : agentName}</b>
+          <time dateTime={createdAt}>{time}</time>
+        </header>
+        {preview && <div class="qi-message-quote" title={replyTo.excerpt} role="note" aria-label={t("hud.message.replyQuote.accessibilityLabel", preview)}>{preview}</div>}
+        {role === "user" ? <p>{text}</p> : <ReadingDocument preset="compact" text={text} {...links} onReply={quote} />}
+      </article>
+      {menu && <ReadingMenu {...menu} />}
+    </>
   );
 }
 

@@ -58,8 +58,6 @@
 .qi-message header b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--hud-type-meta-semibold); line-height: 13px; color: var(--ds-color-text-secondary); }
 .qi-message[data-role="user"] header b { color: var(--ds-color-accent-text); }
 .qi-message time { font: var(--hud-type-minimum-medium); line-height: 13px; color: var(--ds-color-text-tertiary); }
-.qi .qi-message-reply { display: flex; align-self: center; color: var(--ds-color-text-tertiary); opacity: 0; }
-.qi-message[data-hover] .qi-message-reply, .qi .qi-message-reply:focus-visible { opacity: 1; }
 .qi-message-quote { padding-left: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: linear-gradient(var(--ds-color-border-strong) 0 0) 0 / 2px 100% no-repeat; font: var(--hud-type-status); color: var(--ds-color-text-tertiary); }
 .qi-message > p { font: var(--hud-type-label-medium); line-height: 1.22; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
 

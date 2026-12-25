@@ -90,7 +90,7 @@ describe("notices of Pickles", () => {
     expect(shell.notices.map(({ body }) => body)).toEqual(["Use the “Sentry_API” token in a command?", "Use the “Sentry_API” token?", "Let Picky search your Gmail?"]);
   });
 
-  // parity: P22-076, P22-072, P20-216
+  // parity: P22-076, P22-072, P20-216, P19-210
   it("is silent about what was so before, what the user sees on a card, and what the settings turn off", async () => {
     const { host, shell, page, events } = await desktop([{ id: "a", status: "failed" }, { id: "b", status: "running" }, { id: "c", status: "running" }]);
     expect(shell.notices).toEqual([]);
@@ -140,7 +140,7 @@ describe("notices of Pickles", () => {
 describe("mail", () => {
   const arrive = (host: FakeHost, id: string, source: Record<string, unknown> = { kind: "cli", label: "deploy" }) => host.broadcast({ type: "inboxItemArrived", item: { id, title: `Item ${id}`, state: "new", source } });
 
-  // parity: P22-209, P22-210, P22-211, P22-212, P21-201, P21-202, P21-017
+  // parity: P22-209, P22-210, P22-211, P22-212, P21-201, P21-202, P21-017, P19-209, P23-249
   it("shows in the dock, as one silent notice while no dock is on screen, and not at all when it is turned off", async () => {
     const { host, shell, page, events } = await desktop();
     page.client.subscribe("inbox", () => {});

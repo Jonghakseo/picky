@@ -52,7 +52,7 @@ describe("the gateway and its socket", () => {
     expect(harness.state.gateway).toEqual({ kind: "running", port: 17_640 });
   });
 
-  // parity: P24-021, P24-025
+  // parity: P24-021, P24-025, P24-024
   it("tells every new connection everything again, and a rename only when there is one", async () => {
     const harness = await connected();
     expect(harness.hub.types()).toEqual(["hub.hello", "hub.config", "hub.messenger.config", "hub.config"]);
@@ -198,7 +198,7 @@ describe("pairing", () => {
   };
   const starts = (harness: ControlHarness): number => harness.hub.types().filter((type) => type === "hub.pairing.start").length;
 
-  // parity: P24-074, P24-079
+  // parity: P24-074, P24-079, P24-068
   it("shows the code, then who came in, and the devices", async () => {
     const harness = await withCode();
     expect(harness.state.pairing).toEqual({ kind: "waiting", session: { code: "K7QM-4XTR", expiresAt: Date.parse(EXPIRES), url: "https://picky.example.com/#pair=K7QM4XTR" } });

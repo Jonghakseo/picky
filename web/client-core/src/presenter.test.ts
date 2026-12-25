@@ -163,6 +163,7 @@ describe("notices on a shell", () => {
 });
 
 describe("what a page asks of the shell", () => {
+  // parity: P09-223
   it("reaches it, within limits, and is refused where there is none", async () => {
     const folder = await realpath(await mkdtemp(join(tmpdir(), "picky-shell-")));
     try {

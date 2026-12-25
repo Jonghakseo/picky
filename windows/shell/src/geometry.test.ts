@@ -47,6 +47,7 @@ it("tells displays that came, went, or changed", () => {
   expect(displayChange([first, second], [{ ...first, name: "renamed" }, second]).changed).toEqual([]);
 });
 
+// parity: P10-182
 it("a window comes back where it was, if its title bar can be reached there", () => {
   const areas = [{ x: 0, y: 0, width: 1920, height: 1040 }];
   const minimum = { width: 760, height: 560 };

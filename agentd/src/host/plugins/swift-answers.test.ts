@@ -151,7 +151,7 @@ describe("project folders", () => {
 });
 
 describe("the check before something goes to the Trash", () => {
-  // parity: P09-038
+  // parity: P09-038, P19-178
   it("takes an entry directly inside a folder of Pi resources and nothing else", () => {
     const [, ...cases] = recorded<{ path: string; answer: "accepted" | "refused" | "missing" }>("trash.json");
     for (const { path: file, answer } of cases) expect(isResourceEntry(`/Users/example/.pi/agent/${file}`, "darwin"), file).toBe(answer !== "refused");

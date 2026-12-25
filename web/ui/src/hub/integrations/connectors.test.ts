@@ -46,7 +46,7 @@ describe("a service card", () => {
     expect(partial.services).toEqual(["calendar"]);
   });
 
-  // parity: P09-104
+  // parity: P09-104, P22-232
   it("tells a sign-in that expired from one that ended to change items", () => {
     expect([card("google", { state: "needsReauth" }), card("google", { state: "needsReauth", needsReauthReason: "servicesChanged" })].map(({ line }) => line?.text)).toEqual([t("hub.connectors.status.needsReauth", "Google Workspace"), t("hub.connectors.status.needsReauth.servicesChanged")]);
   });
@@ -94,7 +94,7 @@ describe("Gmail's card", () => {
     expect(card("gmail", { clientProjectId: "mine" }, { isConnecting: true }).line?.text).toBe(t("hub.connectors.gmail.status.connecting.project", "mine"));
   });
 
-  // parity: P09-122, P09-123
+  // parity: P09-122, P09-123, P22-232
   it("says why it stopped and offers the way back", () => {
     const again = (needsReauthReason: "clientRejected" | "connectionMoved") => { const { actions, line } = card("gmail", { state: "needsReauth", needsReauthReason }); return [actions, line?.text]; };
     expect(again("clientRejected")).toEqual([["setUp", "disconnect"], t("hub.connectors.gmail.status.clientRejected")]);
@@ -103,7 +103,7 @@ describe("Gmail's card", () => {
     expect(card("gmail", { state: "partial", account: "me@x.com" })).toMatchObject({ actions: ["requestAgain", "disconnect"], line: { text: t("hub.connectors.gmail.status.partial") }, examples: { when: "afterReconnecting" } });
   });
 
-  // parity: P09-124
+  // parity: P09-124, P22-236
   it("shows the question before each use as on when the daemon does not say", () => {
     expect([card("gmail", { state: "connected" }).confirmsGmail, card("gmail", { state: "connected", confirmGmail: false }).confirmsGmail, card("google", { state: "connected" }).confirmsGmail]).toEqual([true, false, undefined]);
   });
@@ -253,7 +253,7 @@ describe("GitHub's card", () => {
   const draw = (state: GithubUpdate["state"], part: Partial<GithubUpdate> = {}, more = {}) => githubCard(update(state, part), { now: NOW, ...more });
   const at = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString();
 
-  // parity: P09-125, P09-130, P09-131
+  // parity: P09-125, P09-130, P09-131, P23-209, P23-212
   it("has one line and one main action per state", () => {
     const main = (state: GithubUpdate["state"]) => draw(state).buttons.map(({ action }) => action);
     expect((["checking", "notInstalled", "installing", "installFailed", "signedOut", "signingIn", "missingScopes", "connected", "statusFailed"] as const).map(main)).toEqual([[], ["prepare"], ["prepare", "cancelInstall"], ["retryInstall"], ["login"], ["copyCodeAndOpen", "cancelLogin"], ["addScopes"], [], ["recheck"]]);
@@ -271,18 +271,18 @@ describe("GitHub's card", () => {
     expect([bytesText(512_000), draw("installing").install]).toEqual(["512 KB", { text: t("hub.github.install.starting") }]);
   });
 
-  // parity: P09-128
+  // parity: P09-128, P23-212
   it("counts a code down to zero", () => {
     expect([remainingText(at(4.2), NOW), remainingText(at(0), NOW), remainingText(at(-3), NOW)]).toEqual(["4:12", "0:00", "0:00"]);
     expect(draw("signingIn", { loginSession: { purpose: "login", expiresAt: at(5) } })).toMatchObject({ panel: { expiresAt: at(5) }, buttons: [{ isEnabled: false }, { action: "cancelLogin" }] });
   });
 
-  // parity: P09-129
+  // parity: P09-129, P22-186
   it("opens only GitHub's own page over https", () => {
     expect(["https://github.com/login/device", "http://github.com/login", "https://github.com.evil.io/", "nonsense", undefined].map((url) => devicePage({ url }))).toEqual(["https://github.com/login/device", undefined, undefined, undefined, undefined]);
   });
 
-  // parity: P09-133
+  // parity: P09-133, P23-214, P23-215
   it("puts a stopped watch before a changed account, and that before a slower watch", () => {
     const line = (part: Partial<GithubUpdate>) => draw("connected", part).line?.text;
     const accountChanged = { from: "a", to: "b" };
@@ -298,7 +298,7 @@ describe("GitHub's card", () => {
     expect([tool({ source: "homebrew", version: "2.99.0" }), tool({ source: "path" }), tool({ source: "picky", version: "2.1.0" })]).toEqual(["gh 2.99.0 \u00b7 Homebrew", "gh \u00b7 gh you installed", "gh 2.1.0 \u00b7 Downloaded by Picky"]);
   });
 
-  // parity: P09-135
+  // parity: P09-135, P23-213
   it("has a sentence of its own for each failure, and a refusal takes the line's place", () => {
     const codes = ["unsupportedPlatform", "downloadFailed", "checksumMismatch", "extractFailed", "installFailed", "loginFailed", "loginTimedOut", "toolTooOld", "statusFailed"] as const;
     expect(new Set(codes.map((code) => githubFailureText({ kind: "install", code, message: "English" }, "install"))).size).toBe(codes.length);
@@ -312,7 +312,7 @@ describe("GitHub's card", () => {
     return { port, clock, model: createGithub(port as unknown as GithubPort, () => clock.now) };
   };
 
-  // parity: P09-126
+  // parity: P09-126, P22-188
   it("looks again at most every five seconds, never during a download or a login", () => {
     const { model, port, clock } = world();
     model.refresh();
@@ -328,7 +328,7 @@ describe("GitHub's card", () => {
     expect(port.refresh).toHaveBeenCalledTimes(3);
   });
 
-  // parity: P09-132
+  // parity: P09-132, P22-187
   it("moves the switch at once, holds it through an older state, and gives it back when refused", async () => {
     const { model, port } = world();
     model.receive(update("connected", { watching: false }));
@@ -345,12 +345,36 @@ describe("GitHub's card", () => {
     expect(model.state.value.refusal).toBe("githubNotSignedIn");
   });
 
-  // parity: P09-129
+  // parity: P09-129, P22-186, P23-212
   it("copies the code with opening the page", () => {
     const { model, port } = world();
     model.receive(update("signingIn", { loginSession: { purpose: "login", code: "AB-CD", url: "https://github.com/login/device", expiresAt: at(5) } }));
     model.copyCodeAndOpen();
     expect([port.copy!.mock.calls, port.openUrl!.mock.calls]).toEqual([[["AB-CD"]], [["https://github.com/login/device"]]]);
+  });
+
+  // parity: P22-189
+  it("knows nothing of GitHub after a lost connection until the Host speaks again", () => {
+    const { model } = world();
+    model.receive(update("connected", { login: "me", revision: 9 }));
+    model.setWatching(false);
+    model.connectionChanged();
+    expect(model.state.value).toMatchObject({ update: undefined, watching: undefined, refusal: undefined });
+    expect(githubCard(model.state.value.update, { now: NOW })).toEqual(draw("checking"));
+    // Another run of the Host counts from its own start.
+    model.receive(update("signedOut", { revision: 1 }));
+    expect(model.state.value.update?.state).toBe("signedOut");
+  });
+
+  // parity: P22-187
+  it("says why a change of its switch did not leave", async () => {
+    const { model, port } = world();
+    model.receive(update("connected"));
+    port.setWatching!.mockResolvedValue({ ok: false, failure: { kind: "disconnected" } });
+    model.setWatching(false);
+    await flush();
+    expect(model.state.value.watching).toBeUndefined();
+    expect(githubCard(model.state.value.update, { refusal: model.state.value.refusal, now: NOW }).line?.tone).toBe("error");
   });
 
   // parity: P09-137
@@ -362,13 +386,21 @@ describe("GitHub's card", () => {
 });
 
 describe("a response style", () => {
-  // parity: P09-139
+  // parity: P09-139, P22-191
   it("is checked as the Host checks it, and an empty field is called out only after a visit", () => {
     const problems = (name: string, instruction = "x", others = ["Ask first"]) => styleProblems({ name, instruction }, others);
     expect([problems("Mine"), problems(" ask FIRST "), problems("n".repeat(41)), problems("n".repeat(40)), problems(" ", " "), problems("\u{1f600}".repeat(21)), problems("Mine", "x".repeat(2_001))]).toEqual([[], ["nameTaken"], ["nameTooLong"], [], ["emptyName", "emptyInstruction"], ["nameTooLong"], ["instructionTooLong"]]);
     const untouched = { name: false, instruction: false };
     expect([isShown("emptyName", untouched), isShown("emptyName", { ...untouched, name: true }), isShown("nameTaken", untouched)]).toEqual([false, true, true]);
     expect(styleFailureText({ kind: "rejected", code: "githubStyleNameTaken", detail: "" })).toBe(t("hub.github.styles.problem.nameTaken"));
+  });
+
+  // parity: P22-192
+  it("has a sentence for a taken name, a style that is gone, and everything else", () => {
+    const of = (code: "githubStyleNameTaken" | "githubStyleNotFound" | "githubStyleInvalid" | "githubBusy") => styleFailureText({ kind: "rejected", code: code as never, detail: "English" });
+    expect(new Set([of("githubStyleNameTaken"), of("githubStyleNotFound"), of("githubStyleInvalid")]).size).toBe(3);
+    expect([of("githubBusy"), styleFailureText({ kind: "timedOut" })]).toEqual([of("githubStyleInvalid"), of("githubStyleInvalid")]);
+    expect(of("githubStyleInvalid")).not.toContain("English");
   });
 
   // parity: P09-141

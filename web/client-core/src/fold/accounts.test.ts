@@ -87,7 +87,7 @@ describe("what is connected", () => {
 });
 
 describe("a sign-in", () => {
-  // parity: P19-105, P19-110
+  // parity: P19-105, P19-110, P22-248
   it('"signInOpensTheBrowserAnswersBrowserSelectionAndReloadsEveryDaemon"', async () => {
     const { host, page, shell, held, provider, login, say, finish } = await accountsCore();
     const lookups = () => host.commandsOf("listMainAgentModels").length;
@@ -128,7 +128,7 @@ describe("a sign-in", () => {
     expect(host.commandsOf("cancelPiOAuth").map(({ requestId }) => requestId)).toEqual([command.id, next.id]);
   });
 
-  // parity: P19-107, P19-108
+  // parity: P19-107, P19-108, P22-248
   it('"deviceCodeSignInShowsTheCodeWithoutOpeningTheBrowserUntilTheDaemonCompletes", "deviceCodeSignInFailsWhenTheDaemonSendsNoUserCode"', async () => {
     const { host, page, shell, provider, login, say } = await accountsCore();
     const first = page.client.command("accounts.signIn", { provider: "openai-codex", method: "deviceCode" });
@@ -206,7 +206,7 @@ describe("a sign-in", () => {
     expect(host.commandsOf("answerPiOAuthPrompt")).toMatchObject([{ requestId: second.id, value: "browser" }]);
   });
 
-  // parity: P19-114
+  // parity: P19-114, P22-247
   it('"addingAnAccountThatIsAlreadyListedSaysSoInsteadOfListingItTwice"', async () => {
     const { page, provider, login, finish } = await accountsCore(two);
     await run(page, "accounts.refresh", {});

@@ -150,7 +150,7 @@ describe("the model", () => {
     expect([port.list.mock.calls.length, port.cleanup.read.mock.calls.length]).toEqual([2, 2]);
   });
 
-  // parity: P09-198
+  // parity: P09-198, P22-242
   it("words each refusal, and reads the list again when the memory was changed elsewhere", async () => {
     const { model, port } = world();
     const save = async (failure: object) => { port.save.mockResolvedValue({ ok: false, failure }); return model.save(newDraft({ query: "", scope: "all" })); };

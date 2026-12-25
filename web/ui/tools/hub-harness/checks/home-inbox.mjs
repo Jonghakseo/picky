@@ -132,7 +132,7 @@ export default (check) => {
     assert.ok(await page.evaluate("$('.hin-list').scrollTop > 0 && box('.hin-row[aria-selected=true]').bottom <= box('.hin-list').bottom + 1"));
   });
 
-  // parity: P11-200, P12-188
+  // parity: P11-200, P12-188, P22-202
   check("inbox: a deletion is sent when five seconds have passed", INBOX, async (page) => {
     await page.evaluate("const later = setTimeout; globalThis.waits = []; globalThis.setTimeout = (run, ms, ...rest) => { waits.push(ms); return later(run, ms === 5000 ? 200 : ms, ...rest); }");
     await fill(page);

@@ -27,6 +27,7 @@ import { StateFile } from "./state-file";
 import { systemPort } from "./system-port";
 import { createTray } from "./tray";
 import { appearanceOf, trayImage, trayTemplate, windowBackground } from "../../../web/desktop/src/page/window-colors";
+import { versionText } from "./version";
 import type { Language } from "./words";
 
 /** Names the app to Windows: its toasts, its taskbar button, and the shortcut the installer makes. It never changes. */
@@ -83,7 +84,7 @@ function run(): void {
   const windows = new AppWindows({
     preload: join(here, "preload-hub.cjs"),
     pages: runtime.pages,
-    version: `Picky ${app.getVersion()}`,
+    version: versionText(app.getVersion()) ?? "Picky",
     screen,
     state,
     messages,

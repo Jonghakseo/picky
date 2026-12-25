@@ -627,7 +627,7 @@ try {
       same(await texts(page, ".pn-meeting-heading h2"), ["가격 협의"]);
     }],
     ["a meeting about to start asks in the dock, and its answers go to the Host", async (page) => {
-      // parity: P04-146, P04-150, P04-151, P04-157, P04-158, P04-160, P08-134, P08-136, P17-120
+      // parity: P04-146, P04-150, P04-151, P04-157, P04-158, P04-160, P08-134, P08-136, P17-120, P22-200
       await start(page, "meeting");
       await answers(page, { "meeting.startRecording": "() => ({ ok: false, error: { code: 'meetingNoWorker', message: 'Nothing here records.', uncertain: false } })", "meetingDesk.problem": NO_SHELL });
       const row = '[data-notice="meeting"]';
@@ -648,6 +648,11 @@ try {
       same(await sent(page, "meetingDesk.problem"), [{ meetingId: "m", text: "Nothing here records." }]);
       await press(page, ".dock-meeting-open");
       await page.until("its card", has(".hud-meeting"));
+      // A briefing is read for the card without marking its item as opened.
+      await answers(page, { "mailbox.item": "() => ({ ok: true, value: { id: 'brief', body: 'Bring the price list.', attachments: [] } })" });
+      await page.evaluate(`__picky.source.set("meetings", ${JSON.stringify(meetingsState(meeting({ status: "planned", briefingItemId: "brief", event: { ...meeting().event!, start: minute(6) } })))})`);
+      await page.until("the briefing", "document.querySelector('.hud-meeting')?.innerText.includes('Bring the price list.')");
+      same([await sent(page, "mailbox.item"), await sent(page, "inbox.markOpened")], [[{ itemId: "brief" }], []]);
       await page.evaluate(`__picky.source.set("meetings", ${JSON.stringify(meetingsState(meeting({ status: "planned", autoRecord: true, event: { ...meeting().event!, start: minute(66) } })))})`);
       await page.evaluate("[...document.querySelectorAll('.hud-meeting .pn-card-button')].find((node) => node.innerText === \"Don't Record\").click()");
       await page.until("row and card go", `document.querySelector('.hud-meeting') === null && document.querySelector('${row}') === null`);

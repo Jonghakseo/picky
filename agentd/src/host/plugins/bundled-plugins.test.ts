@@ -42,7 +42,7 @@ const stateOf = async (plugin: BundledPlugin): Promise<string> => (await plugins
 const leftovers = async (plugin: BundledPlugin): Promise<string[]> => (await readdir(path.dirname(target(plugin)))).filter((name) => name.startsWith("."));
 
 describe.each([CLI, HANDOFF])("$name", (plugin) => {
-  // parity: P10-114
+  // parity: P10-114, P19-181
   it("is missing from a build that does not carry it, else not installed", async () => {
     expect(await stateOf(plugin)).toBe("bundleMissing");
     await expect(plugins.install(plugin)).rejects.toMatchObject({ code: "bundledPluginMissing" });
@@ -52,7 +52,7 @@ describe.each([CLI, HANDOFF])("$name", (plugin) => {
     await expect(plugins.remove(plugin)).rejects.toMatchObject({ code: "bundledPluginNotInstalled" });
   });
 
-  // parity: P09-030
+  // parity: P09-030, P19-182, P19-186
   it("is copied into the Pi folder with a file that marks it as Picky's, and removed again", async () => {
     await bundle(plugin);
     await mkdir(path.join(source(plugin), "deep"));
@@ -71,6 +71,7 @@ describe.each([CLI, HANDOFF])("$name", (plugin) => {
     expect(await leftovers(plugin)).toEqual([]);
   });
 
+  // parity: P19-181, P19-182
   it("is outdated once the build carries another text, and installing again updates it", async () => {
     await bundle(plugin);
     await plugins.install(plugin);
@@ -81,7 +82,7 @@ describe.each([CLI, HANDOFF])("$name", (plugin) => {
     expect(await leftovers(plugin)).toEqual([]);
   });
 
-  // parity: P10-114
+  // parity: P10-114, P19-181, P19-186
   it("never touches a folder that is the user's", async () => {
     await bundle(plugin);
     await own(plugin);
@@ -91,6 +92,7 @@ describe.each([CLI, HANDOFF])("$name", (plugin) => {
     expect(await installedText(plugin)).toBe("mine");
   });
 
+  // parity: P19-181, P19-186
   it("leaves a developer's link alone, and replaces an old link into the app", async () => {
     await bundle(plugin);
     const developer = path.join(root, "dev-tree");
@@ -120,6 +122,7 @@ describe.each([CLI, HANDOFF])("$name", (plugin) => {
     expect(existsSync(path.join(source(plugin), main(plugin)))).toBe(true);
   });
 
+  // parity: P19-182
   it("keeps the old copy when the new one cannot take its place", async () => {
     await bundle(plugin);
     await plugins.install(plugin);
@@ -143,7 +146,7 @@ describe("a skill the user edited", () => {
     await bundle(CLI, "new");
   });
 
-  // parity: P09-052, P09-053, P10-116
+  // parity: P09-052, P09-053, P10-116, P19-183
   it("is replaced only as the text that was reviewed", async () => {
     const { modifiedSkill } = await plugins.read(CLI);
     const reviewed = modifiedSkill!.fingerprint!;
@@ -151,14 +154,14 @@ describe("a skill the user edited", () => {
     const { installed, bundled } = await plugins.files(CLI);
     expect((await compareSkillFiles(installed!, bundled!)).changes).toEqual([{ path: "SKILL.md", lines: [{ mark: "removed", text: "mine" }, { mark: "added", text: "new" }] }]);
     await edit("later edit");
-    await expect(plugins.install(CLI, { updateOnly: true, reviewed })).rejects.toMatchObject({ code: "bundledPluginChanged" });
+    await expect(plugins.install(CLI, { updateOnly: true, reviewed })).rejects.toMatchObject({ code: "bundledPluginChanged", message: expect.stringContaining("The skill changed. Review it before updating.") });
     expect(await installedText(CLI)).toBe("later edit");
     await plugins.install(CLI, { updateOnly: true, reviewed: (await plugins.read(CLI)).modifiedSkill!.fingerprint! });
     expect([await stateOf(CLI), await installedText(CLI)]).toEqual(["installed", "new"]);
     expect((await plugins.read(CLI)).modifiedSkill).toBeUndefined();
   });
 
-  // parity: P09-054
+  // parity: P09-054, P19-187
   it("is never replaced while it cannot be verified", async () => {
     await edit("# Stub\n");
     await symlink(root, path.join(target(CLI), "local-link"), "junction");
@@ -166,6 +169,19 @@ describe("a skill the user edited", () => {
     for (const options of [{}, { updateOnly: true }, { updateOnly: true, reviewed: "f00d" }]) await expect(plugins.install(CLI, options)).rejects.toMatchObject({ code: "bundledPluginChanged" });
     expect((await plugins.files(CLI)).installed).toBeUndefined();
     expect(await installedText(CLI)).toBe("# Stub\n");
+  });
+
+  // parity: P19-187
+  it("is not read, and so never replaced, when it is larger than 16 MB", async () => {
+    await edit("# Stub\n");
+    const large = path.join(target(CLI), "video.bin");
+    await writeFile(large, Buffer.alloc(16 * 1024 * 1024));
+    expect((await plugins.read(CLI)).modifiedSkill).toEqual({ fingerprint: null });
+    await expect(plugins.install(CLI, { updateOnly: true })).rejects.toMatchObject({ code: "bundledPluginChanged" });
+    expect(await installedText(CLI)).toBe("# Stub\n");
+    await rm(large);
+    await plugins.install(CLI, { updateOnly: true });
+    expect(await installedText(CLI)).toBe("new");
   });
 
   it("is not brought back by an update once the user removed it or put another folder there", async () => {
@@ -177,6 +193,7 @@ describe("a skill the user edited", () => {
     expect(await installedText(CLI)).toBe("mine");
   });
 
+  // parity: P19-183
   it("is left alone when it changes while the new copy is being made", async () => {
     await edit("# Stub\n");
     // The clock is read for the metadata, after the first look at the skill and before the last one.
@@ -187,10 +204,24 @@ describe("a skill the user edited", () => {
   });
 });
 
+// parity: P19-188
+it("an extension's update does not look for the user's edits", async () => {
+  await bundle(HANDOFF);
+  await plugins.install(HANDOFF);
+  await writeFile(path.join(target(HANDOFF), "index.ts"), "mine");
+  await writeFile(path.join(target(HANDOFF), "extra.ts"), "mine too");
+  await bundle(HANDOFF, "new");
+  expect((await plugins.read(HANDOFF)).modifiedSkill).toBeUndefined();
+  await plugins.install(HANDOFF, { updateOnly: true });
+  expect(await installedText(HANDOFF)).toBe("new");
+  expect(existsSync(path.join(target(HANDOFF), "extra.ts"))).toBe(false);
+});
+
 describe("skills Picky looks after itself", () => {
   const skill = (name: string): BundledPlugin => ({ name, kind: "skill" });
   const SKILLS = ["self-healing", "stress-interview", "dynamic-workflow"].map(skill);
 
+  // parity: P19-185
   it("installs what is missing, updates what nobody edited, and leaves the user's own folder and edits", async () => {
     const skipped: string[] = [];
     const ensure = (): Promise<string[]> => plugins.ensure(SKILLS, (name) => skipped.push(name));
@@ -210,6 +241,7 @@ describe("skills Picky looks after itself", () => {
     expect(existsSync(target(SKILLS[2]!))).toBe(false);
   });
 
+  // parity: P19-184
   it("updates installed skills but not edited ones, ignores what Finder adds, and says when one has to be tried again", async () => {
     const names = ["picky-cli", "picky-device", "picky-chrome"].map(skill);
     for (const plugin of names) {

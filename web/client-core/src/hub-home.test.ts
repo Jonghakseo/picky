@@ -273,11 +273,13 @@ describe("the mailbox topic", () => {
     expect(state(page, "mailbox").items.items).toEqual([]);
   });
 
-  // parity: P11-199, P12-192, P23-251
+  // parity: P11-199, P12-192, P23-251, P22-200, P22-201
   it("reads a body and sends each change", async () => {
     const { host, page } = await started();
     answerWith(host, { getInboxItem: () => ({ type: "inboxCommandResult", item: { ...item("i"), body: "words", attachments: [] } }) });
     expect((await run(page, "mailbox.item", { itemId: "i" })).body).toBe("words");
+    // Only `inbox.markOpened` says that somebody opened it.
+    expect(host.commandsOf("markInboxItemOpened")).toEqual([]);
     await run(page, "mailbox.setDone", { itemId: "i", done: true });
     await run(page, "mailbox.reschedule", { itemId: "i", deliverAt: LATER });
     await run(page, "mailbox.reschedule", { itemId: "i", now: true });
@@ -288,6 +290,7 @@ describe("the mailbox topic", () => {
     expect(host.commandsOf("removeInboxItem")).toMatchObject([{ itemId: "i" }]);
   });
 
+  // parity: P23-254
   it("opens an item's own attachment and no other file", async () => {
     const shell = new FakeShell();
     const { host, page } = await started({ shell });

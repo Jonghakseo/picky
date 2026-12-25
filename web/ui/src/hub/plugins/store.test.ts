@@ -53,7 +53,7 @@ function world({ installed = [] as string[], updates = [] as string[], catalog =
 const opened = async (options?: Parameters<typeof world>[0]) => { const made = world(options); void made.model.refresh(); await flush(); return made; };
 
 describe("one plugin's change", () => {
-  // parity: P09-024, P09-025, P09-027, P11-271
+  // parity: P09-024, P09-025, P09-027, P11-271, P19-175
   it("is busy until its answer and then says how it went, without npm's words", async () => {
     const { model, sent, answer, item } = await opened();
     void model.install("clipboard");
@@ -68,7 +68,7 @@ describe("one plugin's change", () => {
     expect(model.state.value.feedback).toMatchObject({ isError: true, plugin: "clipboard" });
   });
 
-  // parity: P09-027
+  // parity: P09-027, P19-175
   it("words each failure by its cause", () => {
     const text = (failure: any, changed?: boolean) => packageFailureText("install", { ok: false, failure, changed });
     const texts = [text({ ...refused, code: "duplicate" }), text({ ...refused, code: "held" }), text({ ...refused, code: "timeout" }), text({ kind: "disconnected" }), text(refused, true), text(refused)];
@@ -263,11 +263,41 @@ describe("looking things up", () => {
   });
 });
 
+describe("duplicates", () => {
+  const own = "npm:@ryan_nookpi/pi-extension-web-access";
+  const conflicts = [
+    { source: own, name: "web_search", kind: "tool", ownerPath: "/a", removal: { kind: "package", source: "npm:other" } }, { source: own, name: "web_fetch", kind: "tool", ownerPath: "/a", removal: { kind: "package", source: "npm:other" } },
+    { source: own, name: "web_search", kind: "tool", ownerPath: "/x/extensions/web", removal: { kind: "trash", path: "/x/extensions/web" } }, { source: own, name: "web_search", kind: "tool", ownerPath: "/system/web" }, { source: own, name: "web_fetch", kind: "tool", ownerPath: "/system/web" },
+  ] as never;
+  const doubled = async () => { const made = await opened({ installed: ["web-access"] }); made.host.change({ conflicts }); await flush(); return made; };
+
+  // parity: P09-037, P22-244, P19-178
+  it("go with one press: packages through Pi and folders to the trash, each once, and what is left is named", async () => {
+    const { model, port, sent, answer } = await doubled();
+    void model.removeDuplicates("web-access");
+    await flush();
+    expect(sent).toEqual(["remove npm:other"]);
+    await answer("npm:other");
+    expect([sent.length, port.moveToTrash.mock.calls]).toEqual([1, [["/x/extensions/web"]]]);
+    expect(model.item("web-access")!.error).toBe(t("hub.plugins.duplicate.manualRemaining", "/system/web"));
+  });
+
+  // parity: P09-037, P19-178
+  it("that could not be moved are named with the reason, and the others go all the same", async () => {
+    const { model, port, answer } = await doubled();
+    port.moveToTrash.mockResolvedValueOnce({ ok: false, failure: { kind: "rejected", detail: "in use" } });
+    void model.removeDuplicates("web-access");
+    await flush();
+    await answer("npm:other");
+    expect(model.item("web-access")!.error).toContain("/x/extensions/web: in use");
+  });
+});
+
 describe("a resource", () => {
   const notify = { id: "n", kind: "extension", origin: "local", scope: "user", source: "auto", name: "notify", path: "/e/notify", enabled: true, skills: [], tools: [], commands: [], events: [], removal: "trash", trashPath: "/e/notify" } as PluginResource;
   const listed = async () => { const made = world(); made.port.listResources.mockResolvedValue({ ok: true, value: { resources: [notify] } }); void made.model.refresh(); await flush(); return made; };
 
-  // parity: P09-064
+  // parity: P09-064, P22-250
   it("is switched for Picky and Pi, and one that is gone says so", async () => {
     const { model, port } = await listed();
     await model.setEnabled(notify, false);
@@ -277,7 +307,7 @@ describe("a resource", () => {
     expect(model.state.value.resourceErrors.n).toBe(t("hub.plugins.installed.error.notFound"));
   });
 
-  // parity: P11-273
+  // parity: P11-273, P22-250
   it("goes to the trash by the path the daemon named", async () => {
     const { model, port } = await listed();
     await model.moveToTrash({ ...notify, removal: "none" });
@@ -286,7 +316,7 @@ describe("a resource", () => {
     expect([port.moveToTrash.mock.calls, model.state.value.feedback]).toEqual([[["/e/notify"]], { text: "Moved notify to the Trash.", isError: false }]);
   });
 
-  // parity: P09-074
+  // parity: P09-074, P22-250
   it("from outside the catalog is removed like a plugin", async () => {
     const { model, sent, answer, port } = await listed();
     const open = { ...notify, id: "p", origin: "package", source: "npm:open", name: "open", removal: "package" } as PluginResource;
@@ -323,11 +353,14 @@ describe("subagents", () => {
     expect(model.subagents.view.value.state?.enabled).toBe(false);
   });
 
-  // parity: P12-231, P12-236
+  // parity: P12-231, P12-236, P23-203
   it("put a refusal beside the field it is about", () => {
     const at = (code: any, description?: string) => roleProblem({ kind: "rejected", code, detail: "x" }, "save", description).field;
     expect([at("invalid_name"), at("name_taken"), at("missing_description"), at("missing_prompt"), at("too_long", "x".repeat(301)), at("too_long", "x"), at("not_found")]).toEqual(["name", "name", "description", "prompt", "description", "prompt", "general"]);
     expect(roleProblem({ kind: "timedOut" }, "delete").message).toBe(t("hub.plugins.error.timeout"));
+    expect(new Set(["invalid_name", "name_taken", "missing_description", "missing_prompt", "too_long", "not_found", "builtin_name"].map((code) => roleProblem({ kind: "rejected", code: code as never, detail: "x" }, "save").message)).size).toBe(7);
+    // What the page never asks for, a built-in name to bring back that is none, has the action's own sentence.
+    expect(roleProblem({ kind: "rejected", code: "not_builtin", detail: "x" }, "restore").message).toBe(t("hub.subagents.error.restore"));
     expect(roleProblem(refused, "restore").message).toBe(t("hub.subagents.error.restore"));
   });
 

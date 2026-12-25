@@ -26,7 +26,7 @@ function hostOn(topics: Recording, answer: (name: CommandName, args: unknown) =>
 describe("the statistics", () => {
   const snapshot = { generatedAt: AT, records: [], usageSamples: [], pendingClassificationCount: 0, classificationEnabled: false };
 
-  // parity: P12-010
+  // parity: P12-010, P23-200
   it("ask client-core, and tell a lost connection from the daemon's own refusal", async () => {
     let next: CommandOutcome = done(snapshot);
     const { source, host } = hostOn({}, () => next);

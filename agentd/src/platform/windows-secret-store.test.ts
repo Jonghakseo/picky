@@ -22,6 +22,7 @@ function fakeWindows() {
 }
 
 describe("WindowsSecretStore", () => {
+  // parity: P19-229
   it("keeps only the encrypted form on disk, and the secret out of the script", async () => {
     const { calls, run } = fakeWindows();
     const store = new WindowsSecretStore(location, { directory, run });

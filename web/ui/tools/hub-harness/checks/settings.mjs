@@ -51,7 +51,7 @@ export default (check) => {
     assert.equal(await page.evaluate("$('.hs-columns')"), null);
   }, { size: [760, 760] });
 
-  // parity: P10-002, P10-011, P10-088
+  // parity: P10-002, P10-011, P10-088, P11-294
   check("settings: a switch saves at once and dims what depends on it", SETTINGS, async (page) => {
     await page.press(control("Show Picky Cursor", "switch"));
     await answered(page);
@@ -62,7 +62,7 @@ export default (check) => {
     assert.equal(await page.evaluate("asked('changeApp').length"), 1);
   });
 
-  // parity: P10-003, P10-004, P10-005, P10-006, P10-008, P10-043
+  // parity: P10-003, P10-004, P10-005, P10-006, P10-008, P10-043, P20-035
   check("settings: a path waits for Save, a refusal keeps it, Choose saves", SETTINGS, async (page) => {
     const field = "row('Main agent working folder').querySelector('input')";
     await replace(page, field, "/nope");
@@ -219,7 +219,7 @@ export default (check) => {
     assert.equal(await page.evaluate("settings.value.app.armedPickleDispatchMode"), "steer");
   });
 
-  // parity: P10-013, P10-015, P10-016, P10-018, P10-020, P10-021, P10-023, P10-024, P10-025, P10-026
+  // parity: P10-013, P10-015, P10-016, P10-018, P10-020, P10-021, P10-023, P10-024, P10-025, P10-026, P11-296, P11-298
   check("settings: rows that only some systems have, and questions before what cannot be undone", SETTINGS, async (page) => {
     assert.deepEqual(await page.evaluate("[row('Open Picky at login'), row('Keep running after quitting'), row('Theme')]"), [null, null, null]);
     await page.evaluate("change({ loginItem: { isOn: false, needsApproval: true, error: 'denied' }, backgroundHost: { isAvailable: true, isOn: true, registration: 'enabled', hostRunsInBackground: true, isBusy: false, stopFailed: false }, app: { ...settings.value.app, uiTheme: { name: 'Forest' } }, update: { currentVersion: '1.0', status: { kind: 'upToDate' }, action: 'checkForUpdates' } })");
@@ -258,7 +258,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("asked('unpinFolder')"), [["/work/shop"]]);
   });
 
-  // parity: P10-102, P10-106, P10-107, P10-108
+  // parity: P10-102, P10-106, P10-107, P10-108, P11-293
   check("settings: permissions, built-in tools and app control", SETTINGS, async (page) => {
     await page.evaluate("change({ permissions: [{ target: 'microphone', isGranted: true }, { target: 'browserContent', isGranted: false }], requiresRestart: true })");
     await page.settle();

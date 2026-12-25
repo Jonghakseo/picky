@@ -28,7 +28,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.pl-ahead')].map((node) => [node.textContent, node.title])"), [["Ahead of pace", "At an even pace until the reset, about 50% would be left now."], ["Ahead of pace", "At an even pace until the reset, about 17% would be left now."]]);
   }, TALL);
 
-  // parity: P25-172
+  // parity: P25-172, P25-155
   check("limits: used is the other side of remaining, and warns the same", LIMITS, async (page) => {
     const tones = "[...document.querySelectorAll('.pl-row')].map((node) => node.dataset.tone).join()";
     const before = await page.evaluate(tones);
@@ -134,6 +134,16 @@ export default (check) => {
     assert.deepEqual(await page.evaluate(texts(".pl-other")), ["WorkMax 5xSession90%Weekly25%Fable weekly88%Switch", "spare@example.comMax 5xSession5%Weekly90%Session: Resets in 2hSwitch", "old@example.comMax 5xSign-in expiredSign in again", "Account 5Max 5xCouldn't load limitsSwitch"]);
     assert.deepEqual(await page.evaluate("[box('.pl-meter .pl-bar').width, box('.pl-meter .pl-bar').height, $('.pl-other [title=\"HTTP 503\"]').textContent]"), [36, 5, "Couldn't load limits"]);
     assert.ok(await page.evaluate("$('.pl-captions').textContent.endsWith('After a switch, conversations in progress use the new account from their next request.')"));
+  }, TALL);
+
+  // parity: P25-182
+  check("limits: beside other accounts it says when running conversations change over", ACCOUNTS, async (page) => {
+    const captions = () => page.evaluate("[...document.querySelectorAll('.pl-captions p')].map((node) => node.textContent)");
+    const both = await captions();
+    assert.equal(both.length, 2);
+    assert.match(both[1], /next request/);
+    await page.open(LIMITS);
+    assert.deepEqual([(await captions()).length, (await captions())[0]], [1, both[0]]);
   }, TALL);
 
   // parity: P25-174

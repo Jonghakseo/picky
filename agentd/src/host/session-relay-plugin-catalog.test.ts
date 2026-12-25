@@ -10,6 +10,7 @@ import { PluginCatalogService } from "./plugin-catalog-service.js";
 import { PluginCatalogStore } from "./plugin-catalog-store.js";
 import { createHostPluginCatalog, bundledResourcesDir } from "./plugin-catalog-wiring.js";
 import { BundledPlugins } from "./plugins/bundled-plugins.js";
+import { PLUGIN_CATALOG } from "./plugins/catalog-data.js";
 import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint } from "./session-endpoint.js";
 
@@ -145,7 +146,7 @@ describe("a client of the plugin catalog", () => {
     expect(await readFile(agent("skills", "picky-cli", "SKILL.md"), "utf8")).toBe("new");
   });
 
-  // parity: P09-038
+  // parity: P09-038, P19-178
   it("moves only a resource to the Trash", async () => {
     const page = await connect();
     await mkdir(agent("skills", "own"), { recursive: true });
@@ -201,7 +202,7 @@ describe("what the pages keep", () => {
 describe("skills the Host looks after when it starts", () => {
   const text = (name: string): Promise<string> => readFile(agent("skills", name, "SKILL.md"), "utf8");
 
-  // parity: P10-118, P21-013
+  // parity: P10-118, P21-013, P19-184, P19-185
   it("installs missing subagent skills, updates unedited skills once per build, and tells the first client", async () => {
     const page = await connect();
     await page.ask("installBundledPlugin", { name: "picky-cli" });
@@ -240,8 +241,14 @@ describe("skills the Host looks after when it starts", () => {
     expect(await text("self-healing")).toBe("# Stub\n");
   });
 
+  // parity: P19-179
   it("finds the skills this repository, and so every package, puts beside agentd", () => {
-    for (const name of ["picky-cli", "self-healing"]) expect(existsSync(path.join(bundledResourcesDir(), "pi-skills", name, "SKILL.md"))).toBe(true);
+    const offered = (kind: string) => PLUGIN_CATALOG.plugins.filter(({ bundled }) => bundled === kind).map(({ id }) => id);
+    expect(offered("skill").sort()).toEqual([
+      "picky-chrome", "picky-cli", "picky-device", "picky-documents", "picky-pdf", "picky-presentations", "picky-spreadsheets", "picky-template-creator", "picky-ui-customise", "picky-visualize",
+    ]);
+    expect(offered("extension")).toEqual(["picky-handoff"]);
+    for (const name of [...offered("skill"), ...PLUGIN_CATALOG.subagentSkills]) expect(existsSync(path.join(bundledResourcesDir(), "pi-skills", name, "SKILL.md")), name).toBe(true);
     expect(existsSync(path.join(bundledResourcesDir(), "pi-extensions", "picky-handoff"))).toBe(true);
   });
 });

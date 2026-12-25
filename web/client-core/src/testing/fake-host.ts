@@ -95,6 +95,11 @@ export class FakeHost {
     for (const socket of this.sockets.clients) send(socket, frame);
   }
 
+  /** Whatever a broken Host might write. */
+  broadcastText(text: string): void {
+    for (const socket of this.sockets.clients) socket.send(text);
+  }
+
   /** One transaction at the Host's next revision. `lost`: the Host moves on and the client never hears of it. */
   commit(sessionId: string, mutations: PickySessionProjectionMutation[], options: { lost?: boolean } = {}): void {
     const baseRevision = this.revision;

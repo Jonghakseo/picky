@@ -15,9 +15,11 @@ describe("the sidebar's dock switch", () => {
 });
 
 describe("the look of the window", () => {
+  // parity: P20-059, P20-062
   it("is a fresh install's in the system's language until the settings are there", () => {
     expect(lookOf(undefined, "ko-KR")).toEqual({ locale: "ko", appearance: "dark", fontScale: 1, theme: null });
   });
+  // parity: P20-059
   it("takes the user's language over the system's", () => {
     expect(lookOf(settings({ appLanguage: "en" }), "ko-KR").locale).toBe("en");
     expect(lookOf(settings({ appLanguage: "system" }), "ko-KR").locale).toBe("ko");

@@ -30,6 +30,7 @@ describe("connecting to the Host", () => {
     expect(page.received.join("")).not.toContain(FAKE_TOKEN);
   });
 
+  // parity: P20-198
   it("says that no Host runs, and connects by itself when one appears", async () => {
     const host = await fakeHost();
     await host.unpublish();
@@ -177,7 +178,7 @@ describe("a slow or restarting Host", () => {
 });
 
 describe("losing and regaining the Host", () => {
-  // parity: P22-045, P21-095, P21-098, P21-099
+  // parity: P22-045, P21-095, P21-098, P21-099, P20-203, P20-204
   it("keeps every card while the connection is down and drops only what the next complete list leaves out", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -193,7 +194,7 @@ describe("losing and regaining the Host", () => {
     await until("the Host's list decided", () => rowIds(page).join() === "a");
   });
 
-  // parity: P22-046, P23-017
+  // parity: P22-046, P23-017, P20-204
   it("removes nothing on a partial list", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -208,7 +209,7 @@ describe("losing and regaining the Host", () => {
     expect(rowIds(page)).toEqual(["a", "b"]);
   });
 
-  // parity: P22-046
+  // parity: P22-046, P20-204
   it("removes nothing when a completion names another registration or its snapshots came from two epochs", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -319,7 +320,20 @@ describe("repairing a missed update", () => {
     expect(host.commandsOf("registerAppCapabilities")).toHaveLength(1);
   });
 
-  // parity: P22-042, P21-101
+  // parity: P20-195, P20-200
+  it("reads on after a message that is broken, and takes one of 16 MB", async () => {
+    const host = await fakeHost();
+    host.add({ id: "a" });
+    const page = startCore(host);
+    await listed(page);
+    host.broadcastText("{ not json");
+    host.commit("a", rename("x".repeat(16 * 1024 * 1024)));
+    host.commit("a", rename("after both"));
+    await until("the update after them is there", () => state(page, "dock").rows.a?.title === "after both");
+    expect(host.commandsOf("registerAppCapabilities")).toHaveLength(1);
+  });
+
+  // parity: P22-042, P21-101, P20-205
   it("makes a new connection when the snapshot never comes", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -331,6 +345,12 @@ describe("repairing a missed update", () => {
     host.commit("a", rename("unseen"));
     await until("the bootstrap repaired it", () => state(page, "dock").rows.a?.title === "from the new bootstrap");
     expect(host.commandsOf("getSessionProjectionSnapshot")).toHaveLength(1);
+    expect(host.commandsOf("registerAppCapabilities")).toHaveLength(2);
+    // A Pickle that stalls again soon must not cost the others another connection.
+    host.commit("a", rename("lost too"), { lost: true });
+    host.commit("a", rename("unseen too"));
+    await until("it was asked for again", () => host.commandsOf("getSessionProjectionSnapshot").length === 2);
+    await new Promise((resolve) => setTimeout(resolve, 2 * FAST.recoveryDeadlineMs));
     expect(host.commandsOf("registerAppCapabilities")).toHaveLength(2);
   });
 
@@ -431,7 +451,7 @@ describe("command results", () => {
     expect(state(page, "dock").archived.count).toBe(0);
   });
 
-  // parity: P22-124
+  // parity: P22-124, P20-210
   it("renames for a typed /name instead of sending it as a message", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });

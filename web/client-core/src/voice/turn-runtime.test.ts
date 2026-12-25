@@ -60,6 +60,14 @@ describe("a spoken request", () => {
     expect(world.overlay).toMatchObject({ cursor: "idle", isTurnInFlight: false });
   });
 
+  // parity: P20-155
+  it("shows no words while they are still being recognized", async () => {
+    const world = new VoiceWorld();
+    await world.press();
+    world.recognizer.listener?.partial("이 화면");
+    expect(world.overlay).toMatchObject({ cursor: "listening", prompt: null, bubble: null });
+  });
+
   // parity: P13-047
   it('to an armed Pickle steers it when the user chose that, and disarms it ("productionPTTWithScreenContextTargetSendsSteerWhenConfigured")', async () => {
     const world = new VoiceWorld({}, { armedPickleDispatchMode: "steer" });
@@ -210,7 +218,7 @@ describe("a spoken request that comes to nothing", () => {
 });
 
 describe("who hears the key", () => {
-  // parity: P13-010
+  // parity: P13-010, P20-141
   it('nobody before the setup is done ("onboardingGateStopsCaptureAndVoiceBeforeAnyExternalEffect")', async () => {
     const world = new VoiceWorld({ isReady: () => false });
     await world.press();
@@ -230,7 +238,7 @@ describe("who hears the key", () => {
     expect(world.host.sentOf("abortMainAgent")).toEqual([]);
   });
 
-  // parity: P13-038
+  // parity: P13-038, P20-213
   it("a device's button works like the key, and a bounce does nothing", async () => {
     const world = new VoiceWorld();
     await world.hostSends({ type: "pushToTalkControlRequested", requestId: "1", action: "press" });
@@ -313,7 +321,7 @@ describe("a typed request", () => {
     expect(world.host.sent).toMatchObject([{ type: "routeTask", context: { source: "text", transcript: "추가 요청", replyTo } }]);
   });
 
-  // parity: P13-088, P13-089, P13-091
+  // parity: P13-088, P13-089, P13-091, P20-041
   it.each([["followUp", "directMessage.followUpDelivered"], ["steer", "directMessage.steerDelivered"]] as const)('from Quick Input to a Pickle is a %s with the screens ("quickInputWithScreenContextTargetSendsFollowUpWithContextAndClearsTargetByDefault")', async (mode, receipt) => {
     const world = new VoiceWorld({}, { armedPickleDispatchMode: mode });
     world.armed = { ...armed };
@@ -489,6 +497,23 @@ describe("settings", () => {
     world.settings = { ...world.settings, screenshotQuality: "double", armedPickleDispatchMode: "steer" };
     world.runtime.settingsChanged();
     expect([world.voice.isSounding, world.voice.silenced]).toEqual([true, silenced]);
+  });
+
+  // parity: P20-012, P20-153, P20-154
+  it('that rename the agent leave a recording alone, and the next one knows the name', async () => {
+    let agentName = "Picky";
+    const world = new VoiceWorld({ agentName: () => agentName });
+    await world.press();
+    expect(world.recognizer.hints).toEqual(["Picky", "Picky", "Pi", "Codex", "SwiftUI", "Xcode", "Vercel", "Next.js", "localhost"]);
+    agentName = "루미";
+    world.runtime.settingsChanged();
+    expect(world.runtime.dictation.phase).toBe("recording");
+    await world.clock.pass(1.5);
+    await world.release();
+    world.recognizer.listener?.final("안녕");
+    await settle();
+    await world.press();
+    expect(world.recognizer.hints[0]).toBe("루미");
   });
 
   // parity: P13-009

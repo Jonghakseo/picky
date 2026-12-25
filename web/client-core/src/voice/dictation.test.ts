@@ -59,13 +59,14 @@ describe("a voice input", () => {
     expect(told).toHaveLength(5);
   });
 
-  // parity: P13-058
+  // parity: P13-058, P20-137
   it("under a second is a slip", async () => {
     await record(0.9);
     expect(told.slice(-2)).toEqual(["idle", "a discarded"]);
     expect(microphone.isOpen).toBe(false);
   });
 
+  // parity: P20-138
   it("whose key comes up before the microphone is open is a slip too, and the microphone closes", async () => {
     dictation.start("a", "shortcut");
     dictation.stop("shortcut");
@@ -74,14 +75,36 @@ describe("a voice input", () => {
     expect(microphone).toMatchObject({ opened: 1, isOpen: false });
   });
 
-  // parity: P13-146
+  // parity: P20-139
+  it("does not disturb the next one when it opens its microphone late", async () => {
+    const opened: string[] = [];
+    let openLate = (): void => {};
+    const quick = microphone.open.bind(microphone);
+    microphone.open = (listener) => new Promise((resolve) => { openLate = () => resolve({ close: async () => void opened.push("a closed") }); microphone.open = quick; void listener; });
+    dictation.start("a", "shortcut");
+    await settle();
+    dictation.stop("shortcut");
+    await settle();
+    dictation.start("b", "shortcut");
+    await settle();
+    openLate();
+    await settle();
+    expect([opened, microphone.isOpen, dictation.phase]).toEqual([["a closed"], true, "recording"]);
+    await clock.pass(1.5);
+    dictation.stop("shortcut");
+    await settle();
+    recognizer.listener?.final("다시");
+    expect(told.at(-1)).toBe("b said 다시");
+  });
+
+  // parity: P13-146, P20-144
   it("without words says so", async () => {
     await record();
     recognizer.listener?.final("");
     expect(told.at(-1)).toBe("a failed: no speech");
   });
 
-  // parity: P13-143
+  // parity: P13-143, P20-142
   it("goes on with what it has when the last word does not come", async () => {
     await record();
     recognizer.listener?.partial("설정 열어");
@@ -126,7 +149,7 @@ describe("a voice input", () => {
     expect(recognizer.isFinishing).toBe(true);
   });
 
-  // parity: P13-039
+  // parity: P13-039, P20-140
   it("keeps a second one from starting", async () => {
     dictation.start("a", "composer");
     dictation.start("b", "shortcut");
@@ -167,6 +190,7 @@ describe("a voice input that fails", () => {
 });
 
 describe("the composer's microphone", () => {
+  // parity: P20-145
   it("that hears nothing ends without a failure", async () => {
     await record(1.5, "composer");
     recognizer.listener?.final(" ");

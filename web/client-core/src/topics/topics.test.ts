@@ -71,6 +71,7 @@ function pageOn(read: (topic: Topic) => unknown, run: () => Promise<CommandOutco
 }
 
 describe("a page's topics", () => {
+  // parity: P20-206
   it("start with a snapshot, follow with patches on its revision, and stop when nobody listens", () => {
     let count = 1;
     const { hub, client, messages } = pageOn(() => ({ count }));

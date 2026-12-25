@@ -117,7 +117,7 @@ describe("a request", () => {
     expect(billed).toEqual([12, 10]);
   });
 
-  // parity: P13-153
+  // parity: P13-153, P20-010
   it("to ElevenLabs has no hints", async () => {
     const { real } = await dictate({ sttProvider: "elevenLabs", elevenLabsSTTLanguage: "ko" });
     expect(real.href).toBe("https://api.elevenlabs.io/v1/speech-to-text");
@@ -128,7 +128,7 @@ describe("a request", () => {
     expectWav(request, tone(0.5));
   });
 
-  // parity: P13-154
+  // parity: P13-154, P20-008
   it("to Azure goes to the deployment of the pasted address and names no model", async () => {
     const azureOpenAIEndpoint = "https://res.openai.azure.com/openai/deployments/whisper-stt/audio/transcriptions?api-version=2024-02-01";
     const { real } = await dictate({ sttProvider: "azure", azureOpenAIEndpoint, azureSTTPreferredLanguage: "ko" });
@@ -139,7 +139,7 @@ describe("a request", () => {
     expectWav(request, tone(0.5));
   });
 
-  // parity: P13-160, P13-161
+  // parity: P13-160, P13-161, P20-014
   it("keeps the agent's name when screen terms are off", async () => {
     await dictate({ sttProvider: "openai", sttIncludesContextTerms: false });
     expect(readForm(server.requests[0]).fields.at(-1)?.[1]).toMatch(/주요 용어: 루미, Picky, Pickle\.$/);
@@ -307,7 +307,7 @@ describe("the engine on this computer", () => {
     expect(session.fallbackSeconds).toBe(1.8);
   });
 
-  // parity: P13-142
+  // parity: P13-142, P20-143
   it("that breaks off after the release still gives what it had understood", async () => {
     const { session, listener, told } = await listen();
     listener.partial("설정 열어");

@@ -294,12 +294,12 @@ describe("the voice of the settings", () => {
     for (const ttsProvider of ["local", "groq"] as const) expect(voiceOf({ ttsProvider })).toBeInstanceOf(SystemVoice);
   });
 
-  // parity: P14-001, P13-122
+  // parity: P14-001, P13-122, P20-005
   it("is silent when replies are not read aloud, whatever the service", () => {
     expect(voiceOf({ ...ELEVEN, ttsEnabled: false })).toBeInstanceOf(SilentVoice);
   });
 
-  // parity: P14-007, P13-123
+  // parity: P14-007, P13-123, P20-006
   it("sends no paid request while the output is muted, if the user wants that", async () => {
     server.script = [{ chunks: [pcm(480)] }];
     const voice = voiceOf({ ...ELEVEN, ttsSkipWhileMuted: true });

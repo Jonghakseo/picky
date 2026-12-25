@@ -20,7 +20,7 @@ describe("the services the settings ask for", () => {
     for (const sttProvider of ["groq", "openai", "azure", "elevenLabs"] as const) expect(transcriptionChoice(settings({ sttProvider })).service).toBe(sttProvider);
   });
 
-  // parity: P14-008, P13-163
+  // parity: P14-008, P13-163, P20-009
   it("take a value from Settings, then from the environment, then the default", () => {
     const environment = { OPENAI_TTS_VOICE: "echo", OPENAI_TTS_MODEL: "env-model", OPENAI_BASE_URL: "https://all.test/v1", OPENAI_TTS_BASE_URL: "https://speech.test", OPENAI_STT_MODEL: "env-stt", OPENAI_STT_LANGUAGE: "en" };
     const [typed, env, none] = [
@@ -44,13 +44,13 @@ describe("the services the settings ask for", () => {
     expect(speechChoice(settings({ ttsProvider: "azure" }), environment, true)).toMatchObject({ azure: { endpoint: undefined, deployment: "env-tts" } });
   });
 
-  // parity: P14-010, P13-137
+  // parity: P14-010, P13-137, P20-010
   it("give ElevenLabs a voice, a model and a rate", () => {
     expect(speechChoice(settings({ ttsProvider: "elevenLabs" }))).toMatchObject({ voice: "JQaWvPoEUkcuOTfxFYpJ", model: "eleven_flash_v2_5", sampleRate: 24_000, base: new URL("https://api.elevenlabs.io") });
     expect(speechChoice(settings({ ttsProvider: "elevenLabs" }), { ELEVENLABS_VOICE_ID: "v", ELEVENLABS_MODEL_ID: "m", ELEVENLABS_OUTPUT_FORMAT: "pcm_16000", ELEVENLABS_BASE_URL: "https://e.test" })).toMatchObject({ voice: "v", model: "m", sampleRate: 16_000, base: new URL("https://e.test") });
   });
 
-  // parity: P13-127, P17-096
+  // parity: P13-127, P17-096, P20-007
   it("give Edge its Korean voice when none was chosen", () => {
     expect(speechChoice(settings({ ttsProvider: "edge", edgeTTSVoice: " " }))).toEqual({ service: "edge", voice: "ko-KR-SunHiNeural" });
   });

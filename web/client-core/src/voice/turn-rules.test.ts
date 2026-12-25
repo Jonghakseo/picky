@@ -40,12 +40,14 @@ describe("the displays that are sent", () => {
   const choose = (input: Partial<Parameters<typeof selectedDisplays>[0]>): string[] => selectedDisplays({ scope: "focusedScreen", onlyWhenInked: false, displays: [left, right], inkPoints: [], pointer: { x: 150, y: 50 }, ...input });
   const ink = [{ x: 10, y: 10 }];
 
+  // parity: P20-038
   it("are the pointer's, those drawn on, or all", () => {
     expect([choose({}), choose({ inkPoints: ink }), choose({ scope: "allScreens" })]).toEqual([["right"], ["left", "right"], ["left", "right"]]);
     // Without a pointer: what was drawn on, else the first.
     expect([choose({ pointer: undefined }), choose({ pointer: undefined, inkPoints: [{ x: 110, y: 1 }] })]).toEqual([["left"], ["right"]]);
   });
 
+  // parity: P20-040
   it("are only those drawn on if the user wants that, unless they chose one by hand", () => {
     expect([choose({ onlyWhenInked: true }), choose({ onlyWhenInked: true, inkPoints: ink })]).toEqual([[], ["left"]]);
     const overrides = new Map([["left", "excluded"], ["right", "included"]] as const);

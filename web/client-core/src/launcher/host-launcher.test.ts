@@ -3,10 +3,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { isPidAlive } from "@src/platform/process-control";
 import type { HostServiceState } from "../page/protocol";
 import { until } from "../testing/fake-host";
 import { HostLauncher, type LauncherTiming } from "./host-launcher";
-import type { HostExit, HostProcess } from "./host-program";
+import { findHostProgram, nodeHostStarter, type HostExit, type HostProcess, type HostStarter } from "./host-program";
 
 /** Above every pid of these systems: nobody runs behind it. */
 const NOBODY = 2 ** 30;
@@ -25,7 +26,7 @@ class FakeProcess implements HostProcess {
   ends(code: number | null): void { this.exit({ code, signal: code === null ? "SIGKILL" : null }); }
 }
 
-async function launcher(timing: Partial<LauncherTiming> = {}, files = true) {
+async function launcher(timing: Partial<LauncherTiming> = {}, files = true, real?: HostStarter) {
   const root = await mkdtemp(join(tmpdir(), "picky-launcher-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   if (files) {
@@ -43,7 +44,7 @@ async function launcher(timing: Partial<LauncherTiming> = {}, files = true) {
     environment: { PATH: "/bin", PICKY_AGENTD_SESSION_ID: "leaked" },
     onState: (state) => void states.push(state),
     onClipboard: (text) => void copied.push(text),
-    starter: () => ({
+    starter: () => real ?? ({
       start: async (environment) => {
         if (refuses) throw new Error("no");
         const process = new FakeProcess();
@@ -66,7 +67,7 @@ async function launcher(timing: Partial<LauncherTiming> = {}, files = true) {
 const failure = (made: HostLauncher) => (made.state.status === "failed" ? made.state.failure : undefined);
 
 describe("the Host's process", () => {
-  // parity: P21-047, P21-048, P21-049, P21-052
+  // parity: P21-047, P21-048, P21-049, P21-052, P20-219, P21-042
   it("runs once it says where it listens, however its output is cut, tied to this process", async () => {
     const { made, started, nextRun } = await launcher();
     made.start();
@@ -130,6 +131,38 @@ describe("the Host's process", () => {
     expect(states.filter(({ status }) => status === "restarting")).toHaveLength(1);
   });
 
+});
+
+describe("which Host runs", () => {
+  // parity: P21-053, P21-054, P20-221
+  it("is the sources of a checkout or what was compiled, on the Node that is named, and never another one in silence", async () => {
+    const { root } = await launcher();
+    expect(findHostProgram(root, {})).toMatchObject({ node: process.execPath, arguments: [join(root, "dist", "host", "index.js")], folder: root });
+    await mkdir(join(root, "src", "host"), { recursive: true });
+    await writeFile(join(root, "src", "host", "index.ts"), "");
+    expect(findHostProgram(root, {}).arguments).toEqual(["--import=tsx", join(root, "src", "host", "index.ts")]);
+    const named = join(root, "node");
+    await writeFile(named, "");
+    expect(findHostProgram(root, { PICKY_NODE_PATH: ` ${named} ` }).node).toBe(named);
+    const gone = join(root, "gone");
+    expect(() => findHostProgram(root, { PICKY_NODE_PATH: gone })).toThrow(`Node was not found at ${gone}.`);
+    expect(() => findHostProgram(gone, {})).toThrow(`picky-agentd was not found at ${gone}.`);
+  });
+
+  // parity: P21-060
+  it("is ended when it does not answer a stop, while this process goes on", async () => {
+    const stuck = nodeHostStarter({ node: process.execPath, arguments: ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('picky-host listening on 127.0.0.1:1')"], folder: tmpdir(), build: {} as never });
+    const { made } = await launcher({ stopGraceMs: 100, terminateGraceMs: 300 }, true, stuck);
+    made.start();
+    await until("it runs", () => made.state.status === "running", 20_000);
+    const { pid } = made.state as Extract<HostServiceState, { status: "running" }>;
+    let turns = 0;
+    const timer = setInterval(() => { turns += 1; }, 10);
+    await made.stop();
+    clearInterval(timer);
+    expect(isPidAlive(pid)).toBe(false);
+    expect(turns).toBeGreaterThan(5);
+  }, 30_000);
 });
 
 describe("what keeps the Host from running", () => {

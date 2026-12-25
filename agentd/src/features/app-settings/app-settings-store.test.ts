@@ -52,6 +52,7 @@ const savedFile = async (): Promise<Record<string, unknown>> => JSON.parse(await
 const change = (store: AppSettingsStore, ...changes: AppSettingChange[]) => store.update((settings) => applyAppSettingChanges(settings, changes));
 
 describe("the settings file of the Mac app", () => {
+  // parity: P20-004, P20-013, P20-031, P20-032, P20-048, P20-052, P20-060, P20-065, P20-073
   it.each(caseNames)("%s reads as the Mac app reads it, and saving one change keeps the rest", async (name) => {
     const expected = settingsCase(name, root);
     const read = readAppSettings(expected.file ?? undefined, { appSupportDir: root, systemLanguages: () => expected.systemLanguages });

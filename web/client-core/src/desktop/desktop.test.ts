@@ -86,7 +86,7 @@ describe("notices of Pickles", () => {
     expect(shell.notices.map(({ body }) => body)).toEqual(["Use the “Sentry_API” token in a command?", "Use the “Sentry_API” token?", "Let Picky search your Gmail?"]);
   });
 
-  // parity: P22-076, P22-072
+  // parity: P22-076, P22-072, P20-216
   it("is silent about what was so before, what the user sees on a card, and what the settings turn off", async () => {
     const { host, shell, page, events } = await desktop([{ id: "a", status: "failed" }, { id: "b", status: "running" }, { id: "c", status: "running" }]);
     expect(shell.notices).toEqual([]);

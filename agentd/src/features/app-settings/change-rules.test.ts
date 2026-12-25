@@ -16,6 +16,7 @@ const windows: ChangeEffects = {
 describe("changing a setting", () => {
   // `PickySettings.normalizedPaths()`: `copy.groqSTTModel = groqSTTModel.trimmingCharacters(in: .whitespacesAndNewlines)`, and
   // `if copy.edgeTTSVoice.isEmpty { copy.edgeTTSVoice = "ko-KR-SunHiNeural" }`.
+  // parity: P20-007, P20-015
   it("saves typed text without the white space around it, and an empty Edge voice as the default one", () => {
     expect(set(["groqSTTModel"], " whisper \n").groqSTTModel).toBe("whisper");
     expect(set(["edgeTTSVoice"], "  ").edgeTTSVoice).toBe("ko-KR-SunHiNeural");
@@ -23,6 +24,7 @@ describe("changing a setting", () => {
 
   // `PickyFontScales.clamped`: `(value * 10).rounded() / 10` in 0.7...2.5, `clampedApp` in 0.9...1.3; `PickyHUDCardSize.clamped`:
   // 360...10_000 by 320...10_000; `PickyRemoteAccessSettings.clampedPort`: `portRange.contains(value) ? value : defaultPort`.
+  // parity: P20-065
   it("moves a number outside its range to the value the Mac saves", () => {
     expect(set(["fontScales", "terminal"], 1.26).fontScales).toEqual({ markdownReport: 1, terminal: 1.3, app: 1 });
     expect(set(["fontScales", "app"], 2).fontScales.app).toBe(1.3);

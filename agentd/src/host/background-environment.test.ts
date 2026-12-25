@@ -62,6 +62,7 @@ describe("a background Host's launch environment", () => {
     expect(env.PICKY_PI_BINARY_PATH).toBeUndefined();
   });
 
+  // parity: P21-051
   it("finds pi on the augmented PATH when the user named none", () => {
     expect(build({}, launchd, ["/opt/homebrew/bin/pi"]).PICKY_PI_BINARY_PATH).toBe("/opt/homebrew/bin/pi");
   });
@@ -76,6 +77,7 @@ describe("a background Host's launch environment on Windows", () => {
     });
   }
 
+  // parity: P21-051
   it("keeps the user's PATH when the copied environment spells it Path", () => {
     const env = buildWindows({}, { Path: "C:\\Git\\cmd;C:\\Windows", PNPM_HOME: "C:\\pnpm" });
     expect(Object.keys(env).filter((key) => key.toUpperCase() === "PATH")).toEqual(["PATH"]);

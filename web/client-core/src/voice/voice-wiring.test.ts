@@ -42,7 +42,7 @@ async function say(native: FakeNative, clock: FakeClock, text: string): Promise<
 }
 
 describe("a native helper", () => {
-  // parity: P13-046, P22-063, P23-082, P23-085
+  // parity: P13-046, P22-063, P23-082, P23-085, P20-133
   it("turns the voice on: a spoken request goes out, and its answer shows and sounds once", async () => {
     const { host, page, clock, voice, attach } = await voiceCore();
     expect(state(page, "voice")).toMatchObject({ status: "off", offReason: "noHelper" });
@@ -118,7 +118,7 @@ describe("a turn from elsewhere", () => {
     await until("one typed here still shows", () => state(page, "overlay/main")?.bubble?.text === "여기서 답해요.");
   });
 
-  // parity: P21-215, P21-216, P23-149, P23-150
+  // parity: P21-215, P21-216, P23-149, P23-150, P20-212
   it("of the CLI gets the screen, and its push to talk is the key", async () => {
     const { host, page, attach } = await voiceCore();
     const { native } = await attach();
@@ -222,7 +222,7 @@ describe("Quick Input", () => {
 });
 
 describe("words for a composer", () => {
-  // parity: P13-164, P22-100
+  // parity: P13-164, P22-100, P20-135
   it("join its draft, and a failure is told there", async () => {
     const { page, clock, attach } = await voiceCore();
     const { native } = await attach();

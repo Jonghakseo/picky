@@ -31,7 +31,7 @@ try {
       same(await page.evaluate("[...document.querySelectorAll('[data-row]')].map((node) => node.querySelector('.dock-hit').getAttribute('aria-description'))"), Object.values(states));
     }],
     ["a drop stays for two seconds without an answer, goes back when the connection is lost, and gives way to what the Host stored", async (page) => {
-      // parity: P22-013, P22-014
+      // parity: P22-013, P22-014, P21-104
       const order = "[...document.querySelectorAll('.dock-list [data-row]')].map((node) => node.dataset.row).join()";
       const drop = async (): Promise<void> => {
         await page.move(await page.centre(".dock-utilities"));
@@ -105,6 +105,12 @@ try {
       await page.evaluate("[...document.querySelectorAll('.hud-menu-item')].find((node) => node.innerText === 'Reply').click()");
       await page.until("the quote", has(".composer-reply-text"));
       same(await sent(page, "ui.select"), [{ sessionId: "one" }]);
+      // The button beside the bubble does the same, also for the message that is quoted already.
+      await press(page, '[data-message-id="m1"] [aria-label="Reply"]');
+      await page.until("selected again", "__picky.source.sent.filter(({ name }) => name === 'ui.select').length === 2");
+      await press(page, '[data-message-id="m0"] [aria-label="Reply"]');
+      await page.until("the other quote", "document.querySelector('.composer-reply-text')?.textContent.includes('Go')");
+      same(await sent(page, "ui.select"), [{ sessionId: "one" }, { sessionId: "one" }, { sessionId: "one" }]);
     }],
     ["what was done on another display shows in this card too", async (page) => {
       // parity: P21-194, P22-103, P22-170, P22-176
@@ -135,18 +141,26 @@ try {
       await pause(500);
       same(await page.evaluate("[document.querySelector('.composer-note'), document.querySelector('.hud-toast')]"), [null, null]);
     }],
-    ["an empty group that cannot be deleted says why, also with the dock not to be changed", async (page) => {
+    ["an empty group that cannot be deleted says why: the dock cannot be changed, or the Host's own words", async (page) => {
       // parity: P22-023, P22-127, P21-154
-      await dock(page);
-      await setTopic(page, "dock", "(state) => ({ ...state, canEdit: false, entries: state.entries.map((entry) => (entry.kind === 'group' ? { ...entry, group: { ...entry.group, memberIds: [] } } : entry)) })");
-      const reasons = ["The Pickle dock cannot be changed right now. Try again in a moment.", "Pickle group not found: group"];
-      for (const reason of reasons) {
-        await answers(page, { "dock.removeGroup": `() => ({ ok: false, error: { code: 'failed', message: ${JSON.stringify(reason)}, uncertain: false } })` });
+      const away = "The Pickle dock cannot be changed right now. Try again in a moment.";
+      const cases: Array<[why: string, canEdit: boolean, error: object, reason: string]> = [
+        ["no connection or no layout", false, {}, away],
+        ["the connection went meanwhile", true, { code: "notConnected", message: "Picky's background process is not connected.", uncertain: false }, away],
+        ["no answer", true, { code: "noAnswer", message: "silence", uncertain: true, noAnswer: "timeout" }, away],
+        ["a Host that lost its layout", true, { code: "dockLayoutNotSeeded", message: "The dock layout has not been handed over yet.", uncertain: false }, away],
+        ["a refusal", true, { code: "dockGroupNotFound", message: "Dock group group does not exist.", uncertain: false }, "Dock group group does not exist."],
+      ];
+      for (const [why, canEdit, error, reason] of cases) {
+        await dock(page);
+        await setTopic(page, "dock", `(state) => ({ ...state, canEdit: ${canEdit}, entries: state.entries.map((entry) => (entry.kind === 'group' ? { ...entry, group: { ...entry.group, memberIds: [] } } : entry)) })`);
+        await answers(page, { "dock.removeGroup": `() => ({ ok: false, error: ${JSON.stringify(error)} })` });
         await page.click('[data-group="group"]', { button: "right" });
         await page.until("its menu", has(".hud-menu .hud-menu-item"));
         await page.evaluate("[...document.querySelectorAll('.hud-menu-item')].at(-1).click()");
-        await page.until(reason, `document.querySelector('.hud-toast')?.innerText.includes(${JSON.stringify(reason)})`);
+        await page.until(`${why}: ${reason}`, `document.querySelector('.hud-toast')?.innerText.includes(${JSON.stringify(reason)})`);
         ok((await text(page, ".hud-toast"))[0]!.includes("Couldn't delete the group and archive its Pickles"), "names the action");
+        same((await sent(page, "dock.removeGroup")).length, canEdit ? 1 : 0);
       }
     }],
     ["the working line counts the seconds of the current request", async (page) => {

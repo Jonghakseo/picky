@@ -12,7 +12,7 @@ it("names the action and its cause", () => {
   expect([actionOf("folders.pin"), actionOf("folders.removeRecent"), actionOf("dock.renameGroup")]).toEqual(["updateFolderList", "updateFolderList", undefined]);
 });
 
-// parity: P22-125, P22-126
+// parity: P22-126
 it("says of a name whether it is wrong, too early, or not known to be saved", () => {
   const reason = (...of: Parameters<typeof failure>) => actionFailure("rename", failure(...of));
   expect(reason("busy", "ownerUnavailable")).toEqual({ title: "hud.actionFailure.rename", reason: "hud.rename.error.ownerUnavailable" });

@@ -280,7 +280,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
     const message = messages.find((held) => held.id === id);
     if (!message) return [];
     const does: BubbleMenuActions = {
-      copyText: desk.copyText, reply: (reply) => { room.current?.reply(reply); void host.source.command("ui.select", { sessionId }); }, editInComposer: (text) => { room.current?.setDraft(text); room.current?.focusComposer(); }, openReport: (held) => void openReport(held),
+      copyText: desk.copyText, reply: (reply) => room.current?.reply(reply), editInComposer: (text) => { room.current?.setDraft(text); room.current?.focusComposer(); }, openReport: (held) => void openReport(held),
       openFile: actions.openFile, revealFile: (path) => void files.reveal(path).then((result) => { if (!result.ok) desk.onUnopened(path, result.error); }),
     };
     const shot = target.closest<HTMLElement>(".screen-context-cell")?.dataset.path;

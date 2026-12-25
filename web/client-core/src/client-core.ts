@@ -178,6 +178,7 @@ export class ClientCore {
   private readonly sessionWaiters = new Set<() => void>();
   /** Restores the Host was asked for and has not answered. */
   private readonly restoring = new Map<string, Promise<unknown>>();
+  private readonly archiving = new Map<string, { at: string }>();
   private readonly loadingMs: number;
   private loadingTimer?: NodeJS.Timeout;
   private readonly context: CommandContext;
@@ -422,6 +423,7 @@ export class ClientCore {
       isUnread: (sessionId) => this.isUnread(sessionId),
       cronRunsOf: (sessionId) => this.hubHome.cron.runsOf(sessionId),
       isRestoring: (sessionId) => this.restoring.has(sessionId),
+      archivingSince: (sessionId) => this.archiving.get(sessionId)?.at,
       copies: this.stores.dockCopies,
     });
   }
@@ -611,6 +613,7 @@ export class ClientCore {
       dropExpected: (sessionId) => this.dropExpected(sessionId),
       waitForSession: (sessionId, timeoutMs, active) => this.waitForSession(sessionId, timeoutMs, active),
       restoring: this.restoring,
+      archiving: this.archiving,
       deleting: new Set(),
       touch: (topic) => this.hub.touch(topic),
       log: this.log,
@@ -733,6 +736,7 @@ export class ClientCore {
     const readThrough = this.stores.positions.get(sessionId);
     // On its way back it is the Pickle of the dock already.
     if (this.restoring.has(sessionId)) view.meta.archived = false;
+    else if (this.archiving.has(sessionId)) view.meta.archived = true;
     return { availability: "ready", session: { ...view, resourcesRevision, ...(readThrough ? { readThrough } : {}), ...(rewindUndo ? { rewindUndo } : {}) } };
   }
 

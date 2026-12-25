@@ -44,6 +44,7 @@ import { MAIN_DRAFT_ID } from "./drafts";
 import { FileRefusal } from "./files";
 import { sessionList, sessionListPage } from "./fold/session-view";
 import { metaOf, type HeldSession } from "./fold/sessions";
+import { sectionValue } from "@src/domain/session-projection-reducer";
 import { HostCommandError, HostNoAnswerError, HostNotConnectedError } from "./host/errors";
 import type { HostCommand } from "./host/host-client";
 import { errorMessage, type Log } from "./log";
@@ -143,22 +144,11 @@ const ROWS: Rows<CommandName> = {
   ...ATTENTION_ROWS,
   "session.send": {
     args: OnSession.extend({
-      kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional(), reviewComments: z.number().int().min(1).max(10_000).optional(),
+      kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional(), reviewComments: z.number().int().min(1).max(10_000).optional(), aside: z.boolean().optional(),
     }),
-    run: async ({ sessionId, kind, replyTo, inboxItem, reviewComments, ...message }, context) => {
+    run: async ({ aside, ...message }, context) => {
       requireSetup(context);
-      const text = messageText(message);
-      // `/name` is a label, not a message: sent as one it would start a sleeping Pickle's process.
-      if (isNameSlashCommand(text)) return await sendToSession(context, { type: "renameSession", sessionId, title: text.trimStart().slice("/name".length).trim() });
-      const withContext = (replyTo || inboxItem) && !text.trimStart().startsWith("/");
-      await sendMessage(context, { type: kind, sessionId, text, ...(withContext ? { context: textContext("text-follow-up", replyTo, undefined, inboxItem ? { inboxItem } : {}) } : {}) });
-      // The user is with this Pickle now, wherever the message was written.
-      if (isActive(context, sessionId)) {
-        context.ui.select(sessionId);
-        context.touch("ui");
-      }
-      if (reviewComments !== undefined) context.hubRecords.activity.record("reviewComment", reviewComments);
-      return null;
+      return await (aside ? sendWritten(message, context) : context.cards.whileSending(message.sessionId, () => sendWritten(message, context)));
     },
   },
   "session.answer": {
@@ -178,10 +168,22 @@ const ROWS: Rows<CommandName> = {
     run: async ({ sessionId, mode }, context) => {
       // The newer choice: a restore that is still on its way no longer keeps it in the dock.
       if (context.restoring.delete(sessionId)) showMembership(context, sessionId);
+      // Work that is tracked may keep the Pickle in the dock, so that one waits for the answer.
+      const session = context.sessions.get(sessionId);
+      const leaving = session && !tracksWork(session) ? { at: new Date().toISOString() } : undefined;
+      if (leaving) {
+        context.archiving.set(sessionId, leaving);
+        showMembership(context, sessionId);
+      }
       try {
         return await sendToSession(context, { type: "setPickleArchived", sessionId, archived: true, ...(mode ? { archiveMode: mode } : {}) });
       } catch (error) {
         throw archiveRefusal(error);
+      } finally {
+        if (leaving && context.archiving.get(sessionId) === leaving) {
+          context.archiving.delete(sessionId);
+          showMembership(context, sessionId);
+        }
       }
     },
   },
@@ -189,6 +191,7 @@ const ROWS: Rows<CommandName> = {
     args: OnSession,
     run: async ({ sessionId }, context) => {
       const restored = sendToSession(context, { type: "setPickleArchived", sessionId, archived: false });
+      context.archiving.delete(sessionId);
       context.restoring.set(sessionId, restored);
       showMembership(context, sessionId);
       try {
@@ -258,8 +261,10 @@ const ROWS: Rows<CommandName> = {
   "session.schedule": {
     args: OnSession.extend({ ...Message, delayMs: z.number().int().positive(), replyTo: PickyReplyReferenceSchema.optional() }),
     // A timed message keeps text only, so the reply travels as a quotation above it.
-    run: async ({ sessionId, delayMs, replyTo, ...message }, context) =>
-      await sendToSession(context, { type: "scheduleMessage", sessionId, text: textWithReplyQuote(messageText(message), replyTo), delayMs }),
+    run: async ({ sessionId, delayMs, replyTo, ...message }, context) => {
+      requireSetup(context);
+      return await context.cards.whileSending(sessionId, () => sendToSession(context, { type: "scheduleMessage", sessionId, text: textWithReplyQuote(messageText(message), replyTo), delayMs }));
+    },
   },
   "session.scheduled.cancel": {
     args: OnSession.extend({ scheduledId: Id }),
@@ -549,10 +554,31 @@ const ROWS: Rows<CommandName> = {
   },
 };
 
+async function sendWritten({ sessionId, kind, replyTo, inboxItem, reviewComments, ...message }: Omit<CommandArgs<"session.send">, "aside">, context: CommandContext): Promise<null> {
+  const text = messageText(message);
+  // `/name` is a label, not a message: sent as one it would start a sleeping Pickle's process.
+  if (isNameSlashCommand(text)) return await sendToSession(context, { type: "renameSession", sessionId, title: text.trimStart().slice("/name".length).trim() });
+  const withContext = (replyTo || inboxItem) && !text.trimStart().startsWith("/");
+  await sendMessage(context, { type: kind, sessionId, text, ...(withContext ? { context: textContext("text-follow-up", replyTo, undefined, inboxItem ? { inboxItem } : {}) } : {}) });
+  // The user is with this Pickle now, wherever the message was written.
+  if (isActive(context, sessionId)) {
+    context.ui.select(sessionId);
+    context.touch("ui");
+  }
+  if (reviewComments !== undefined) context.hubRecords.activity.record("reviewComment", reviewComments);
+  return null;
+}
+
 /** Whether the Pickle is in the dock or the archive changed without a word of the Host. */
 function showMembership(context: CommandContext, sessionId: string): void {
   context.touch("dock");
   context.touch(`session/${sessionId}`);
+}
+
+/** `hasAsyncTracking` */
+function tracksWork(session: HeldSession): boolean {
+  const [meta, { sections }] = [metaOf(session), session.state];
+  return meta?.asyncWorkSummary !== undefined || meta?.agentCycle !== undefined || sectionValue(sections.asyncTaskDetail) !== undefined || sectionValue(sections.asyncControl) !== undefined;
 }
 
 function draftOrRefuse(context: CommandContext, draftId: string): DraftState {

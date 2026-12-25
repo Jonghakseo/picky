@@ -595,9 +595,10 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands,
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a
-   * review the text holds, which only the review window knows; they are counted once the message was delivered.
+   * review the text holds, which only the review window knows; they are counted once the message was delivered. `aside`: not written in
+   * a composer of the Pickle's card, so those go on sending (`CardMemory.sending`).
    */
-  "session.send": { args: OnSession<{ kind: "followUp" | "steer"; text: string; attachments?: string[]; replyTo?: PickyReplyReference; inboxItem?: MessageSubject; reviewComments?: number }>; result: Done };
+  "session.send": { args: OnSession<{ kind: "followUp" | "steer"; text: string; attachments?: string[]; replyTo?: PickyReplyReference; inboxItem?: MessageSubject; reviewComments?: number; aside?: boolean }>; result: Done };
   /**
    * Refused with the outcome (`blocked_cleanup`, `blocked_delivery`, `stale`, ...) when background work did not stop. Nothing left to
    * stop is a success.

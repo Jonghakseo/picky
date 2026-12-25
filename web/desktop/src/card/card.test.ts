@@ -187,12 +187,21 @@ describe("a draft", () => {
     const quoted = { role: "assistant", excerpt: "Shall I?" } as const;
     actions.saveReply!(null);
     actions.saveReply!(quoted);
-    await vi.waitFor(() => expect(source.sent).toHaveLength(1));
-    expect(source.sent[0]!.args).toMatchObject({ draftId: "one", replyTo: quoted });
+    const saved = () => source.sent.filter(({ name }) => name === "draft.set").map(({ args }) => args);
+    const selected = () => source.sent.filter(({ name }) => name === "ui.select").length;
+    await vi.waitFor(() => expect(saved()).toHaveLength(1));
+    expect(saved()[0]).toMatchObject({ draftId: "one", replyTo: quoted });
+    // To the same message again: nothing to save, and still the user is with this Pickle.
+    actions.saveReply!({ ...quoted });
+    expect([selected(), saved().length]).toEqual([2, 1]);
     Object.assign(draft, { replyTo: quoted });
     expect(actions.loadReply!()).toEqual(quoted);
     actions.saveReply!(null);
-    await vi.waitFor(() => expect(source.sent).toHaveLength(2));
-    expect(source.sent[1]!.args).toMatchObject({ replyTo: null });
+    await vi.waitFor(() => expect(saved()).toHaveLength(2));
+    expect([saved()[1], selected()]).toEqual([expect.objectContaining({ replyTo: null }), 2]);
+    // A card that opens on a draft with a reply repeats it, which is no choice of the user's.
+    const next = host({ ...draft, replyTo: quoted }, () => ({ ok: true, value: { editorRevision: 2 } }));
+    next.actions.saveReply!(quoted);
+    expect(next.source.sent).toEqual([]);
   });
 });

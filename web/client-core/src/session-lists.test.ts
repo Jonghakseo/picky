@@ -405,16 +405,24 @@ describe("a restore", () => {
 });
 
 describe("an archive", () => {
-  // parity: P22-083, P22-080
-  it("that failed leaves the Pickle in the dock; one that worked puts it first in the list with the Host's time", async () => {
+  const TRACKED = { asyncWorkSummary: { tracking: "ready", activeRootCount: 0, pendingCompletionCount: 0, uncertainExecutionCount: 0, attentionCount: 0, workRevision: 1, canReleaseRuntime: true } } as never;
+  async function archiving(more: object = {}) {
     const host = await fakeHost();
-    host.add({ id: "a" });
+    host.add({ id: "a", ...more });
     host.add({ id: "earlier", archived: true, archivedAt: AT });
-    const page = startCore(host);
+    const page = startCore(host, { timing: { ...FAST, sessionCommandMs: 10_000 } });
     await listed(page);
     const answers = holding(host, "setPickleArchived");
+    const list = async () => (await run(page, "archive.list", {})).rows.map(({ id, archivedAt }) => [id, archivedAt]);
+    return { host, page, answers, list };
+  }
+
+  // parity: P22-083, P22-080, P22-078
+  it("of a Pickle whose work is tracked waits for the Host: a refusal leaves it in the dock, a yes puts it first in the list with the Host's time", async () => {
+    const { host, page, answers, list } = await archiving(TRACKED);
     const failed = page.client.command("session.archive", { sessionId: "a" });
     await until("the Host was asked", () => answers.length === 1);
+    expect(rowIds(page)).toEqual(["a"]);
     answers[0]!({ type: "error", code: "failed", message: "disk full" });
     expect(await failed).toMatchObject({ ok: false, error: { message: "disk full" } });
     expect(rowIds(page)).toEqual(["a"]);
@@ -424,7 +432,42 @@ describe("an archive", () => {
     answers[1]!({ type: "ack" });
     await worked;
     expect(rowIds(page)).toEqual([]);
-    expect((await run(page, "archive.list", {})).rows.map(({ id, archivedAt }) => [id, archivedAt])).toEqual([["a", later(60)], ["earlier", AT]]);
+    expect(await list()).toEqual([["a", later(60)], ["earlier", AT]]);
+  });
+
+  // parity: P22-083, P22-080, P22-081, P22-078
+  it("of any other leaves the dock at once and is first in the list, whatever the Host said before; a refusal brings it back", async () => {
+    const { host, page, answers, list } = await archiving();
+    const view = openSession(page, "a");
+    const failed = page.client.command("session.archive", { sessionId: "a" });
+    await until("the Host was asked", () => answers.length === 1);
+    host.broadcast(host.snapshot("a"));
+    await settled(page);
+    expect([rowIds(page), view().meta.archived, (await list()).map(([id]) => id)]).toEqual([[], true, ["a", "earlier"]]);
+    expect(Math.abs(Date.now() - Date.parse((await list())[0]![1]!))).toBeLessThan(60_000);
+    answers[0]!({ type: "error", code: "failed", message: "disk full" });
+    expect(await failed).toMatchObject({ ok: false });
+    expect([rowIds(page), view().meta.archived === true]).toEqual([["a"], false]);
+    const worked = page.client.command("session.archive", { sessionId: "a" });
+    await until("the Host was asked again", () => answers.length === 2);
+    host.commit("a", patch({ archived: true, archivedAt: later(60) }));
+    answers[1]!({ type: "ack" });
+    await worked;
+    expect([rowIds(page), await list()]).toEqual([[], [["a", later(60)], ["earlier", AT]]]);
+  });
+
+  // parity: P22-080
+  it("that a newer restore replaced does not decide any more when it fails", async () => {
+    const { page, answers } = await archiving();
+    const first = page.client.command("session.archive", { sessionId: "a" });
+    await until("it left", () => rowIds(page).length === 0);
+    const second = page.client.command("session.restore", { sessionId: "a" });
+    await until("it is back", () => rowIds(page).join() === "a");
+    await until("the Host was asked twice", () => answers.length === 2);
+    answers[0]!({ type: "error", code: "failed", message: "replaced" });
+    answers[1]!({ type: "ack" });
+    await Promise.all([first, second]);
+    expect(rowIds(page)).toEqual(["a"]);
   });
 
   // parity: P21-189

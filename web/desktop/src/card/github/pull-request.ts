@@ -39,23 +39,22 @@ interface Kept {
 const keptBySource = new WeakMap<PageSource, Map<string, Kept>>();
 
 function keptOf(source: PageSource, sessionId: string): Kept {
-  let all = keptBySource.get(source);
-  if (!all) {
-    const pickles = new Map<string, Kept>();
-    all = pickles;
-    keptBySource.set(source, pickles);
-    // Also while no card is open.
-    source.subscribe("github", ({ sessions }) => {
-      for (const [id, { memory }] of pickles) {
-        const [summary, asked] = [primaryPullRequest(sessions[id]), memory.askedAgain.peek()];
-        const still = summary ? stillAsked(asked, summary) : asked;
-        if (still.size < asked.size) memory.keep({ askedAgain: [...still] });
-      }
-    });
-  }
+  const all = keptBySource.get(source) ?? new Map<string, Kept>();
+  keptBySource.set(source, all);
   const kept = all.get(sessionId) ?? { action: signal<ActionState>({ kind: "idle" }), memory: memoryOf(source, sessionId), handOffFailure: signal<string | undefined>(undefined), manageFailure: signal<string | undefined>(undefined) };
   all.set(sessionId, kept);
   return kept;
+}
+
+/** Takes out who answered, on every display and with no card open: the one that asked them may be gone. */
+export function followRequests(source: PageSource): () => void {
+  return source.subscribe("github", ({ sessions }) => {
+    for (const [id, session] of Object.entries(sessions)) {
+      const [summary, { askedAgain, keep }] = [primaryPullRequest(session), memoryOf(source, id)];
+      const still = summary ? stillAsked(askedAgain.peek(), summary) : askedAgain.peek();
+      if (still.size < askedAgain.peek().size) keep({ askedAgain: [...still] });
+    }
+  });
 }
 
 export function usePullRequest(source: PageSource, sessionId: string, github: GithubState | undefined): PullRequest | undefined {

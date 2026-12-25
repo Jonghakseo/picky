@@ -230,8 +230,25 @@ describe("another display's card of the same Pickle", () => {
     expect([planOpen.value, sending.value, sendDesk(source, "one").run(async () => ({ ok: true }))]).toEqual([true, true, undefined]);
     followPlan(source, new Map(), "one", true);
     expect(planOpen.value).toBe(true);
-    source.set("cards", { one: { planOpen: false, sending: false, laterAt: AT, askedAgain: ["kim"] } });
+    source.set("cards", { one: { planOpen: false, laterAt: AT, askedAgain: ["kim"] } });
     expect([planOpen.value, sending.value, laterAt.value, [...askedAgain.value]]).toEqual([false, false, AT, ["kim"]]);
+  });
+
+  // parity: P22-103
+  it("holds its own Send from the click on, and is free with the answer, or when the send that broke off is over in client-core too", async () => {
+    const source = new RecordedSource({ cards: {} });
+    const desk = sendDesk(source, "one");
+    let end = (_: { ok: boolean }): void => {};
+    const run = desk.run(() => new Promise((resolve) => { end = resolve; }));
+    expect(desk.isSending.value).toBe(true);
+    source.set("cards", { one: { sending: true } });
+    // The link to client-core broke: no answer comes, and nobody can say more until it is back.
+    end({ ok: false });
+    await run;
+    expect(desk.isSending.value).toBe(true);
+    source.set("cards", { one: { sending: false } });
+    expect(desk.isSending.value).toBe(false);
+    expect(source.sent).toEqual([]);
   });
 
   it("does not take back what this page changed and client-core has not answered", async () => {

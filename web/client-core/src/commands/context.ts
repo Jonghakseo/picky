@@ -94,6 +94,8 @@ export interface CommandContext {
   waitForSession(sessionId: string, timeoutMs: number, active?: boolean): Promise<boolean>;
   /** Pickles whose restore was sent and not answered. */
   restoring: Map<string, Promise<unknown>>;
+  /** Pickles without tracked work whose archive was sent at that time and not answered. */
+  archiving: Map<string, { at: string }>;
   /** Archived Pickles whose deletion was sent and not answered. */
   deleting: Set<string>;
   /** State this client owns changed: the next flush sends it. */

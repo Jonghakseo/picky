@@ -204,7 +204,7 @@ try {
       same(await page.evaluate("document.querySelector('.todo-list')"), null);
     }],
     ["a name, a copy, a folder list and a group that did not change say so in one toast with the reason", async (page) => {
-      // parity: P22-033, P22-125, P22-126, P22-127
+      // parity: P22-033, P22-126, P22-127
       await open(page, { ...items(user("Go"), agent("Done")), meta: { piSessionFilePath: "/s.jsonl" } });
       const rename = async (name: string): Promise<void> => {
         const { x, y } = await page.centre(".hdr-title");

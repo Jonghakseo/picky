@@ -58,6 +58,7 @@
 .sm-panel h3 { display: flex; gap: var(--ds-space-1); margin: 0; padding: 0 var(--ds-space-2); font: var(--hud-type-status-semibold); color: var(--ds-color-text-secondary); }
 .sm-panel h3 > span { font: var(--hud-type-status); color: var(--ds-color-text-tertiary); }
 .sm-row, .sm-confirm { position: relative; display: flex; align-items: center; gap: var(--ds-space-2); padding: var(--ds-space-1) var(--ds-space-2); border-radius: var(--ds-radius-small, 6px); font: var(--hud-type-body-compact); }
+.sm-row.is-sending { opacity: 0.6; }
 .sm-row > svg { color: var(--ds-color-text-tertiary); }
 .sm-row:is([data-hover], :focus-within) { background: var(--ds-color-surface3); }
 .sm-text { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -9,7 +9,7 @@
  * Changing this file changes both sides: keep it small and additive.
  */
 import type { ComponentChildren, ComponentType } from "preact";
-import type { PickyAgentSession, PickyExtensionUiRequest, PickySessionMessage } from "@src/protocol";
+import type { PickyAgentSession, PickyExtensionUiRequest, PickySessionMessage, SessionStatus } from "@src/protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type {
   RemoteAutoRetry,
@@ -169,6 +169,9 @@ export interface RoomActions {
   /** Files shared from another app for this room (web/phone/src/screens/ShareScreen.tsx), taken once by the composer as its chips. */
   takeSharedFiles?(): File[];
   saveDraft(text: string): void;
+  /** The message the next send replies to, where it is kept with the draft. Missing: it goes when the room closes. */
+  loadReply?(): PickyReplyReference | null;
+  saveReply?(reply: PickyReplyReference | null): void;
   /** Haptic-like feedback hook (no-op where unsupported). */
   feedback?(kind: "success" | "warning" | "error"): void;
   /**
@@ -214,7 +217,15 @@ export interface RoomSlots {
   rows: RoomRowSlots;
   /** How far down a reader at the end follows what arrives; missing follows to the end. */
   followTo?(scroll: HTMLElement): number;
+  /** Where the user's choice of what is open outlives the room. */
+  disclosure?: RoomDisclosure;
   composer: ComposerSlots;
+}
+
+/** The plan and the background work. `isOver`: there is nothing left to do in it, which folds it once. */
+export interface RoomDisclosure {
+  isOpen(part: "plan" | "work", isOver: boolean): boolean;
+  set(part: "plan" | "work", isOpen: boolean, isOver: boolean): void;
 }
 
 export interface RoomRowSlots {
@@ -252,6 +263,10 @@ export interface ComposerSlots {
   SendTiming?: ComponentType<SendTimingMenuProps>;
   /** Grows when the Pickle's commands and completions may have changed: they are asked for again. */
   resourcesRevision?: number;
+  /** A message of this Pickle is on its way, perhaps from a room that was closed since. */
+  isSending?: boolean;
+  /** A message sent like this is listed with those that wait, not in the conversation. */
+  waits?(kind: "steer" | "followUp", status: SessionStatus): boolean;
 }
 
 /**

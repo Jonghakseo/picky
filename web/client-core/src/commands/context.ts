@@ -89,6 +89,8 @@ export interface CommandContext {
   waitForSession(sessionId: string, timeoutMs: number, active?: boolean): Promise<boolean>;
   /** Pickles whose restore was sent and not answered. */
   restoring: Map<string, Promise<unknown>>;
+  /** Archived Pickles whose deletion was sent and not answered. */
+  deleting: Set<string>;
   /** State this client owns changed: the next flush sends it. */
   touch(topic: "main" | "dock" | "ui" | "github" | "inbox" | "vault" | "presentation" | `display/${string}` | `session/${string}`): void;
   log: Log;

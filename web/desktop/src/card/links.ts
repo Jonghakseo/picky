@@ -19,11 +19,13 @@ export function linkBadges(artifacts: readonly PickyArtifact[], shown: readonly 
   const known = new Set(shown.map((url) => url.toLowerCase()));
   const links = trayArtifacts(artifacts).flatMap((artifact): Array<LinkBadge & { alike: string }> => {
     const kind = linkBadgeKind(artifact);
-    if (kind === null || !artifact.url || known.has(artifact.url.toLowerCase())) return [];
+    // An address nobody can open has no badge; the list of links still has its title.
+    if (kind === null || !artifact.url || known.has(artifact.url.toLowerCase()) || !URL.canParse(artifact.url)) return [];
+    const { href, hostname } = new URL(artifact.url);
     // A plain link has no service: two of one site look the same.
-    const alike = kind === "generic" ? new URL(artifact.url).hostname.toLowerCase() : kind;
+    const alike = kind === "generic" ? hostname.toLowerCase() : kind;
     const text = linkBadgeReference(artifact, kind) ?? (NAMED.has(kind) ? artifact.title : undefined);
-    return [{ id: artifact.id, kind, url: artifact.url, title: kind === "generic" ? artifact.url : artifact.title, alike, ...(text ? { text } : {}) }];
+    return [{ id: artifact.id, kind, url: href, title: kind === "generic" ? artifact.url : artifact.title, alike, ...(text ? { text } : {}) }];
   });
   return links.slice(0, MOST_BADGES).map(({ alike, ...link }) => {
     const same = links.filter((other) => other.alike === alike);

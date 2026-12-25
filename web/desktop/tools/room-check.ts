@@ -561,7 +561,7 @@ try {
       // parity: P21-115
       await page.evaluate("__picky.source.answer = (name) => (name === 'pickle.duplicate' ? { ok: false, error: { code: 'workingDirectoryMissing', message: 'Working folder does not exist: /gone', uncertain: false } } : undefined)");
       await page.click(".recovery-action");
-      await page.until("it says what is missing", "document.querySelector('.composer-failure, [role=alert]')?.textContent.includes('Working folder not found')");
+      await page.until("it says what is missing", "document.querySelector('.hud-toast')?.textContent.includes('Working folder not found')");
       await accept(page);
       await phase("restarted");
       await page.click(".recovery-dismiss");

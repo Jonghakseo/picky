@@ -5,6 +5,7 @@ import { RecordedSource } from "../page/source";
 import { conversation, dockRow, sessionView } from "../testing/recordings";
 import { cardActions, pageCommand, roomError, type CardHost } from "./actions";
 import { cardFiles } from "./files";
+import { sendDesk } from "./send-desk";
 import { roomViewModel, type CardInput } from "./view-model";
 
 const CONNECTED = { status: "connected", sessions: "complete", everLoaded: true, host: null } as const;
@@ -78,7 +79,7 @@ describe("a draft", () => {
   function host(draft: DraftState, answer: (name: CommandName, args: { editorRevision: number; text: string }) => CommandOutcome) {
     const source = new RecordedSource({});
     source.answer = (name, args) => answer(name, args as never);
-    const card: CardHost = { source, sessionId: "one", cwd: () => undefined, editToken: () => undefined, draft: () => draft, archive: () => Promise.resolve("kept"), close: () => {}, open: () => {}, openExternal: () => {}, tools: () => ({ items: [], older: 0 }), rewound: () => 2, files: cardFiles(source, "one"), onUnopened: () => {}, onFolderMissing: vi.fn(), abort: () => Promise.resolve(), openReport: () => {}, openToolHistory: () => {}, connectAccount: () => {}, openRewind: vi.fn(), attachments: () => [], onSent: vi.fn(), positions: { get: () => undefined, set: () => {} } };
+    const card: CardHost = { source, sessionId: "one", cwd: () => undefined, editToken: () => undefined, draft: () => draft, archive: () => Promise.resolve("kept"), close: () => {}, open: () => {}, openExternal: () => {}, tools: () => ({ items: [], older: 0 }), rewound: () => 2, files: cardFiles(source, "one"), onUnopened: () => {}, onFolderMissing: vi.fn(), abort: () => Promise.resolve(), openReport: () => {}, openToolHistory: () => {}, connectAccount: () => {}, openRewind: vi.fn(), attachments: () => [], onSent: vi.fn(), sends: sendDesk(source, "one"), waits: () => false, canRewind: () => true, failed: vi.fn(), positions: { get: () => undefined, set: () => {} } };
     return { source, card, actions: cardActions(card) };
   }
 
@@ -158,5 +159,32 @@ describe("a draft", () => {
     expect(card.onFolderMissing).not.toHaveBeenCalled();
     expect(await actions.command({ type: "session.send", sessionId: "one", text: "a", kind: "steer" })).toMatchObject({ ok: false, error: { reason: "workingDirectoryMissing" } });
     expect(card.onFolderMissing).toHaveBeenCalledOnce();
+  });
+
+  // parity: P21-153, P22-127
+  it("that does not duplicate, rewind or undo says so once, outside the room", async () => {
+    const error = { code: "failed", message: "no", uncertain: false };
+    const { actions, card } = host({ text: "", attachments: [], replyTo: null, editorRevision: 1 }, () => ({ ok: false, error }));
+    for (const command of [{ type: "session.duplicate", sessionId: "one" }, { type: "session.rewind", sessionId: "one", entryId: "e" }, { type: "session.rewindUndo", sessionId: "one" }] as const) {
+      // A refusal here would make the room say it a second time.
+      expect(await actions.command(command)).toEqual({ ok: true });
+    }
+    expect(vi.mocked(card.failed).mock.calls).toEqual([["duplicate", error], ["rewind", error], ["undoRewind", error]]);
+  });
+
+  // parity: P21-141, P22-109
+  it("keeps the message it replies to, until the reply left", async () => {
+    const draft: DraftState = { text: "", attachments: [], replyTo: null, editorRevision: 1 };
+    const { source, actions } = host(draft, () => ({ ok: true, value: { editorRevision: 2 } }));
+    const quoted = { role: "assistant", excerpt: "Shall I?" } as const;
+    actions.saveReply!(null);
+    actions.saveReply!(quoted);
+    await vi.waitFor(() => expect(source.sent).toHaveLength(1));
+    expect(source.sent[0]!.args).toMatchObject({ draftId: "one", replyTo: quoted });
+    Object.assign(draft, { replyTo: quoted });
+    expect(actions.loadReply!()).toEqual(quoted);
+    actions.saveReply!(null);
+    await vi.waitFor(() => expect(source.sent).toHaveLength(2));
+    expect(source.sent[1]!.args).toMatchObject({ replyTo: null });
   });
 });

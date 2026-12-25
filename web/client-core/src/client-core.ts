@@ -570,6 +570,7 @@ export class ClientCore {
       dropExpected: (sessionId) => this.dropExpected(sessionId),
       waitForSession: (sessionId, timeoutMs, active) => this.waitForSession(sessionId, timeoutMs, active),
       restoring: this.restoring,
+      deleting: new Set(),
       touch: (topic) => this.hub.touch(topic),
       log: this.log,
       extensions: this.extensions,

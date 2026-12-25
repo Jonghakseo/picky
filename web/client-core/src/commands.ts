@@ -158,7 +158,11 @@ const ROWS: Rows<CommandName> = {
   },
   "session.rename": {
     args: OnSession.extend({ title: z.string() }),
-    run: (args, context) => sendToSession(context, { type: "renameSession", ...args }),
+    run: (args, context) => {
+      // Its owner is about to change; the name would go to a process that ends (`blocksInput`).
+      if (context.restoring.has(args.sessionId) || context.deleting.has(args.sessionId)) throw new CommandRefusal("ownerUnavailable", "This Pickle is starting or stopping. Try again in a moment.");
+      return sendToSession(context, { type: "renameSession", ...args });
+    },
   },
   "session.archive": {
     args: OnSession.extend({ mode: z.enum(["continue", "stopThenArchive"]).optional() }),

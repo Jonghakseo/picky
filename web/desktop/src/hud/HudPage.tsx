@@ -36,6 +36,8 @@ import type { DisplayStore } from "./display-state";
 import { NewPicklePopover } from "./NewPickle";
 import { availableRailLength, cardFrame, clampedAnchor, minimizedButtonOrigin, railFrame, sideAt, toggledSide } from "./placement";
 import { Dialog, Menu, RenameDialog, type MenuItem } from "./Popups";
+import { actionFailure, actionOf, refusedName, type FailedAction } from "./action-failure";
+import { prefetchGit } from "../card/git";
 import { reportHitShapes } from "./hit-shapes";
 import { useShortcuts } from "./shortcuts";
 import { useMeetings } from "./use-meetings";
@@ -111,9 +113,17 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   /** Sends a change and says when it failed; what really happened shows in the topics. */
   const change = useCallback(async <N extends CommandName>(name: N, args: CommandArgs<N>): Promise<CommandOutcome<N>> => {
     const outcome = await source.command(name, args);
-    if (!outcome.ok) say(outcome.error);
+    const action = actionOf(name);
+    if (!outcome.ok) action ? actionFailed(action, outcome.error) : say(outcome.error);
     return outcome;
   }, []);
+  const actionFailed = useCallback((action: FailedAction, failure: CommandFailure): void => { const { title, reason } = actionFailure(action, failure); failed(title, reason); }, []);
+  const rename = async (sessionId: string, title: string): Promise<void> => {
+    const refused = refusedName(title);
+    if (refused) return failed(refused.title, refused.reason);
+    const outcome = await source.command("session.rename", { sessionId, title });
+    if (!outcome.ok) actionFailed("rename", outcome.error);
+  };
 
   const moves = usePendingMoves();
   const entries: DockEntry[] = dock?.entries ?? [];
@@ -179,9 +189,16 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     if (done.length > 0) setFlashing((held) => new Set([...held, ...done]));
   }, [dock?.rows]);
 
+  // A card that opens for the first time has its line at once: the folder and the branch's pull request were looked up before.
+  useEffect(() => {
+    if (connection?.status !== "connected") return;
+    for (const id of ids) prefetchGit(source, rows[id]!.cwd, { hasPullRequest: (topics.github.value.peek()?.sessions[id]?.pullRequests.length ?? 0) > 0 });
+  }, [connection?.status, ids.map((id) => rows[id]!.cwd ?? "").join("\n")]);
+
   /* Pickle and group actions ------------------------------------------------------------------------------------------------ */
 
-  const archive = useCallback(async (sessionId: string): Promise<CommandOutcome | "kept"> => {
+  /** `isOwn`: the caller says itself why it failed. */
+  const archive = useCallback(async (sessionId: string, isOwn = false): Promise<CommandOutcome | "kept"> => {
     let chosen: "continue" | "stopThenArchive" | undefined;
     let outcome = await source.command("session.archive", { sessionId });
     if (!outcome.ok && outcome.error.code === "archive_mode_required") {
@@ -191,7 +208,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       outcome = await source.command("session.archive", { sessionId, mode });
     }
     if (outcome.ok) toasts.show({ id: crypto.randomUUID(), kind: "archived", sessionId, pickleTitle: names.current(sessionId) });
-    else setQuestion({ kind: "failure", error: archiveError(outcome.error, { kind: "archive", stoppedFirst: chosen === "stopThenArchive" }) });
+    else if (!isOwn) setQuestion({ kind: "failure", error: archiveError(outcome.error, { kind: "archive", stoppedFirst: chosen === "stopThenArchive" }) });
     return outcome;
   }, []);
   const abort = async (sessionId: string, scope: "response" | "all"): Promise<void> => {
@@ -211,13 +228,16 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     else void change("dock.removeGroup", { groupId });
   };
   const deleteGroup = async (groupId: string): Promise<void> => {
-    for (const sessionId of groupWithId(layout, groupId)?.memberIds ?? []) {
-      const outcome = rows[sessionId] ? await archive(sessionId) : "kept";
-      if (rows[sessionId] && (outcome === "kept" || !outcome.ok)) return;
+    for (const sessionId of (groupWithId(layout, groupId)?.memberIds ?? []).filter((id) => rows[id])) {
+      const outcome = await archive(sessionId, true);
+      if (outcome === "kept") return;
+      if (!outcome.ok) return actionFailed("archiveGroup", outcome.error);
     }
-    await change("dock.removeGroup", { groupId });
+    const outcome = await source.command("dock.removeGroup", { groupId });
+    if (!outcome.ok) actionFailed("archiveGroup", outcome.error);
   };
   const moveSession = (sessionId: string, destination: Parameters<typeof placeSession>[2]): void => {
+    if (dock?.canEdit !== true) return;
     // Refused or unanswered, the row goes back where it was, which says enough.
     moves.hold((held) => placeSession(held, sessionId, destination), source.command("dock.moveSession", { sessionId, ...destination }));
   };
@@ -249,7 +269,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const copyText = (text: string): void => void source.command("shell.writeClipboard", { text }).then((outcome) => { if (!outcome.ok) void navigator.clipboard?.writeText(text).catch(() => undefined); });
   const unopened = (path: string, failure: CommandFailure): void => setQuestion({ kind: "unopened", path, isGone: failure.code === "notFound" || failure.code === "fileMissing" });
   const desk: CardDesk = {
-    area, github: topics.github.value.value, folders: dock?.folders ?? NO_FOLDERS, now, home: shell.home, copyText, openHub, onUnopened: unopened, failed,
+    area, github: topics.github.value.value, folders: dock?.folders ?? NO_FOLDERS, now, home: shell.home, copyText, openHub: (page, itemId) => openHub(page, itemId === undefined ? {} : { itemId }), onUnopened: unopened, failed, actionFailed,
     preferences: reading.value.value, onPreferences: reading.set,
     openReview: async (sessionId, show) => {
       const failure = await openWindow({ kind: "review", sessionId, ...(show ? { show } : {}) });
@@ -405,8 +425,8 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
         <ConversationCard
           key={shown} desk={desk} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} controls={cardControls} showsKeys={showsNumbers}
           armed={armed?.sessionId === shown ? armed : undefined} onArm={(sticky) => void change("ui.toggleArmed", { sessionId: shown, sticky })}
-          onRename={(title) => void change("session.rename", { sessionId: shown, title })}
-          host={{ source, archive, abort, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: openUrl }}
+          onRename={(title) => void rename(shown, title)}
+          host={{ source, archive: (id) => archive(id), abort, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: openUrl }}
           onResize={(next, ended) => { if (next || ended) display.update({ cardSize: next }); }}
         />
       ) : null}
@@ -428,7 +448,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
               setGroupColor: (groupId, colorRaw) => void change("dock.setGroupColor", { groupId, colorRaw }),
               removeGroup,
               moveSession,
-              moveGroup: (groupId, placement) => moves.hold((held) => placeGroup(held, groupId, placement), source.command("dock.moveGroup", { groupId, placement })),
+              moveGroup: (groupId, placement) => dock?.canEdit === true && moves.hold((held) => placeGroup(held, groupId, placement), source.command("dock.moveGroup", { groupId, placement })),
               setPreset: (next) => display.update({ preset: next }),
               setPinned: (next) => display.update({ pinned: next }),
               minimize: () => { setMinimized(true); setPopup(undefined); if (shown !== undefined) showCard(undefined, shown); },
@@ -601,7 +621,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       setTimeout(drop, FAILED_WORKTREE_MS);
     }
     if (!outcome.error.uncertain) setAwaited((held) => (held?.sessionId === sessionId ? undefined : held));
-    failed(t("hud.actionFailure.createPickle"), outcome.error.message);
+    actionFailed("createPickle", outcome.error);
   }
 }
 
@@ -646,6 +666,9 @@ function useShellBox(root: { current: HTMLElement | null }, isWatched: boolean, 
   return box;
 }
 
+/** `moveEchoTimeout`. */
+const MOVE_ANSWER_MS = 2_000;
+
 /** The dock's own copy of a move until the Host's answer, on top of whatever the layout is meanwhile. */
 function usePendingMoves() {
   const [held, setHeld] = useState<ReadonlyArray<{ apply: (layout: DockLayout) => DockLayout }>>([]);
@@ -654,8 +677,9 @@ function usePendingMoves() {
     hold: (apply: (layout: DockLayout) => DockLayout, answer: Promise<unknown>): void => {
       const move = { apply };
       setHeld((all) => [...all, move]);
-      // The layout the Host answered with arrives before the result.
-      void answer.finally(() => setHeld((all) => all.filter((other) => other !== move)));
+      // The layout the Host answered with arrives before the result. A Host that says nothing has not moved it.
+      const silence = new Promise((resolve) => { setTimeout(resolve, MOVE_ANSWER_MS); });
+      void Promise.race([answer, silence]).finally(() => setHeld((all) => all.filter((other) => other !== move)));
     },
   };
 }

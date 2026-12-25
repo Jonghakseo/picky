@@ -12,6 +12,7 @@ import type { TodoProgress as Progress } from "./policy/todo-progress";
 import { todoDisplayText } from "./policy/todo-progress";
 import { Checkmark, ChevronDown, ChevronUp } from "./icons";
 import { t } from "./i18n";
+import type { RoomDisclosure } from "./contract";
 
 const RING_RADIUS = 9;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -20,10 +21,11 @@ export interface TodoProgressProps {
   progress: Progress;
   /** The Pickle is running, so the step in progress shows motion. */
   running: boolean;
+  disclosure?: RoomDisclosure | undefined;
 }
 
-export function TodoProgress({ progress, running }: TodoProgressProps): JSX.Element {
-  const [open, setOpen] = useState(false);
+export function TodoProgress({ progress, running, disclosure }: TodoProgressProps): JSX.Element {
+  const [open, setOpen] = useState(() => disclosure?.isOpen("plan", progress.isComplete) ?? false);
   const previousComplete = useRef<boolean | undefined>(undefined);
 
   // A plan that has just completed closes its list; one that was already complete when the room opened stays as the user left it.
@@ -42,7 +44,7 @@ export function TodoProgress({ progress, running }: TodoProgressProps): JSX.Elem
         aria-controls="todo-list"
         aria-label={t("hud.liveStep.currentPlan.accessibilityLabel", progress.countText)}
         title={expandLabel}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => { setOpen(!open); disclosure?.set("plan", !open, progress.isComplete); }}
       >
         <svg class="todo-ring" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" focusable="false">
           <circle class="todo-ring-track" cx="11" cy="11" r={RING_RADIUS} fill="none" stroke-width="2.8" />

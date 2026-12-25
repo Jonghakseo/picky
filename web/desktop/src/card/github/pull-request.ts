@@ -58,8 +58,10 @@ export function usePullRequest(source: PageSource, sessionId: string, github: Gi
       setAction({ kind: "working", action: kind, ...(args.login ? { login: args.login } : {}) });
       void source.command("github.action", { ...on, kind, ...args }).then((outcome) => {
         isWorking.current = false;
+        // Nobody knows how it ended: the pull request itself will tell.
+        if (!outcome.ok && outcome.error.uncertain) return setAction({ kind: "idle" });
         // GitHub's own refusal is an answer; anything else is why there was none.
-        const result = outcome.ok ? outcome.value : { ok: false, message: outcome.error.uncertain ? undefined : outcome.error.message };
+        const result = outcome.ok ? outcome.value : { ok: false, message: outcome.error.message };
         const message = result.message?.trim();
         if (!result.ok) return setAction({ kind: "failed", action: kind, ...(message ? { message } : {}) });
         if (kind === "addReviewer" && args.login) setAskedAgain((asked) => new Set([...asked, args.login!]));

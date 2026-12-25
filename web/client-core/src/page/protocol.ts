@@ -296,7 +296,7 @@ export interface SessionRetry {
 type SessionMetaField =
   | "id" | "title" | "titleOrigin" | "status" | "cwd" | "piSessionFilePath" | "createdAt" | "updatedAt" | "lastSummary" | "thinkingPreview"
   | "contextUsage" | "currentAssistantRun" | "notifyMainOnCompletion" | "notifyMacOSOnCompletion" | "muteCompletionUnread" | "archived"
-  | "archivedAt" | "pinned" | "lastRequest" | "asyncWorkSummary" | "fastMode" | "fastModeSupported" | "runtimeRecovery" | "promptCache";
+  | "archivedAt" | "pinned" | "lastRequest" | "asyncWorkSummary" | "fastMode" | "fastModeSupported" | "runtimeRecovery" | "promptCache" | "agentCycle";
 
 /**
  * The working line, with the holds that keep it from flickering already in it: a page draws what is here and keeps no time of its own but the
@@ -556,7 +556,7 @@ export interface ConversationFile {
 
 export type ShellWindow =
   /**
-   * `itemId`: an inbox item or a meeting, `atMs` a place in that meeting's recording. `section`: of the settings, as a `picky://settings/<section>`
+   * `itemId`: an inbox item, a meeting, or on `integrations` the response style whose editor opens, `atMs` a place in that meeting's recording. `section`: of the settings, as a `picky://settings/<section>`
    * link names it. `dialog`: one that opens over whatever page is shown.
    */
   | { kind: "hub"; page?: string; itemId?: string; section?: string; atMs?: number; dialog?: "feedback" }

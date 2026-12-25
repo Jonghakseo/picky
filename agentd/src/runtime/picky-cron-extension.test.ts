@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cronExtensions } from "./picky-cron-extension.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPickyCronExtension, cronExtensions } from "./picky-cron-extension.js";
 import { isReplacedExtensionPath } from "./replaced-extensions.js";
 
 let agentDir: string;
@@ -34,5 +34,18 @@ describe("the cron tool", () => {
     expect(JSON.parse(await readFile(path.join(agentDir, "cron", "jobs.json"), "utf8"))).toMatchObject({ version: 2, jobs: [{ id: "a" }] });
     await expect(call("cron bogus")).rejects.toThrow("Unknown subcommand");
     await expect(call("cron remove b")).rejects.toThrow("not found");
+  });
+
+  it("says in the app's language at a new session which jobs keep failing, and not again after a reload", async () => {
+    await mkdir(path.join(agentDir, "cron"), { recursive: true });
+    await writeFile(path.join(agentDir, "cron", "jobs.json"), JSON.stringify({ version: 2, jobs: [{ id: "a", name: "a", enabled: true, kind: "cron", promptFile: "x", lastExitCode: 2 }], history: [] }));
+    let started: ((event: { reason: string }, ctx: unknown) => Promise<void>) | undefined;
+    const { factory } = createPickyCronExtension(agentDir, () => "ko") as unknown as { factory: (pi: unknown) => void };
+    factory({ registerTool: () => undefined, registerCommand: () => undefined, on: (_name: string, handler: typeof started) => { started = handler; } });
+    const notify = vi.fn();
+    const ctx = { cwd: agentDir, hasUI: true, ui: { notify }, sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined } };
+    await started!({ reason: "startup" }, ctx);
+    await started!({ reason: "reload" }, ctx);
+    expect(notify.mock.calls).toEqual([["확인이 필요한 예약 작업 1건\n- a: 실행 실패 (exit 2)\n자세히 보기: cron list · cron history", "warning"]]);
   });
 });

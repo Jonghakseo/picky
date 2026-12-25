@@ -125,6 +125,7 @@ describe("the commands", () => {
       jobs: [{ ...base, id: "guard", name: "g", guard: "x", guardErrorStreak: 3, lastGuardError: "exit 127" }, { ...base, id: "exit", name: "e", lastExitCode: 2 }, { ...base, id: "fine", name: "f", lastExitCode: 0 }, { ...base, id: "off", name: "o", enabled: false, disabledReason: "user_disabled", lastExitCode: 2 }],
       history: [{ ...base, id: "new", name: "n", lastExitCode: 1, completedAt: "2026-09-18T00:00:00.000Z" }, { ...base, id: "old", name: "n", lastExitCode: 1, completedAt: "2026-09-16T00:00:00.000Z" }],
     }));
-    expect((await commands.problems(caller)).map((line) => line.split(":")[0])).toEqual(["- guard", "- exit", "- new (ran once)"]);
+    expect(await commands.problems(caller, "en")).toBe("Scheduled jobs that need attention: 3\n- guard: guard failed 3 times in a row · exit 127\n- exit: run failed (exit 2)\n- new (ran once): run failed (exit 1)\nMore: cron list · cron history");
+    expect(await commands.problems(caller, "ko")).toBe("확인이 필요한 예약 작업 3건\n- guard: guard 실패 (3회 연속) · exit 127\n- exit: 실행 실패 (exit 2)\n- new (한 번 실행): 실행 실패 (exit 1)\n자세히 보기: cron list · cron history");
   });
 });

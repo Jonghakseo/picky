@@ -1,8 +1,10 @@
 import { defineTool, type ExtensionContext, type InlineExtension } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { CRON_CLI_HELP_TEXT, parseCronToolCommand } from "../features/cron-jobs/cron-cli.js";
-import { CronCommands, type CronCaller, type CronCommandResult } from "../features/cron-jobs/cron-commands.js";
+import { CronCommands, type CronCaller, type CronCommandResult, type CronNoticeLanguage } from "../features/cron-jobs/cron-commands.js";
 import { cronDirectory } from "../features/cron-jobs/cron-store.js";
+import { hostTextLanguage } from "../host/app-language.js";
+import { defaultPickyAppSupportDir } from "../platform/app-support-dir.js";
 import { hostRunsScheduledJobs } from "../platform/job-scheduler.js";
 
 /**
@@ -16,7 +18,7 @@ export function cronExtensions(agentDir: string, platform: NodeJS.Platform = pro
   return hostRunsScheduledJobs(platform) ? [createPickyCronExtension(agentDir)] : [];
 }
 
-export function createPickyCronExtension(agentDir: string): InlineExtension {
+export function createPickyCronExtension(agentDir: string, language: () => CronNoticeLanguage = appLanguage): InlineExtension {
   const commands = new CronCommands(cronDirectory(agentDir));
   return {
     name: PICKY_CRON_EXTENSION_NAME,
@@ -36,12 +38,15 @@ export function createPickyCronExtension(agentDir: string): InlineExtension {
       });
       pi.on("session_start", async (event, ctx) => {
         if (!ctx.hasUI || event.reason === "reload") return;
-        const problems = await commands.problems(callerOf(ctx)).catch(() => []);
-        if (problems.length > 0) ctx.ui.notify([`Cron: ${problems.length} job(s) need attention`, ...problems, "More: cron list · cron history"].join("\n"), "warning");
+        const problems = await commands.problems(callerOf(ctx), language()).catch(() => undefined);
+        if (problems) ctx.ui.notify(problems, "warning");
       });
     },
   };
 }
+
+/** Read at each notice, so a change in the settings counts for the next session. */
+const appLanguage = (): CronNoticeLanguage => hostTextLanguage(process.env.PICKY_APP_SUPPORT_DIR?.trim() || defaultPickyAppSupportDir());
 
 function createPickyCronTool(commands: CronCommands) {
   return defineTool({

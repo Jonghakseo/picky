@@ -51,6 +51,26 @@ const GUARD_STATE = ["lastGuardAt", "lastGuardExit", "lastGuardHash", "lastGuard
 const GUARD_FAILURES_TO_REPORT = 3;
 const REPORT_FINISHED_MS = 24 * 60 * 60_000;
 
+export type CronNoticeLanguage = "en" | "ko";
+interface NoticeText {
+  title(count: number): string;
+  guardFailed(times: number): string;
+  runFailed(exitCode: number): string;
+  notDelivered: string;
+  once: string;
+  more: string;
+}
+const NOTICE_TEXT: Record<CronNoticeLanguage, NoticeText> = {
+  en: {
+    title: (count) => `Scheduled jobs that need attention: ${count}`, guardFailed: (times) => `guard failed ${times} times in a row`, runFailed: (exitCode) => `run failed (exit ${exitCode})`,
+    notDelivered: "not delivered to its conversation", once: "ran once", more: "More: cron list · cron history",
+  },
+  ko: {
+    title: (count) => `확인이 필요한 예약 작업 ${count}건`, guardFailed: (times) => `guard 실패 (${times}회 연속)`, runFailed: (exitCode) => `실행 실패 (exit ${exitCode})`,
+    notDelivered: "세션 전달 실패", once: "한 번 실행", more: "자세히 보기: cron list · cron history",
+  },
+};
+
 export class CronCommands {
   private readonly store: CronStoreFile;
 
@@ -108,23 +128,24 @@ export class CronCommands {
     }
   }
 
-  /** What a new session should say about jobs that keep failing with nobody looking, or undefined. */
-  async problems(caller: CronCaller): Promise<string[]> {
+  /** What a new session should say, in the app's language, about jobs that keep failing with nobody looking. Undefined when there are none. */
+  async problems(caller: CronCaller, language: CronNoticeLanguage): Promise<string | undefined> {
+    const text = NOTICE_TEXT[language];
     const owner = await ownerOf(caller);
     const store = await this.store.load();
     const accessible = (job: CronJob): boolean => isAccessible(job, owner);
     const lines: string[] = [];
     for (const job of store.jobs.filter(accessible)) {
-      if (job.enabled && job.guard && (job.guardErrorStreak ?? 0) >= GUARD_FAILURES_TO_REPORT) lines.push(`- ${job.id}: guard failed ${job.guardErrorStreak} times in a row${job.lastGuardError ? ` · ${shorten(job.lastGuardError)}` : ""}`);
-      const failure = job.disabledReason === "user_disabled" ? undefined : runFailure(job);
+      if (job.enabled && job.guard && (job.guardErrorStreak ?? 0) >= GUARD_FAILURES_TO_REPORT) lines.push(`- ${job.id}: ${text.guardFailed(job.guardErrorStreak ?? 0)}${job.lastGuardError ? ` · ${shorten(job.lastGuardError)}` : ""}`);
+      const failure = job.disabledReason === "user_disabled" ? undefined : runFailure(job, text);
       if (failure) lines.push(`- ${job.id}: ${failure}`);
     }
     for (const job of store.history.filter(accessible)) {
       const finished = Date.parse(job.completedAt ?? job.lastRunAt ?? "");
-      const failure = this.now().getTime() - finished <= REPORT_FINISHED_MS ? runFailure(job) : undefined;
-      if (failure) lines.push(`- ${job.id} (ran once): ${failure}`);
+      const failure = this.now().getTime() - finished <= REPORT_FINISHED_MS ? runFailure(job, text) : undefined;
+      if (failure) lines.push(`- ${job.id} (${text.once}): ${failure}`);
     }
-    return lines;
+    return lines.length === 0 ? undefined : [text.title(lines.length), ...lines, text.more].join("\n");
   }
 
   private async change(params: CronCommandParams, owner: Owner, update: (job: CronJob, store: CronStore) => void): Promise<CronJob> {
@@ -333,9 +354,9 @@ function formatJob(job: CronJob, historical = false, prompt?: string): string {
   ].join("\n");
 }
 
-function runFailure(job: CronJob): string | undefined {
-  if (job.lastDeliveryOutcome === "failed") return `not delivered to its conversation${job.lastDeliveryError ? `: ${shorten(job.lastDeliveryError)}` : ""}`;
-  return jobScope(job) !== "session" && job.lastExitCode !== undefined && job.lastExitCode !== 0 ? `run failed (exit ${job.lastExitCode})` : undefined;
+function runFailure(job: CronJob, text: NoticeText): string | undefined {
+  if (job.lastDeliveryOutcome === "failed") return `${text.notDelivered}${job.lastDeliveryError ? `: ${shorten(job.lastDeliveryError)}` : ""}`;
+  return jobScope(job) !== "session" && job.lastExitCode !== undefined && job.lastExitCode !== 0 ? text.runFailed(job.lastExitCode) : undefined;
 }
 
 function shorten(text: string): string {

@@ -316,7 +316,7 @@ struct PickyMeetingUpcomingAndCandidatesTests {
     @Test func aDetectedCallsCardIsKeyedApartFromEveryMeeting() {
         let call = PickyDetectedCall(id: "zoom-1", appName: "Zoom", bundleID: "us.zoom.xos")
         let card = PickyMeetingPresentationBuilder.callCard(for: call)
-        #expect(card.phase == .detectedCall && card.title == "Zoom 통화")
+        #expect(card.phase == .detectedCall && card.title == L10n.t("meeting.dock.detected.title", "Zoom"))
         #expect(PickyMeetingCardPolicy.metaParts(card) == [.copy(PickyMeetingCopy("meeting.card.call.meta"))])
         #expect(PickyMeetingPresentationBuilder.callID(ofCardID: card.meetingID) == "zoom-1")
         #expect(PickyMeetingPresentationBuilder.callID(ofCardID: "meeting-1") == nil)

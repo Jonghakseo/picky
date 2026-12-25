@@ -96,6 +96,11 @@ if len(sys.argv) > 1 and ("--ui-effect-selectors" in sys.argv or any(
                             '[ -n "$FAKE_DISPLAYS_ASLEEP" ] && echo \'"spdisplays_asleep" : "spdisplays_yes",\'\n'
                             'exit 0\n')
         profiler.chmod(0o755)
+        # The runner recognizes an isolated VM by its hardware model. GitHub's macOS runners are such VMs,
+        # so a refusal test has to stand on a developer Mac wherever it runs.
+        sysctl = self.bin / "sysctl"
+        sysctl.write_text("#!/bin/sh\necho Mac16,1\n")
+        sysctl.chmod(0o755)
         caffeinate = self.bin / "caffeinate"
         caffeinate.write_text(f"#!{sys.executable}\n" + '''import json, os, sys
 arguments = sys.argv[1:]

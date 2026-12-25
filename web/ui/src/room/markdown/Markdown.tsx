@@ -14,6 +14,8 @@ import { signal } from "@preact/signals";
 import { createContext, type JSX } from "preact";
 import { useContext } from "preact/hooks";
 
+import type { DrawLink } from "./markdown-render";
+
 /**
  * How a text is read.
  *
@@ -27,6 +29,14 @@ export type MarkdownForm = "document" | "message" | "macMessage" | "macDocument"
 /** The form of the texts below that do not name one. */
 export const MarkdownFormContext = createContext<MarkdownForm>("document");
 
+/** What a desktop card draws its own way in a `macMessage`. The same object for as long as the room is open. */
+export interface MarkdownParts {
+  link: DrawLink;
+  code: (text: string, key: number) => JSX.Element;
+}
+
+export const MarkdownPartsContext = createContext<MarkdownParts | undefined>(undefined);
+
 export interface MarkdownProps {
   text: string;
   /** Opens an http(s) link outside the app. */
@@ -36,6 +46,7 @@ export interface MarkdownProps {
   /** Extra class on the wrapper, for example `md md--report`. */
   class?: string;
   form?: MarkdownForm;
+  parts?: MarkdownParts | undefined;
 }
 
 type Renderer = typeof import("./markdown-render");
@@ -96,7 +107,7 @@ export function Markdown(props: MarkdownProps): JSX.Element {
 }
 
 function Inherited(props: MarkdownProps): JSX.Element {
-  return drawn({ ...props, form: useContext(MarkdownFormContext) });
+  return drawn({ ...props, form: useContext(MarkdownFormContext), parts: useContext(MarkdownPartsContext) });
 }
 
 /** Reads the renderer signal, so every document draws again, rendered, when the chunk arrives. */

@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import { t } from "@ui/i18n";
 import { Xmark } from "@ui/room/icons";
-import { markdownRendererState } from "@ui/room/markdown/Markdown";
+import { MarkdownPartsContext, markdownRendererState } from "@ui/room/markdown/Markdown";
 import { compactionState } from "@ui/room/policy/compaction";
 import { draftRestoringQueuedInputs } from "@ui/room/policy/composer";
 import type { RoomHandle, RoomSlots } from "@ui/room/contract";
@@ -15,7 +15,7 @@ import { RoomView } from "@ui/room/RoomView";
 import type { PickyArtifact, PickySessionMessage } from "@src/protocol";
 import type { PanelActions } from "@ui/hud-panels/components/parts";
 import type { ReportPreferences } from "@ui/hud-panels/components/ReportViewer";
-import type { PathPlace } from "@ui/hud-panels/model/paths";
+import { openablePath, type PathPlace } from "@ui/hud-panels/model/paths";
 import { documentId, openPage, openReportHelp, sidePanelFrame, type PanelPage, type ReportDocument } from "@ui/hud-panels/model/report";
 import { toolEntry } from "@ui/hud-panels/model/tool-history";
 import { currentTurnRange, type ToolHistoryRange } from "@ui/room/policy/tool-history-scope";
@@ -41,10 +41,13 @@ import { sendTimingOf } from "./composer/SendTiming";
 import { settingsParts } from "./composer/Settings";
 import { chipLink, referenceTitles } from "./references";
 import { activityOf } from "./rows/Activity";
-import { asideOf } from "./rows/Aside";
+import { asideOf, hasLongCode } from "./rows/Aside";
 import type { RowContext } from "./rows/context";
+import { markdownParts } from "./rows/Markdown";
 import { QuestionNote } from "./rows/QuestionNote";
 import { referencesOf } from "./rows/References";
+import { startSelection } from "./rows/selection";
+import { animateUnfolding } from "./rows/unfold";
 import { cronRunsOf, panelMaxHeight, scheduledGroups, type ScheduledGroup, type ScheduledRow } from "./scheduled";
 import { ScheduledMessages } from "./ScheduledMessages";
 import { messageReport, SidePanelHost } from "./SidePanelHost";
@@ -142,11 +145,16 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   const actions = useMemo(() => cardActions({
     ...host, sessionId, tools, cwd: () => cwd.current, draft: () => draft.value.peek(), editToken: feed.editToken, files,
     rewound: () => { const now = feed.state.peek(); return now?.availability === "ready" ? now.session.rewindUndo?.removedMessageCount : undefined; },
-    onUnopened: (path, failure) => onDesk.current.onUnopened(path, failure), onFolderMissing: () => setFolderMissing(true),
+    onUnopened: (path, failure) => onDesk.current.onUnopened(openablePath(path, { home: onDesk.current.home, cwd: cwd.current }) ?? path, failure), onFolderMissing: () => setFolderMissing(true),
     openReport: (message) => onCard.current.openReport(message), openToolHistory: () => onCard.current.openWork(), connectAccount: () => host.openExternal("picky://settings/accounts"), openRewind: () => room.current?.openRewind(),
     attachments: () => linkedNow.current, onSent: () => changeLinks([]),
   }), []);
   useEffect(() => () => actions.flushDraft(), []);
+  // The folder is the one at the click: a message is drawn once and may outlive it.
+  const inMessages = useMemo(() => markdownParts({
+    openAddress: (url) => host.openExternal(url), onUnresolved: (path) => onDesk.current.onUnopened(path, UNRESOLVED),
+    openFile: (path) => (path.startsWith("~") || openablePath(path, { cwd: cwd.current }) !== undefined ? actions.openFile(path) : onDesk.current.onUnopened(path, UNRESOLVED)),
+  }), []);
   useEffect(() => setFolderMissing(false), [cwd.current]);
 
   // The room reads the draft once, when it mounts.
@@ -218,7 +226,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
       ...signals, titles, toggleCalls: (message, range) => onCard.current.toggleCalls(message, range), openCall: (id, range) => onCard.current.openCall(id, range, "outside"),
       openHistory: (range) => onDesk.current.openHistory(sessionId, range), openLink: (url) => host.openExternal(url),
     };
-    return { signals, titles, rows: { Activity: activityOf(context), Aside: asideOf(context), References: referencesOf(context), QuestionNote, hidesWaiting: true } };
+    return { signals, titles, rows: { Activity: activityOf(context), Aside: asideOf(context), References: referencesOf(context), QuestionNote, cutsCode: hasLongCode, hidesWaiting: true } };
   }, []);
   useEffect(() => () => inRows.titles.dispose(), []);
   useLayoutEffect(() => {
@@ -395,7 +403,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   return (
     <>
     <section
-      onDblClick={editTitle}
+      onDblClick={editTitle} onPointerDownCapture={startSelection} onClickCapture={(event) => animateUnfolding(event.target as Element)}
       onContextMenu={(event) => {
         // The composer keeps the field's own menu.
         if ((event.target as Element).closest("input, textarea")) return;
@@ -426,7 +434,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
       style={{ left: `${frame.x}px`, top: `${frame.y - (side === "bottom" ? growth : 0)}px`, width: `${frame.width}px`, height: `${frame.height + growth}px`, "--card-height": `${frame.height}px` }}
     >
       <div class="hud-card-clip">
-        {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <RoomView vm={isBetween && vm.session?.status !== "waiting_for_input" ? { ...vm, presence: () => null } : vm} actions={actions} slots={slots} handle={room} /> : null}
+        {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <MarkdownPartsContext.Provider value={inMessages}><RoomView vm={isBetween && vm.session?.status !== "waiting_for_input" ? { ...vm, presence: () => null } : vm} actions={actions} slots={slots} handle={room} /></MarkdownPartsContext.Provider> : null}
         <button type="button" class="hud-card-close" title={`${t("common.close")} (Esc)`} aria-label={t("common.close")} onClick={() => host.close()}><Xmark size={9} /></button>
         {ready && compactionState(vm.session?.status ?? "queued", vm.session?.lastSummary) === "compacting" ? <CompactingOverlay card={node} /> : null}
         <StatusBadge status={t(STATUS_KEY[vm.room.status])} armed={armed} onArm={onArm} />
@@ -448,6 +456,8 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   );
 }
 
+/** What a link without a place on this computer fails with, as a file that would not open does. */
+const UNRESOLVED: CommandFailure = { code: "unresolvedPath", message: "", uncertain: false };
 const NO_MESSAGES: readonly PickySessionMessage[] = [];
 const NO_ARTIFACTS: readonly PickyArtifact[] = [];
 const NO_PULLS: GithubSession["unlinked"] = [];

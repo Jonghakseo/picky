@@ -1,4 +1,6 @@
 {"id": "P01-047", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
+{"id": "P01-064", "status": "proposed", "windows": "Copy while words are selected, then Picky's own items in the order the bubble's menu has: Copy Text, Reply, Reply to Selection, Edit in Composer, Open as Report.", "reason": "Windows adds no Look Up, Translate, Speech or Services to a text's menu, and Copy is the item of the system that every Windows app has there.", "package": "R1"}
+{"id": "P01-078", "status": "proposed", "windows": "The same line under the code, 20 high with its hairline, in the user's language: \"Lines not shown: 2\" with an ellipsis, as a notice has it.", "reason": "The Mac's words are fixed English although the app is in another language; the catalog has the sentence, and a notice on the Mac shows it.", "package": "R1"}
 {"id": "P01-177", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
 {"id": "P01-178", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
 {"id": "P01-179", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}

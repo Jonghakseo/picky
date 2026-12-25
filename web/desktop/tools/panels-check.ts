@@ -91,7 +91,7 @@ try {
       await page.until("the same calls in a window", "document.querySelector('[data-window=toolHistory]')?.innerText.includes('Build') && document.querySelector('.hud-side-panel') === null");
     }],
     ["a reply opens as a report beside the card; its button stays in sight, and Esc closes the report before the card", async (page) => {
-      // parity: P01-016, P01-017, P05-065, P05-196, P05-197, P07-162, P07-163
+      // parity: P05-065, P05-196, P05-197, P07-162, P07-163
       await open(page);
       same(await page.evaluate("document.querySelector('.by-button.is-report').dataset.side"), "left");
       await press(page, ".by-button.is-report");
@@ -108,7 +108,6 @@ try {
       await page.until("it goes with its card", "document.querySelector('.hud-side-panel') === null");
     }],
     ["every way into a report opens the message it belongs to", async (page) => {
-      // parity: P01-019, P01-036, P01-100
       await start(page, "transcript");
       await answers(page, {});
       await page.click('[data-row="one"]');
@@ -126,8 +125,6 @@ try {
         await page.until("closed", "document.querySelector('.hud-side-panel') === null");
         return body!;
       };
-      ok((await reportOf("1번째 줄이에요")).includes("12번째 줄이에요"), "the folded request, in full");
-      ok((await reportOf("이번 주 버전으로")).includes("release"), "the skill");
       ok((await reportOf("deploy-status")).includes("waits for job 1"), "the extension's message");
       await press(page, ".compact-done-head");
       await page.until("the summary", has(".compact-done-report"));

@@ -37,7 +37,7 @@ async function transcript(page: Page): Promise<void> {
 try {
   await runChecks("room", [
     ["bubbles have the Mac's shape, sides and width, and hug short text", async (page) => {
-      // parity: P01-001, P01-002, P01-003, P01-005, P01-010, P01-023, P01-035
+      // parity: P01-001
       await transcript(page);
       same(await style(page, ".bubble--agent", "borderTopLeftRadius", "borderBottomLeftRadius", "borderBottomRightRadius", "paddingLeft", "paddingTop"), ["12px", "4px", "12px", "10px", "8px"]);
       same(await style(page, ".bubble--user", "borderBottomRightRadius", "borderBottomLeftRadius", "borderTopWidth"), ["4px", "12px", "0px"]);
@@ -49,17 +49,17 @@ try {
       ok(await page.evaluate(`getComputedStyle(${bubble("터미널에서 쓴")}).backgroundColor !== getComputedStyle(${bubble("짧은 요청")}).backgroundColor`), "a message from a terminal has its own tint");
     }],
     ["Markdown has the Mac's sizes, and a selection can run through a whole reply", async (page) => {
-      // parity: P01-052, P01-053, P01-055, P01-056, P01-057, P01-058, P01-059, P01-062
+      // parity: P01-057, P01-058
       await transcript(page);
       const at = bubble("큰 제목");
       same(await page.evaluate(`['h1', 'h2', 'p', 'code'].map((name) => getComputedStyle(${at}.querySelector(name)).fontSize)`), ["17px", "15.5px", "13px", "12px"]);
-      near(await page.evaluate(`parseFloat(getComputedStyle(${at}.querySelector('p')).lineHeight)`), 13 * 1.3 * 1.19, 1.5, "line height");
+      near(await page.evaluate(`parseFloat(getComputedStyle(${at}.querySelector('p')).lineHeight)`), 16 * 1.3, 0.02, "line height");
       same(await page.evaluate(`${at}.querySelector('strong').textContent + '/' + ${at}.querySelectorAll('del').length + '/' + getComputedStyle(${at}).wordBreak`), "굵게/0/keep-all");
       ok((await page.evaluate(`${at}.innerText`)).includes("굵은 말은 조사와"), "bold next to Korean has no stray asterisks");
       same(await page.evaluate(`(() => { const range = document.createRange(); range.selectNodeContents(${at}.querySelector('.md')); getSelection().removeAllRanges(); getSelection().addRange(range); const text = getSelection().toString(); return text.includes('큰 제목') && text.includes('둘째 항목'); })()`), true);
     }],
     ["code scrolls inside its box, tables keep to the bubble, and a wide one becomes cards", async (page) => {
-      // parity: P01-076, P01-077, P01-084, P01-090, P01-091, P01-092, P01-093
+      // parity: P01-093
       await transcript(page);
       const code = await page.evaluate(`(() => { const box = ${bubble("코드예요")}; const pre = box.querySelector('pre'); return { inside: pre.getBoundingClientRect().right <= box.getBoundingClientRect().right, scrolls: pre.scrollWidth > pre.clientWidth || pre.parentElement.scrollWidth > pre.parentElement.clientWidth }; })()`);
       same(code, { inside: true, scrolls: true });
@@ -67,7 +67,6 @@ try {
       same(table, { align: "right", bold: true, row: true, inside: true });
     }],
     ["a long message folds after eight lines and opens in place", async (page) => {
-      // parity: P01-025, P01-026
       await transcript(page);
       const at = bubble("1번째 줄이에요");
       same(await page.evaluate(`[${at}.innerText.includes('8번째'), ${at}.innerText.includes('9번째'), ${at}.querySelector('.bubble-expand').innerText]`), [true, false, "Show more"]);
@@ -77,7 +76,7 @@ try {
       await page.until("it is whole", `${at}.innerText.includes('12번째') && ${at}.querySelector('.bubble-expand').innerText === 'Show less'`);
     }],
     ["skills, commands, senders and replies are named on the message", async (page) => {
-      // parity: P01-028, P01-030, P01-031, P01-034, P01-198
+      // parity: P01-198
       await transcript(page);
       same(await text(page, ".bubble-chip"), ["release Skill", "deploy Command", "deplyo Failed"]);
       same(await page.evaluate(`${bubble("deploy")}.querySelector('.md').innerText.trim()`), "staging");
@@ -85,7 +84,6 @@ try {
       ok(await page.evaluate("document.querySelector('.msgs').innerText.includes('할인은 applyDiscount에서 계산해요')"), "the words it answers are above it");
     }],
     ["extension notices say their level, drop terminal colors and open in place", async (page) => {
-      // parity: P01-095, P01-096, P01-097, P01-098, P01-099, P01-101
       await transcript(page);
       same(await text(page, ".notify-level"), ["Info", "Warning", "Error"]);
       same(await page.evaluate("document.querySelector('.notify').textContent.includes('\\u001b')"), false);
@@ -104,7 +102,7 @@ try {
       same(await page.evaluate("['속으로 하는 생각', 'subagent:worker', 'bash_async 1'].filter((words) => document.querySelector('.msgs').textContent.includes(words))"), []);
     }],
     ["compaction reads as one line that opens, and a failed one says so", async (page) => {
-      // parity: P01-104, P01-105, P01-106, P01-107, P01-108, P03-213
+      // parity: P03-213
       await transcript(page);
       same(await text(page, ".compact-done-head"), ["Conversation compacted 128k → ~21k"]);
       await page.evaluate("document.querySelector('.compact-done-head').click()");
@@ -143,7 +141,7 @@ try {
       near(await page.evaluate(top) as number, before, 1, "the turn that was there");
     }],
     ["copy, reply and edit are offered on a message", async (page) => {
-      // parity: P01-020, P01-021, P01-037, P02-151, P03-088
+      // parity: P02-151, P03-088
       await open(page, "working");
       await accept(page);
       const press = async (side: string, name: string): Promise<void> => {
@@ -162,8 +160,7 @@ try {
       const [first] = (await sent(page, "session.send")) as Array<{ replyTo?: { role: string } }>;
       same(first?.replyTo?.role, "assistant");
     }],
-    ["a web link leaves for the browser, and other schemes are no links", async (page) => {
-      // parity: P01-067, P01-070
+    ["a web link leaves for the browser", async (page) => {
       await transcript(page);
       const link = "[...document.querySelectorAll('.msgs a, .msgs .md-link')].find((node) => node.textContent === '문서')";
       same(await page.evaluate(`getComputedStyle(${link}).textDecorationLine + ' ' + getComputedStyle(${link}).cursor`), "underline pointer");
@@ -250,7 +247,7 @@ try {
       await page.until("the form is locked", "document.querySelector('.q-bubble.is-answered .q-opt.is-locked.is-selected')");
     }],
     ["the working line names the step, never the command", async (page) => {
-      // parity: P01-109, P01-110, P01-112, P01-115, P01-116, P01-117, P01-119, P01-121, P03-093
+      // parity: P01-112, P01-116, P01-117, P01-119, P01-121, P03-093
       await open(page, "working");
       const line = (): Promise<string[]> => text(page, ".presence-text");
       const show = (next: object | null, more: object = {}): Promise<void> => change(page, { presence: { writing: false, preparingTool: false, retry: null, line: next }, ...more });
@@ -578,7 +575,7 @@ try {
       await page.until("missing", "document.querySelector('.hud-card-missing')");
     }],
     ["compacting covers the conversation, and only that", async (page) => {
-      // parity: P01-102, P01-103, P03-078
+      // parity: P03-078
       await open(page, "working");
       await change(page, { meta: { lastSummary: "Compacting conversation" } });
       await page.until("the cover", "document.querySelector('.hud-card-compacting')");
@@ -600,7 +597,6 @@ try {
       await page.until("typing", "document.activeElement?.matches('.composer-editor')");
     }],
     ["the time and the report button show under the pointer without moving anything", async (page) => {
-      // parity: P01-013, P01-014, P01-042, P01-043
       await open(page, "working");
       const long = "긴 답이에요. ".repeat(30);
       await change(page, { meta: { status: "completed" }, messages: { older: 0, items: [{ id: "u", kind: "user_text", text: "질문", createdAt: "2026-12-20T03:00:00Z", originatedBy: "user" }, { id: "s", kind: "agent_text", text: "짧은 답", createdAt: "2026-12-20T03:00:30Z" }, { id: "l", kind: "agent_text", text: long, createdAt: "2026-12-20T03:01:00Z" }] } });
@@ -642,7 +638,6 @@ try {
       await page.until("nothing is below any more", "document.querySelector('.hud-card-latest') === null");
     }],
     ["text size and theme reach what is already drawn", async (page) => {
-      // parity: P01-006, P01-007
       await open(page, "transcript");
       const look = (): Promise<string[]> => style(page, ".bubble--user", "fontSize", "backgroundColor");
       const [size, fill] = await look();

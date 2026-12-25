@@ -37,7 +37,7 @@ export function cachedLayout(loaded: Pick<Engine, "layoutMermaid">, source: stri
   return layoutCache.get(source) ?? null;
 }
 
-export function MermaidBlock({ source, fallback }: { source: string; /** What shows where the diagram cannot; the room's code block without one. */ fallback?: JSX.Element }): JSX.Element {
+export function MermaidBlock({ source, fallback }: { source: string; /** What shows where the diagram cannot; the room's code block without one. */ fallback?: JSX.Element | undefined }): JSX.Element {
   const [loaded, setLoaded] = useState<Engine | null>(() => loadedEngine);
   const [showsSource, setShowsSource] = useState(false);
 

@@ -29,6 +29,7 @@ import "./card/mac-sizes.css";
 import "@ui/hud-panels/hud-panels.css";
 import "./card/context.css";
 import "./card/overlays.css";
+import "./card/bubbles.css";
 import "./card/composer/composer.css";
 import "./card/github/github.css";
 import "./page/compact-chips.css";

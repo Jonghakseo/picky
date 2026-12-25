@@ -40,11 +40,6 @@
 @media (prefers-reduced-motion: reduce) { .hud-card .presence:not(.presence--waiting) .presence-dots i { animation: none; opacity: 0.8; } }
 .hud-card .presence--waiting .presence-dots i { opacity: 0.45; }
 
-/* PickyMarkdownBlockSpacing.gap: what follows a heading is near it, and what follows a box keeps the box's distance. */
-.hud-card .md > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 4px; }
-.hud-card .md > :is(.md-code, .md-mermaid, .md-table, .md-table-scroll) + :not(h1, h2, h3, h4, h5, h6) { margin-top: 8px; }
-.hud-card .md > :is(h1, h2, h3, h4, h5, h6) { margin-bottom: 0; }
-
 /* PickyTurnCardView: a request and what came of it are two blocks, 20 apart. */
 .hud-card .msg:has(> .bubble-unit > .row--user) + .msg:not(:has(> .bubble-unit > .row--user)) > :first-child, .hud-card .msg:has(> .bubble-unit > .row--user) + .presence { margin-top: 12px; }
 
@@ -53,10 +48,6 @@
 .hud-card .md pre code { font-size: calc(12px * var(--hud-font-scale)); }
 .hud-card :is(.md a, .md-file-link) { text-decoration: underline; }
 .hud-card :is(.md th, .md td) { height: 28px; box-sizing: border-box; padding: 6px 8px; }
-
-/* PickyConversationBubbleLayout.quantized: resizing the card wraps the text anew every 8 points, not at each one. */
-.hud-card { --by-gutter: calc(var(--hud-size-meta) * 5.4); }
-.hud-card .bubble { max-width: round(down, min(96%, calc(100% - var(--by-gutter) - var(--ds-space-1))), 8px); }
 
 /* PickyComposerBackground: where typing would land is a step lighter, under any border; not in a window without the keyboard. */
 .hud:not(.is-inactive) .hud-card .composer:has(.composer-editor:focus) { background: var(--ds-color-surface3); }

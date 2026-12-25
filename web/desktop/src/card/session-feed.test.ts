@@ -19,7 +19,7 @@ function feedOn(first: SessionState, answer: (name: CommandName, args: never) =>
 }
 
 describe("long items", () => {
-  // parity: P01-011, P03-089
+  // parity: P03-089
   it("are read in full, and read again when the version that was cut changes, without falling back to the cut text", async () => {
     let text = "whole one";
     const { source, texts } = feedOn(state([message("a", { text: "whole…", cut: true, fullHash: "h1" })]), () => ({ ok: true, value: { item: message("a", { text }), editToken: "t" } }));

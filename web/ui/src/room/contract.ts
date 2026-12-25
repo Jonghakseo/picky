@@ -226,6 +226,8 @@ export interface RoomRowSlots {
   References: ComponentType<{ message: PickySessionMessage; links: readonly ReferenceLink[]; grouped: boolean }>;
   /** Beside the buttons of a question that waits. */
   QuestionNote: ComponentType<{ request: PickyExtensionUiRequest }>;
+  /** The bubble of this message of the user cuts a block of code in it, so it offers "Show more" however short the text is. */
+  cutsCode(text: string): boolean;
   /** Messages that wait are listed elsewhere: only a steer has a row. */
   hidesWaiting: boolean;
 }

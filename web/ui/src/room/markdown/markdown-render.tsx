@@ -18,13 +18,13 @@ import { CodeBlock } from "./CodeBlock";
 import { isBareLink, isLineBreak, lexDocument, lexLine, shownText, withoutJoiners, withoutOuterBreaks } from "./inline";
 import { macBlocks, quotedSource, type MacBlock } from "./mac-blocks";
 import { MacTable } from "./MacTable";
-import type { MarkdownForm, MarkdownProps } from "./Markdown";
+import type { MarkdownForm, MarkdownParts, MarkdownProps } from "./Markdown";
 import { MermaidBlock } from "./MermaidBlock";
 
 /** The document as elements. A plain function: `Markdown` calls it inside its own render. */
-export function renderMarkdown({ text, onOpenExternal, onOpenFile, class: className, form = "document" }: MarkdownProps): JSX.Element {
+export function renderMarkdown({ text, onOpenExternal, onOpenFile, class: className, form = "document", parts }: MarkdownProps): JSX.Element {
   if (form === "macMessage" || form === "macDocument") {
-    return <div class={`${className ?? "md"} md--mac`}>{renderMacBlocks(macBlocks(text), form, { onOpenExternal, onOpenFile, breaks: true })}</div>;
+    return <div class={`${className ?? "md"} md--mac`}>{renderMacBlocks(macBlocks(text), form, { onOpenExternal, onOpenFile, breaks: true, ...parts })}</div>;
   }
   const tokens = lexed(text);
   if (!tokens) {
@@ -78,6 +78,7 @@ export const inlineMarkdown = (text: string, link: DrawLink): ComponentChildren[
 
 interface RenderContext {
   link?: DrawLink;
+  code?: MarkdownParts["code"];
   onOpenExternal?: (url: string) => void;
   onOpenFile?: (path: string) => void;
   /** A line break inside a paragraph shows as one, instead of as the space CommonMark makes of it. */
@@ -96,19 +97,19 @@ function renderMacBlocks(blocks: MacBlock[], form: MarkdownForm, context: Render
       return;
     }
     bullets = undefined;
-    elements.push(renderMacBlock(block, form, inline, key));
+    elements.push(renderMacBlock(block, form, inline, key, context.code));
   });
   return elements;
 }
 
-function renderMacBlock(block: Exclude<MacBlock, { kind: "bullet" }>, form: MarkdownForm, inline: (text: string) => ComponentChildren[], key: number): JSX.Element {
+function renderMacBlock(block: Exclude<MacBlock, { kind: "bullet" }>, form: MarkdownForm, inline: (text: string) => ComponentChildren[], key: number, code?: MarkdownParts["code"]): JSX.Element {
   switch (block.kind) {
     case "heading": {
       const Heading = block.level === 1 ? "h1" : block.level === 2 ? "h2" : "h3";
       return <Heading key={key}>{inline(block.text)}</Heading>;
     }
-    case "code": return <CodeBlock key={key} text={block.text} />;
-    case "mermaid": return <MermaidBlock key={key} source={block.text} />;
+    case "code": return code?.(block.text, key) ?? <CodeBlock key={key} text={block.text} />;
+    case "mermaid": return <MermaidBlock key={key} source={block.text} fallback={code?.(block.text, key)} />;
     case "table": return <MacTable key={key} {...block} inline={inline} turnsIntoCards={form === "macMessage"} />;
     case "quote": return form === "macMessage" ? <p key={key}>{inline(quotedSource(block.text))}</p> : <blockquote key={key}><p>{inline(block.text)}</p></blockquote>;
     default: return <p key={key}>{inline(block.text)}</p>;
@@ -279,9 +280,12 @@ function renderInlineToken(token: Token, context: RenderContext, key: number): C
   }
 }
 
+/** `[words](C:\Users\me\.pi)`: Markdown would take the backslash before a dot for an escape. */
+const DRIVE_TARGET = /\]\(\s*(?:<([a-z]:\\[^<>]*)>|([a-z]:\\[^\s()]*))/i;
+
 function renderLink(link: Tokens.Link, context: RenderContext, key: number): ComponentChildren {
   const label = isBareLink(link) ? withoutJoiners(link.text) : link.tokens && link.tokens.length > 0 ? renderInline(link.tokens, context) : link.text || link.href;
-  if (context.link) return context.link(withoutJoiners(link.href), label, key);
+  if (context.link) return context.link(withoutJoiners(DRIVE_TARGET.exec(link.raw)?.slice(1).find(Boolean) ?? link.href), label, key);
   const target = classifyLink(withoutJoiners(link.href));
   if (target.kind === "external") {
     return (

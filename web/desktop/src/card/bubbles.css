@@ -1,0 +1,111 @@
+/* The conversation's bubbles as the Mac draws them (Picky/HUD/Conversation/Bubbles/), over the shared room's, which the phone has as they
+ * are. Every length in a text grows with the text (`--hud-font-scale`); a bubble's own padding, corners and the space around it do not. */
+
+/* PickyConversationBubbleLayout: a request leaves 16 free on its other side, a reply takes the whole column, neither is wider than 720, and
+ * both change in steps of 8. The time beside them comes off after that. */
+.hud-card {
+  --by-gutter: calc(var(--hud-size-meta) * 56 / 10.5);
+  --by-stack: calc(var(--by-gutter) + var(--picky-hud-bubble-timestamp-accessory-gap));
+  --bubble-most: var(--picky-hud-conversation-bubble-layout-narrative-max-width);
+  --bubble-step: var(--picky-hud-conversation-bubble-layout-width-quantum);
+  --bubble-cap: round(down, min(96%, 100% - var(--picky-hud-conversation-bubble-layout-opposite-side-reserve), var(--bubble-most)), var(--bubble-step));
+  --agent-cap: round(down, min(100%, var(--bubble-most)), var(--bubble-step));
+}
+.hud-card .bubble { max-width: calc(var(--bubble-cap) - var(--by-stack)); }
+.hud-card .bubble--agent { max-width: calc(var(--agent-cap) - var(--by-stack)); }
+.hud-card .row:has(> .by-corner) > .bubble { max-width: var(--agent-cap); }
+/* These fill their width however short they are (`frame(maxWidth:)`); a failed compaction stops at 86%. */
+.hud-card :is(.notify, .xmsg, .compact-failed) { box-sizing: border-box; flex: none; width: var(--bubble-cap); max-width: none; border: 0; }
+.hud-card .compact-failed { width: round(down, min(86%, 100% - 16px, var(--bubble-most)), var(--bubble-step)); }
+/* The room's reading column of 760 is a phone app's on a desktop: here it is the card's. */
+.hud-card .room-view.is-wide .room-scroll .msgs { max-width: none; }
+
+/* DS.Colors.UserBubble, AgentBubble: a theme may set each. A message from a terminal has a neutral fill. */
+.hud-card .bubble--user { background: var(--ds-color-user-bubble-background); color: var(--ds-color-user-bubble-text); }
+.hud-card .bubble--user.bubble--pi { background: color-mix(in srgb, var(--ds-color-surface2) 92%, transparent); }
+.hud-card .bubble--agent { background: var(--ds-color-agent-bubble-background); box-shadow: inset 0 0 0 0.7px var(--ds-color-agent-bubble-border); }
+.hud-card .notify { box-shadow: inset 0 0 0 0.7px color-mix(in srgb, var(--notify-tint) 34%, transparent); }
+.hud-card .xmsg { box-shadow: inset 0 0 0 0.7px color-mix(in srgb, var(--ds-color-border-subtle) 60%, transparent); }
+.hud-card .compact-failed { box-shadow: inset 0 0 0 0.7px color-mix(in srgb, var(--ds-color-destructive-text) 38%, transparent); }
+
+/* PickyMarkdownInlineTextView: 1.30 times the line the Mac's font has by itself: 16 at 13 points, 20 at 17, 18 at 15.5, 17 at 14. */
+.hud-card :is(.bubble, .notify) { --lines: var(--picky-hud-markdown-inline-text-bubble-line-height-multiple); --bubble-line-height: calc(16 / 13 * var(--lines)); }
+.hud-card .notify-body { font: var(--hud-type-body); line-height: var(--bubble-line-height); }
+.hud-card :is(.bubble, .notify) .md--mac > h1 { line-height: calc(20 / 17 * var(--lines)); }
+.hud-card :is(.bubble, .notify) .md--mac > h2 { line-height: calc(18 / 15.5 * var(--lines)); }
+.hud-card :is(.bubble, .notify) .md--mac > h3 { line-height: calc(17 / 14 * var(--lines)); }
+
+/* PickyMarkdownBlockSpacing.gap, the last rule that fits: a heading keeps its distance from everything before it. `:where` leaves the order
+ * to decide. */
+.hud-card :is(.bubble, .notify) .md--mac > :where(*) { margin: 0; }
+.hud-card :is(.bubble, .notify) .md--mac > :where(* + *) { margin-top: calc(var(--picky-hud-markdown-block-spacing-bubble-paragraph) * var(--hud-font-scale)); }
+.hud-card :is(.bubble, .notify) .md--mac > :where(* + ul) { margin-top: calc(var(--picky-hud-markdown-block-spacing-bubble-list-leading) * var(--hud-font-scale)); }
+.hud-card :is(.bubble, .notify) .md--mac > :where(* + :is(.md-code, .md-mermaid, .md-table), :is(.md-code, .md-mermaid, .md-table) + *) { margin-top: calc(var(--picky-hud-markdown-block-spacing-bubble-embedded) * var(--hud-font-scale)); }
+.hud-card :is(.bubble, .notify) .md--mac > :where(:is(h1, h2, h3) + *) { margin-top: calc(var(--picky-hud-markdown-block-spacing-bubble-heading-trailing) * var(--hud-font-scale)); }
+.hud-card :is(.bubble, .notify) .md--mac > :where(* + :is(h1, h2, h3)) { margin-top: calc(var(--picky-hud-markdown-block-spacing-bubble-heading-leading) * var(--hud-font-scale)); }
+.hud-card :is(.bubble, .notify) .md--mac li { padding-left: calc(14px * var(--hud-font-scale)); }
+.hud-card :is(.bubble, .notify) .md--mac li + li { margin-top: calc(var(--picky-hud-markdown-block-spacing-bubble-bullet) * var(--hud-font-scale)); }
+.hud-card :is(.bubble, .notify) .md--mac li::before { color: var(--ds-color-text-secondary); }
+
+/* `Voice`: a request has colors of its own, but not in its tables and code. */
+.hud-card .bubble--user .md--mac > :is(h1, h2, h3), .hud-card .bubble--user .md--mac > :not(.md-table) strong:not(a *) { color: var(--ds-color-user-bubble-text-strong); }
+.hud-card .bubble--user .md--mac li::before { color: var(--ds-color-user-bubble-text); }
+.hud-card .bubble--user .md-table { color: var(--ds-color-text-body); }
+
+/* Inline code is 12 points everywhere, also in a heading; inside a link it is the link's words. */
+.hud-card :is(.bubble, .notify) .md--mac code { font: var(--hud-type-supporting-monospaced); line-height: inherit; }
+.hud-card :is(.bubble, .notify) .md--mac :is(strong, th, .md-card-title) code { font-weight: 600; }
+.hud-card .bubble--user .md--mac > :not(.md-table) code:not(a *) { color: var(--ds-color-user-bubble-code); }
+.hud-card :is(.bubble, .notify) .md--mac a { color: var(--ds-color-link); text-decoration: underline; cursor: pointer; }
+.hud-card .bubble--user .md--mac > :not(.md-table) a { color: var(--ds-color-user-bubble-link); }
+.hud-card :is(.bubble, .notify) .md--mac a :is(code, strong) { font-family: inherit; color: inherit; }
+.hud-card :is(.bubble, .notify) .md--mac a code { font: inherit; }
+
+/* PickyCodeMarkdownBlockView: as wide as its longest line, without a bar. PickyMermaidDiagramView has the same frame. */
+.hud-card :is(.bubble, .notify) .md--mac > :is(.md-code, .md-mermaid) { box-sizing: border-box; width: fit-content; max-width: 100%; overflow: hidden; background: var(--ds-color-code-block-background); box-shadow: inset 0 0 0 0.8px var(--ds-color-code-block-border); }
+.hud-card :is(.bubble, .notify) .md--mac .md-code pre { padding: 8px; font: var(--hud-type-supporting-monospaced); line-height: 1.25; color: var(--ds-color-code-block-text); }
+.hud-card :is(.bubble, .notify) .md--mac .md-code pre code { font: inherit; color: inherit; }
+/* Cut after four lines in a request and in a notice, never in a reply. */
+.cb-more { display: none; align-items: center; gap: 4px; padding: 4px 8px; border-top: 0.5px solid color-mix(in srgb, var(--ds-color-code-block-border) 60%, transparent); background: var(--ds-color-code-block-footer); font: var(--hud-type-meta-medium); color: var(--ds-color-text-tertiary); }
+.hud-card :is(.bubble--user, .notify) .cb-rest { display: none; }
+.hud-card :is(.bubble--user, .notify) .cb-more { display: flex; }
+.hud-card .bubble--user .cb-more { height: 20px; padding-block: 0; }
+
+/* PickyBubbleMarkdownTableView: half-point lines between the cells and under each row, none around the table. A label is one size and color. */
+.hud-card :is(.bubble, .notify) .md--mac .md-table :is(th, td) { border-width: 0 0.5px 0.5px 0; }
+.hud-card :is(.bubble, .notify) .md--mac .md-table :is(th, td):last-child { border-right-width: 0; }
+/* Cards take the width the bubble may have. */
+.hud-card .md-table:has(> .md-cards) { width: 100vw; max-width: 100%; }
+.hud-card .md-card-label { line-height: calc(12 / 10.5 * var(--lines, 1.3)); }
+.hud-card :is(.bubble, .notify) .md--mac .md-card-label * { font: inherit; color: inherit; }
+
+/* PickyUserBubbleSurfaceView: a header of 13 with its button at the end, the sender under the text. */
+.hud-card .bubble-chip:not(:has(+ .md)) { margin-bottom: 0; }
+.hud-card .bubble-chip-name { font: var(--hud-type-supporting-monospaced-medium); color: var(--ds-color-user-bubble-text-strong); }
+.hud-card .bubble-chip-meta { font: var(--hud-type-minimum-medium); }
+.hud-card .bubble-chip:not(.is-failedCommand) .bubble-chip-meta { color: var(--ds-color-user-bubble-text-quiet); }
+.hud-card .bubble-expand { color: var(--ds-color-user-bubble-text); }
+.hud-card .bubble-chip > .bubble-expand { flex: none; margin: -6px 0; }
+.hud-card .bubble-chip > .bubble-expand svg { color: inherit; }
+.hud-card .bubble-origin { overflow: hidden; margin: 4px 0 0; text-overflow: ellipsis; white-space: nowrap; font: var(--hud-type-minimum-medium); color: var(--ds-color-user-bubble-text-quiet); }
+
+/* A message without a time has its report button inside the corner, 5 from the edges; an extension's is smaller, 4 from them, and fades in. */
+.hud-card .row:has(> .by-corner) { gap: 0; }
+.by-corner { position: relative; flex: none; align-self: flex-start; width: 0; }
+.by-corner > .by-button { position: absolute; top: 4px; right: 4px; }
+.by-corner.is-plain > .by-button { top: 5px; right: 5px; opacity: 0; }
+.bubble-unit:is([data-hover], :focus-within) > .row > .by-corner.is-plain > .by-button, .by-corner.is-plain > .is-shown-beside { opacity: 1; }
+.by-button.is-shown-beside { box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ds-color-accent-text) 35%, transparent); }
+
+/* The lines under a request are 4 apart, those of one group 2. */
+.hud-card .reference-links + .reference-links.is-grouped { margin-top: calc(-1 * var(--ds-space-2)); }
+
+/* PickyExtensionCustomMessageBubbleView, PickyCompactStatusViews: the mark is an exclamation mark alone. */
+.hud-card .xmsg-body { font: 400 var(--hud-size-status) var(--hud-font-family-mono); }
+.hud-card .compact-done-detail .compact-done-summary { color: var(--ds-color-text-tertiary); white-space: pre-wrap; }
+.hud-card .compact-failed-mark > svg { display: none; }
+.hud-card .compact-failed-mark::before { content: "!"; font: 700 calc(9px * var(--hud-font-scale))/1 var(--hud-font-family); }
+
+/* rows/selection.ts */
+.msgs[data-selecting] { user-select: none; }
+.msgs [data-selecting] { user-select: text; }

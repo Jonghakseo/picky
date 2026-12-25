@@ -52,7 +52,7 @@ type Question =
   | { kind: "stopWork"; sessionId: string }
   /** `stopOf`: a stop that failed. It is no news once that Pickle stopped by itself. */
   | { kind: "failure"; error: ArchiveError; stopOf?: string }
-  | { kind: "unopened"; path: string; isGone: boolean }
+  | { kind: "unopened"; path: string; why: "gone" | "unresolved" | "refused" }
   /** Another Picky's work ends with its Host. */
   | { kind: "stopOtherHost" };
 
@@ -247,7 +247,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     return outcome.ok ? (outcome.value.path ?? undefined) : undefined;
   };
   const copyText = (text: string): void => void source.command("shell.writeClipboard", { text }).then((outcome) => { if (!outcome.ok) void navigator.clipboard?.writeText(text).catch(() => undefined); });
-  const unopened = (path: string, failure: CommandFailure): void => setQuestion({ kind: "unopened", path, isGone: failure.code === "notFound" || failure.code === "fileMissing" });
+  const unopened = (path: string, failure: CommandFailure): void => setQuestion({ kind: "unopened", path, why: failure.code === "notFound" || failure.code === "fileMissing" ? "gone" : failure.code === "unresolvedPath" ? "unresolved" : "refused" });
   const desk: CardDesk = {
     area, github: topics.github.value.value, folders: dock?.folders ?? NO_FOLDERS, now, home: shell.home, copyText, openHub, onUnopened: unopened, failed,
     preferences: reading.value.value, onPreferences: reading.set,
@@ -569,7 +569,8 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       return <Dialog title={title} message={message} onClose={close} buttons={[...(details ? [{ label: t("hud.asyncTasks.error.copyDetails"), onSelect: () => { copyText(details); close(); } }] : []), { label: t("common.close"), kind: "primary", onSelect: close }]} />;
     }
     if (asked.kind === "unopened") {
-      const [title, help] = asked.isGone ? [t("hud.markdownLink.fileNotFound"), t("hud.markdownLink.fileNotFound.help")] : [t("hud.markdownLink.cannotOpen"), t("hud.markdownLink.cannotOpen.help")];
+      const title = asked.why === "gone" ? t("hud.markdownLink.fileNotFound") : t("hud.markdownLink.cannotOpen");
+      const help = asked.why === "gone" ? t("hud.markdownLink.fileNotFound.help") : asked.why === "unresolved" ? t("hud.markdownLink.unresolvedPath.help") : t("hud.markdownLink.cannotOpen.help");
       return <Dialog title={title} message={help} onClose={close} buttons={[{ label: t("common.close"), kind: "primary", onSelect: close }]}><p class="hud-dialog-path">{asked.path}</p></Dialog>;
     }
     if (asked.kind === "stopOtherHost") {

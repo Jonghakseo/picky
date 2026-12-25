@@ -132,7 +132,16 @@ export class BrowserShell implements HudShell {
   }
 
   onPointer(listener: (point: Point | undefined) => void): () => void {
-    return this.bridge ? this.bridge.onPointer(listener) : domPointer(this.page.document, listener);
+    if (!this.bridge) return domPointer(this.page.document, listener);
+    let last: Point | undefined;
+    const stop = this.bridge.onPointer((point) => listener((last = point)));
+    // Its feed says where the pointer is, not that the rows moved away under one that rests: a key scrolls, and a wheel goes on.
+    const scrolled = (): void => listener(last);
+    this.page.document.addEventListener("scroll", scrolled, { capture: true, passive: true });
+    return () => {
+      stop();
+      this.page.document.removeEventListener("scroll", scrolled, { capture: true });
+    };
   }
 
   setHitShapes(shapes: HitShapes): void {

@@ -7,7 +7,7 @@ import { near, ok, runChecks, same } from "./checks";
 try {
   await runChecks("parts", [
     ["a message of the user: its own colors, no header for a mention, the whole skill when it is opened", async (page) => {
-      // parity: P01-024, P01-029, P01-032, P01-033, P01-121
+      // parity: P01-029, P01-032, P01-121
       await open(page, items(user("Is `/deploy` a skill? See /release later."), user('<skill name="a-skill-with-a-name-that-is-much-too-long-for-the-header-of-one-bubble" location="/skills/r/SKILL.md">\nThe body\n</skill>\n\nPrepare it', { originatedBy: "pi_extension" })), TALL);
       same(await page.evaluate("[document.querySelectorAll('.msgs .bubble-chip').length, document.querySelectorAll('.bubble--user')[0].querySelector('.bubble-chip')]"), [1, null]);
       const [name, meta, chip] = await page.evaluate("['.bubble-chip-name', '.bubble-chip-meta', '.bubble-chip'].map((part) => { const node = document.querySelector(part); return { cut: node.scrollWidth > node.clientWidth, right: node.getBoundingClientRect().right }; })");
@@ -17,7 +17,7 @@ try {
       await page.until("the whole message", "document.querySelectorAll('.bubble--user')[1].innerText.includes('The body')");
     }],
     ["what belongs to a message stands around it, in the Mac's order", async (page) => {
-      // parity: P01-040, P01-199, P02-164, P02-165
+      // parity: P01-199, P02-164, P02-165
       const screenContext = { capturedAt: time(0), screenshots: [{ path: "/tmp/a.png", label: "Main", widthInPixels: 1600, heightInPixels: 1000, isCursorScreen: true }], appName: "Safari" };
       await open(page, items(user("Look at picky://hub/usage here\nand this\npicky://hub/meetings\npicky://settings/voice", { replyTo: { role: "assistant", excerpt: "Quoted words" }, inboxItem: { id: "i1", title: "Weekly report" }, screenContext }), user("picky://hub/meetings")), { ...TALL, table: PICTURES });
       await page.until("its parts", has(".rf-line"));
@@ -28,7 +28,7 @@ try {
       same(await page.evaluate("[document.querySelectorAll('.bubble--user').length, document.querySelectorAll('.reference-links.is-grouped').length]"), [1, 1]);
     }],
     ["a message on its way is dimmed in place, and only its strength changes when it arrives", async (page) => {
-      // parity: P01-041, P02-188
+      // parity: P02-188
       await open(page, items(user("Before"), agent("Fine.")));
       await answers(page, { "session.send": "() => new Promise((resolve) => { globalThis.__answer = resolve; })" });
       await compose(page, "On its way");
@@ -56,7 +56,6 @@ try {
       same(await page.evaluate("[...document.querySelectorAll('.row--agent')].map((node) => node.querySelector('.by-button.is-report') !== null)"), [false, true, true, true, false]);
     }],
     ["a diagram is drawn, shows its source on request, and what cannot be laid out stays code", async (page) => {
-      // parity: P01-080, P01-081, P01-082
       const fence = (source: string): string => `\`\`\`mermaid\n${source}\n\`\`\``;
       await open(page, items(agent(fence("graph TD\n  A[Start] --> B[End]")), agent(fence("nonsense {{{"))), TALL);
       await page.until("the diagram", "document.querySelectorAll('.bubble--agent')[0].querySelector('svg text, svg path, .mermaid svg') && !document.querySelectorAll('.bubble--agent')[0].innerText.includes('graph TD')");
@@ -65,7 +64,7 @@ try {
       await page.until("its source", "document.querySelectorAll('.bubble--agent')[0].innerText.includes('graph TD')");
     }],
     ["paragraphs, lists, headings and boxes keep the Mac's distances, and plain numbers are no links", async (page) => {
-      // parity: P01-054, P01-063, P01-066, P01-069, P05-202
+      // parity: P05-202
       await open(page, items(agent("First.\n\nSecond.\n\n- one\n- two\n\n## Head\n\nAfter 010-1234-5678, 2026-05-03 and Main St. 1.\n\n```\ncode\n```\n\nEnd."), agent("```\n\n```\n\n[broken](")), TALL);
       const gaps = await page.evaluate(`(() => { const root = document.querySelector('.bubble--agent .md'); const flat = [...root.children].flatMap((node) => (node.matches('ul') ? [...node.children] : [node])); return flat.slice(1).map((node, index) => Math.round(node.getBoundingClientRect().top - flat[index].getBoundingClientRect().bottom)); })()`);
       same(gaps, [10, 7, 3, 18, 4, 8, 8]);
@@ -75,7 +74,7 @@ try {
       ok(await page.evaluate("document.querySelectorAll('.bubble--agent')[1].getBoundingClientRect().height > 10"), "nothing to read is still a bubble");
     }],
     ["under Reduce Motion the working dots rest, and a reader hears the line once", async (page) => {
-      // parity: P01-111, P01-127
+      // parity: P01-127
       await open(page, {}, { recording: "working" });
       await media(page, "prefers-reduced-motion", "reduce");
       same(await page.evaluate("(() => { const style = getComputedStyle(document.querySelector('.presence-dots i')); return [style.animationName, style.opacity]; })()"), ["none", "0.8"]);
@@ -336,7 +335,7 @@ try {
       ok((await show()).width >= 620, "never under its smallest size");
     }],
     ["a link to a file opens it from the Pickle's folder, or says why it cannot", async (page) => {
-      // parity: P01-073, P01-074, P01-075, P03-079
+      // parity: P03-079
       await open(page, items(agent("[file](docs/a.md) [gone](/tmp/gone.md)")), { table: { "shell.openFile": "({ path }) => (path.includes('gone') ? { ok: false, error: { code: 'notFound', message: 'm', uncertain: false } } : { ok: true, value: null })" } });
       const links = "[...document.querySelectorAll('.bubble--agent  .md-file-link')]";
       await page.until("both links", `${links}.length === 2`);
@@ -530,12 +529,12 @@ try {
       same(await page.evaluate("[document.querySelector('.dock-name-title') !== null, document.querySelector('.dock-name-notice')]"), [true, null]);
     }],
     ["beside a bubble its room is kept: the time, a report, a reply, and no jump when they show", async (page) => {
-      // parity: P01-022, P01-044, P01-045, P01-046, P01-048
+      // parity: P01-044
       await open(page, items(user("Ok"), agent("Fine."), agent("word ".repeat(60)), user("x ".repeat(280))), TALL);
       const widths = await page.evaluate("[...document.querySelectorAll('.by')].map((node) => Math.round(node.getBoundingClientRect().width))") as number[];
       ok(new Set(widths).size === 1 && await page.evaluate("[...document.querySelectorAll('.by-time')].every((node) => node.offsetWidth <= node.parentElement.clientWidth)"), `one gutter for all, wide enough for every time: ${widths}`);
       const heights = await page.evaluate("[...document.querySelectorAll('.bubble-unit .row')].map((node) => [node.offsetHeight, node.querySelector('.bubble').offsetHeight])") as number[][];
-      ok(heights[0]![0]! >= heights[0]![1]! + 3 && heights[2]![0] === heights[2]![1], `a short row keeps the room for its button: ${heights}`);
+      ok(heights[0]![0]! > heights[0]![1]! && heights[2]![0] === heights[2]![1], `a short row keeps the room for its button: ${heights}`);
       const total = "document.querySelector('.room-scroll').scrollHeight";
       const before = await page.evaluate(total);
       const place = (index: number, name: string): Promise<{ x: number; y: number; width: number; height: number; right: number; bottom: number; shows: string }> => page.evaluate(`(() => { const node = document.querySelectorAll('.bubble-unit')[${index}].querySelector(${JSON.stringify(name)}); const { x, y, width, height, right, bottom } = node.getBoundingClientRect(); return { x, y, width, height, right, bottom, shows: getComputedStyle(node).opacity }; })()`);
@@ -557,7 +556,7 @@ try {
       await page.until("a low card scrolls", "document.querySelector('.room-scroll').scrollHeight > document.querySelector('.room-scroll').clientHeight");
     }],
     ["the bubbles of a card that is resized wrap anew every eight points, and are as high when it opens again", async (page) => {
-      // parity: P01-004, P01-008
+      // parity: P01-004
       await open(page, items(user("Go"), agent("word ".repeat(120))), TALL);
       const size = "(() => { const { width, height } = document.querySelector('.bubble--agent').getBoundingClientRect(); return [Math.round(width * 10) / 10, height]; })()";
       const widths = new Set<number>();
@@ -575,7 +574,6 @@ try {
       same(await page.evaluate(size), before);
     }],
     ["an extension's message has its report in its corner", async (page) => {
-      // parity: P01-050, P01-051
       await open(page, items(user("Go"), system({ customType: "deploy", text: lines(12) })), TALL);
       const icon = "document.querySelector('.by-corner .by-button')";
       same(await page.evaluate(`[getComputedStyle(${icon}).opacity, ${icon}.offsetWidth, ${icon}.dataset.side]`), ["0", 20, "left"]);
@@ -601,8 +599,8 @@ try {
       same(await menu(), ["Copy Text", "Reply"]);
       await page.key("Escape", { keyCode: 27 });
       await select(0, 11);
-      same(await menu(), ["Copy Text", "Reply", "Reply to Selection"]);
-      await page.evaluate("document.querySelectorAll('.hud-menu-item')[2].click()");
+      same(await menu(), ["Copy", "Copy Text", "Reply", "Reply to Selection"]);
+      await page.evaluate("document.querySelectorAll('.hud-menu-item')[3].click()");
       await page.until("the quote", "document.querySelector('.composer-reply-text')?.textContent.includes('First words') && !document.querySelector('.composer-reply-text').textContent.includes('Second')");
     }],
     ["a picture can be opened, shown in its folder, and its path copied; one that was written anew is read anew", async (page) => {

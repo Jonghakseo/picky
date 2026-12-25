@@ -452,7 +452,8 @@ if [ "$TEST_MODE" = --macos-checks ]; then
   run_step "agentd: macOS-only tests" pnpm --dir agentd exec vitest run \
     src/platform/keychain.test.ts \
     src/host/repository/repository-size-cap.test.ts \
-    src/host/repository/repository-service.test.ts
+    src/host/repository/repository-service.test.ts \
+    src/host/host-without-app-e2e.test.ts
   echo
   echo "✅ macOS checks passed; the Swift suite is a separate mode."
   exit 0

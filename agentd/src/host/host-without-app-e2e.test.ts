@@ -84,7 +84,8 @@ describe("a background Host with no app connected", () => {
     expect(ack).not.toHaveProperty("errorMessage");
   }, 300_000);
 
-  it("holds caffeinate for its own pid while a Pickle works, and lets it go when the work stops", async () => {
+  // The Host has no sleep adapter off macOS (platform/sleep-prevention.ts). CI runs this in the --macos-checks job.
+  it.runIf(process.platform === "darwin")("holds caffeinate for its own pid while a Pickle works, and lets it go when the work stops", async () => {
     const supportDir = await supportFolder();
     // A stand-in for /usr/bin/caffeinate: records what it was started with, then waits to be stopped.
     const record = join(supportDir, "caffeinate.log");

@@ -32,7 +32,8 @@ let isWatched = false;
 export function speak(locale: Locale, root: HTMLElement): void {
   if (!isWatched || currentLocale() !== locale) setWatchedLocale(locale, watched);
   isWatched = true;
-  root.lang = locale;
+  // Only when it changes: who watches the root for another look hears nothing of a language that stayed.
+  if (root.lang !== locale) root.lang = locale;
 }
 
 /** After `speak` with another language: what the window's own drawing did not reach follows, and keeps its place and its typed text. */

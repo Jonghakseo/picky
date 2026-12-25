@@ -121,10 +121,11 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         eventTask?.cancel()
     }
 
-    /// Before the first load the page's own `.task` loads the list. A later
+    /// Before the first load the page's own `.task` loads the list. A change
+    /// during that load may have missed it, so the list is read again. A later
     /// refresh supersedes an earlier one, so overlapping changes publish once.
     private func configChanged() {
-        guard hasLoaded else { return }
+        guard hasLoaded || isLoading else { return }
         Task { await refresh() }
     }
 

@@ -77,6 +77,24 @@ struct PickyHubMcpServersTests {
         try await waitUntil { model.servers.map(\.name) == ["sentry", "context7"] }
     }
 
+    @Test func serverAddedWhileTheFirstListIsReadAppearsWithoutARefresh() async throws {
+        let client = McpServerFakeClient(servers: [Self.server(name: "sentry", scope: .all)])
+        let model = PickyHubMcpServersViewModel(client: client)
+        client.holdsLists = true
+        let firstLoad = Task { await model.refresh() }
+        try await waitUntil { client.sent.count == 1 }
+
+        // The list on its way was read before this change.
+        client.servers.append(Self.server(name: "context7", scope: .all))
+        client.announceConfigChange()
+        // Let the page hear of the change before the first answer comes.
+        try await Task.sleep(nanoseconds: 100_000_000)
+        client.releaseLists()
+        await firstLoad.value
+
+        try await waitUntil { model.hasLoaded && model.servers.map(\.name) == ["sentry", "context7"] }
+    }
+
     @Test func configChangeBeforeTheFirstLoadLeavesLoadingToThePage() async throws {
         let client = McpServerFakeClient(servers: [])
         let model = PickyHubMcpServersViewModel(client: client)
@@ -540,6 +558,9 @@ private final class McpServerFakeClient: PickyAgentClient {
     var holdSignIn = false
     private var heldSignIn: PickyCommandEnvelope?
     var appliedState = "connected"
+    /// Lists are read when asked for, and answered only on `releaseLists()`.
+    var holdsLists = false
+    private var heldLists: [PickyEvent] = []
     var servers: [PickyMcpServer]
     private var continuations: [AsyncStream<PickyClientEvent>.Continuation] = []
 
@@ -563,6 +584,10 @@ private final class McpServerFakeClient: PickyAgentClient {
         switch command.type {
         case .listMcpServers:
             event = .mcpServerList(PickyMcpServerListEvent(commandId: command.id, ok: true, configPath: "/tmp/mcp.json", servers: servers, configErrors: [], errorMessage: nil))
+            if holdsLists {
+                heldLists.append(event)
+                return
+            }
         case .applyMcpServerProposal:
             event = .mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(
                 requestId: command.id, operation: .applyProposal, name: command.proposalId?.replacingOccurrences(of: "proposal-", with: "") ?? "",
@@ -587,6 +612,12 @@ private final class McpServerFakeClient: PickyAgentClient {
             event = .mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(requestId: command.id, operation: .update, name: command.name ?? "", ok: true, errorCode: nil, errorMessage: nil))
         }
         yield(event)
+    }
+
+    func releaseLists() {
+        holdsLists = false
+        for list in heldLists { yield(list) }
+        heldLists = []
     }
 
     func announceProposals(_ proposals: [PickyMcpServerProposal]) {

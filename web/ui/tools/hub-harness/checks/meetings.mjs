@@ -408,13 +408,14 @@ export default (check) => {
     assert.ok(await page.evaluate("$('.hm-action .hm-action-text .hm-tag')"));
   }, NARROW);
 
-  // parity: P11-075, P11-076, P08-179
+  // parity: P11-075, P08-179
   check("meetings: the hand-off lists the actions and the dock's folders", MEETINGS, async (page) => {
     await open(page);
     await page.press(button("Hand to a Pickle\u2026"));
     const checked = "[...document.querySelectorAll('.hm-hand-off-items [role=checkbox]')].map((node) => node.ariaChecked)";
     assert.deepEqual(await page.evaluate(`[document.querySelector('.hb-dialog').offsetWidth, ${checked}]`), [400, ["true", "false", "true", "true", "false"]]);
     await page.press("$('.hm-hand-off-items button')");
+    // parity: P11-076
     await page.press("$('.hm-hand-off-folder > button')");
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hm-folder-choose > span > span:first-child')].map((node) => node.textContent)"), ["shop", "site", "api", "notes"]);
     await page.press("[...document.querySelectorAll('.hm-folder')].at(-1).querySelector('[aria-label=\"Pin folder\"]')");
@@ -433,6 +434,37 @@ export default (check) => {
     await change(page, "price", "{}", "{ actions: meetings.value.detail.actions.map((one) => (one.number === 7 ? { ...one, status: 'open' } : one)) }");
     await page.press(button("Hand off again"));
     assert.deepEqual(await page.evaluate(checked), ["false", "false", "true", "false"]);
+  });
+
+  // parity: P11-076
+  check("meetings: the hand-off offers no folder that is gone, and starts on the first that is there", MEETINGS, async (page) => {
+    await page.evaluate("meetingHost.gone = ['/Users/me/work/shop', '/Users/me/work/api']");
+    await open(page);
+    await page.press(button("Hand to a Pickle\u2026"));
+    await page.until("the sheet is open", "document.querySelector('.hm-hand-off')");
+    assert.equal(await page.evaluate("$('.hm-hand-off-folder > button').title"), "/Users/me/work/site");
+    await page.press("$('.hm-hand-off-folder > button')");
+    const listed = () => page.evaluate("[...document.querySelectorAll('.hm-folder')].map((node) => node.title)");
+    assert.deepEqual(await listed(), ["/Users/me/work/site", "/Users/me/notes"]);
+    // One that comes back is there the next time the list opens.
+    await escape(page);
+    await page.evaluate("meetingHost.gone = []");
+    await page.press("$('.hm-hand-off-folder > button')");
+    await page.until("the list was read again", "document.querySelectorAll('.hm-folder').length === 4");
+    await page.press("[...document.querySelectorAll('.hm-folder')].at(-1).querySelector('[aria-label=\"Remove from recent folders\"]')");
+    assert.deepEqual(await asked(page, "folders.removeRecent"), [["/Users/me/notes"]]);
+    // The third pinned one is dragged to the place of the first.
+    await page.press("[...document.querySelectorAll('.hm-folder')].at(-1).querySelector('[aria-label=\"Pin folder\"]')");
+    await page.settle();
+    await page.evaluate(`(() => {
+      const [first, , third] = document.querySelectorAll('.hm-folders section:first-child .hm-folder');
+      const send = (node, type) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
+      send(third, "dragstart");
+      globalThis.landing = [first, send];
+    })()`);
+    await page.settle();
+    await page.evaluate("(() => { const [first, send] = landing; send(first, 'dragover'); send(first, 'drop'); })()");
+    assert.deepEqual(await asked(page, "folders.reorder"), [[["/Users/me/notes", "/Users/me/work/shop", "/Users/me/work/site"]]]);
   });
 
   // parity: P11-077, P11-078

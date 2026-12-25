@@ -85,10 +85,12 @@ export function useSelectedMeeting(page: PageState, meeting: MeetingSummary): Se
       navigator.send({ type: "showConversation" });
       return true;
     },
-    handOff(only) {
+    async handOff(only) {
       if (!detail?.actions.some(canHandOff)) return;
       const items = detail.actions;
-      const Sheet = (): JSX.Element => <HandOffSheet items={items} only={only} folders={folders.value} actions={actions} onCancel={close} onConfirm={(numbers, folder) => { close(); void attempt(undefined, () => actions.handOff(id, numbers, folder)); }} />;
+      // It opens on the first folder that is still there.
+      const exist = folders.value ? await actions.folders.exist(Object.values(folders.value).flat()) : {};
+      const Sheet = (): JSX.Element => <HandOffSheet items={items} only={only} folders={folders.value} exist={exist} actions={actions} onCancel={close} onConfirm={(numbers, folder) => { close(); void attempt(undefined, () => actions.handOff(id, numbers, folder)); }} />;
       show(MEETING_DIALOG_WIDTH.handOff, t("meeting.handoff.title"), () => <Sheet />);
     },
     editTime(start) {

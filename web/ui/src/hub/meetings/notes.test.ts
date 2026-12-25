@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { mergeMemo } from "@src/domain/meeting-memo";
 import { setLocale } from "../../i18n";
 import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
-import { actionReason, canHandOff, canRemoveAction, confirmTitle, folderNames, folderSections, initialFolder, initiallyChecked, ownerTag, reordered, trailingOf } from "./model/actions";
+import { actionReason, canHandOff, canRemoveAction, confirmTitle, existingFolders, folderNames, folderSections, initialFolder, initiallyChecked, ownerTag, reordered, trailingOf } from "./model/actions";
 import { documentsPreview, documentsStartOpen, memoChange, previewLine } from "./model/documents";
 import { changesVoice, documentSaved, foldChosen, isRewriting, materialsChanged, meetingSelected, namingFailed, NO_FOLLOW_UP, offeredDocument, settled, summarizedAgain, transcriptLeft, voiceNamed } from "./model/follow-up";
 import { canReadAgain, canRemove, hasUserText, isTooLong, materialFailure, materialMeta, sourceOf, symbolOf, unreadCount } from "./model/materials";
@@ -151,6 +151,9 @@ describe("action items", () => {
     expect(folderSections({ pinned: ["a"], frequent: many, recent: many })).toEqual({ pinned: ["a"], frequent: ["b", "c", "d"], recent: ["e", "f", "g"] });
     expect(folderSections({ pinned: [], frequent: [], recent: many }).recent).toHaveLength(5);
     expect([initialFolder({ pinned: ["p"], frequent: ["f"], recent: ["r"] }), initialFolder({ pinned: [], frequent: ["f"], recent: ["r"] }), initialFolder(undefined)]).toEqual(["p", "r", undefined]);
+    // Folders that are gone leave their places to others.
+    const left = existingFolders({ pinned: ["p", "a"], frequent: many, recent: many }, { p: false, a: true, c: false, e: false, f: true });
+    expect([folderSections(left), initialFolder(left), initialFolder(existingFolders({ pinned: ["p"], frequent: ["f"], recent: ["r"] }, { p: false, r: false }))]).toEqual([{ pinned: ["a"], frequent: ["b", "d", "f"], recent: ["g", "h", "i"] }, "a", undefined]);
     expect([reordered(["a", "b", "c"], "a", "c"), reordered(["a", "b", "c"], "c", "a"), reordered(["a"], "a", "z")]).toEqual([["b", "c", "a"], ["c", "a", "b"], ["a"]]);
     expect([folderNames("/Users/me/work/shop"), folderNames("C:\\Users\\me\\shop\\")]).toEqual([{ name: "shop", parent: "~/work" }, { name: "shop", parent: "~" }]);
   });

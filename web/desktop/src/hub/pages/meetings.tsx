@@ -98,6 +98,10 @@ function actionsOf(host: HubHost, select: Selected["set"], isLive: (sessionId: s
       return outcome.ok ? outcome.value.path ?? undefined : undefined;
     },
     folders: {
+      exist: async (cwds) => {
+        const outcome = await source.command("folders.exist", { cwds });
+        return outcome.ok ? outcome.value.exist : {};
+      },
       pin: (cwd) => quietly("folders.pin", { cwd }), unpin: (cwd) => quietly("folders.unpin", { cwd }), reorder: (cwds) => quietly("folders.reorderPinned", { cwds }),
       removeRecent: (cwd) => quietly("folders.removeRecent", { cwd }), forgetFrequent: (cwd) => quietly("folders.forgetFrequent", { cwd }),
     },

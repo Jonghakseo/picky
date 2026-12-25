@@ -8,7 +8,7 @@ import { classes } from "../../components/environment";
 import { HubMenu, useContextMenu } from "../../components/menu";
 import { HubPopover } from "../../components/popover";
 import { useMeetings, useSelected } from "../context";
-import { actionReason, actionState, canHandOff, canRemoveAction, confirmTitle, evidenceTime, folderNames, folderSections, initialFolder, initiallyChecked, ownerTag, reordered, shortFolder, trailingOf } from "../model/actions";
+import { actionReason, actionState, canHandOff, canRemoveAction, confirmTitle, evidenceTime, existingFolders, folderNames, folderSections, initialFolder, initiallyChecked, ownerTag, reordered, shortFolder, trailingOf } from "../model/actions";
 import type { HandOffFolders, MeetingAction, MeetingsActions } from "../types";
 import { DialogButtons, Label, Note } from "./parts";
 
@@ -112,10 +112,18 @@ function FolderList({ folders, actions, onChoose }: { folders: HandOffFolders; a
 }
 
 /** Everything checked goes to one Pickle. The folders are read while the sheet is open, so a pin shows at once. */
-export function HandOffSheet({ items, only, folders, actions, onCancel, onConfirm }: { items: readonly MeetingAction[]; only: number | undefined; folders: HandOffFolders | undefined; actions: MeetingsActions; onCancel: () => void; onConfirm: (numbers: number[], folder: string | undefined) => void }): JSX.Element {
+export function HandOffSheet({ items, only, folders: listed, exist: found, actions, onCancel, onConfirm }: { items: readonly MeetingAction[]; only: number | undefined; folders: HandOffFolders | undefined; /** Which of them were there when the sheet was asked for. */ exist: Readonly<Record<string, boolean>>; actions: MeetingsActions; onCancel: () => void; onConfirm: (numbers: number[], folder: string | undefined) => void }): JSX.Element {
   const [checked, setChecked] = useState<readonly number[]>(() => initiallyChecked(items, only));
+  const [exist, setExist] = useState(found);
+  const folders = listed && existingFolders(listed, exist);
   const [folder, setFolder] = useState(() => initialFolder(folders));
   const [isChoosing, setChoosing] = useState(false);
+  // Read again with each opening of the list, as the dock's is.
+  const toggleList = (): void => {
+    if (!listed) return;
+    setChoosing(!isChoosing);
+    if (!isChoosing) void actions.folders.exist(Object.values(listed).flat()).then(setExist);
+  };
   const field = useRef<HTMLButtonElement>(null);
   const numbers = items.filter((item) => canHandOff(item) && checked.includes(item.number)).map(({ number }) => number).sort((one, other) => one - other);
   const folderText = folder === undefined ? t("meeting.handoff.folder.default") : shortFolder(folder);
@@ -135,7 +143,7 @@ export function HandOffSheet({ items, only, folders, actions, onCancel, onConfir
       </div>
       <div class="hm-hand-off-folder">
         <span>{t("meeting.handoff.folder")}</span>
-        <button ref={field} type="button" class="hb-focus" aria-label={`${t("meeting.handoff.folder")}: ${folderText}`} aria-haspopup="dialog" aria-expanded={isChoosing} title={folder} onClick={() => { if (folders) setChoosing(!isChoosing); }}><Icon name="folder" size={11} /><span>{folderText}</span><Icon name="chevron.up.chevron.down" size={9} /></button>
+        <button ref={field} type="button" class="hb-focus" aria-label={`${t("meeting.handoff.folder")}: ${folderText}`} aria-haspopup="dialog" aria-expanded={isChoosing} title={folder} onClick={toggleList}><Icon name="folder" size={11} /><span>{folderText}</span><Icon name="chevron.up.chevron.down" size={9} /></button>
         {isChoosing && folders && <HubPopover edge="below" anchor={field} label={t("meeting.handoff.folder")} width={286} class="hm-folder-popover" onClose={() => setChoosing(false)}><FolderList folders={folders} actions={actions} onChoose={(chosen) => { setFolder(chosen); setChoosing(false); }} /></HubPopover>}
       </div>
       <div><Note text={t("meeting.handoff.context")} /><Note text={t("meeting.handoff.draftNote")} /></div>

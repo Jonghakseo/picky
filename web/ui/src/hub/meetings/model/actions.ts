@@ -66,6 +66,11 @@ export const canHandOff = (action: MeetingAction): boolean => action.status === 
 /** The numbers that start checked: only the one asked for, else everything but what someone else does. */
 export const initiallyChecked = (actions: readonly MeetingAction[], only?: number): number[] => actions.filter((action) => canHandOff(action) && (only === undefined ? action.owner !== "other" : action.number === only)).map(({ number }) => number);
 export const confirmTitle = (count: number): string => (count > 0 ? t("meeting.handoff.confirm.pickles", count) : t("meeting.handoff.confirm.none"));
+/** What is left of the dock's lists without the folders that are gone: they are not offered, and take no place in the limits. */
+export function existingFolders({ pinned, frequent, recent }: HandOffFolders, exist: Readonly<Record<string, boolean>>): HandOffFolders {
+  const isThere = (folder: string): boolean => exist[folder] !== false;
+  return { pinned: pinned.filter(isThere), frequent: frequent.filter(isThere), recent: recent.filter(isThere) };
+}
 /** The first folder of the dock's list; without one the Host takes its default. */
 export const initialFolder = (folders: HandOffFolders | undefined): string | undefined => folders?.pinned[0] ?? folders?.recent[0];
 

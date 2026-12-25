@@ -85,7 +85,7 @@ export function changeMeeting(id: string, part: Partial<MeetingSummary>, full: P
 }
 
 /** What the next command answers: a refusal, or a wait until `release`. */
-export const host: { refusal?: string; isHolding: boolean; release: () => void; files: string[]; calendar: "listed" | "notConnected" | "failed" } = { isHolding: false, release: () => undefined, files: [], calendar: "listed" };
+export const host: { refusal?: string; isHolding: boolean; release: () => void; files: string[]; /** Folders that were deleted. */ gone: string[]; calendar: "listed" | "notConnected" | "failed" } = { isHolding: false, release: () => undefined, files: [], gone: [], calendar: "listed" };
 async function answer(run?: () => void): Promise<void> {
   if (host.isHolding) await new Promise<void>((resolve) => { host.release = resolve; });
   if (host.refusal) throw { code: host.refusal, message: "raw words of the Host" };
@@ -137,7 +137,7 @@ export const meetingsActions = recorded<MeetingsActions>({
   savePersona: (input, id) => answer(() => { const { personas } = meetings.value; const next = { ...persona(id ?? `p${personas.length}`, input.name, input.description), ...input } as MeetingPersona; change({ personas: id ? personas.map((one) => (one.id === id ? next : one)) : [...personas, next] }); }),
   deletePersona: (id) => answer(() => change({ personas: meetings.value.personas.filter((one) => one.id !== id) })), remember: (remembered) => change({ remembered }), ask: () => answer(),
   openMeetingCard: () => undefined, openPickle: () => undefined, canOpenPickle: (session) => session !== "s-gone", copyText: () => undefined, openLink: () => undefined, chooseFolder: async () => "/Users/me/elsewhere",
-  folders: { pin: (folder) => change({ folders: { ...meetings.value.folders!, pinned: [...meetings.value.folders!.pinned, folder] } }), unpin: (folder) => change({ folders: { ...meetings.value.folders!, pinned: meetings.value.folders!.pinned.filter((one) => one !== folder) } }), reorder: (pinned) => change({ folders: { ...meetings.value.folders!, pinned } }), removeRecent: () => undefined, forgetFrequent: () => undefined },
+  folders: { exist: async (folders) => Object.fromEntries(folders.map((folder) => [folder, !host.gone.includes(folder)])), pin: (folder) => change({ folders: { ...meetings.value.folders!, pinned: [...meetings.value.folders!.pinned, folder] } }), unpin: (folder) => change({ folders: { ...meetings.value.folders!, pinned: meetings.value.folders!.pinned.filter((one) => one !== folder) } }), reorder: (pinned) => change({ folders: { ...meetings.value.folders!, pinned } }), removeRecent: () => undefined, forgetFrequent: () => undefined },
 });
 
 const player = signal<PlaybackState>({ isReady: false, isPlaying: false, positionMs: 0, durationMs: 0 });

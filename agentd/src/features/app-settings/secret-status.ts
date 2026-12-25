@@ -1,6 +1,7 @@
 import { createSecretStore, type SecretStore } from "../../platform/keychain.js";
 import { macAppOwnsSecrets } from "../../platform/mac-app-settings.js";
 import { PickySecretAccount } from "./swift-enums.generated.js";
+import type { SpeechSecretAccount } from "./secret-accounts.js";
 
 /**
  * API keys are not settings: clients keep them in the system's secret store, and the settings only say whether one is there.
@@ -13,20 +14,7 @@ export type SecretStatuses = Record<SecretAccount, SecretStatus>;
 /** The Mac app's Keychain service, which names the same accounts everywhere. */
 export const APP_SECRET_SERVICE = "com.jonghakseo.picky.secrets";
 
-/**
- * The keys a desktop client may read and write through the Host: those of the speech services it calls itself. A fixed list, so an account
- * added to the store later is not handed out by itself. Not here on purpose: `TELEGRAM_BOT_TOKEN`, which only the Host's remote access uses.
- */
-export const SPEECH_SECRET_ACCOUNTS = [
-  "GROQ_STT_API_KEY",
-  "AZURE_OPENAI_API_KEY",
-  "AZURE_OPENAI_TTS_API_KEY",
-  "OPENAI_TTS_API_KEY",
-  "OPENAI_STT_API_KEY",
-  "ELEVENLABS_TTS_API_KEY",
-  "ELEVENLABS_STT_API_KEY",
-] as const satisfies readonly SecretAccount[];
-export type SpeechSecretAccount = (typeof SPEECH_SECRET_ACCOUNTS)[number];
+export { SPEECH_SECRET_ACCOUNTS, type SpeechSecretAccount } from "./secret-accounts.js";
 
 /** The store of one key. `write` replaces, and `delete` succeeds when there was none. */
 export type OpenAppSecret = (account: SpeechSecretAccount) => SecretStore;

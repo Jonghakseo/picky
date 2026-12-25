@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AppSettingsSchema } from "../features/app-settings/catalog.generated.js";
-import { SPEECH_SECRET_ACCOUNTS } from "../features/app-settings/secret-status.js";
+import { SPEECH_SECRET_ACCOUNTS } from "../features/app-settings/secret-accounts.js";
 import { PickySecretAccount } from "../features/app-settings/swift-enums.generated.js";
 import { CommandBaseSchema, EventBaseSchema } from "../protocol-base.js";
 

@@ -82,11 +82,12 @@ export function googleAiUltraResetsIn(detail: string): string | null {
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
-/** What a bubble draws for a message's body: Picky's own sentence first, then the daemon's text. */
-export function messageBodyText(message: Pick<PickySessionMessage, "presentation" | "text">): string {
+/** What a bubble draws for a message's body: Picky's own sentence first, then the daemon's text, its error, or what it asks. */
+export function messageBodyText(message: Pick<PickySessionMessage, "presentation" | "text" | "errorMessage" | "question">): string {
   const localized = localizedPresentationText(message);
   if (localized !== null && localized.length > 0) return localized;
-  return message.text ?? "";
+  const { question } = message;
+  return message.text || message.errorMessage || (question ? question.prompt ?? question.title ?? t("hud.question.requested") : "");
 }
 
 function mergeMethodLabel(method: MergeMethod): string {

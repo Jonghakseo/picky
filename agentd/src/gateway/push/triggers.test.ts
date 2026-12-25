@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { RemoteRoom } from "../../remote/protocol.js";
+import { buildPushPayload } from "./push-copy.js";
 import {
   badgeCount,
   diffRoomPushEvents,
@@ -46,6 +47,17 @@ describe("room push events", () => {
     expect(diffRoomPushEvents(previous(running), [state({ id: "s1", status: "blocked" })])).toEqual([
       { roomId: "s1", roomTitle: "s1", roomKind: "pickle", kind: "failed" },
     ]);
+  });
+
+  it("says which news left the Pickle unread, so the phone can take the notification away once it is read", () => {
+    const running = [state({ id: "done" }), state({ id: "stuck" }), state({ id: "main", kind: "main" })];
+    const events = diffRoomPushEvents(previous(...running), [
+      state({ id: "done", status: "completed", unread: true }),
+      state({ id: "stuck", status: "blocked" }),
+      state({ id: "main", kind: "main", pendingQuestion: true, unread: true }),
+    ]);
+    const sent = events.map((event) => buildPushPayload({ ...event, badge: 1 }, "ko"));
+    expect(sent.map((payload) => [payload.roomId, payload.unread])).toEqual([["done", true], ["stuck", undefined], ["main", undefined]]);
   });
 
   it("does not re-notify a room that is already failed", () => {

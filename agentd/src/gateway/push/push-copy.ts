@@ -17,7 +17,7 @@ export type PushLocale = "ko" | "en";
 
 /** What one push says, before the device's language is known. */
 export type PushNotification =
-  | { kind: RoomPushKind; roomId: string; roomTitle: string; roomKind?: RemoteRoomKind; badge: number }
+  | { kind: RoomPushKind; roomId: string; roomTitle: string; roomKind?: RemoteRoomKind; badge: number; unread?: true }
   /** An inbox item: its title only, never its body or files. */
   | { kind: "inbox"; itemId: string; title: string; badge: number }
   /** A ringing alarm: its line as the Mac's card shows it (`label: message`). */
@@ -89,7 +89,7 @@ export function buildPushPayload(notification: PushNotification, locale: PushLoc
     case "completed":
     case "failed":
     case "reply":
-      return { title: shownRoomTitle(notification.roomTitle, notification.roomKind, locale), body: pushBody(notification.kind, locale), roomId: notification.roomId, kind: notification.kind, badge: notification.badge };
+      return { title: shownRoomTitle(notification.roomTitle, notification.roomKind, locale), body: pushBody(notification.kind, locale), roomId: notification.roomId, kind: notification.kind, badge: notification.badge, ...(notification.unread ? { unread: notification.unread } : {}) };
   }
 }
 

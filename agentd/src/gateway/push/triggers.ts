@@ -33,6 +33,8 @@ export interface PushEvent {
   /** Which kind of room, so the title can be put in the reader's language. */
   roomKind?: RemoteRoomKind;
   kind: RoomPushKind;
+  /** The Pickle is unread now; a blocked one, or one whose completion mark is off, is not. */
+  unread?: true;
 }
 
 export function roomPushState(room: RemoteRoom): RoomPushState {
@@ -52,16 +54,23 @@ export function diffRoomPushEvents(
   next: readonly RoomPushState[],
 ): PushEvent[] {
   const events: PushEvent[] = [];
+  const event = (room: RoomPushState, kind: RoomPushKind): PushEvent => ({
+    roomId: room.id,
+    roomTitle: room.title,
+    roomKind: room.kind,
+    kind,
+    ...(room.kind === "pickle" && room.unread ? { unread: true as const } : {}),
+  });
   for (const room of next) {
     const before = previous.get(room.id);
     if (!before) continue; // A room the gateway is seeing for the first time is history, not news.
     if (room.pendingQuestion && !before.pendingQuestion) {
-      events.push({ roomId: room.id, roomTitle: room.title, roomKind: room.kind, kind: "question" });
+      events.push(event(room, "question"));
       continue;
     }
     if (room.status === before.status) continue;
-    if (room.status === "completed") events.push({ roomId: room.id, roomTitle: room.title, roomKind: room.kind, kind: "completed" });
-    else if (room.status === "failed" || room.status === "blocked") events.push({ roomId: room.id, roomTitle: room.title, roomKind: room.kind, kind: "failed" });
+    if (room.status === "completed") events.push(event(room, "completed"));
+    else if (room.status === "failed" || room.status === "blocked") events.push(event(room, "failed"));
   }
   return events;
 }

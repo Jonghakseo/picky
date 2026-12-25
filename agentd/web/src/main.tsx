@@ -13,7 +13,7 @@ import "./styles/wide.css";
 import "./styles/a11y.css";
 import "./styles/splash.css";
 import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry, reloadFromNetwork } from "./app/app-update";
-import { startAppBadge } from "./app/app-badge";
+import { setAppBadge, startAppBadge } from "./app/app-badge";
 import { phoneDiagnostics } from "./app/diagnostics";
 import { GatewayTransport, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "./app/i18n";
@@ -25,7 +25,9 @@ import { OfflineCopy } from "./app/offline-copy";
 import { currentPlatform, viewportContent } from "./app/platform";
 import { rememberedRemoteLock, watchRemoteLock } from "./app/remote-lock";
 import { dismissSplashWhen, showSplashStatus } from "./app/splash";
+import { currentLocation } from "./app/navigation";
 import { parseLocation } from "./app/router";
+import { closeNotifications, pageNotifications, startNotificationCleanup } from "./app/shown-notifications";
 import { AppStore } from "./app/store";
 import { loadMarkdownRenderer } from "./room/markdown/Markdown";
 import { addressWithoutFresh } from "./sw-navigate";
@@ -117,6 +119,10 @@ async function boot(): Promise<void> {
   /** Set once the launch's own `/api/me` answer was applied; asking again while locked waits for it. */
   let lockWatch = false;
   startAppBadge(store);
+  startNotificationCleanup(store, {
+    route: () => currentLocation.value.route,
+    isVisible: () => document.visibilityState === "visible",
+  });
   const cache = openOfflineCache();
   const offline = cache ? new OfflineCopy(store, cache) : undefined;
   offline?.start();
@@ -186,7 +192,12 @@ async function boot(): Promise<void> {
         store.bindDraftDevice(me.device.id, savedBy);
         store.device.value = me.device;
       }
-      if (me.paired === false) store.forgetDrafts();
+      if (me.paired === false) {
+        store.forgetDrafts();
+        // Disconnected while the app was closed: no room list will come to clear what the last pushes left on the icon.
+        void setAppBadge(navigator, 0);
+        void closeNotifications(pageNotifications, () => true);
+      }
       if (!me.paired || (savedBy && me.device && me.device.id !== savedBy)) await offline?.forget();
       // The pairing screen stays usable during a lockout, so the phone may have paired while the forgetting above ran.
       if (afterLockout && store.pairing.value !== "unpaired") return;

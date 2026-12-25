@@ -1888,7 +1888,7 @@ Pair inside the Home Screen app, not in Safari: iOS keeps the Home Screen app's 
 
 ### 15.4 Notifications
 
-In the Home Screen app, open Settings and turn on **Pickle notifications** (iOS 16.4 or later, https entrance only). The phone is notified when a Pickle waits for your answer, finishes, or stops with an error, and when Picky replies to a message you sent from that phone within the last 30 minutes. Nothing is sent for the room you have open. The app icon badge counts the Pickles with something unread; Picky's own room does not count. **Send a test notification** checks the setup.
+In the Home Screen app, open Settings and turn on **Pickle notifications** (iOS 16.4 or later, https entrance only). The phone is notified when a Pickle waits for your answer, finishes, or stops with an error, and when Picky replies to a message you sent from that phone within the last 30 minutes. Nothing is sent for the room you have open. On iPhone and iPad, the app icon badge counts the Pickles with something unread; Picky's own room does not count. On Android, the mark on the icon stays while a Picky notification does. A Pickle's notification goes away when you open that Pickle on the phone, or, if you read it on the Mac, the next time you open the app. **Send a test notification** checks the setup.
 
 **Also while using the Mac** is off by default. Then a Pickle notification skips this phone when the Mac's keyboard or mouse was used in the last 2 minutes, because the dock already shows it. Notifications still come while the Mac's screen is locked, replies to requests sent from this phone still come, and when Picky cannot tell whether the Mac is in use, it sends. A skipped notification is not sent later. Each phone keeps its own setting.
 

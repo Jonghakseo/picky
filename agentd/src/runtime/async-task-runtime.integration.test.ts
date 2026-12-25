@@ -799,6 +799,7 @@ it("still does not restart a stopped Pickle for an extension prompt that is not 
   const disk = await f.store.loadReadOnly("session-sdk");
   expect(disk?.status).toBe("cancelled");
   expect(disk?.messages?.filter((message) => message.kind === "user_text").length).toBe(userTexts);
+  expect(disk?.messages?.filter((message) => message.kind === "system" && message.text === "Cancelled by user")).toHaveLength(1);
 }, 20_000);
 
 it("keeps admission closed after restart while async work from the previous owner remains unresolved", async () => {
@@ -1725,6 +1726,33 @@ it("records one explicit stop cancellation and no second bubble when follow-up r
   expect(f.projections.slice(v2Start).every(s => (s.messages?.filter(m => m.kind === "system" && m.text === "Cancelled by user").length ?? 0) === 1)).toBe(true);
   console.log("BUSY_STOP_REOPEN_PERSISTED_V2", JSON.stringify({ saved: f.saved.slice(start).map(s => [s.status, s.messages?.filter(m => m.text === "Cancelled by user").length]), v2: f.projections.slice(v2Start).map(s => [s.status, s.messages?.filter(m => m.text === "Cancelled by user").length]) }));
 }, 15_000);
+
+it.each(["stop", "stopThenArchive"] as const)("shows a Pickle as stopped, not failed, when its tool ends between the %s's admission cut and the model abort", async (action) => {
+  // The stop closes admission first and aborts the model only once the provider has answered. The tool ends in between, so the
+  // turn's next model request meets the closed fence before Pi has been told to abort. Both events are ordered by hand here.
+  let entered!: () => void, release!: () => void;
+  const running = new Promise<void>((resolve) => { entered = resolve; });
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const f = await fixture({ readyOnDiscovery: true, holdCloseAck: true, onTool: async () => { entered(); await held; } });
+  await f.supervisor.followUp("session-sdk", "Run until stopped");
+  await running;
+  const stopped = action === "stop"
+    ? f.supervisor.asyncControls.stop("session-sdk", "stop-as-tool-ends").then((result) => result.outcome)
+    : f.supervisor.setSessionArchived("session-sdk", true, "stopThenArchive", "archive-as-tool-ends").then(() => "settled");
+  try {
+    await vi.waitFor(() => expect(f.frames.some((frame) => frame.type === "control-request" && frame.action === "closeAdmission")).toBe(true));
+    release();
+    await f.session.waitForIdle(); await f.drainEvents();
+  } finally { release(); f.acknowledgeClose(); }
+  expect(await stopped).toBe("settled");
+  await f.drainEvents();
+  const disk = await f.store.loadReadOnly("session-sdk");
+  expect(disk).toMatchObject({ status: "cancelled", asyncControl: { admissionState: "closed" }, asyncWorkSummary: { canReleaseRuntime: true } });
+  expect(disk?.archived === true).toBe(action === "stopThenArchive");
+  expect(disk?.messages?.filter((message) => message.kind === "agent_error")).toEqual([]);
+  expect(disk?.messages?.filter((message) => message.kind === "system" && message.text === "Cancelled by user")).toHaveLength(1);
+  expect(f.requests).toHaveLength(1);
+}, 20_000);
 
 it("reattaches a tracked Pickle whose idle owner was detached by terminal sync so archive and follow-up proceed", async () => {
   const f = await fixture({ readyOnDiscovery: true });

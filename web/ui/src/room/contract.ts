@@ -9,7 +9,7 @@
  * Changing this file changes both sides: keep it small and additive.
  */
 import type { ComponentChildren, ComponentType } from "preact";
-import type { PickyAgentSession, PickyExtensionUiRequest, PickySessionMessage, SessionStatus } from "@src/protocol";
+import type { PickyAgentSession, PickyExtensionUiRequest, PickyScreenContextAttachment, PickySessionMessage, PickyToolImage, SessionStatus } from "@src/protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type {
   RemoteAutoRetry,
@@ -236,8 +236,13 @@ export interface RoomRowSlots {
   Aside: ComponentType<BubbleAsideProps>;
   /** The lines under a message that name the inbox item it is about, and pasted `picky://` links. `grouped`: there is nothing else. */
   References: ComponentType<{ message: PickySessionMessage; links: readonly ReferenceLink[]; grouped: boolean }>;
-  /** Beside the buttons of a question that waits. */
-  QuestionNote: ComponentType<{ request: PickyExtensionUiRequest }>;
+  /** First in the line of the buttons of a question that waits. `says`: what Return does now, as words, or a failure to send. */
+  QuestionNote: ComponentType<{ request: PickyExtensionUiRequest; says: ComponentChildren; hasOwnDeadline?: boolean | undefined }>;
+  ToolImage: ComponentType<{ toolImage: PickyToolImage }>;
+  ScreenContext: ComponentType<{ message: PickySessionMessage; screenContext: PickyScreenContextAttachment }>;
+  /** In the button that connects an AI account, and whether a failure offers it. */
+  accountIcon: ComponentChildren;
+  offersAccount(message: PickySessionMessage): boolean;
   /** The bubble of this message of the user cuts a block of code in it, so it offers "Show more" however short the text is. */
   cutsCode(text: string): boolean;
   /** Messages that wait are listed elsewhere: only a steer has a row. */

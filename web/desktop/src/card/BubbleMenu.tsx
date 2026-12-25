@@ -45,11 +45,10 @@ export function messageMenu(message: PickySessionMessage, selection: string, act
   ];
 }
 
-/** `showDetails`: the screenshot's own popover. */
+/** `showDetails`: of a screenshot. A picture a tool read has only the two ways to its file. */
 export function pictureMenu(path: string, showDetails: (() => void) | undefined, actions: BubbleMenuActions): MenuItem[] {
   return [
-    { label: t("hud.toolImage.open.help"), onSelect: () => actions.openFile(path) },
-    ...(showDetails ? [{ label: t("hud.screenContext.showDetails"), onSelect: showDetails }] : []),
+    ...(showDetails ? [{ label: t("hud.toolImage.open.help"), onSelect: () => actions.openFile(path) }, { label: t("hud.screenContext.showDetails"), onSelect: showDetails }, "separator" as const] : []),
     { label: t("hud.artifacts.action.reveal"), onSelect: () => actions.revealFile(path) },
     { label: t("hud.artifacts.action.copyPath"), onSelect: () => actions.copyText(path) },
   ];

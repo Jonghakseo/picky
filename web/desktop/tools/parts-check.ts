@@ -7,7 +7,7 @@ import { near, ok, runChecks, same } from "./checks";
 try {
   await runChecks("parts", [
     ["a message of the user: its own colors, no header for a mention, the whole skill when it is opened", async (page) => {
-      // parity: P01-029, P01-032, P01-121
+      // parity: P01-029, P01-032
       await open(page, items(user("Is `/deploy` a skill? See /release later."), user('<skill name="a-skill-with-a-name-that-is-much-too-long-for-the-header-of-one-bubble" location="/skills/r/SKILL.md">\nThe body\n</skill>\n\nPrepare it', { originatedBy: "pi_extension" })), TALL);
       same(await page.evaluate("[document.querySelectorAll('.msgs .bubble-chip').length, document.querySelectorAll('.bubble--user')[0].querySelector('.bubble-chip')]"), [1, null]);
       const [name, meta, chip] = await page.evaluate("['.bubble-chip-name', '.bubble-chip-meta', '.bubble-chip'].map((part) => { const node = document.querySelector(part); return { cut: node.scrollWidth > node.clientWidth, right: node.getBoundingClientRect().right }; })");
@@ -17,7 +17,7 @@ try {
       await page.until("the whole message", "document.querySelectorAll('.bubble--user')[1].innerText.includes('The body')");
     }],
     ["what belongs to a message stands around it, in the Mac's order", async (page) => {
-      // parity: P01-199, P02-164, P02-165
+      // parity: P02-164, P02-165
       const screenContext = { capturedAt: time(0), screenshots: [{ path: "/tmp/a.png", label: "Main", widthInPixels: 1600, heightInPixels: 1000, isCursorScreen: true }], appName: "Safari" };
       await open(page, items(user("Look at picky://hub/usage here\nand this\npicky://hub/meetings\npicky://settings/voice", { replyTo: { role: "assistant", excerpt: "Quoted words" }, inboxItem: { id: "i1", title: "Weekly report" }, screenContext }), user("picky://hub/meetings")), { ...TALL, table: PICTURES });
       await page.until("its parts", has(".rf-line"));
@@ -74,7 +74,6 @@ try {
       ok(await page.evaluate("document.querySelectorAll('.bubble--agent')[1].getBoundingClientRect().height > 10"), "nothing to read is still a bubble");
     }],
     ["under Reduce Motion the working dots rest, and a reader hears the line once", async (page) => {
-      // parity: P01-127
       await open(page, {}, { recording: "working" });
       await media(page, "prefers-reduced-motion", "reduce");
       same(await page.evaluate("(() => { const style = getComputedStyle(document.querySelector('.presence-dots i')); return [style.animationName, style.opacity]; })()"), ["none", "0.8"]);
@@ -85,7 +84,7 @@ try {
       await page.send("Emulation.setEmulatedMedia", { features: [] });
     }],
     ["a turn counts its plan updates but not its thoughts, and without calls it shows counts by kind", async (page) => {
-      // parity: P01-130, P01-136, P02-122
+      // parity: P02-122
       const work = (counts: object): Item => ({ kind: "agent_activity", activitySnapshot: { read: 0, bash: 0, edit: 0, write: 0, todo: 0, thinking: 0, other: 0, ...counts } });
       await open(page, items(user("Go"), work({ read: 7, bash: 3, edit: 1, todo: 1, thinking: 4 }), agent("Done"), user("Again"), work({ thinking: 3 }), agent("Nothing to do")), TALL);
       same(await page.evaluate("[...document.querySelectorAll('.activity-title')].map((node) => node.querySelector('.ac-count')?.textContent)"), [" \u00b7 12 tool calls"]);
@@ -93,13 +92,11 @@ try {
       await page.until("the counts", "document.querySelector('.ac-grid, .ac-counts, .activity-grid')");
     }],
     ["errors keep the provider's words", async (page) => {
-      // parity: P01-140
       const error = (more: Item): Item => ({ kind: "agent_error", text: "Runtime error", ...more });
       await open(page, { meta: { status: "failed", lastRequest: { source: "steer", text: "x" } }, ...items(user("Go"), error({ errorMessage: "529 overloaded_error" })) }, TALL);
       ok((await page.evaluate("document.querySelector('.msgs').innerText")).includes("529 overloaded_error"), "as it was received");
     }],
     ["a question locks while its answer is on its way, and says what is picked", async (page) => {
-      // parity: P01-162, P01-170
       const form = asking(request({ id: "q", method: "askUserQuestion", title: "Retry", questions: [{ id: "a", type: "radio", prompt: "How often?", required: true, options: [{ value: "x", label: "Twice" }, { value: "y", label: "Never" }] }, { id: "b", type: "text", prompt: "Why?" }] }));
       await open(page, form, { recording: "waiting" });
       await answers(page, { "session.answer": "() => new Promise(() => {})" });
@@ -116,30 +113,17 @@ try {
       await page.until("it is locked", "document.querySelector('.q-bubble .q-spinner') && document.querySelector('.q-bubble .q-btn.is-primary').disabled");
     }],
     ["what a subagent wrote for the model has no bubble", async (page) => {
-      // parity: P01-176, P02-121, P03-082, P03-216
+      // parity: P02-121, P03-082, P03-216
       await open(page, items(user("Go"), { kind: "subagent_invocation", text: "worker", subagentInvocation: { launchId: "l", mode: "single", runs: [] } }, { kind: "agent_question", question: undefined, text: "Lost question" }, agent("Done")), TALL);
       ok(!(await page.evaluate("document.querySelector('.msgs').innerText")).includes("worker"), "the work shows below instead");
     }],
     ["a conversation of one day has no divider, and a turn keeps its rows together", async (page) => {
-      // parity: P01-207, P03-091, P03-092
+      // parity: P03-091, P03-092
       await open(page, items(user("One"), agent("A"), agent("B"), user("Two"), agent("C")), TALL);
       same(await page.evaluate("document.querySelectorAll('.date-divider').length"), 0);
       const tops = await page.evaluate("[...document.querySelectorAll('.msgs .bubble')].map((node) => { const { top, bottom } = node.getBoundingClientRect(); return [top, bottom]; })") as number[][];
       const gaps = tops.slice(1).map(([top], index) => Math.round(top! - tops[index]![1]!));
       ok(gaps[1]! < gaps[0]! && gaps[0] === gaps[3], `a request stands apart from its answer: ${gaps}`);
-    }],
-    ["pictures keep their place while they load, and a screenshot names its screen", async (page) => {
-      // parity: P01-184, P01-185, P01-190, P01-191, P01-192, P01-194, P01-195, P01-196, P01-197
-      const shot = (path: string, more: object = {}): object => ({ path, label: "Main", widthInPixels: 1600, heightInPixels: 1000, ...more });
-      await open(page, items(user("Look", { screenContext: { capturedAt: time(0), appName: "Safari", windowTitle: "Shop", url: "https://example.com", selectedText: "words", screenshots: [shot("/tmp/a.png", { isCursorScreen: true }), shot("/tmp/b.png")] } })), { ...TALL, table: { ...PICTURES, "file.read": "() => new Promise(() => {})" } });
-      await page.until("its pictures", "document.querySelectorAll('.screen-context-thumb').length === 2");
-      const thumb = (await page.box(".screen-context-thumb"))!;
-      near(thumb.width, 103, 1, "one of several");
-      near(thumb.height, 103 / 1.6, 1.5, "its shape before the picture is there");
-      ok((await text(page, ".screen-context-thumb .sr-only"))[0]!.length > 3, "a name for a reader");
-      await press(page, ".screen-context-info");
-      await page.until("the details", has(".screen-context-details"));
-      ok((await text(page, ".screen-context-details"))[0]!.includes("Safari"), "what was on the screen");
     }],
     ["unfinished work sums up its agents, its troubles and its results", async (page) => {
       // parity: P02-087, P02-089, P02-090, P02-092, P02-094, P02-096, P03-184, P23-184
@@ -625,36 +609,8 @@ try {
       await page.evaluate("document.querySelectorAll('.hud-menu-item')[3].click()");
       await page.until("the quote", "document.querySelector('.composer-reply-text')?.textContent.includes('First words') && !document.querySelector('.composer-reply-text').textContent.includes('Second')");
     }],
-    ["a picture can be opened, shown in its folder, and its path copied; one that was written anew is read anew", async (page) => {
-      // parity: P01-186, P01-189, P01-193
-      const shots = { capturedAt: time(0), appName: "Safari", screenshots: [{ path: "/tmp/a.png", widthInPixels: 1600, heightInPixels: 1000 }] };
-      await open(page, items(user("Look", { screenContext: shots }), system({ toolImage: { toolName: "read", path: "/tmp/b.png", mimeType: "image/png" } })), { ...TALL, table: PICTURES });
-      await page.until("both", "document.querySelector('.screen-context-thumb img') && document.querySelector('.tool-image img')");
-      const menu = async (selector: string): Promise<string[]> => {
-        await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }))`);
-        await page.until("the menu", has(".hud-menu-item"));
-        return text(page, ".hud-menu-item");
-      };
-      const choose = (index: number): Promise<void> => page.evaluate(`document.querySelectorAll('.hud-menu-item')[${index}].click()`);
-      same((await menu(".screen-context-thumb")).length, 4);
-      await choose(1);
-      await page.until("its details", "document.querySelector('.screen-context-details')?.innerText.includes('Safari')");
-      same((await menu(".tool-image")).length, 3);
-      await choose(1);
-      await menu(".tool-image");
-      await choose(2);
-      await press(page, ".screen-context-thumb");
-      same([await sent(page, "shell.openFile"), await sent(page, "shell.writeClipboard")], [[{ sessionId: "one", path: "/tmp/b.png", reveal: true }, { sessionId: "one", path: "/tmp/a.png" }], [{ text: "/tmp/b.png" }]]);
-      const reads = async (): Promise<number> => (await sent(page, "file.read")).length;
-      const before = await reads();
-      await press(page, ".hud-card-close");
-      await page.until("closed", "document.querySelector('[data-card]') === null");
-      await page.click('[data-row="one"]');
-      await page.until("open again", "document.querySelector('[data-card=one] .tool-image img')");
-      await page.until("read again", `__picky.source.sent.filter(({ name }) => name === 'file.read').length > ${before}`);
-    }],
     ["the lines under a message open what they name, and say when it is gone", async (page) => {
-      // parity: P01-200, P01-201, P02-166
+      // parity: P02-166
       await open(page, items(user("See\npicky://meeting/m1?t=1:23\npicky://meeting/gone\npicky://settings/voice")), TALL);
       await page.until("three lines", "document.querySelectorAll('.rf-line').length === 3");
       same(await page.evaluate("[...document.querySelectorAll('.rf-line')].map((node) => getComputedStyle(node).opacity)"), ["0.55", "0.55", "1"]);
@@ -687,7 +643,7 @@ try {
       await page.until("the status alone shows nothing", "document.querySelector('.ab-input') === null");
     }],
     ["the credential question counts down to a no", async (page) => {
-      // parity: P01-169, P03-179
+      // parity: P03-179
       const ask = (timeoutSeconds: number | undefined, route = "http"): object => asking(request({ id: "v", method: "askUserQuestion", title: "Use GitHub?", createdAt: new Date().toISOString(), presentation: { code: "vaultUseApproval", params: { item: "GitHub", target: "api.github.com", route, requesterKind: "pickle", requesterLabel: "x", scopes: ["once", "session"], ...(timeoutSeconds === undefined ? {} : { timeoutSeconds }) } }, questions: [{ id: "scope", type: "radio", required: true, options: [{ value: "once", label: "Once" }, { value: "session", label: "Session" }] }] } as never));
       // The approval's own card counts; a use this build cannot word is a plain question, with the card's note beside its buttons.
       for (const [route, line] of [["http", ".va-deadline"], ["ssh", ".q-deadline"]] as const) {

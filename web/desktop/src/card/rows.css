@@ -1,0 +1,79 @@
+/* The rows of the conversation that are no plain bubble, as the Mac draws them (Picky/HUD/Conversation/Bubbles/), over the shared room's:
+ * questions, errors, pictures, what stands around a request, and a steer that waits. */
+
+/* PickyQuestionBubbleView, PickyErrorBubbleView: as wide as they may be however little they say, with 36 free on the other side. */
+.hud-card :is(.q-bubble, .e-bubble) { box-sizing: border-box; flex: none; width: round(down, min(88%, 100% - 36px, var(--bubble-most)), var(--bubble-step)); max-width: none; }
+
+/* What is asked is one group, 3 apart. */
+.hud-card .q-bubble > :is(.q-title, .q-body) + :is(.q-body, .q-description) { margin-top: -7px; }
+.hud-card :is(.q-answers, .q-closed-body) { padding-left: var(--picky-hud-question-form-collapsed-content-indent); }
+.hud-card .q-closed-title { font: var(--hud-type-body-semibold); }
+.hud-card .q-closed-text.q-body { font: var(--hud-type-body); color: var(--ds-color-text-primary); }
+.hud-card .q-closed-text.q-description { font: var(--hud-type-supporting); }
+.hud-card .q-bubble :is(a, .md-file-link) { color: var(--ds-color-link); cursor: pointer; }
+.hud-card .q-bubble .md-link-words { color: var(--ds-color-link); }
+/* The line lies over the box: a picked one has a wider line and the same size. The row that opened for the user's own words is one box. */
+.hud-card :is(.q-opt, .q-other.is-selected, .q-chip, .q-locked-text) { border: 0; box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle); }
+.hud-card :is(.q-opt.is-selected, .q-other.is-selected, .q-chip.is-viewing) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-accent) 70%, transparent); }
+.hud-card .q-other.is-selected > .q-opt { box-shadow: none; }
+.hud-card .q-chip { padding: 2px 8px; border-radius: var(--ds-radius-control); }
+.hud-card .q-locked-text { padding: 6px 8px; }
+.hud-card :is(.q-opts > .q-opt:not(.is-locked), .q-other, .q-chip, .q-chip-btn, .q-btn:not(.is-primary), .q-collapse) { transition: filter var(--ds-duration-fast) ease-out; }
+.hud-card :is(.q-opts > .q-opt:not(.is-locked), .q-other, .q-chip, .q-chip-btn, .q-btn:not(.is-primary), .q-collapse):not(:disabled)[data-hover] { filter: var(--hover-light); }
+/* While the answer is on its way the controls step back, not the question. */
+.hud-card .q-bubble.is-sending :is(.q-title, .q-body, .q-description, .q-q > *) { opacity: 1; }
+.hud-card .q-bubble.is-sending > .q-foot { opacity: 0.55; }
+/* The line of the buttons: what it says is on the left. */
+.hud-card .q-foot { flex-wrap: nowrap; }
+.hud-card .q-foot > :is(.va-deadline, .q-deadline) { flex: 0 1 auto; color: var(--ds-color-text-tertiary); white-space: nowrap; }
+.hud-card .q-foot > :is(.q-return, .va-deadline, .q-deadline, .q-failed) + .q-btn { margin-left: auto; }
+/* A failure wraps beside the buttons, and stands over them where its longest word does not fit. */
+.hud-card .q-foot:has(> .q-failed) { flex-wrap: wrap; }
+.hud-card .q-foot > .q-failed { flex: 1 1 min-content; gap: 6px; min-width: 0; }
+.hud-card .q-failed > .q-failed-text { min-width: 0; }
+.hud-card .q-failed > .q-link { flex: none; min-height: 0; font: inherit; white-space: nowrap; }
+.q-return { display: none; min-width: 0; overflow: hidden; font: var(--hud-type-meta); color: var(--ds-color-text-tertiary); text-overflow: ellipsis; white-space: nowrap; }
+/* Another button that has the keyboard does its own thing on Return. */
+.q-bubble:focus-within:not(:has(.q-chip:focus, .q-link:focus, .q-btn:not(.is-primary):focus)) .q-return { display: block; }
+
+/* PickyErrorBubbleView: its buttons are beside each other. */
+.hud-card .e-bubble { flex-flow: row wrap; align-items: center; gap: 8px 6px; }
+.hud-card .e-bubble > :not(.e-chip) { box-sizing: border-box; width: 100%; }
+
+/* PickyToolImageBubbleView, PickyScreenContextThumbnailsView: the size comes from the picture (rows/picture-size.ts); the line around it
+ * lies over it. */
+.hud-card :is(.tool-image-thumb, .screen-context-thumb) { position: relative; box-shadow: none; }
+.hud-card :is(.tool-image-thumb, .screen-context-thumb)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle); }
+.hud-card .tool-image-thumb { display: grid; place-items: center; color: var(--ds-color-text-tertiary); transition: filter var(--ds-duration-fast) ease-out; }
+.hud-card .tool-image-thumb[data-hover] { filter: var(--hover-light); }
+.hud-card .tool-image-name { flex: 0 1 auto; text-overflow: clip; }
+.hud-card .screen-context-thumb { width: 100%; height: 100%; max-height: none; }
+.hud-card .screen-context-thumb img { height: 100%; max-height: none; }
+.hud-card .screen-context-cell[data-hover] > .screen-context-thumb::after { background: rgb(0 0 0 / 0.16); }
+/* The mark in the disk is white: what is behind it shows through. */
+.hud-card .screen-context-info { right: 0; bottom: 0; width: 21px; height: 21px; background: radial-gradient(#fff 4.5px, transparent 5px); color: rgb(0 0 0 / 0.55); opacity: 0; }
+.hud-card .screen-context-cell[data-hover] > .screen-context-info, .hud-card .screen-context-info:is(:focus-visible, .is-open) { opacity: 1; }
+
+.sc-details { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ds-space-2); width: 320px; padding: var(--ds-space-3); border-radius: var(--ds-radius-extra-large); font: var(--hud-type-supporting); line-height: 1.27; }
+.sc-details > strong { font: var(--hud-type-supporting-semibold); color: var(--ds-color-text-primary); }
+.sc-details > dl { display: grid; grid-template-columns: auto 1fr; gap: 6px var(--ds-space-3); margin: 0; }
+.sc-details > dl > div { display: contents; }
+.sc-details dt { font: var(--hud-type-label-medium); line-height: inherit; color: var(--ds-color-text-tertiary); text-align: end; white-space: nowrap; }
+.sc-details dd { display: -webkit-box; align-self: start; min-width: 0; margin: 0; overflow: hidden; -webkit-box-orient: vertical; color: var(--ds-color-text-secondary); overflow-wrap: anywhere; user-select: text; }
+.sc-path { display: flex; align-items: center; gap: var(--ds-space-2); padding-top: var(--ds-space-2); border-top: 1px solid var(--ds-color-border-subtle); font: var(--hud-type-supporting-monospaced); color: var(--ds-color-text-tertiary); }
+.sc-path > span { flex: 1 1 0; min-width: 0; }
+.sc-path > button { flex: none; font: var(--hud-type-label-medium); color: var(--ds-color-link); }
+
+/* PickyReplyQuoteView, PickyMessageReferenceLineView, PickyGithubActivityReferenceView */
+.hud-card :is(.reply-quote-body, .inbox-reference-body) { font: var(--hud-type-status); }
+.hud-card :is(.reply-quote-body, .github-activity-line) { max-width: var(--bubble-cap); }
+.hud-card .github-activity-line > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.hud-card .github-activity-line:not(:disabled)[data-hover] { color: var(--ds-color-text-secondary); }
+.hud-card .github-activity-line:not(:disabled)[data-hover] > span { text-decoration: underline; }
+
+/* PickyPendingSteerBubbleView */
+.hud-card .steer .bubble-unit { width: 100%; }
+.hud-card .steer-links button { transition: filter var(--ds-duration-fast) ease-out; }
+/* It asks for three times as much. */
+.hud-card .steer-links button[data-hover] { --hover-lift: 1.36; filter: contrast(calc(1 / var(--hover-lift))) brightness(var(--hover-lift)); }
+@media (prefers-reduced-motion: reduce) { .hud-card :is(.q-bubble, .q-bubble *, .tool-image-thumb, .steer-links button) { transition: none; } }

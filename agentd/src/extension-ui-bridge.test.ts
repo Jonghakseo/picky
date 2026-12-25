@@ -51,6 +51,22 @@ describe("ExtensionUiBridge", () => {
     expect(bridge.hasPendingDialog).toBe(false);
   });
 
+  // parity: P01-164
+  it("says that the question is cancelled when the answer is a cancel, and only then", async () => {
+    const bridge = new ExtensionUiBridge("session-1");
+    const context = bridge.createContext();
+    const cancelled: string[] = [];
+    bridge.on("cancelled", (id) => { cancelled.push(id); });
+    for (const answer of [{ cancelled: true }, { confirmed: true }]) {
+      const request = nextRequest(bridge);
+      const confirm = context.confirm("Allow?", "Proceed?");
+      const { id } = await request;
+      bridge.answer(id, answer);
+      await confirm;
+      expect(cancelled.includes(id)).toBe(answer.cancelled === true);
+    }
+  });
+
   // parity: P21-167
   it("maps cancelled confirm to false and cancelled input to undefined", async () => {
     const bridge = new ExtensionUiBridge("session-1");

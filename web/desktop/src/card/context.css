@@ -31,7 +31,8 @@
 .cx-pull { display: inline-flex; flex: none; border-radius: 999px; }
 .cx-icon { display: grid; flex: none; place-items: center; width: var(--ds-space-6); height: var(--ds-space-6); color: inherit; }
 .cx-chevron.is-open svg { transform: rotate(180deg); }
-.cx-line button[data-hover]:not(:disabled), .cx-details button[data-hover] { filter: brightness(1.06); }
+/* The compact chips have a fill of their own instead (page/compact-chips.css). */
+.cx-line button:not(.cx-counts, .cx-remote)[data-hover], .cx-details button:not(.cx-tray)[data-hover] { filter: var(--hover-light); }
 .cx-counts[data-hover], .cx-remote[data-hover]:not(:disabled) { background: color-mix(in srgb, var(--ds-color-surface3) 62%, transparent); }
 
 .cx-layer { border-radius: 12px; }

@@ -437,6 +437,22 @@ check("small controls light up under the pointer", { scene: "pills" }, async (pa
   assert.deepEqual(await looks(".ov-dismiss-button"), ["rgb(255, 255, 255)", "rgb(240, 241, 241)"]);
 }, [480, 760]);
 
+check("the buttons of Quick Input add 0.06 to every channel under the pointer", { scene: "composer" }, async (page) => {
+  await page.evaluate(`document.head.append(Object.assign(document.createElement("style"), { textContent: "* { transition: none !important }" }))`);
+  // The send button is filled, once there is something to send.
+  await page.evaluate(`(() => { const draft = document.querySelector(".qi-draft"); draft.value = "x"; draft.dispatchEvent(new InputEvent("input", { bubbles: true })); return new Promise((done) => requestAnimationFrame(() => done(true))); })()`);
+  const { x, y, height } = await box(page, ".qi-send");
+  const at = [[Math.round(x + 4), Math.round(y + height / 2)]];
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate(`document.documentElement.dataset.theme = "${theme}"`);
+    await hover(page, ".qi-send", false);
+    const [rest] = await pixels(page, at);
+    await hover(page, ".qi-send");
+    const [lit] = await pixels(page, at);
+    lit.forEach((channel, index) => assert.ok(Math.abs(channel - Math.min(255, rest[index] + 15.3)) <= 1.5, `${theme}: ${rest} to ${lit}`));
+  }
+}, [460, 400]);
+
 // parity: P14-171
 check("a Pickle being made says so, and one that failed says why and can be tried again", { scene: "history", opaque: "", creating: "" }, async (page) => {
   const questions = await page.evaluate(`[...document.querySelectorAll(".qi-question")].map((node) => node.innerText.split("\\n").filter(Boolean))`);

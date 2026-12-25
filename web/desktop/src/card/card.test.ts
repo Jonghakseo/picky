@@ -49,7 +49,7 @@ describe("the room's view of a Pickle", () => {
     };
     for (const phase of ["thinking", "writing", "preparing"] as const) expect(drawn({ phase, startedAt: at })).toMatchObject({ phase, startedAt: at });
     expect(drawn({ phase: "readingFile", detail: "a.ts", path: "C:\\shop\\a.ts", startedAt: at })).toMatchObject({ phase: "readingFile", detail: "a.ts", detailHelp: "C:\\shop\\a.ts", startedAt: at });
-    expect(drawn({ phase: "editingFile" })).toEqual({ phase: "editingFile" });
+    expect(drawn({ phase: "editingFile" })).toEqual({ phase: "editingFile", row: { "aria-label": "hud.presence.editingFile", title: "hud.toolCall.row.hint" } });
     expect([drawn({ phase: "working", detail: "Run tests" }), drawn({ phase: "workFailed", detail: "Run tests" }), drawn({ phase: "workCompleted" })].map((line) => [line!.phase, line!.detail])).toEqual([["working", "Run tests"], ["workFailed", "Run tests"], ["workCompleted", undefined]]);
     expect(drawn({ phase: "retrying", attempt: 2, maxAttempts: 5, detail: "429 · Slow down", retryAt: "2026-01-01T00:01:08Z" })).toMatchObject({ phase: "retrying", titleArgs: [2, 5], retryInSeconds: 8, detail: "429 · Slow down" });
     expect(drawn(null)).toBeNull();

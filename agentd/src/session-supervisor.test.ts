@@ -2300,6 +2300,7 @@ describe("SessionSupervisor", () => {
     expect(runtime.handle?.steers).toContain("continue anyway");
   });
 
+  // parity: P01-164
   it("clears a pending extension UI request when the runtime dialog is cancelled", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-cancelled-pending-ui-"));
     const runtime = new ManualRuntime();

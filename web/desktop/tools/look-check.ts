@@ -4,6 +4,7 @@ import { themePalette, type ThemeDocument } from "../../ui/src/desktop/theme";
 import { themableTokens } from "../../ui/src/desktop/theme-tokens";
 import { serveRecordings } from "./browser.mjs";
 import { near, ok, runChecks, same, type Page } from "./checks";
+import { lightens } from "./pixels";
 import { hubDriver } from "./hub-check-kit";
 
 const site = await serveRecordings();
@@ -276,10 +277,11 @@ await runChecks("look", [
     const box = await page.box(chip);
     await page.move(await page.centre(chip));
     await page.until("the pointer is there", `document.querySelector("${chip}[data-hover]")`);
-    await page.evaluate("new Promise((resolve) => setTimeout(resolve, 200))");
-    same([await styleOf(page, chip, "filter"), await styleOf(page, chip, "cursor")], ["brightness(1.06)", "default"]);
+    same(await styleOf(page, chip, "cursor"), "default");
     same(await styleOf(page, chip, "transition-duration"), "0.15s");
     same(await page.box(chip), box);
+    // SwiftUI adds 0.06 to every channel; read from the screen, in the dark as well, where a factor hardly shows.
+    await lightens(page, `document.querySelector("${chip}")`);
     // The hints of the header are the system's: a text on the control itself, with nothing laid over it.
     const hints = await page.evaluate("[...document.querySelectorAll('.room-header [title]')].map((node) => { const { x, y, width, height } = node.getBoundingClientRect(); return width === 0 ? null : [node.title !== '', node.contains(document.elementFromPoint(x + width / 2, y + height / 2))]; }).filter(Boolean)") as [boolean, boolean][];
     ok(hints.length > 0 && hints.every(([hasText, isOnTop]) => hasText && isOnTop), `hints: ${JSON.stringify(hints)}`);

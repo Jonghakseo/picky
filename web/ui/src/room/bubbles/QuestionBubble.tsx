@@ -10,10 +10,10 @@
  * Other answered or skipped questions collapse to one line that carries the
  * answer summary and expand on tap, with no controls redrawn. What the user picked or typed
  * in an unanswered question is kept per request while the bubble is off screen
- * (`policy/question-drafts.ts`). Title, body and description take inline markdown only.
+ * (`policy/question-drafts.ts`). What it asks and offers takes inline markdown only.
  */
 import { Fragment } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren, JSX, TargetedEvent } from "preact";
 
 import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "@src/protocol";
@@ -60,13 +60,15 @@ export interface QuestionBubbleProps {
   /** Opens an http(s) link in the title, body or description. */
   onOpenExternal?: ((url: string) => void) | undefined;
   onOpenFile?: ((path: string) => void) | undefined;
-  /** Beside the buttons of a form. With it the bubble itself can take the keyboard. */
-  note?: ComponentChildren;
+  /** First in the line of the buttons: what Return does, or in its place a failure to send. With it the bubble itself can take the keyboard. */
+  note?: QuestionNote | undefined;
 }
 
-/** Question copy is a label: inline markdown only, so block syntax is dropped (`PickyQuestionMarkdown`). */
-function QuestionText({ text, onOpenExternal, onOpenFile }: { text: string } & Pick<QuestionBubbleProps, "onOpenExternal" | "onOpenFile">): JSX.Element {
-  return <Markdown class="md md--inline" text={inlineQuestionMarkdown(text)} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
+export type QuestionNote = (says: ComponentChildren, hasOwnDeadline?: boolean) => ComponentChildren;
+
+/** Question copy is a label: inline markdown only, so block syntax is dropped (`PickyQuestionMarkdown`). Inside a button nothing else can be pressed. */
+function QuestionText({ text, line = "text", onOpenExternal, onOpenFile }: { text: string; line?: "text" | "label" } & Pick<QuestionBubbleProps, "onOpenExternal" | "onOpenFile">): JSX.Element {
+  return <Markdown class="md md--inline" line={line} text={inlineQuestionMarkdown(text)} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
 }
 
 export function QuestionBubble({
@@ -83,6 +85,7 @@ export function QuestionBubble({
   const [expanded, setExpanded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [sent, setSent] = useState(false);
   const [lastValue, setLastValue] = useState<unknown>(undefined);
   // What was picked or typed before this bubble left the screen comes back with it.
   const [draft] = useState(() => (active ? questionDrafts.draft(request.id) : undefined));
@@ -94,8 +97,9 @@ export function QuestionBubble({
   const settled = useRef(false);
   const mounted = useRef(false);
 
-  // The draft follows the edits; it is dropped once the question closes or the answer is taken.
-  useEffect(() => {
+  // The draft follows the edits, at once: the bubble may be gone by the next frame. It is dropped once the question closes or the
+  // answer is taken.
+  useLayoutEffect(() => {
     if (!active) {
       questionDrafts.removeDraft(request.id);
       return;
@@ -111,10 +115,13 @@ export function QuestionBubble({
 
   async function send(value: unknown): Promise<void> {
     setSubmitting(true);
+    setFailed(false);
     setLastValue(value);
     const ok = await onAnswer(value);
     setSubmitting(false);
     setFailed(!ok);
+    // Taken, it stays locked until the daemon closes the question.
+    setSent(ok);
     if (ok) {
       settled.current = true;
       questionDrafts.removeDraft(request.id);
@@ -140,7 +147,7 @@ export function QuestionBubble({
   const questions = request.questions ?? [];
   const options = request.options ?? [];
   const layout = optionsLayout(options);
-  const disabled = submitting;
+  const disabled = submitting || sent;
   const stepped = method === "askUserQuestion" && usesSteps(questions);
   const stepIndex = Math.min(step, Math.max(questions.length - 1, 0));
   const current = method === "askUserQuestion" ? questions[stepIndex] : undefined;
@@ -178,7 +185,7 @@ export function QuestionBubble({
 
   return (
     <div
-      class={`q-bubble${submitting ? " is-sending" : ""}`}
+      class={`q-bubble${disabled ? " is-sending" : ""}`}
       data-question-id={request.id}
       tabIndex={note ? -1 : undefined}
     >
@@ -186,7 +193,7 @@ export function QuestionBubble({
         <QuestionCircle class="q-head-icon" />
         <span class="q-status">{t("hud.question.needed")}</span>
         {stepped ? (
-          <span class="q-step" aria-label={t("hud.question.step", stepIndex + 1, questions.length)}>
+          <span class="q-step" role="img" aria-label={t("hud.question.step", stepIndex + 1, questions.length)}>
             {`${stepIndex + 1} / ${questions.length}`}
           </span>
         ) : null}
@@ -210,6 +217,7 @@ export function QuestionBubble({
       {method === null ? (
         // A method this phone cannot draw still has to be closable, or the Pickle waits for it forever.
         <div class="q-foot">
+          {note?.(failure)}
           <button class="q-btn is-ghost" type="button" disabled={disabled} onClick={() => void send(CANCELLED_ANSWER)}>
             {t("common.dismiss")}
           </button>
@@ -218,6 +226,7 @@ export function QuestionBubble({
 
       {method === "confirm" ? (
         <div class="q-foot">
+          {note?.(failure ?? t("hud.question.allow"))}
           <button class="q-btn is-ghost" type="button" disabled={disabled} onClick={() => void send(CANCELLED_ANSWER)}>
             {t("common.cancel")}
           </button>
@@ -253,12 +262,12 @@ export function QuestionBubble({
               >
                 <span class="q-ind is-radio" aria-hidden="true" />
                 <span class="q-opt-text">
-                  <span class="q-opt-label">{option}</span>
+                  <span class="q-opt-label"><QuestionText line="label" text={option} /></span>
                 </span>
               </button>
             ))}
           </div>
-          <div class="q-foot">{skipButton()}</div>
+          <div class="q-foot">{note?.(failure)}{skipButton()}</div>
         </Fragment>
       ) : null}
 
@@ -274,6 +283,7 @@ export function QuestionBubble({
             onInput={(event: TargetedEvent<HTMLInputElement>) => setText(event.currentTarget.value)}
           />
           <div class="q-foot">
+            {note?.(failure ?? t("hud.question.submit"))}
             {skipButton()}
             <button
               class="q-btn is-primary"
@@ -301,24 +311,17 @@ export function QuestionBubble({
               </div>
               {stepIndex > 0 ? (
                 <div class="q-prev">
-                  {questions.slice(0, stepIndex).map((question, index) => {
-                    const answer = displayAnswer(form, question, index);
-                    if (!answer) return null;
-                    const label = question.label ?? question.prompt ?? "";
-                    const value = answer.more > 0 ? t("hud.question.answerMore", answer.first, answer.more) : answer.first;
-                    return (
-                      <button
-                        key={formQuestionKey(question, index)}
-                        class="q-chip"
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => setStep(index)}
-                      >
-                        {label ? <span class="q-chip-label">{label}</span> : null}
-                        <span class="q-chip-value">{value}</span>
-                      </button>
-                    );
-                  })}
+                  {questions.slice(0, stepIndex).map((question, index) => (
+                    <button
+                      key={formQuestionKey(question, index)}
+                      class="q-chip"
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => setStep(index)}
+                    >
+                      {chipText(form, question, index)}
+                    </button>
+                  ))}
                 </div>
               ) : null}
             </Fragment>
@@ -339,8 +342,8 @@ export function QuestionBubble({
           )}
 
           <div class="q-foot">
-            {note}
-            {!primaryEnabled ? <span class="q-foot-hint">{t("hud.question.required")}</span> : null}
+            {note?.(failure ?? (primaryEnabled ? t(stepped && !isLastStep ? "hud.question.next" : "hud.question.submit") : null))}
+            {!primaryEnabled && !(note && failed) ? <span class="q-foot-hint">{t("hud.question.required")}</span> : null}
             {stepped && stepIndex > 0 ? (
               <button class="q-btn is-secondary" type="button" disabled={disabled} onClick={() => setStep(stepIndex - 1)}>
                 {t("hud.question.previous")}
@@ -370,8 +373,19 @@ export function QuestionBubble({
         </Fragment>
       ) : null}
 
-      {failure}
+      {note && !(method === "select" && layout === "inlineRow") ? null : failure}
     </div>
+  );
+}
+
+/** An answered step: its name, and the answer, "—" for one that was left empty. */
+function chipText(form: FormState, question: FormQuestion, index: number): JSX.Element {
+  const answer = displayAnswer(form, question, index);
+  return (
+    <Fragment>
+      <span class="q-chip-label">{(question.label ?? question.prompt ?? "").trim() || formQuestionKey(question, index)}</span>
+      <span class="q-chip-value">{answer ? (answer.more > 0 ? t("hud.question.answerMore", answer.first, answer.more) : answer.first) : "—"}</span>
+    </Fragment>
   );
 }
 
@@ -399,8 +413,8 @@ function QuestionFields({ question, index, form, disabled, hidePrompt, otherFiel
   const otherSelected = isOtherSelected(form, question, key);
   const role = question.type === "radio" ? "radio" : "checkbox";
 
-  // The field opens inside the row it belongs to, so typing starts there.
-  useEffect(() => {
+  // The field opens inside the row it belongs to, so typing starts there: with the first letter, also one typed before the next paint.
+  useLayoutEffect(() => {
     if (otherSelected) otherField.current?.focus();
   }, [otherSelected, key, otherField]);
 
@@ -416,7 +430,7 @@ function QuestionFields({ question, index, form, disabled, hidePrompt, otherFiel
     <div class="q-q">
       {prompt || hint ? (
         <div class="q-prompt-row">
-          {prompt ? <span class="q-prompt">{prompt}</span> : null}
+          {prompt ? <span class="q-prompt"><QuestionText text={prompt} /></span> : null}
           {hint ? <span class={`q-hint${hint.required ? " is-required" : ""}`}>{hint.text}</span> : null}
         </div>
       ) : null}
@@ -450,8 +464,8 @@ function QuestionFields({ question, index, form, disabled, hidePrompt, otherFiel
               >
                 {indicator(selected)}
                 <span class="q-opt-text">
-                  <span class="q-opt-label">{option.label}</span>
-                  {option.description ? <span class="q-opt-desc">{option.description}</span> : null}
+                  <span class="q-opt-label"><QuestionText line="label" text={option.label} /></span>
+                  {option.description ? <span class="q-opt-desc"><QuestionText line="label" text={option.description} /></span> : null}
                 </span>
               </button>
             );
@@ -508,20 +522,17 @@ interface ClosedQuestionProps {
  */
 function ClosedQuestion({ request, answerRows, cancelled, expanded, onToggle }: ClosedQuestionProps): JSX.Element {
   const rows = cancelled ? [] : answerRows ?? [];
-  const title = request.title ?? request.prompt ?? "";
-  const summary = (cancelled ? null : answerSummary(rows)) ?? title;
-  const detail = [request.prompt === title ? undefined : request.prompt, request.description].filter(
-    (line): line is string => (line ?? "").length > 0,
-  );
-  // The collapsed line already carries the title whenever there is no answer to show.
-  const repeatsTitle = summary === title && detail.length > 0;
+  const [only, another] = request.questions ?? [];
+  const title = request.title?.trim() || (another ? undefined : only?.prompt ?? only?.label);
+  // Open, the line says what was asked: the answers are right under it.
+  const summary = (expanded ? null : answerSummary(rows)) ?? title ?? request.prompt;
   return (
     <div class={`q-bubble is-closed${cancelled ? " is-skipped" : ""}`}>
       <button
         class="q-collapse"
         type="button"
         aria-expanded={expanded}
-        aria-label={t(expanded ? "hud.question.collapse" : "hud.question.expand")}
+        title={t(expanded ? "hud.question.collapse" : "hud.question.expand")}
         onClick={onToggle}
       >
         {cancelled ? <MinusCircle class="q-head-icon" /> : <CheckCircle class="q-head-icon" size={13} />}
@@ -541,12 +552,9 @@ function ClosedQuestion({ request, answerRows, cancelled, expanded, onToggle }: 
           </dl>
         ) : (
           <div class="q-closed-body">
-            {title && !repeatsTitle ? <div class="q-closed-title">{title}</div> : null}
-            {detail.map((line) => (
-              <div class="q-closed-text" key={line}>
-                {line}
-              </div>
-            ))}
+            {title ? <div class="q-closed-title"><QuestionText text={title} /></div> : null}
+            {request.prompt && request.prompt !== title ? <div class="q-closed-text q-body"><QuestionText text={request.prompt} /></div> : null}
+            {request.description ? <div class="q-closed-text q-description"><QuestionText text={request.description} /></div> : null}
           </div>
         )
       ) : null}
@@ -586,7 +594,7 @@ function AnsweredQuestion({ request, values, answerRows }: AnsweredQuestionProps
         class="q-collapse"
         type="button"
         aria-expanded={!collapsed}
-        aria-label={t(collapsed ? "hud.question.expand" : "hud.question.collapse")}
+        title={t(collapsed ? "hud.question.expand" : "hud.question.collapse")}
         onClick={() => setCollapsed(!collapsed)}
       >
         <CheckCircle class="q-head-icon" size={13} />
@@ -619,23 +627,17 @@ function AnsweredQuestion({ request, values, answerRows }: AnsweredQuestionProps
                 ))}
               </div>
               <div class="q-prev">
-                {questions.map((question, step) => {
-                  const answer = displayAnswer(form, question, step);
-                  const label = question.label ?? question.prompt ?? "";
-                  const value = answer ? (answer.more > 0 ? t("hud.question.answerMore", answer.first, answer.more) : answer.first) : "—";
-                  return (
-                    <button
-                      key={formQuestionKey(question, step)}
-                      class={`q-chip${step === index ? " is-viewing" : ""}`}
-                      type="button"
-                      aria-pressed={step === index}
-                      onClick={() => setViewed(step)}
-                    >
-                      {label ? <span class="q-chip-label">{label}</span> : null}
-                      <span class="q-chip-value">{value}</span>
-                    </button>
-                  );
-                })}
+                {questions.map((question, step) => (
+                  <button
+                    key={formQuestionKey(question, step)}
+                    class={`q-chip${step === index ? " is-viewing" : ""}`}
+                    type="button"
+                    aria-pressed={step === index}
+                    onClick={() => setViewed(step)}
+                  >
+                    {chipText(form, question, step)}
+                  </button>
+                ))}
               </div>
             </Fragment>
           ) : null}
@@ -666,8 +668,8 @@ function LockedFields({ question, index, form, hidePrompt }: LockedFieldsProps):
           {question.type === "checkbox" && selected ? <Checkmark size={9} /> : null}
         </span>
         <span class="q-opt-text">
-          <span class="q-opt-label">{label}</span>
-          {description ? <span class="q-opt-desc">{description}</span> : null}
+          <span class="q-opt-label"><QuestionText line="label" text={label} /></span>
+          {description ? <span class="q-opt-desc"><QuestionText line="label" text={description} /></span> : null}
         </span>
       </div>
     );
@@ -677,7 +679,7 @@ function LockedFields({ question, index, form, hidePrompt }: LockedFieldsProps):
     <div class="q-q">
       {prompt ? (
         <div class="q-prompt-row">
-          <span class="q-prompt">{prompt}</span>
+          <span class="q-prompt"><QuestionText text={prompt} /></span>
         </div>
       ) : null}
       {question.type === "text" ? (

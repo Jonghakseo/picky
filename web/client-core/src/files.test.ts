@@ -51,6 +51,13 @@ describe("files a conversation names", () => {
     expect(await describeFile(page, "linked.md", "another")).toMatchObject({ ok: false, error: { code: "notFound" } });
   });
 
+  // parity: P01-185
+  it("says how large a picture is before any of it is read", async () => {
+    await writeFile(join(folder, "sized.png"), Buffer.concat([PNG.subarray(0, 8), Buffer.from([0, 0, 0, 13]), Buffer.from("IHDR"), Buffer.from([0, 0, 4, 0x60, 0, 0, 2, 0xbc])]));
+    const { page } = await pickle({ messages: [{ id: "m", kind: "agent_text", createdAt: AT, text: "[a](sized.png)" }] });
+    expect(await describeFile(page, "sized.png")).toMatchObject({ ok: true, value: { mime: "image/png", pixels: { width: 1120, height: 700 } } });
+  });
+
   // parity: P01-073
   it("opens a file whose name has a space, linked with %20", async () => {
     await writeFile(join(folder, "my plan.md"), "# plan");

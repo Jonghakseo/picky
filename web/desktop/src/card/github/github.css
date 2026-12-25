@@ -97,11 +97,11 @@
 .gh-split-main { padding: var(--ds-space-1) var(--ds-space-3); border-radius: 999px 0 0 999px; }
 .gh-split-main:not(:only-child) { padding-right: var(--ds-space-2); }
 .gh-split-main:only-child { border-radius: 999px; }
-.gh-split-main:active { opacity: 0.7; }
+.gh-split-main:not(:disabled):active { opacity: 0.7; }
 .gh-split-menu { position: relative; align-self: stretch; padding: 0 var(--ds-space-2); border-radius: 0 999px 999px 0; }
 .gh-split-menu::before { content: ""; position: absolute; top: calc(50% - 7px); left: 0; width: 1px; height: 14px; background: currentColor; opacity: 0.3; }
 :is(.gh-pill, .gh-split).is-primary { background: var(--ds-color-accent); box-shadow: none; color: var(--ds-color-text-on-accent); }
-:is(.gh-pill:not(:disabled), .gh-split, .gh-compact, .gh-link, .gh-thread, button.gh-job, .gh-row-head, .gh-more, .gh-settings, .gh-style)[data-hover] { filter: brightness(1.06); }
+:is(.gh-pill:not(:disabled), .gh-split, .gh-compact, .gh-link, .gh-thread, button.gh-job, .gh-row-head, .gh-settings)[data-hover] { filter: var(--hover-light); }
 .gh-link { display: inline-flex; align-items: center; gap: var(--ds-space-1); flex: none; font: var(--hud-type-status-semibold); color: var(--ds-color-accent-text); white-space: nowrap; }
 .gh-compact { display: inline-flex; align-items: center; gap: var(--ds-space-1); padding: var(--ds-space-1) var(--ds-space-2); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--ds-color-border-subtle); font: var(--hud-type-status-semibold); color: var(--ds-color-accent-text); white-space: nowrap; }
 

@@ -92,6 +92,7 @@ function harness(
 }
 
 describe("a model request while the Mac is offline", () => {
+  // parity: P01-120
   it("waits for the network and hands the agent one response", async () => {
     const { state, request } = harness([failedBeforeContent("fetch failed"), answered("Back online")], [false, false, true]);
     const { events, result } = await request();

@@ -123,6 +123,7 @@ const CLIENT_CORE_MODULES = new Set([
   "domain/async-task-contract",
   "domain/client-profile",
   "domain/diagnostic-redaction",
+  "domain/image-size",
   "domain/inbox",
   "domain/meeting",
   "domain/repository/answer-assembler",

@@ -94,9 +94,14 @@ describe("the line of a Pickle", () => {
     const ended = { status: "succeeded" as const, endedAt: new Date().toISOString() };
     expect(await lineOf({ tools: [tool("grep", {}, ended)] })).toMatchObject({ phase: "workCompleted" });
     expect(await lineOf({ tools: [tool("grep", {}, { ...ended, status: "failed" })] })).toMatchObject({ phase: "workFailed" });
-    expect(await lineOf({ tools: [tool("bash_async", {}, ended)] })).toMatchObject({ phase: "thinking" });
+    for (const name of ["bash_async", "subagent", "ask_user_question"]) expect((await lineOf({ tools: [tool(name, {}, ended)] }))?.phase).toBe("thinking");
     expect(await lineOf({ tools: [tool("bash", {}, { ...ended, resultPreview: '{"content":[],"details":{"jobId":"j","status":"runn' })] })).toMatchObject({ phase: "thinking" });
     expect(await lineOf({ tools: [tool("bash", {}, { ...ended, resultPreview: '{"details":{"jobId":"j","status":"succeeded"}}' })] })).toMatchObject({ phase: "workCompleted" });
+  });
+
+  // parity: P01-117
+  it("calls no file that was read or written a step that is done", async () => {
+    for (const name of ["read", "edit", "multiedit", "write"]) expect((await lineOf({ tools: [tool(name, { path: "/shop/cart.ts" }, { status: "succeeded", endedAt: new Date().toISOString() })] }))?.phase).toBe("thinking");
   });
 
   // parity: P01-124

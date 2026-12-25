@@ -13,7 +13,7 @@ export function questionKey(event: KeyboardEvent): boolean {
   }
   if (event.target instanceof HTMLInputElement) return false;
   const number = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
-  return number !== undefined && press(bubble.querySelectorAll<HTMLButtonElement>(".q-opts .q-opt")[Number(number) - 1]);
+  return number !== undefined && press(bubble.querySelectorAll<HTMLButtonElement>(".q-opts .q-opt, .q-chip-btn")[Number(number) - 1]);
 }
 
 function press(button: HTMLButtonElement | null | undefined): boolean {

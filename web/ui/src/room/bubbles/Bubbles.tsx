@@ -40,7 +40,7 @@ import {
 
 export function DateDivider({ title }: { title: string }): JSX.Element {
   return (
-    <div class="date-divider">
+    <div class="date-divider" role="heading" aria-level={3}>
       <span>{title}</span>
     </div>
   );
@@ -345,12 +345,14 @@ export interface PendingQueueRowProps {
    * links for "전송을 취소할까요? 유지 · 전송 취소", so one stray tap cannot lose the message.
    */
   confirmRemove?: boolean;
+  /** The message as it will stand once it is taken, in place of its text. */
+  body?: ComponentChildren;
 }
 
 /** How long a failed cancel stays on the row, as on the Mac. */
 const QUEUE_ERROR_DISPLAY_MS = 4000;
 
-export function PendingQueueRow({ text, onEdit, onRemove, onSendNow, confirmRemove }: PendingQueueRowProps): JSX.Element {
+export function PendingQueueRow({ text, onEdit, onRemove, onSendNow, confirmRemove, body }: PendingQueueRowProps): JSX.Element {
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -384,14 +386,16 @@ export function PendingQueueRow({ text, onEdit, onRemove, onSendNow, confirmRemo
   return (
     <div class="steer">
       <span class="sr-only">{t("hud.queue.pending.steer")}</span>
-      <div class="row row--user">
-        <div class="sendtime sendtime--pinned" aria-hidden="true">
-          <Clock />
+      {body ?? (
+        <div class="row row--user">
+          <div class="sendtime sendtime--pinned" aria-hidden="true">
+            <Clock />
+          </div>
+          <div class="bubble bubble--user">
+            <p>{text}</p>
+          </div>
         </div>
-        <div class="bubble bubble--user">
-          <p>{text}</p>
-        </div>
-      </div>
+      )}
       <div class="steer-links">
         {failed ? (
           <span class="steer-failed" role="status">
@@ -585,6 +589,7 @@ export function PresenceRow({ presence, now, onOpen }: PresenceRowProps): JSX.El
   return (
     <Row
       {...(onOpen ? { type: "button" as const, "aria-haspopup": "dialog" as const, title: t("hud.toolHistory.open") } : {})}
+      {...presence.row}
       class={`presence${waiting ? " presence--waiting" : ""}${tapped ? " presence--tapped" : ""}${onOpen ? " presence--opens" : ""}`}
       onClick={onOpen ?? (() => setTapped((value) => !value))}
     >

@@ -6,7 +6,7 @@
  * and their order come from `policy/message.ts`, so the phone never decides on
  * its own what a message looks like.
  */
-import type { ComponentProps, JSX } from "preact";
+import type { ComponentChildren, ComponentProps, JSX } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type {
@@ -66,6 +66,7 @@ import {
   activitySummaryLabel,
   bubbleKind,
   errorRecovery,
+  isTurnBoundary,
   mergeTurnActivitySnapshots,
   recoverableErrorId,
   visibleActivityCounts,
@@ -234,10 +235,10 @@ function SessionRows({
   for (let index = history.start; index < messages.length; index += 1) {
     const message = messages[index];
     const at = parseTimestamp(message.createdAt);
-    if (at !== null && crossesDay(previousDay, at)) {
-      if (previousDay !== null || leadingDivider) {
-        rows.push(<DateDivider key={`day-${message.id}`} title={dateDividerTitle(at, now, language)} />);
-      }
+    if (at !== null) {
+      // A turn that runs past midnight stays whole (PickyConversationListView.dateDividerTitle).
+      const mayDivide = previousDay === null ? leadingDivider : isTurnBoundary(message);
+      if (mayDivide && crossesDay(previousDay, at)) rows.push(<DateDivider key={`day-${message.id}`} title={dateDividerTitle(at, now, language)} />);
       previousDay = at;
     }
     const kind = bubbleKind(message);
@@ -289,6 +290,7 @@ function SessionRows({
         onRemove={() => (itemId ? send({ type: "session.queue.remove", sessionId, itemId }) : undefined)}
         // One stray tap must not lose the message (PickyPendingSteerBubbleView).
         confirmRemove
+        body={slots && <UserMessage message={{ id: `queued-steer-${itemId}`, kind: "user_text", createdAt: item.enqueuedAt, text }} time={timeOfDay(Date.parse(item.enqueuedAt), language)} env={{ ...env, onReply: undefined }} />}
       />,
     );
   }
@@ -357,7 +359,7 @@ function SessionRows({
 
   const presence = heldPresence ? heldPresence(now) : derivePresence(session, now, autoRetry, streaming);
   if (presence) {
-    rows.push(<PresenceRow key="presence" presence={presence} now={now} onOpen={onOpenToolHistory && presence.phase !== "waitingForInput" ? () => onOpenToolHistory({ kind: "currentTurn" }) : undefined} />);
+    rows.push(<PresenceRow key="presence" presence={presence} now={now} onOpen={onOpenToolHistory && (slots || presence.phase !== "waitingForInput") ? () => onOpenToolHistory({ kind: "currentTurn" }) : undefined} />);
   }
 
   return (
@@ -426,10 +428,11 @@ export const MessageRow = memo(function MessageRow({
       const { request, active } = resolveQuestionRequest(copy, pendingRequest, message.cancelledAt);
       const onAnswer = (value: unknown) => send({ type: "session.answer", sessionId, requestId: request.id, value });
       const desktop = isVaultUseApproval(request) ? desktopApproval.value : undefined;
-      const note = active && slots ? <slots.QuestionNote request={request} /> : undefined;
+      const note = active && slots ? (says: ComponentChildren, hasOwnDeadline?: boolean) => <slots.QuestionNote request={request} says={says} hasOwnDeadline={hasOwnDeadline} /> : undefined;
       if (desktop && active) return <desktop.Card key={request.id} request={request} onAnswer={onAnswer} note={note} {...links} />;
       return (
         <QuestionBubble
+          key={request.id}
           // The Gmail confirmations read in the catalog's words; answers keep the daemon's values. An open Vault approval
           // leaves out "Always allow" unless the Mac lets the phone choose it; an answered one still shows what was chosen.
           request={active ? withoutMacOnlyChoices(localizedForDisplay(request), vaultAlwaysOffered.value) : (desktop?.answered ?? localizedForDisplay)(request)}
@@ -451,7 +454,8 @@ export const MessageRow = memo(function MessageRow({
           message={message}
           recovery={recoverable ? errorRecovery(message, lastRequest, t(CONTINUE_PROMPT_KEY)) : null}
           onConnectAccount={actions.connectAccount}
-          connectAccountOnMac={recoverable === true && message.presentation?.code === "providerAuthRequired"}
+          accountIcon={slots?.accountIcon}
+          connectAccountOnMac={recoverable === true && (slots?.offersAccount(message) ?? message.presentation?.code === "providerAuthRequired")}
           onRecover={(choice: ErrorRecovery) => {
             void send({ type: "session.send", sessionId, text: choice.text, kind: "steer" });
           }}
@@ -469,6 +473,7 @@ export const MessageRow = memo(function MessageRow({
     case "toolImage": {
       const toolImage = message.toolImage;
       if (!toolImage) return null;
+      if (slots) return <slots.ToolImage toolImage={toolImage} />;
       return <ToolImageBubble toolImage={toolImage} src={actions.fileUrl(toolImage.path)} onOpen={() => actions.openFile(toolImage.path)} />;
     }
     case "compactCompletion":
@@ -534,7 +539,7 @@ function UserMessage({ message, time, env }: UserMessageProps): JSX.Element {
           onOpenFile={actions.openFile}
         />
       )}
-      {message.screenContext ? (
+      {message.screenContext ? slots ? <slots.ScreenContext message={message} screenContext={message.screenContext} /> : (
         <ScreenContextThumbnails screenContext={message.screenContext} fileUrl={actions.fileUrl} onOpen={actions.openFile} />
       ) : null}
       {slots ? (

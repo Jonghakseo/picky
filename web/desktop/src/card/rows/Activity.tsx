@@ -22,10 +22,12 @@ const FIRST_CALLS = 12;
 /** Shorter times are noise in a list. */
 const SHOWN_DURATION_MS = 1_000;
 
-export function activityOf(context: RowContext): (props: { message: PickySessionMessage; label: string; range: ToolHistoryRange }) => JSX.Element {
+export function activityOf(context: RowContext): (props: { message: PickySessionMessage; label: string; range: ToolHistoryRange }) => JSX.Element | null {
   return function Activity({ message, label, range }) {
     const isOpen = context.listed.value.has(message.id);
     const count = callCount(message.activitySnapshot);
+    // A turn that only kept its plan has nothing to list (PickyConversationListView, `visibleToolCallItems`).
+    if (count === (message.activitySnapshot?.todo ?? 0)) return null;
     const calls = isOpen ? toolsIn(range, context.tools.value) : [];
     return (
       <div class="activity">

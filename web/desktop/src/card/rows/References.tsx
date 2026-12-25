@@ -15,7 +15,10 @@ export function referencesOf(context: RowContext): (props: { message: PickySessi
           {shown.map(({ link, title }, index) => {
             const reference = referenceShown(link, context.titles, title);
             return reference && (
-              <button key={index} type="button" class={`inbox-reference-body rf-line is-${reference.status}`} title={reference.explanation ?? t("hud.messageReference.open", reference.label)} aria-label={t("hud.messageReference.open", reference.label)} onClick={() => context.openLink(link)}>
+              <button
+                key={index} type="button" class={`inbox-reference-body rf-line is-${reference.status}`} onClick={() => context.openLink(link)}
+                {...(title === undefined ? { title: reference.explanation ?? t("hud.messageReference.open", reference.label), "aria-label": t("hud.messageReference.open", reference.label) } : { title: t("hud.inboxReference.open"), "aria-label": t("hud.inboxReference.accessibilityLabel", title) })}
+              >
                 <Icon name={reference.symbol} size={11} /><span class="inbox-reference-title">{reference.label}</span>
               </button>
             );

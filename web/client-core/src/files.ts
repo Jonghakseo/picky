@@ -12,6 +12,7 @@ import { basename } from "node:path";
 import { FileReferenceCache } from "@src/gateway/file-reference-cache";
 import type { FileReferenceSource } from "@src/gateway/file-references";
 import { describeFile, sniffImageMime } from "@src/gateway/file-service";
+import { IMAGE_HEAD_BYTES, imagePixels } from "./image-pixels";
 import type { ConversationFile } from "./page/protocol";
 
 /** The answer has to fit one message to a page, as base64. */
@@ -62,7 +63,7 @@ export class FileAccess {
     // Opening a pipe or a device would wait for whoever is on its other end.
     if (!info || !(info.isFile() || info.isDirectory())) throw new FileRefusal("notFound", "This file is not there any more.");
     const { kind, size, modifiedAt, text, truncated } = await describeFile(path);
-    const mime = kind === "image" ? await readMime(path) : undefined;
+    const { mime, pixels } = kind === "image" ? await readImageHead(path) : {};
     const fileId = randomBytes(18).toString("base64url");
     this.known.set(fileId, { conversation, path, kind, version: versionOf(info), ...(mime ? { mime } : {}) });
     if (this.known.size > MAX_IDS) this.known.delete(this.known.keys().next().value!);
@@ -70,6 +71,7 @@ export class FileAccess {
       fileId, kind, size, path, name: basename(path),
       ...(modifiedAt ? { modifiedAt } : {}),
       ...(mime ? { mime } : {}),
+      ...(pixels ? { pixels } : {}),
       ...(text === undefined ? {} : { text, truncated: truncated === true }),
     };
   }
@@ -142,12 +144,14 @@ function versionOf(info: { ino: number; size: number; mtimeMs: number }): string
   return `${info.ino}-${info.size}-${info.mtimeMs}`;
 }
 
-async function readMime(path: string): Promise<string | undefined> {
+async function readImageHead(path: string): Promise<Pick<ConversationFile, "mime" | "pixels">> {
   const handle = await open(path, "r");
   try {
-    const head = Buffer.alloc(512);
-    const { bytesRead } = await handle.read(head, 0, head.length, 0);
-    return sniffImageMime(head.subarray(0, bytesRead));
+    const buffer = Buffer.alloc(IMAGE_HEAD_BYTES);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    const head = buffer.subarray(0, bytesRead);
+    const [mime, pixels] = [sniffImageMime(head), imagePixels(head)];
+    return { ...(mime ? { mime } : {}), ...(pixels ? { pixels } : {}) };
   } finally {
     await handle.close();
   }

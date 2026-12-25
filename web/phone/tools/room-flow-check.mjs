@@ -1513,6 +1513,28 @@ async function main() {
     expect("dictation: the live region reads the state without the ticking time", spoken?.includes("듣는 중") && !/\d:\d\d/.test(spoken), { spoken });
     await run(`document.querySelector(".voice-cancel")?.click()`);
 
+    // An option's label is one line whatever it begins with, and a press on an address in it answers and does nothing else.
+    const setSession = (roomId, source) => run(`(() => { const room = globalThis.__pickyDemo.store.runtime("${roomId}"); const { session } = room.value; room.value = { ...room.value, session: { ...session, ...(${source})(session) } }; })()`);
+    const labels = ["- none", "[A]: yes", "1. x", "---", "+ **y**", "See https://example.com/a or [docs](https://example.com/b)"];
+    await go("/room/s-models?demo=1");
+    await run(`document.addEventListener("click", (event) => { (globalThis.__pressed ??= []).push(event.target.closest("a, button")?.className ?? ""); }, true)`);
+    await setSession("s-models", `(session) => ({ pendingExtensionUiRequest: { ...session.pendingExtensionUiRequest, options: ${JSON.stringify(labels)} } })`);
+    await sleep(300);
+    const drawn = await run(`[...document.querySelectorAll(".q-opt")].map((node) => ({ text: node.innerText.trim(), inside: node.querySelectorAll("a, button, [role=link], [tabindex], ul, ol, hr").length }))`);
+    expect("question options: one line each, nothing in them to press by itself", JSON.stringify(drawn) === JSON.stringify(["- none", "[A]: yes", "1. x", "---", "+ y", "See https://example.com/a or docs"].map((text) => ({ text, inside: 0 }))), drawn);
+    const address = await run(`(() => { const label = [...document.querySelectorAll(".q-opt-label")].at(-1); const walk = document.createTreeWalker(label, NodeFilter.SHOW_TEXT); let node; while ((node = walk.nextNode()) && !node.data.includes("example.com")) {} node.parentElement.scrollIntoView({ block: "center" }); const range = document.createRange(); range.setStart(node, node.data.indexOf("example.com")); range.setEnd(node, node.data.indexOf("example.com") + 5); const { x, y, width, height } = range.getBoundingClientRect(); return { x: x + width / 2, y: y + height / 2 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, ...address, button: "left", clickCount: 1 });
+    await sleep(500);
+    const answered = await run(`({ pressed: globalThis.__pressed ?? [], path: location.pathname, waits: globalThis.__pickyDemo.store.runtime("s-models").value.session.pendingExtensionUiRequest !== undefined })`);
+    expect("question options: a press on an address answers and opens nothing", answered.pressed.join() === "q-opt" && answered.path === "/room/s-models" && !answered.waits, answered);
+
+    // A day is divided between turns, not inside one that ran past midnight.
+    await go("/room/s-models?demo=1");
+    await setSession("s-models", `() => { const at = (days, hour) => { const day = new Date(); day.setDate(day.getDate() - days); day.setHours(hour, 0, 0, 0); return day.toISOString(); }; return { pendingExtensionUiRequest: undefined, messages: [{ id: "n1", kind: "user_text", text: "하나", createdAt: at(3, 23) }, { id: "n2", kind: "agent_text", text: "자정 뒤", createdAt: at(2, 1) }, { id: "n3", kind: "user_text", text: "둘", createdAt: at(2, 2) }, { id: "n4", kind: "user_text", text: "셋", createdAt: at(1, 9) }] }; }`);
+    await sleep(300);
+    const order = await run(`[...document.querySelectorAll(".msgs .date-divider, .msgs .bubble")].map((node) => (node.matches(".date-divider") ? "|" : node.innerText.trim())).join(" ")`);
+    expect("days: a turn that ran past midnight is not divided", order === "| 하나 자정 뒤 둘 | 셋", order);
+
     // The sentences name the computer the app came from (app/computer-words.ts).
     const connection = () => run(`document.body.innerText.match(/.*(?:Mac|PC)[^]*/)?.[0] ?? ""`);
     await go("/?demo=1&state=neverReached");

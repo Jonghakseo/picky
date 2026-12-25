@@ -8,7 +8,7 @@
  * it. A sentence Picky itself worded comes from the catalog; a runtime or shell
  * message the daemon quoted stays exactly as it arrived.
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 
 import type { PickySessionMessage } from "@src/protocol";
 import { Refresh, Warning } from "../icons";
@@ -29,9 +29,10 @@ export interface ErrorBubbleProps {
   connectAccountOnMac?: boolean;
   /** Where an account can be connected: the button then stands in for the sentence. */
   onConnectAccount?: (() => void) | undefined;
+  accountIcon?: ComponentChildren;
 }
 
-export function ErrorBubble({ message, recovery, onRecover, connectAccountOnMac, onConnectAccount }: ErrorBubbleProps): JSX.Element {
+export function ErrorBubble({ message, recovery, onRecover, connectAccountOnMac, onConnectAccount, accountIcon }: ErrorBubbleProps): JSX.Element {
   const title = errorTitle(message.text);
   const detail = localizedPresentationText(message) ?? message.errorMessage;
   return (
@@ -44,7 +45,7 @@ export function ErrorBubble({ message, recovery, onRecover, connectAccountOnMac,
       {detail ? <div class="e-message">{detail}</div> : null}
       {message.errorContext ? <div class="e-context">{message.errorContext}</div> : null}
       {connectAccountOnMac && !onConnectAccount ? <div class="e-context">{t("remote.room.error.connectAccountOnMac")}</div> : null}
-      {connectAccountOnMac && onConnectAccount ? <button class="e-chip" type="button" onClick={onConnectAccount}>{t("hud.error.connectAccount")}</button> : null}
+      {connectAccountOnMac && onConnectAccount ? <button class="e-chip" type="button" onClick={onConnectAccount}>{accountIcon}{t("hud.error.connectAccount")}</button> : null}
       {recovery ? (
         <button class="e-chip" type="button" onClick={() => onRecover(recovery)}>
           <Refresh />

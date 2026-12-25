@@ -12,6 +12,7 @@ describe("cloudflared on Windows", () => {
     ]);
   });
 
+  // parity: P24-055
   it("is ended as a leftover only when the pid still runs it, not a program that merely names it", async () => {
     const killed: number[] = [];
     const stop = (pid: number, commandLine: string | undefined) =>

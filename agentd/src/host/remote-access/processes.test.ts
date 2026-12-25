@@ -20,9 +20,8 @@ describe("stopping the gateway on Windows", { timeout: 60_000 }, () => {
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
-  async function start(endpoint: boolean): Promise<RemoteProcess> {
+  async function start(endpoint: boolean, body = `control.installTerminationHandler(() => { writeFileSync(join(import.meta.dirname, "stopped"), "clean"); process.exit(0); }, seams);`): Promise<RemoteProcess> {
     const entry = join(dir, "gateway.mjs");
-    const body = `control.installTerminationHandler(() => { writeFileSync(join(import.meta.dirname, "stopped"), "clean"); process.exit(0); }, seams);`;
     writeFileSync(entry, endpoint ? controlledSource(dir, { role: "gateway", body }) : `setInterval(() => {}, 1_000);\nconsole.log("up");`);
     let up!: () => void;
     const ready = new Promise<void>((resolve) => { up = resolve; });
@@ -48,5 +47,15 @@ describe("stopping the gateway on Windows", { timeout: 60_000 }, () => {
     // Windows reports a process that was ended with exit code 1 and no signal.
     expect(await gateway.exited).toEqual(process.platform === "win32" ? { code: 1, signal: null } : { code: null, signal: "SIGTERM" });
     expect(existsSync(join(dir, "stopped"))).toBe(false);
+  });
+
+  // parity: P24-010
+  it("ends a gateway that hears the request and stays, after two seconds", async () => {
+    const gateway = await start(true, `control.installTerminationHandler(() => { writeFileSync(join(import.meta.dirname, "stopped"), "heard"); }, seams);`);
+    const began = Date.now();
+    await gateway.terminate();
+    expect(Date.now() - began).toBeGreaterThan(1_900);
+    expect(await gateway.exited).toEqual(process.platform === "win32" ? { code: 1, signal: null } : { code: null, signal: "SIGKILL" });
+    expect(readFileSync(join(dir, "stopped"), "utf8")).toBe("heard");
   });
 });

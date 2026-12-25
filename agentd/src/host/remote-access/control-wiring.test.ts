@@ -3,7 +3,7 @@ import { PROTOCOL_VERSION } from "../../protocol-base.js";
 import { CommandEnvelopeSchema, type PickyContextPacket } from "../../protocol.js";
 import type { HubRequest } from "../../remote/hub-protocol.js";
 import type { RemoteMainInput } from "./control.js";
-import { runHubRequest } from "./control-wiring.js";
+import { computerName, runHubRequest } from "./control-wiring.js";
 
 /** What reached the primary and what the windows were told, in order. */
 async function run(request: HubRequest, failure?: string): Promise<{ steps: (["window", RemoteMainInput] | ["primary", Record<string, unknown>])[]; error?: unknown }> {
@@ -45,4 +45,10 @@ it("sends nothing for an empty message, and names each failure as the gateway kn
   expect(await run({ type: "main.abort" }, "Nothing runs.")).toMatchObject({ error: { code: "failed" } });
   // Both need the desktop client itself.
   for (const request of [{ type: "mac.presence" }, { type: "dictation.transcribe", filePath: "/tmp/a", mime: "audio/mp4" }] as const) expect((await run(request)).steps).toEqual([]);
+});
+
+// parity: P24-024
+it("calls the computer by the name the user gave it", () => {
+  expect(["DESKTOP-7Q2", "Minji-MacBook.local", "", "n".repeat(300)].map((name) => computerName(name))).toEqual(["DESKTOP-7Q2", "Minji-MacBook", "Picky", "n".repeat(200)]);
+  expect(computerName()).not.toBe("");
 });

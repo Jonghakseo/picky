@@ -49,6 +49,7 @@ let appSupportDir: string;
 let spawned: FakeProcess[];
 let keepAwake: boolean[];
 let cloudflared: string | undefined;
+let leftovers: number[];
 let remote: HostRemoteAccess | undefined;
 let settingsWrites = 0;
 /** Any file that exists stands for the gateway entry; a missing one is "not built". */
@@ -88,7 +89,7 @@ function start(onState?: (state: HostRemoteAccessState) => void): HostRemoteAcce
     },
     readSettings: () => readRemoteAccessSettings(appSupportDir),
     locateCloudflared: () => cloudflared,
-    stopLeftoverTunnel: () => {},
+    stopLeftoverTunnel: (pid) => { leftovers.push(pid); },
     keepAwake: (wanted) => keepAwake.push(wanted),
     ...(onState ? { onState } : {}),
     pollIntervalMs: 60_000,
@@ -108,6 +109,7 @@ beforeEach(() => {
   spawned = [];
   keepAwake = [];
   cloudflared = undefined;
+  leftovers = [];
 });
 
 afterEach(async () => {
@@ -315,7 +317,7 @@ describe("HostRemoteAccess", () => {
         return process;
       },
       locateCloudflared: () => cloudflared,
-      stopLeftoverTunnel: () => {},
+      stopLeftoverTunnel: (pid) => { leftovers.push(pid); },
       pollIntervalMs: 60_000,
     });
     remote.start();
@@ -339,6 +341,26 @@ describe("HostRemoteAccess", () => {
     tunnel?.line("stderr", "2026-12-10T00:00:01Z INF Registered tunnel connection connIndex=0");
     expect(state()?.quickTunnel).toEqual({ state: "running", url: "https://calm-river-words.trycloudflare.com" });
     expect(state()?.publicUrl).toBe("https://calm-river-words.trycloudflare.com");
+  });
+
+  // parity: P24-055
+  it("stops the tunnel that a crash left behind, once, before it opens another", async () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    const pidFile = join(appSupportDir, "Remote", "cloudflared.pid");
+    mkdirSync(join(appSupportDir, "Remote"), { recursive: true });
+    writeFileSync(pidFile, "4711\n");
+    start();
+    expect([leftovers, tunnels().length]).toEqual([[4711], 1]);
+    expect(readFileSync(pidFile, "utf8").trim()).toBe(String(tunnels()[0]!.pid));
+    await remote!.stop();
+    expect(existsSync(pidFile)).toBe(false);
+    for (const damaged of ["", "-1", "abc"]) {
+      writeFileSync(pidFile, damaged);
+      start();
+      await remote!.stop();
+    }
+    expect(leftovers).toEqual([4711]);
   });
 
   it("keeps the temporary address away from the user's own cloudflared configuration", () => {

@@ -33,6 +33,9 @@ export interface HostRemoteControlWiring {
   sendToPrimary: (body: Record<string, unknown>, timeoutMs: number) => Promise<void>;
 }
 
+/** What a phone calls this computer: the name the user gave it, which on a Mac's network has a suffix. */
+export const computerName = (host = hostname()): string => host.replace(/\.local$/i, "").slice(0, 200) || "Picky";
+
 const TICK_MS = 10_000;
 /** A tick this late means that the computer slept. */
 const SLEPT_MS = 30_000;
@@ -67,7 +70,7 @@ export async function createHostRemoteControl(wiring: HostRemoteControlWiring): 
     settings,
     isBackground: wiring.isBackground,
     appVersion: wiring.appVersion.slice(0, 100),
-    computerName: hostname().replace(/\.local$/i, "").slice(0, 200) || "Picky",
+    computerName: computerName(),
     mainAgentName: async () => {
       const name = (await wiring.readCoreSettings())?.["mainAgent.displayName"];
       return typeof name === "string" ? name : undefined;

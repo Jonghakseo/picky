@@ -184,11 +184,7 @@ struct CompanionPanelSettingsView: View {
         case .pickle: pickleFolderRow
         case .overlayAndNotifications: overlayCards
         case .voice: voiceCards
-        case .shortcuts:
-            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-                shortcutsCard
-                PickyShortcutPauseSettingsCard(pause: .shared)
-            }
+        case .shortcuts: shortcutsCard
         case .builtinTools: builtinToolRows
         }
     }
@@ -353,6 +349,8 @@ struct CompanionPanelSettingsView: View {
             ) { newSpec in
                 saveShortcut(newSpec, role: .focusPickle)
             }
+
+            PickyShortcutPauseSettingsRow(pause: .shared)
 
             PickyHubSettingsRow(title: "settings.shortcuts.reset.title", showsDivider: false) {
                 PickyHubButton(

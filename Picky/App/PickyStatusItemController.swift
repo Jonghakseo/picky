@@ -68,8 +68,7 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
             }
         countCancellable = Publishers.CombineLatest(inbox.newCountPublisher, meetings.unreadNotesCountPublisher)
             .sink { [weak self] in self?.showCounts(newInbox: $0, unreadNotes: $1) }
-        shortcutPauseCancellable = shortcutPause.$cause
-            .map { $0 != nil }
+        shortcutPauseCancellable = shortcutPause.$isPaused
             .removeDuplicates()
             .sink { [weak self] isPaused in
                 guard let self else { return }
@@ -184,14 +183,15 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
 
         contextMenu.addItem(.separator())
 
-        // While paused, a line that cannot be chosen says why, and the item below it resumes.
-        let pause = PickyShortcutPauseMenuPresentation(cause: shortcutPause.cause)
-        if let note = pause.note {
-            let item = NSMenuItem(title: note, action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            contextMenu.addItem(item)
+        // While paused, a line that cannot be chosen says so, and the item below it resumes.
+        if shortcutPause.isPaused {
+            let note = NSMenuItem(title: L10n.t("shortcutPause.status"), action: nil, keyEquivalent: "")
+            note.isEnabled = false
+            contextMenu.addItem(note)
         }
-        let togglePause = NSMenuItem(title: pause.actionTitle, action: #selector(toggleShortcutPause), keyEquivalent: "")
+        let togglePause = NSMenuItem(
+            title: L10n.t(shortcutPause.isPaused ? "shortcutPause.menu.resume" : "shortcutPause.menu.pause"),
+            action: #selector(toggleShortcutPause), keyEquivalent: "")
         togglePause.target = self
         contextMenu.addItem(togglePause)
 

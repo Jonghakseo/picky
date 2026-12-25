@@ -426,11 +426,9 @@ The shortcut editor prevents invalid or conflicting shortcuts. **Restore all def
 
 **Pause Shortcuts** stops Push to Talk, Quick Input, and Focus Pickle from reacting, for example while you play a game whose keys overlap with them. Your saved shortcuts are not changed.
 
-- **Pause or resume**: right-click (or Control-click) the Picky menu bar icon and choose **Pause Shortcuts**; choose **Resume Shortcuts** to turn them back on. **Hub → Settings → Voice and input → Pause Shortcuts → Pause now** does the same.
-- **While paused**: the menu bar icon carries a pause mark, and its menu says why above **Resume Shortcuts**. A pause you made also shows as a **Paused** row at the top of the dock (an icon at the start of a horizontal dock); click it to resume. If you press a Picky shortcut during a pause you made, a notice with **Resume** appears, at most once every 30 seconds and not while a game or a full-screen app is in front. A pause you made lasts until you resume or Picky restarts.
-- **During games**: with **Pause during games** on (the default), shortcuts pause while an app that macOS lists as a game is in front and full screen, and resume when you leave it. **Also pause in these apps** lists apps that pause shortcuts whenever they are in front, full screen or not; add a game macOS does not list as one, or one you play in a window. The first time an app pauses shortcuts, a notice says so.
-- **Your choice comes first**: a pause you made stays on after you leave a game. If you resume inside an app that paused shortcuts, they stay on until you leave that app, and pause again the next time it is in front.
-- **What else changes**: the Escape double-tap that stops the main agent does not react while paused, so a game's Escape key cannot stop a reply; the **Stop** pill still works. If shortcuts pause while you hold Push to Talk, that recording is sent when you release. Running work, meeting recordings, alarms, and notifications continue.
+- **Pause or resume**: right-click (or Control-click) the Picky menu bar icon and choose **Pause Shortcuts**; choose **Resume Shortcuts** to turn them back on. The **Pause Shortcuts** switch in **Hub → Settings → Voice and input → Shortcuts** does the same.
+- **While paused**: the menu bar icon carries a pause mark, and its menu says **Shortcuts are paused** above **Resume Shortcuts**. The dock shows a **Paused** row at the top (an icon at the start of a horizontal dock); click it to resume. If you press a Picky shortcut while paused, a notice with **Resume** appears, at most once every 30 seconds and not while a game or a full-screen app is in front. The pause lasts until you resume or Picky restarts.
+- **What else changes**: the Escape double-tap that stops the main agent does not react while paused, so a game's Escape key cannot stop a reply; the **Stop** pill still works. If you pause while holding Push to Talk, that recording is sent when you release. Running work, meeting recordings, alarms, and notifications continue.
 
 ## 4. Push to Talk voice input
 
@@ -1262,13 +1260,7 @@ The **Connected accounts** card lists **ChatGPT / OpenAI Codex**, **Anthropic / 
 
 Use **Change**, then **Save changes** or **Cancel**. Conflicts are rejected. **Restore all defaults** → **Restore** puts all three back.
 
-The **Pause Shortcuts** card below them ([3.1](#31-pausing-shortcuts)) takes effect as you change it:
-
-| Setting | Default | Notes |
-| --- | --- | --- |
-| Pause now | Off | Pauses the three shortcuts until you turn it off or Picky restarts. It is also on while an app in front paused them, and says which app. |
-| Pause during games | On | Pauses while a full-screen game is in front and resumes when you leave it. |
-| Also pause in these apps | None | **Add App…** picks apps that pause the shortcuts whenever they are in front. The **x** on a row removes it. |
+**Pause Shortcuts** in the same card turns the three shortcuts off until you turn it back on or Picky restarts ([3.1](#31-pausing-shortcuts)). It takes effect at once and is not saved.
 
 ### 13.3 Main agent and models (Accounts and agents)
 

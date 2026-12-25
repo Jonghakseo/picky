@@ -2,8 +2,7 @@
 //  PickyShortcutPauseTests.swift
 //  PickyTests
 //
-//  "Pause Shortcuts": what pauses Picky's global shortcuts, what the user's own choice overrides, and which pressed
-//  shortcut is dropped or announced while paused.
+//  "Pause Shortcuts": which pressed shortcut is dropped or announced while the user paused Picky's global shortcuts.
 //
 
 import AppKit
@@ -14,21 +13,15 @@ import Testing
 
 @MainActor
 struct PickyShortcutPauseTests {
-    private static let game = PickyShortcutPauseFrontApp(
-        bundleID: "com.example.game", name: "Example Game", isGame: true, isFullScreen: true)
-    private static let windowedGame = PickyShortcutPauseFrontApp(
-        bundleID: "com.example.game", name: "Example Game", isGame: true, isFullScreen: false)
-    private static let editor = PickyShortcutPauseFrontApp(
-        bundleID: "com.example.editor", name: "Editor", isGame: false, isFullScreen: false)
-    private static let fullScreenBrowser = PickyShortcutPauseFrontApp(
-        bundleID: "com.example.browser", name: "Browser", isGame: false, isFullScreen: true)
+    private static let game = PickyShortcutPauseFrontApp(isGame: true, isFullScreen: true)
+    private static let windowedGame = PickyShortcutPauseFrontApp(isGame: true, isFullScreen: false)
+    private static let editor = PickyShortcutPauseFrontApp(isGame: false, isFullScreen: false)
+    private static let fullScreenBrowser = PickyShortcutPauseFrontApp(isGame: false, isFullScreen: true)
 
-    /// The system the controller reads: the app in front, the clock, and whether the first automatic pause was explained.
+    /// The system the controller reads: the app in front and the clock.
     private final class Desktop {
         var front: PickyShortcutPauseFrontApp?
         var now = Date(timeIntervalSince1970: 1_800_000_000)
-        var explained = false
-        var stored: PickyShortcutPauseSettings?
         /// How often the app in front was read from the system (a window-list query in the app).
         var frontReads = 0
     }
@@ -39,142 +32,13 @@ struct PickyShortcutPauseTests {
                 desktop.frontReads += 1
                 return desktop.front
             },
-            now: { desktop.now },
-            loadSettings: { desktop.stored ?? .defaults },
-            saveSettings: { desktop.stored = $0 },
-            hasExplainedAutomaticPause: { desktop.explained },
-            markAutomaticPauseExplained: { desktop.explained = true }
+            now: { desktop.now }
         ))
-    }
-
-    private func bring(_ app: PickyShortcutPauseFrontApp?, toFrontOf desktop: Desktop, _ controller: PickyShortcutPauseController) {
-        desktop.front = app
-        controller.refreshFrontApp()
-    }
-
-    // MARK: - What pauses
-
-    @Test func aFullScreenGamePausesShortcutsAndLeavingItResumesThem() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-
-        bring(Self.game, toFrontOf: desktop, controller)
-        #expect(controller.cause == .automatic(appName: "Example Game"))
-
-        bring(Self.editor, toFrontOf: desktop, controller)
-        #expect(controller.cause == nil)
-    }
-
-    @Test func aWindowedGameAndAFullScreenAppThatIsNotAGameDoNotPause() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-
-        bring(Self.windowedGame, toFrontOf: desktop, controller)
-        #expect(controller.cause == nil)
-        bring(Self.fullScreenBrowser, toFrontOf: desktop, controller)
-        #expect(controller.cause == nil)
-    }
-
-    @Test func aGameThatEntersFullScreenWhileInFrontPauses() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-        bring(Self.windowedGame, toFrontOf: desktop, controller)
-
-        bring(Self.game, toFrontOf: desktop, controller)
-
-        #expect(controller.cause == .automatic(appName: "Example Game"))
-    }
-
-    @Test func anAppTheUserListedPausesWithoutBeingFullScreen() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-        controller.update(.init(pausesDuringGames: true, apps: [.init(bundleID: "com.example.editor", name: "My Editor")]))
-
-        bring(Self.editor, toFrontOf: desktop, controller)
-
-        #expect(controller.cause == .automatic(appName: "My Editor"))
-    }
-
-    @Test func turningOffTheGameRuleKeepsListedAppsPausing() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-        desktop.front = Self.game
-        controller.update(.init(pausesDuringGames: false, apps: [.init(bundleID: "com.example.editor", name: "Editor")]))
-        #expect(controller.cause == nil)
-
-        bring(Self.editor, toFrontOf: desktop, controller)
-        #expect(controller.cause == .automatic(appName: "Editor"))
-    }
-
-    @Test func removingTheAppInFrontFromTheListResumesAtOnce() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-        desktop.front = Self.editor
-        controller.update(.init(pausesDuringGames: true, apps: [.init(bundleID: "com.example.editor", name: "Editor")]))
-        #expect(controller.isPaused)
-
-        controller.update(.init(pausesDuringGames: true, apps: []))
-
-        #expect(!controller.isPaused)
-    }
-
-    // MARK: - The user's choice wins over the app in front
-
-    @Test func aPauseTheUserMadeOutlastsAGame() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-        controller.pause()
-
-        bring(Self.game, toFrontOf: desktop, controller)
-        #expect(controller.cause == .manual)
-        bring(Self.editor, toFrontOf: desktop, controller)
-
-        #expect(controller.cause == .manual)
-    }
-
-    @Test func resumingInsideAGameLastsUntilTheGameLeavesTheFrontAndTheNextVisitPausesAgain() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-        bring(Self.game, toFrontOf: desktop, controller)
-
-        controller.resume()
-        #expect(controller.cause == nil)
-        // The game is still in front the next time Picky looks.
-        controller.refreshFrontApp()
-        #expect(controller.cause == nil)
-
-        bring(Self.editor, toFrontOf: desktop, controller)
-        bring(Self.game, toFrontOf: desktop, controller)
-        #expect(controller.cause == .automatic(appName: "Example Game"))
-    }
-
-    @Test func pausingAgainInsideAGameTheUserResumedInEndsWithThatGame() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-        bring(Self.game, toFrontOf: desktop, controller)
-        controller.resume()
-
-        controller.pause()
-        #expect(controller.cause == .automatic(appName: "Example Game"))
-
-        bring(Self.editor, toFrontOf: desktop, controller)
-        #expect(controller.cause == nil)
-    }
-
-    @Test func resumingAPauseTheUserMadeInsideAGameTurnsShortcutsOn() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-        controller.pause()
-        bring(Self.game, toFrontOf: desktop, controller)
-
-        controller.resume()
-
-        #expect(controller.cause == nil)
     }
 
     // MARK: - A shortcut pressed while paused
 
-    @Test func shortcutsRunWhileNothingPausesThem() {
+    @Test func shortcutsRunUntilTheUserPausesAndAgainAfterResuming() {
         let desktop = Desktop()
         let controller = makeController(desktop)
         var reminders = 0
@@ -182,7 +46,11 @@ struct PickyShortcutPauseTests {
         defer { cancellable.cancel() }
 
         #expect(!controller.blocksShortcut())
-        #expect(reminders == 0)
+        controller.toggle()
+        #expect(controller.isPaused && controller.blocksShortcut())
+        controller.toggle()
+        #expect(!controller.isPaused && !controller.blocksShortcut())
+        #expect(reminders == 1)
     }
 
     @Test func aShortcutPressedDuringAForgottenPauseIsDroppedAndRemindsOnceInThirtySeconds() {
@@ -215,39 +83,31 @@ struct PickyShortcutPauseTests {
         controller.pause()
 
         for app in [Self.windowedGame, Self.game, Self.fullScreenBrowser] {
-            bring(app, toFrontOf: desktop, controller)
+            desktop.front = app
+            desktop.now += 30
             #expect(controller.blocksShortcut())
         }
-
         #expect(reminders == 0)
+
+        // Back in an ordinary app, the next look reminds.
+        desktop.front = Self.editor
+        desktop.now += 30
+        #expect(controller.blocksShortcut())
+        #expect(reminders == 1)
     }
 
-    @Test func shortcutsPressedOverAndOverDuringAPauseDoNotReadTheAppInFrontAgain() {
+    @Test func shortcutsPressedOverAndOverInAGameReadTheAppInFrontOnce() {
         let desktop = Desktop()
+        desktop.front = Self.game
         let controller = makeController(desktop)
         controller.pause()
-        bring(Self.windowedGame, toFrontOf: desktop, controller)
-        let readsBefore = desktop.frontReads
 
         for _ in 0..<50 { #expect(controller.blocksShortcut()) }
 
-        #expect(desktop.frontReads == readsBefore)
+        #expect(desktop.frontReads == 1)
     }
 
-    @Test func aPauseCausedByTheAppInFrontDropsShortcutsWithoutAReminder() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-        var reminders = 0
-        let cancellable = controller.reminders.sink { reminders += 1 }
-        defer { cancellable.cancel() }
-        controller.update(.init(pausesDuringGames: true, apps: [.init(bundleID: "com.example.editor", name: "Editor")]))
-        bring(Self.editor, toFrontOf: desktop, controller)
-
-        #expect(controller.blocksShortcut())
-        #expect(reminders == 0)
-    }
-
-    @Test func resumingLetsTheNextForgottenPauseRemindRightAway() {
+    @Test func pausingAgainRemindsRightAway() {
         let desktop = Desktop()
         desktop.front = Self.editor
         let controller = makeController(desktop)
@@ -265,35 +125,11 @@ struct PickyShortcutPauseTests {
         #expect(reminders == 2)
     }
 
-    // MARK: - The first automatic pause is explained once
-
-    @Test func theFirstAutomaticPauseIsExplainedAndLaterOnesAreNot() {
+    @Test func aNewControllerStartsWithShortcutsOn() {
         let desktop = Desktop()
-        let controller = makeController(desktop)
-        var explanations: [String] = []
-        let cancellable = controller.automaticPauseExplanations.sink { explanations.append($0) }
-        defer { cancellable.cancel() }
+        makeController(desktop).pause()
 
-        bring(Self.game, toFrontOf: desktop, controller)
-        bring(Self.editor, toFrontOf: desktop, controller)
-        bring(Self.game, toFrontOf: desktop, controller)
-
-        #expect(explanations == ["Example Game"])
-        #expect(desktop.explained)
-    }
-
-    @Test func aGameStartedDuringAPauseTheUserMadeIsNotExplained() {
-        let desktop = Desktop()
-        let controller = makeController(desktop)
-        var explanations: [String] = []
-        let cancellable = controller.automaticPauseExplanations.sink { explanations.append($0) }
-        defer { cancellable.cancel() }
-        controller.pause()
-
-        bring(Self.game, toFrontOf: desktop, controller)
-
-        #expect(explanations.isEmpty)
-        #expect(!desktop.explained)
+        #expect(!makeController(desktop).isPaused)
     }
 
     // MARK: - Push to Talk while paused
@@ -361,32 +197,5 @@ struct PickyShortcutPauseTests {
         #expect(PickyShortcutPausePolicy.isGameCategory("public.app-category.role-playing-games"))
         #expect(!PickyShortcutPausePolicy.isGameCategory("public.app-category.developer-tools"))
         #expect(!PickyShortcutPausePolicy.isGameCategory(nil))
-    }
-
-    // MARK: - Stored rules
-
-    @Test func theGameRuleAndListedAppsAreKeptForTheNextLaunch() {
-        let desktop = Desktop()
-        let rules = PickyShortcutPauseSettings(pausesDuringGames: false, apps: [.init(bundleID: "com.example.editor", name: "Editor")])
-        makeController(desktop).update(rules)
-
-        let relaunched = makeController(desktop)
-        bring(Self.editor, toFrontOf: desktop, relaunched)
-
-        #expect(relaunched.settings == rules)
-        #expect(relaunched.cause == .automatic(appName: "Editor"))
-    }
-
-    @Test func aPauseTheUserMadeDoesNotOutliveTheApp() {
-        let desktop = Desktop()
-        makeController(desktop).pause()
-
-        #expect(makeController(desktop).cause == nil)
-    }
-
-    @Test func rulesStoredWithoutTheGameSwitchPauseDuringGames() throws {
-        let stored = try JSONDecoder().decode(PickyShortcutPauseSettings.self, from: Data(#"{"apps":[]}"#.utf8))
-
-        #expect(stored == PickyShortcutPauseSettings(pausesDuringGames: true, apps: []))
     }
 }

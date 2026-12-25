@@ -48,7 +48,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
         }
     }
 
-    /// True while the user or the app in front paused Picky's shortcuts (PickyShortcutPause.swift). Unlike
+    /// True while the user paused Picky's shortcuts (PickyShortcutPause.swift). Unlike
     /// `isCapturePaused` the events still reach the recognizers, so a press of a paused shortcut is known and can
     /// be announced; only its effect is dropped. A recording already in progress keeps its release.
     var isShortcutPaused = false

@@ -4,8 +4,7 @@
 //
 //  The dock's reminder that the user paused Picky's shortcuts (PickyShortcutPause.swift). It is fixed chrome like the
 //  alarm and the mailbox notice, placed before them: a row on top of a vertical dock, a glyph cell at the start of a
-//  horizontal one. A click anywhere on it resumes the shortcuts. It shows only for a pause the user made; a pause
-//  caused by the app in front ends by itself.
+//  horizontal one. A click anywhere on it resumes the shortcuts.
 //
 
 import Combine
@@ -146,7 +145,7 @@ struct PickyHUDDockShortcutPauseRow: View {
         .onHover { isHovered = $0 }
         .help(L10n.t("shortcutPause.dock.help"))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.t("shortcutPause.status.manual"))
+        .accessibilityLabel(L10n.t("shortcutPause.status"))
         .accessibilityHint(L10n.t("shortcutPause.menu.resume"))
         .accessibilityAddTraits(.isButton)
     }
@@ -168,7 +167,7 @@ struct PickyHUDDockShortcutPauseCell: View {
         .buttonStyle(.plain)
         .help(L10n.t("shortcutPause.dock.help"))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.t("shortcutPause.status.manual"))
+        .accessibilityLabel(L10n.t("shortcutPause.status"))
         .accessibilityHint(L10n.t("shortcutPause.menu.resume"))
     }
 }

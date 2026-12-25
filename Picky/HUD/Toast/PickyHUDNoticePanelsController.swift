@@ -158,7 +158,7 @@ final class PickyHUDNoticePanelsController {
 
     // MARK: - Paused shortcuts
 
-    /// A shortcut was pressed during a pause the user made and may have forgotten. Takes the error toast's slot.
+    /// A shortcut was pressed during a pause the user may have forgotten. Takes the error toast's slot.
     func showShortcutPauseReminder(onResume: @escaping () -> Void) {
         let id = UUID()
         shortcutPauseToastID = id
@@ -172,21 +172,6 @@ final class PickyHUDNoticePanelsController {
             },
             preferredDisplayID: environment.pointerDisplayID(),
             tone: .neutral,
-            systemImage: "pause.fill"
-        )
-    }
-
-    /// The first time the app in front pauses the shortcuts by itself, so the user knows why they stopped.
-    func showAutomaticShortcutPause(appName: String) {
-        let id = UUID()
-        shortcutPauseToastID = id
-        showErrorToast(
-            id: id,
-            title: L10n.t("shortcutPause.status.automatic", appName),
-            detail: L10n.t("shortcutPause.explanation.detail"),
-            action: nil,
-            preferredDisplayID: environment.pointerDisplayID(),
-            tone: .info,
             systemImage: "pause.fill"
         )
     }

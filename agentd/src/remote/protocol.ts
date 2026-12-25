@@ -809,4 +809,6 @@ export interface RemotePushPayload {
   tag?: string;
   /** `rooms`: a press opens the room list instead of `roomId` (an older service worker opens `roomId`). */
   open?: "rooms";
+  /** The Pickle was unread when this was sent: the phone takes the notification away once it is read anywhere. */
+  unread?: true;
 }

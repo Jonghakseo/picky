@@ -35,6 +35,7 @@ import type {
   RemoteRoom,
   RemoteServerMessage,
 } from "../../../src/remote/protocol";
+import { PONG_TIMEOUT_MS } from "./gateway-transport";
 import { CommandRegistry, type CommandResult } from "./commands";
 import { shownPickleTitle } from "../../../src/domain/pickle-placeholder-title";
 import { currentLocale, t, type Locale } from "./i18n";
@@ -195,6 +196,13 @@ export class AppStore {
    * live room list, so it also says whether `rooms` is live (offline-copy.ts saves only live data).
    */
   readonly savedCopyAt = signal<number | undefined>(undefined);
+  /**
+   * `rooms` holds everything the Mac had by this time (epoch ms, this phone's clock). Never later than that: a list can
+   * be read long after the gateway made it (a slow network, a suspended page). So a connection's first list counts from
+   * when the connection was started, and each answered ping from when it was sent, since the gateway sends list changes
+   * ahead of the answer on the same socket.
+   */
+  readonly roomsLiveAt = signal<number | undefined>(undefined);
   /** How far each Pickle room was read on this device (app/read-positions.ts). */
   readonly readPositions = new ReadPositionStore(browserStorage());
   /** Each Pickle room's session after a live snapshot or transaction, for the saved copy, with where it is. */
@@ -215,6 +223,10 @@ export class AppStore {
   private readonly savedReads = new Map<string, Promise<void>>();
   /** Moves on every connection that opens: an opening sent on an earlier one is sent again. */
   private connectionGeneration = 0;
+  /** The connection the room list came on; an answered ping on a later one says nothing about it. */
+  private roomsGeneration?: number;
+  /** When the current connection was started, before the gateway could make its first list. */
+  private connectingAt?: number;
   /** The connection each open room's `room.open` went out on, so one opening is not sent twice. */
   private readonly openedOn = new Map<string, number>();
   /** A `start` waiting for open rooms' saved copies (`OPENING_READ_WAIT_MS`); cleared when it goes or `stop` comes. */
@@ -621,6 +633,7 @@ export class AppStore {
       else if (status === "offline" && (this.connection.value === "connecting" || reason === "pongTimeout") && this.deviceOnline.value) this.failedAttempts.value += 1;
       this.connection.value = status;
     });
+    if (status === "connecting") this.connectingAt = Date.now();
     if (status !== "open") return;
     // A retry that ended while the socket was down is never announced; the gateway repeats a live one on open.
     for (const held of this.runtimes.values()) {
@@ -673,7 +686,9 @@ export class AppStore {
           this.folders.value = message.folders;
           this.roomsLoaded.value = true;
           this.savedCopyAt.value = undefined;
+          if (this.roomsGeneration !== this.connectionGeneration && this.connectingAt !== undefined) this.roomsLiveAt.value = this.connectingAt;
         });
+        this.roomsGeneration = this.connectionGeneration;
         // A deleted Pickle leaves the full list (archived ones stay in it). A list with no Pickle at all is a gateway that
         // has not heard from the Mac yet; a list missing some is often one still filling in, which `prune` waits out.
         if (message.rooms.some((room) => room.kind === "pickle")) this.readPositions.prune(new Set(message.rooms.map((room) => room.id)));
@@ -738,6 +753,9 @@ export class AppStore {
         this.markRemoteLocked();
         break;
       case "pong":
+        // An answer that waited out a suspended page is about the list from before it.
+        if (this.roomsGeneration === this.connectionGeneration && Date.now() - message.t < PONG_TIMEOUT_MS) this.roomsLiveAt.value = message.t;
+        break;
       case "error":
         break;
     }

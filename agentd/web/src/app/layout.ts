@@ -89,7 +89,8 @@ export function previewBesideRoom(viewportWidth: number, wide: boolean): boolean
   return wide && viewportWidth >= PREVIEW_BESIDE_ROOM_MIN_WIDTH;
 }
 
-function currentLayout(): LayoutState {
+/** The layout as the window is now (`currentWide`). */
+export function currentLayout(): LayoutState {
   const wide = currentWide();
   return { wide, previewBesideRoom: previewBesideRoom(globalThis.innerWidth ?? 0, wide) };
 }

@@ -9,6 +9,7 @@
  * time it was received, which a cached response could not be.
  */
 import { answerNavigation, isFreshNavigation } from "./sw-navigate";
+import type { ShownNotificationData } from "./app/shown-notification-data";
 import { isShareTargetPost, keepSharePost, pruneShares, shareScreenUrl } from "./share-target";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -70,6 +71,8 @@ interface PushPayload {
   tag?: string;
   /** `rooms`: a press opens the room list (an alarm), not `roomId`. */
   open?: "rooms";
+  /** The Pickle was unread when this was sent, so reading it anywhere takes the notification away. */
+  unread?: true;
 }
 
 self.addEventListener("push", (event) => {
@@ -82,7 +85,12 @@ self.addEventListener("push", (event) => {
         // One notification per room: a new one replaces the room's previous.
         tag: payload.tag ?? payload.roomId,
         renotify: true,
-        data: { roomId: payload.roomId, ...(payload.open ? { open: payload.open } : {}) },
+        data: {
+          roomId: payload.roomId,
+          ...(payload.open ? { open: payload.open } : {}),
+          ...(payload.unread ? { unread: payload.unread } : {}),
+          shownAt: Date.now(),
+        } satisfies ShownNotificationData,
         icon: "/icons/icon-192.png",
         // Android draws the badge from its alpha channel: a white glyph on transparency.
         badge: "/icons/badge-96.png",
@@ -94,7 +102,7 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const data = event.notification.data as { roomId?: string; open?: string } | undefined;
+  const data = event.notification.data as Partial<ShownNotificationData> | undefined;
   if (data?.open === "rooms") {
     event.waitUntil(openApp({ type: "open-rooms" }, "/"));
     return;
@@ -129,6 +137,7 @@ function readPayload(data: PushMessageData | null): PushPayload | undefined {
       badge: typeof parsed.badge === "number" ? parsed.badge : 0,
       ...(typeof parsed.tag === "string" && parsed.tag ? { tag: parsed.tag } : {}),
       ...(parsed.open === "rooms" ? { open: "rooms" as const } : {}),
+      ...(parsed.unread === true ? { unread: true as const } : {}),
     };
   } catch {
     return undefined;

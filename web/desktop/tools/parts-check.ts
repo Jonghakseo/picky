@@ -501,6 +501,71 @@ try {
       await page.evaluate("__picky.store.update({ fontScale: 1.2 })");
       await page.until("larger", `JSON.stringify(${sizes}.map((size) => Math.round(size * 10) / 10)) === '[16.8,15.6,15]'`);
     }],
+    ["the newest reply is there in full, and a command is typed in the shell's font without corrections", async (page) => {
+      // parity: P02-124, P02-127
+      await open(page, items(user("Go"), agent(lines(40))));
+      ok(await page.evaluate("document.querySelector('.bubble--agent').innerText.includes('line 40')"), "nothing left out");
+      same(await page.evaluate("(() => { const style = getComputedStyle(document.querySelector('.composer-editor')); return style.fontSize; })()"), "12.5px");
+      const font = "getComputedStyle(document.querySelector('.composer-editor')).fontFamily";
+      const plain = await page.evaluate(font);
+      await compose(page, "!ls");
+      await page.until("the shell's font", `${font} !== ${JSON.stringify(plain)}`);
+    }],
+    ["what went wrong with one Pickle does not follow to another", async (page) => {
+      // parity: P02-190, P02-216
+      await open(page, items(user("Go"), agent("Done")), { table: { "session.send": REFUSED } });
+      await compose(page, "Hello");
+      await page.key("Enter", { keyCode: 13, text: "\r" });
+      await page.until("it failed", "document.querySelector('.room-foot').innerText.includes(\"Couldn't\")");
+      await page.click('[data-row="two"]');
+      await page.until("the other card", "document.querySelector('[data-card=two]:not(.is-opening) .room-foot')");
+      ok(!(await page.evaluate("document.querySelector('.room-foot').innerText")).includes("Couldn't"), "nothing to say here");
+      same(await page.evaluate("document.querySelector('.composer-editor').value"), "");
+    }],
+    ["each state of a Pickle has its color in the dock, and a waiting schedule its clock", async (page) => {
+      // parity: P04-029, P04-030, P05-121, P05-208
+      await open(page);
+      await page.evaluate("(() => { const { source } = __picky; let state; source.subscribe('dock', (next) => { state = next; })(); const states = ['running', 'waiting_for_input', 'blocked', 'completed', 'failed', 'cancelled', 'queued']; const one = state.rows.one; const { nextScheduledAt, ...plain } = one; source.set('dock', { ...state, rows: Object.fromEntries(states.map((status, index) => ['s' + index, { ...plain, id: 's' + index, status, ...(index === 3 ? { nextScheduledAt: '2099-01-01T00:00:00Z' } : {}) }])), entries: states.map((status, index) => ({ kind: 'session', id: 's' + index })) }); })()");
+      await page.until("the rows", "document.querySelectorAll('[data-row]').length === 7");
+      const colors = await page.evaluate("[...document.querySelectorAll('[data-row]')].map((node) => { const glyph = node.querySelector('.dock-lane-icon svg').closest('[class*=status], .dock-lane-icon, span'); return getComputedStyle(glyph).color; })") as string[];
+      ok(new Set(colors).size >= 6, `told apart: ${colors}`);
+      ok(colors[2] !== colors[4], "blocked is not a failure");
+      const parts = "document.querySelectorAll('[data-row=s3] .dock-lane-icon svg *').length";
+      const withClock = await page.evaluate(parts) as number;
+      await page.evaluate("(() => { const { source } = __picky; let state; source.subscribe('dock', (next) => { state = next; })(); const { nextScheduledAt, ...plain } = state.rows.s3; source.set('dock', { ...state, rows: { ...state.rows, s3: plain } }); })()");
+      await page.until("its clock goes with the schedule", `${parts} < ${withClock}`);
+    }],
+    ["the alarm's buttons shorten instead of being cut, in the narrowest dock", async (page) => {
+      // parity: P04-135
+      await page.size(1400, 860);
+      await page.open(`${site.origin}/?lang=en&theme=light&recording=notices`);
+      await answers(page, {});
+      await page.evaluate("__picky.store.update({ preset: 'small', pinned: true })");
+      await page.move(await page.centre(".dock-utilities"));
+      await page.until("open", has(".dock.is-expanded"));
+      await page.evaluate("document.querySelector('[data-corner=vault]')?.remove(); document.querySelector('[data-corner=service]')?.remove()");
+      await page.move(await page.centre('[data-notice="alarm"]'));
+      await page.until("its buttons", has(".dock-alarm-buttons button"));
+      await page.until("they fit", "(() => { const row = document.querySelector('.dock-alarm-buttons'); return row.scrollWidth <= row.clientWidth && row.querySelectorAll('button').length === 2; })()");
+      same(await page.evaluate("[...document.querySelectorAll('.dock-alarm-buttons button')].at(-1).getAttribute('aria-label')"), "OK");
+    }],
+    ["a horizontal dock tells the meeting under the pointer, never over the open Pickle", async (page) => {
+      // parity: P04-159, P04-020
+      await page.size(1400, 860);
+      await page.open(`${site.origin}/?lang=en&theme=light&recording=meeting`);
+      await answers(page, {});
+      await page.evaluate("__picky.store.update({ position: { side: 'bottom', anchorPercent: 50 } })");
+      await page.move(await page.centre('[data-target="meeting"]'));
+      await page.until("its words and buttons", "document.querySelector('.dock-name-notice.is-meeting') && document.querySelectorAll('.is-meeting-buttons button').length === 3");
+      await page.move({ x: 5, y: 5 });
+      await page.until("the dock closed", "!document.querySelector('.dock.is-expanded')");
+      await page.move(await page.centre('[data-row="one"]'));
+      await page.until("the Pickle under the pointer", "document.querySelector('.dock-name-title')");
+      await page.click('[data-row="one"]');
+      await page.move({ x: 5, y: 5 });
+      await pause(500);
+      same(await page.evaluate("[document.querySelector('.dock-name-title') !== null, document.querySelector('.dock-name-notice')]"), [true, null]);
+    }],
   ]);
 } finally {
   await site.close();

@@ -7,7 +7,6 @@ import { existsSync, mkdirSync } from "node:fs";
 import { release } from "node:os";
 import { join } from "node:path";
 import { app, crashReporter, Menu, nativeImage, nativeTheme, screen, type Tray } from "electron";
-import type { ShellPort } from "../../../web/client-core/src/shell/port";
 import type { AppSettings } from "@src/features/app-settings/catalog.generated";
 import { AppWindows } from "./app-windows";
 import { CorePage } from "./core-page";
@@ -20,9 +19,10 @@ import { helperPointerHook } from "./native/pointer-helper";
 import { foreground, startPointerHook } from "./native/pointer-standin";
 import { setTitleBarColor } from "./native/win32";
 import { NoticeCenter } from "./notice-center";
-import { PageMessages, refusePermissions } from "./page-windows";
+import { newAppPage, PageMessages, refusePermissions } from "./page-windows";
 import { coreEnvironment, runtimeAt, userFolders } from "./paths";
 import { answerCall } from "./shell-port";
+import { shellPort } from "./product-port";
 import { StateFile } from "./state-file";
 import { systemPort } from "./system-port";
 import { createTray } from "./tray";
@@ -88,6 +88,7 @@ function run(): void {
     screen,
     state,
     messages,
+    newPage: (options) => newAppPage(options, log),
     background: (kind) => windowBackground(kind, page.state("settings")),
     colorTitleBar: setTitleBarColor,
     issue: () => core.issueLink(),
@@ -119,7 +120,7 @@ function run(): void {
   /** The cards that were open when client-core went away. */
   let openCards: ReturnType<HudWindows["cards"]> = [];
 
-  const port = shellPort({ dialogs, windows, notices });
+  const port = shellPort({ system: systemPort, dialogs, windows, notices });
 
   const core = new CoreSession({
     command: {
@@ -191,22 +192,6 @@ function run(): void {
 function languageOf(settings: AppSettings | undefined): Language {
   const chosen = settings?.appLanguage;
   return chosen === "ko" || chosen === "en" ? chosen : app.getPreferredSystemLanguages()[0]?.startsWith("ko") ? "ko" : "en";
-}
-
-function shellPort({ dialogs, windows, notices }: { dialogs: Dialogs; windows: AppWindows; notices: NoticeCenter }): ShellPort {
-  return {
-    ...systemPort,
-    chooseFolder: dialogs.chooseFolder,
-    chooseFile: dialogs.chooseFile,
-    openWindow: async (request) => {
-      if (request.kind === "hub") return await windows.showHub(request);
-      if (request.kind === "quickInput") throw new Error("This Picky has no Quick Input yet.");
-      await windows.showDocument(request);
-    },
-    showNotice: (notice) => notices.show(notice),
-    requestAttention: (isWanted) => windows.requestAttention(isWanted),
-    withdrawNotice: (id) => notices.withdraw(id),
-  };
 }
 
 /** Picky ends when the user says so, not with its last window, and takes its processes along. */

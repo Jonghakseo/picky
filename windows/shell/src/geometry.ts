@@ -2,6 +2,7 @@
  * Displays and shapes, without Electron. Pages and Electron count in device-independent pixels of one display; the mouse hook counts in
  * the physical pixels of the whole desktop.
  */
+import type { Screen } from "electron";
 import type { Rect } from "../../../web/desktop/src/dock/layout";
 
 export type { Rect };
@@ -15,6 +16,10 @@ export interface DisplayInfo {
   bounds: Rect;
   workArea: Rect;
   scaleFactor: number;
+}
+
+export function displaysOf(screen: Pick<Screen, "getAllDisplays">): DisplayInfo[] {
+  return screen.getAllDisplays().map(({ id, label, bounds, workArea, scaleFactor }) => ({ id: String(id), name: label, bounds, workArea, scaleFactor }));
 }
 
 /** A shape of a page whose window begins at the physical `origin`. */

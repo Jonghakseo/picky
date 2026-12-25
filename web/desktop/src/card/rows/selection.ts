@@ -22,7 +22,7 @@ export function startSelection(event: PointerEvent): void {
 function piecesAt(target: Element, y: number): Element[] {
   const piece = target.closest(PIECE);
   if (piece) return [piece];
-  const blocks = [...(target.closest(".md--mac")?.children ?? [])];
+  const blocks = [...(target.closest(".md--mac, .md--inline")?.children ?? [])];
   // Between two blocks the text itself was pressed.
   const at = blocks.findIndex((block) => block.contains(target) || (block.parentElement === target && block.getBoundingClientRect().bottom >= y));
   if (at < 0 || blocks[at]!.matches(BOX)) return [];

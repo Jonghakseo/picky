@@ -2,6 +2,7 @@
 /** Pictures in the conversation and what was on the screen, row by row of the parity ledger. `pnpm --dir web/desktop exec tsx tools/pictures-check.ts [name part ...]`. */
 import { agent, answers, change, has, items, open, press, sent, site, system, TALL, text, time, user, type Item } from "./card-kit";
 import { boxes, boxOf, choose, draws, menuOn, one, onWindows, styleOf, token } from "./bubble-kit";
+import { uponArrival } from "./pixels";
 import { near, ok, runChecks, same, type Page } from "./checks";
 
 /** Files by path: `size` is what their beginning says, `drawn` what their bytes are. */
@@ -274,6 +275,11 @@ try {
       await page.key("Escape", { keyCode: 27 });
       await page.until("away", "document.querySelector('.sc-details') === null");
       same(await sent(page, "session.abort"), []);
+      // Esc in the turn it appears is for it as well.
+      await uponArrival(page, ".sc-details", "(node) => (document.activeElement ?? node).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))");
+      await page.evaluate("document.querySelector('.screen-context-info').click()");
+      await page.until("it came and went", "document.querySelector('.sc-details') === null && document.querySelector('.screen-context-info[aria-expanded=false]')");
+      same([await sent(page, "session.abort"), await page.evaluate("document.querySelector('[data-card]') !== null")], [[], true]);
       // parity: P01-194
       await shown(page, items(request([looked(path)], { capturedAt: undefined, appName: " " })), held);
       await page.until("the picture", has(".screen-context-thumb img"));

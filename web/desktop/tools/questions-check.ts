@@ -3,7 +3,8 @@
 import type { PickyExtensionUiRequest } from "@src/protocol";
 import { asking, request } from "../src/testing/transcript";
 import { answers, change, has, open, press, REFUSED, sent, site, text } from "./card-kit";
-import { boxes, boxOf, card, colorOf, draws, one, pixel, styleOf, token } from "./bubble-kit";
+import { boxes, boxOf, card, colorOf, draws, one, scale, styleOf, token } from "./bubble-kit";
+import { lightens, uponArrival } from "./pixels";
 import { near, ok, runChecks, same, type Page } from "./checks";
 
 type Question = NonNullable<PickyExtensionUiRequest["questions"]>[number];
@@ -98,6 +99,17 @@ try {
       await page.evaluate("(() => { __picky.shell.openExternal = (url) => (globalThis.__opened ??= []).push(url); })()");
       await page.click(at);
       same([await taken(page), await page.evaluate("globalThis.__opened ?? null")], [[odd.at(-1)], null]);
+      // It has the color of a link all the same.
+      same(await styleOf(page, "[...document.querySelectorAll('.q-opt .md-link-words')].at(-1)", "color"), [await token(page, "link")]);
+      // Indents and runs of blanks stay as they were written, wherever they stand.
+      const tree = "src\n    a.ts\n        b.ts";
+      await show(page, form([{ id: "a", type: "radio", prompt: tree, options: [{ value: "1", label: tree, description: tree }] }], { title: tree, prompt: `${tree} `, description: tree }));
+      await page.until("Markdown", "document.querySelector('.q-title .md > p:not(.md-plain)')");
+      const indents = (selector: string): Promise<number[]> => page.evaluate(`(() => { const walk = document.createTreeWalker(document.querySelector(${JSON.stringify(selector)}), NodeFilter.SHOW_TEXT); const starts = []; for (let node; (node = walk.nextNode());) { const range = document.createRange(); range.setStart(node, node.data.search(/\\S/)); range.setEnd(node, node.data.length); starts.push(range.getBoundingClientRect().left); } return starts.map((left) => left - starts[0]); })()`);
+      for (const selector of [".q-title", ".q-body", ".q-description", ".q-prompt", ".q-opt-label", ".q-opt-desc"]) {
+        const [none, first, second] = await indents(selector);
+        ok(none === 0 && first! > 8 && Math.abs(second! - 2 * first!) < 0.5, `${selector}: ${first}, ${second}`);
+      }
       // The answered form says it in the same way.
       await show(page, more);
       await close(page, more, { answerValues: { a: "1", why: "so" } });
@@ -281,18 +293,9 @@ try {
       same(await look(0), [await token(page, "surface1"), `${await token(page, "border-subtle")} 0px 0px 0px 0.5px inset`]);
       const box = await boxOf(page, one(".q-opt"));
       const corner = { x: box.right - 3, y: box.bottom - 3 };
-      // What is drawn: the Mac adds 0.06 to every channel, which shows on the dark row too.
-      const spot = { x: Math.round(box.right - 60), y: Math.round(box.y + box.height / 2) };
-      for (const theme of ["dark", "light"]) {
-        await page.evaluate(`(() => { document.documentElement.dataset.theme = "${theme}"; })()`);
-        await page.move({ x: 5, y: 5 });
-        await page.until("at rest", `getComputedStyle(${one(".q-opt")}).filter === 'none'`);
-        const rest = await pixel(page, spot);
-        await page.move(corner);
-        await page.until("under the pointer", `getComputedStyle(${one(".q-opt")}).filter !== 'none' && document.getAnimations().every((animation) => animation.playState === 'finished' || animation.effect.getTiming().iterations === Infinity)`);
-        const lit = await pixel(page, spot);
-        lit.forEach((channel, index) => near(channel, Math.min(255, rest[index]! + 0.06 * 255), 1.5, `${theme}: ${rest} to ${lit}`));
-      }
+      await lightens(page, one(".q-opt"), { hasFill: true });
+      await page.move(corner);
+      await page.until("the pointer is on it", `${one(".q-opt")}.matches('[data-hover]')`);
       same(await styleOf(page, one(".q-opt", 1), "filter"), ["none"]);
       await page.click(corner);
       same(await picked(page), [true, false, false, false]);
@@ -398,6 +401,48 @@ try {
       const answer = { value: { how: "v1" } };
       same(await taken(page), [answer, answer, { cancelled: true }, { cancelled: true }]);
       await page.until("nothing failed", "document.querySelector('.q-failed') === null");
+    }],
+    ["the failure is whole beside its buttons on any card and at any size of the text", async (page) => {
+      // parity: P01-163
+      for (const lang of ["en", "ko"]) {
+        await show(page, form([{ ...HOW, default: "v1" }, WHY]), { lang, table: { "session.answer": REFUSED } });
+        await press(page, ".q-foot .is-primary");
+        await page.until("the last step", "document.querySelector('.q-step').innerText === '2 / 2'");
+        await press(page, ".q-foot .is-primary");
+        await page.until("it says so", has(".q-failed"));
+        for (const width of [360, 446]) for (const factor of [1, 1.3]) {
+          await card(page, width);
+          await scale(page, factor);
+          await page.until("a card of this width", `document.querySelector('.hud-card').offsetWidth === ${width}`);
+          const what = `${lang} ${width} ${factor}`;
+          const { bubble, words, cut, controls } = await page.evaluate(`(() => {
+            const ends = ({ left, right, top, bottom }) => ({ left, right, top, bottom });
+            const words = document.querySelector('.q-failed-text');
+            const range = document.createRange();
+            range.selectNodeContents(words);
+            return { bubble: ends(document.querySelector('.q-bubble').getBoundingClientRect()), words: [...range.getClientRects()].map(ends), cut: words.scrollWidth - words.clientWidth, controls: [...document.querySelectorAll('.q-foot button')].map((node) => ({ ...ends(node.getBoundingClientRect()), cut: node.scrollWidth - node.clientWidth, lines: Math.round(node.clientHeight / (parseFloat(getComputedStyle(node).fontSize) * 1.2)) })) };
+          })()`) as { bubble: Record<string, number>; words: Array<Record<string, number>>; cut: number; controls: Array<Record<string, number>> };
+          ok(cut <= 0 && words.length > 0 && words.every(({ left, right }) => left! >= bubble.left! + 12 && right! <= bubble.right! - 12), `${what}: the words are inside: ${JSON.stringify(words)}`);
+          same(controls.length, 3);
+          ok(controls.every((control) => control.cut! <= 0 && control.lines! <= 2 && control.left! >= bubble.left! + 12 && control.right! <= bubble.right! - 12 + 0.5), `${what}: the buttons are whole: ${JSON.stringify(controls)}`);
+          ok(controls.every((control) => words.every((line) => line.right! <= control.left! || line.bottom! <= control.top! || line.top! >= control.bottom!)), `${what}: nothing lies over the words`);
+        }
+      }
+    }],
+    ["the first letter after \"Type your own\" goes into its field", async (page) => {
+      // parity: P01-157
+      await show(page, form([HOW]));
+      await uponArrival(page, ".q-other-field", "() => queueMicrotask(() => { globalThis.__had = document.activeElement?.className ?? ''; })");
+      await page.click(".q-opt.is-other");
+      await page.until("the field came", "globalThis.__had !== undefined");
+      same(await page.evaluate("globalThis.__had"), "q-field q-other-field");
+    }],
+    ["a drag that begins in the title stays in it", async (page) => {
+      await show(page, form([{ ...HOW, prompt: "How often should it try?" }], { title: "Title words", description: "Description words" }));
+      const [title, below] = [await boxOf(page, one(".q-title")), await boxOf(page, one(".q-prompt"))];
+      await page.drag({ x: title.x + 1, y: title.y + 8 }, { x: below.x + 60, y: below.y + 8 });
+      await page.mouse("mouseReleased", { x: below.x + 60, y: below.y + 8 });
+      same(await page.evaluate("getSelection().toString().trim()"), "Title words");
     }],
     ["Skip and Cancel close a question as skipped", async (page) => {
       // parity: P01-164
@@ -508,6 +553,7 @@ try {
       ok(foot.every(({ x, right }, index) => right <= foot.at(-1)!.right && (index === 0 || x >= foot[index - 1]!.right)), "on one line");
       await ask(["once"]);
       same(await page.evaluate("[document.querySelectorAll('.q-opt').length, document.querySelector('.va-deadline')]"), [0, null]);
+      // parity: P01-164
       await click(page, "Deny");
       same(await taken(page), [{ cancelled: true }]);
       // parity: P01-163
@@ -522,6 +568,16 @@ try {
         const [first, second] = await taken(page);
         same([second, first], [first, name === "Deny" ? { cancelled: true } : { value: { scope: "once" } }]);
       }
+      // The answer that failed, also when another scope was picked since.
+      await ask(["once", "session"]);
+      await answers(page, { "session.answer": REFUSED });
+      await click(page, "Allow");
+      await page.until("it says so", has(".q-failed"));
+      await page.click(".q-opt:nth-child(2)");
+      same(await picked(page), [false, true]);
+      await press(page, ".q-link");
+      await page.until("a second time", "__picky.source.sent.filter(({ name }) => name === 'session.answer').length === 2");
+      same(await taken(page), Array(2).fill({ value: { scope: "once" } }));
     }],
     ["a reader hears where it is, what is offered and what is picked, and no keys", async (page) => {
       // parity: P01-170

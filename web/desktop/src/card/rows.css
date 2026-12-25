@@ -1,13 +1,6 @@
 /* The rows of the conversation that are no plain bubble, as the Mac draws them (Picky/HUD/Conversation/Bubbles/), over the shared room's:
  * questions, errors, pictures, what stands around a request, and a steer that waits. */
 
-/* `hoverAffordance` adds its brightness to every color channel. A contrast below 1 and a brightness above it are that sum: with b = 1 + 2a,
- * c * b = 1 and (1 - c) / 2 * b = a. `brightness(1 + a)` multiplies, which a dark color hardly shows. */
-.hud-card {
-  --hover-lift: calc(1 + 2 * var(--picky-hud-interaction-hover-brightness));
-  --hover-light: contrast(calc(1 / var(--hover-lift))) brightness(var(--hover-lift));
-}
-
 /* PickyQuestionBubbleView, PickyErrorBubbleView: as wide as they may be however little they say, with 36 free on the other side. */
 .hud-card :is(.q-bubble, .e-bubble) { box-sizing: border-box; flex: none; width: round(down, min(88%, 100% - 36px, var(--bubble-most)), var(--bubble-step)); max-width: none; }
 
@@ -18,6 +11,7 @@
 .hud-card .q-closed-text.q-body { font: var(--hud-type-body); color: var(--ds-color-text-primary); }
 .hud-card .q-closed-text.q-description { font: var(--hud-type-supporting); }
 .hud-card .q-bubble :is(a, .md-file-link) { color: var(--ds-color-link); cursor: pointer; }
+.hud-card .q-bubble .md-link-words { color: var(--ds-color-link); }
 /* The line lies over the box: a picked one has a wider line and the same size. The row that opened for the user's own words is one box. */
 .hud-card :is(.q-opt, .q-other.is-selected, .q-chip, .q-locked-text) { border: 0; box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle); }
 .hud-card :is(.q-opt.is-selected, .q-other.is-selected, .q-chip.is-viewing) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-accent) 70%, transparent); }
@@ -33,8 +27,11 @@
 .hud-card .q-foot { flex-wrap: nowrap; }
 .hud-card .q-foot > :is(.va-deadline, .q-deadline) { flex: 0 1 auto; color: var(--ds-color-text-tertiary); white-space: nowrap; }
 .hud-card .q-foot > :is(.q-return, .va-deadline, .q-deadline, .q-failed) + .q-btn { margin-left: auto; }
-.hud-card .q-foot > .q-failed { gap: 6px; white-space: nowrap; }
-.hud-card .q-failed > .q-link { min-height: 0; font: inherit; }
+/* A failure wraps beside the buttons, and stands over them where its longest word does not fit. */
+.hud-card .q-foot:has(> .q-failed) { flex-wrap: wrap; }
+.hud-card .q-foot > .q-failed { flex: 1 1 min-content; gap: 6px; min-width: 0; }
+.hud-card .q-failed > .q-failed-text { min-width: 0; }
+.hud-card .q-failed > .q-link { flex: none; min-height: 0; font: inherit; white-space: nowrap; }
 .q-return { display: none; min-width: 0; overflow: hidden; font: var(--hud-type-meta); color: var(--ds-color-text-tertiary); text-overflow: ellipsis; white-space: nowrap; }
 /* Another button that has the keyboard does its own thing on Return. */
 .q-bubble:focus-within:not(:has(.q-chip:focus, .q-link:focus, .q-btn:not(.is-primary):focus)) .q-return { display: block; }

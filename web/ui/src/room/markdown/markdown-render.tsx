@@ -24,7 +24,7 @@ import { MermaidBlock } from "./MermaidBlock";
 /** The document as elements. A plain function: `Markdown` calls it inside its own render. */
 export function renderMarkdown({ text, onOpenExternal, onOpenFile, class: className, form = "document", line, parts }: MarkdownProps): JSX.Element {
   if (line) {
-    const link: DrawLink | undefined = line === "label" ? (_href, label, key) => <span key={key}>{label}</span> : parts?.link;
+    const link: DrawLink | undefined = line === "label" ? (_href, label, key) => <span key={key} class="md-link-words">{label}</span> : parts?.link;
     return <div class={className ?? "md"}><p>{renderInline(lexLine(text), { onOpenExternal, onOpenFile, breaks: true, ...(link ? { link } : {}) })}</p></div>;
   }
   if (form === "macMessage" || form === "macDocument") {

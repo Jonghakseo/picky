@@ -13,7 +13,7 @@
  * (`policy/question-drafts.ts`). What it asks and offers takes inline markdown only.
  */
 import { Fragment } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren, JSX, TargetedEvent } from "preact";
 
 import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "@src/protocol";
@@ -413,8 +413,8 @@ function QuestionFields({ question, index, form, disabled, hidePrompt, otherFiel
   const otherSelected = isOtherSelected(form, question, key);
   const role = question.type === "radio" ? "radio" : "checkbox";
 
-  // The field opens inside the row it belongs to, so typing starts there.
-  useEffect(() => {
+  // The field opens inside the row it belongs to, so typing starts there: with the first letter, also one typed before the next paint.
+  useLayoutEffect(() => {
     if (otherSelected) otherField.current?.focus();
   }, [otherSelected, key, otherField]);
 

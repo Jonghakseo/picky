@@ -15,7 +15,7 @@ const WIDE = "| # | Proposal | Effect | Cost |\n|:-:|---|---|:-:|\n| 1 | Measure
 const cards = "[...document.querySelectorAll('.md-card')].map((card) => [...card.children].map((node) => node.textContent))";
 const inside = "[...document.querySelectorAll('.bubble--agent .md > *')].every((node) => { const [box, own] = [node.closest('.bubble').getBoundingClientRect(), node.getBoundingClientRect()]; return own.right <= box.right + 0.5 && own.bottom <= box.bottom + 0.5; })";
 
-// parity: P01-087, P01-089, P01-093
+// parity: P01-087, P01-089, P01-092, P01-093
 check("a wide table is cards while the bubble is narrow, and a grid once it is not", { markdown: "mac" }, async (page) => {
   await reply(page, WIDE);
   assert.deepEqual(await page.evaluate(cards), [["1. Measure with cellSize", "Effect", "One line per row", "Cost", "Small"], ["2. Break between words", "Effect", "No broken words", "Cost", "\u00a0"]]);

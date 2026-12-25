@@ -19,6 +19,8 @@
 .hud-card .compact-failed { width: round(down, min(86%, 100% - 16px, var(--bubble-most)), var(--bubble-step)); }
 /* The room's reading column of 760 is a phone app's on a desktop: here it is the card's. */
 .hud-card .room-view.is-wide .room-scroll .msgs { max-width: none; }
+/* So the composer and what stands above it line up with it. */
+.hud-card .room-view.is-wide .room-foot > :not(.sheet-backdrop), .hud-card .room-view.is-wide .sheet-anchor { max-width: none; }
 
 /* DS.Colors.UserBubble, AgentBubble: a theme may set each. A message from a terminal has a neutral fill. */
 .hud-card .bubble--user { background: var(--ds-color-user-bubble-background); color: var(--ds-color-user-bubble-text); }
@@ -56,7 +58,9 @@
 .hud-card :is(.bubble, .notify) .md--mac code { font: var(--hud-type-supporting-monospaced); line-height: inherit; }
 .hud-card :is(.bubble, .notify) .md--mac :is(strong, th, .md-card-title) code { font-weight: 600; }
 .hud-card .bubble--user .md--mac > :not(.md-table) code:not(a *) { color: var(--ds-color-user-bubble-code); }
-.hud-card :is(.bubble, .notify) .md--mac a { color: var(--ds-color-link); text-decoration: underline; cursor: pointer; }
+.hud-card :is(.bubble, .notify) .md--mac a { color: var(--ds-color-link); text-decoration: underline; }
+/* Also in a question and an approval: without an address the browser gives it no hand. */
+.hud-card a[role="link"] { cursor: pointer; }
 .hud-card .bubble--user .md--mac > :not(.md-table) a { color: var(--ds-color-user-bubble-link); }
 .hud-card :is(.bubble, .notify) .md--mac a :is(code, strong) { font-family: inherit; color: inherit; }
 .hud-card :is(.bubble, .notify) .md--mac a code { font: inherit; }
@@ -71,9 +75,22 @@
 .hud-card :is(.bubble--user, .notify) .cb-more { display: flex; }
 .hud-card .bubble--user .cb-more { height: 20px; padding-block: 0; }
 
-/* PickyBubbleMarkdownTableView: half-point lines between the cells and under each row, none around the table. A label is one size and color. */
+/* PickyBubbleMarkdownTableView: a ground and a line around what is seen of the grid, half-point lines between the cells and under each row.
+ * The rows are see-through and lie over both. A label is one size and color. */
+.hud-card :is(.bubble, .notify) .md--mac .md-table-scroll { width: fit-content; max-width: 100%; background: var(--ds-color-surface2); box-shadow: inset 0 0 0 0.8px var(--ds-color-border-subtle); }
 .hud-card :is(.bubble, .notify) .md--mac .md-table :is(th, td) { border-width: 0 0.5px 0.5px 0; }
 .hud-card :is(.bubble, .notify) .md--mac .md-table :is(th, td):last-child { border-right-width: 0; }
+/* A scroller that hides itself: a bar under the pointer only, in room that is there anyway (the padding under code, the gap under a table),
+ * so nothing moves. A notice has none. */
+.hud-card :is(.bubble, .notify) .md--mac :is(.md-code pre, .md-table-scroll) { scrollbar-width: auto; }
+.hud-card :is(.bubble, .notify) .md--mac :is(.md-code pre, .md-table-scroll)::-webkit-scrollbar { height: 0; }
+.hud-card .bubble .md--mac :is(.md-code pre, .md-table-scroll)[data-hover] { overflow-x: scroll; }
+.hud-card .bubble .md--mac :is(.md-code pre, .md-table-scroll)[data-hover]::-webkit-scrollbar { height: 8px; }
+.hud-card .bubble .md--mac :is(.md-code pre, .md-table-scroll)[data-hover]::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--ds-color-text-tertiary) content-box; }
+.hud-card .bubble .md--mac .md-code pre[data-hover] { padding-bottom: 0; }
+.hud-card .bubble .md--mac .md-table-scroll[data-hover] { margin-bottom: -8px; }
+/* A diagram of the user's own has no way to its source. */
+.hud-card .bubble--user .md-mermaid-toggle { display: none; }
 /* Cards take the width the bubble may have. */
 .hud-card .md-table:has(> .md-cards) { width: 100vw; max-width: 100%; }
 .hud-card .md-card-label { line-height: calc(12 / 10.5 * var(--lines, 1.3)); }

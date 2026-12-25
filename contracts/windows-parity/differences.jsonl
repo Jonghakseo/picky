@@ -9,6 +9,9 @@
 {"id": "P01-182", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
 {"id": "P01-212", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
 {"id": "P01-213", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
+{"id": "P01-229", "status": "proposed", "windows": "The words are plain text. Web, mail and picky: addresses are links.", "reason": "On Windows any installed program can own a scheme and gets the address as its arguments, which has started programs in the past (ms-msdt:). The address comes from an agent, so only schemes with a known, harmless effect leave Picky.", "package": "R1"}
+{"id": "P01-230", "status": "proposed", "windows": "The link is there, but a file that Windows would run (.js, .py, .ps1, .reg, .exe and others) does not open: a dialog says so, shows the path and points to File Explorer.", "reason": "Windows opens such a file by running it, so a click on a link an agent wrote would run code. On the Mac the default app of a script is usually an editor.", "package": "R1"}
+{"id": "P01-231", "status": "proposed", "windows": "A bubble whose text wraps is as wide as the cap.", "reason": "CSS cannot shrink a box to its longest wrapped line. Measuring each bubble by script again at every width would cost more than the few points are worth.", "package": "R1"}
 {"id": "P02-097", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
 {"id": "P02-098", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}
 {"id": "P02-102", "status": "proposed", "windows": "nothing.", "reason": "No code of the Mac app reaches this, so no Mac user can see it either."}

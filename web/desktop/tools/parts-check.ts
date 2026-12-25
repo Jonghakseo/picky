@@ -529,7 +529,7 @@ try {
       same(await page.evaluate("[document.querySelector('.dock-name-title') !== null, document.querySelector('.dock-name-notice')]"), [true, null]);
     }],
     ["beside a bubble its room is kept: the time, a report, a reply, and no jump when they show", async (page) => {
-      // parity: P01-044
+      // parity: P01-044, P01-045
       await open(page, items(user("Ok"), agent("Fine."), agent("word ".repeat(60)), user("x ".repeat(280))), TALL);
       const widths = await page.evaluate("[...document.querySelectorAll('.by')].map((node) => Math.round(node.getBoundingClientRect().width))") as number[];
       ok(new Set(widths).size === 1 && await page.evaluate("[...document.querySelectorAll('.by-time')].every((node) => node.offsetWidth <= node.parentElement.clientWidth)"), `one gutter for all, wide enough for every time: ${widths}`);

@@ -89,6 +89,7 @@ describe("commands that pass a choice on", () => {
     expect(await page.client.command(name as "session.rewind", args as never)).toEqual({ ok: false, error: { code: "someReason", message: "no", uncertain: false } });
   });
 
+  // parity: P02-167, P02-168
   it("puts attached files under the words, and accepts files alone but not nothing", async () => {
     const { host, page } = await pickleOn({});
     const send = (text: string, attachments?: string[]) => page.client.command("session.send", { sessionId: ID, kind: "followUp", text, ...(attachments ? { attachments } : {}) });

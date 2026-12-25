@@ -66,10 +66,11 @@ describe("the line of a Pickle", () => {
     return openSession(page, "a")().presence.line!;
   }
 
-  // parity: P01-116
+  // parity: P01-116, P08-106
   it.each<[string, PickyToolActivity, Partial<PresenceLine>]>([
     ["a file by its name", tool("edit", { path: "C:\\work\\a b.ts" }), { phase: "editingFile", detail: "a b.ts", path: "C:\\work\\a b.ts" }],
     ["a skill by its name", tool("read", { path: "/x/skills/perf/SKILL.md" }), { phase: "working", skill: "perf" }],
+    ["also with a Windows path", tool("read", { path: "C:\\x\\skills\\perf\\SKILL.md" }), { phase: "working", skill: "perf" }],
     ["a command by its title, even when the arguments are cut", tool("bash", {}, { argsPreview: '{"title":"Run \\"all\\" tests\\nnow","command":"rm -r' }), { phase: "working", detail: 'Run "all" tests' }],
     ["a command without a title not at all", tool("bash", { command: "rm -rf /" }), { phase: "working" }],
     ["delegated agents", tool("subagent", {}, { subagentSummary: { action: "run", agents: ["worker", " "] } as never }), { phase: "working", agents: ["worker"] }],

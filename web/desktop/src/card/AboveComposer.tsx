@@ -82,6 +82,8 @@ export function PromptCacheNotice({ meta, sentCount, onCompact }: { meta: Sessio
 
 export function MissingFolderNotice({ source, sessionId, cwd, folders, place, onRecovered }: { source: PageSource; sessionId: string; cwd: string; folders: PickleFolders; place: PathPlace; onRecovered: () => void }): JSX.Element {
   const [isBusy, setBusy] = useState(false);
+  const isGone = useRef(false);
+  useEffect(() => () => { isGone.current = true; }, []);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [at, setAt] = useState<Anchor | undefined>(undefined);
   const recover = async (folder?: string): Promise<void> => {
@@ -94,12 +96,24 @@ export function MissingFolderNotice({ source, sessionId, cwd, folders, place, on
     else setFailure(t("hud.workingFolder.recoverFailed", outcome.error.message));
   };
   const choose = async (): Promise<void> => {
+    if (isBusy) return;
+    setBusy(true);
     const outcome = await source.command("shell.chooseFolder", { use: "continuePickle" });
+    if (isGone.current) return;
+    setBusy(false);
     if (!outcome.ok) setFailure(t("hud.workingFolder.recoverFailed", outcome.error.message));
     else if (outcome.value.path !== null) await recover(outcome.value.path);
   };
   const { pinned, recent } = folderSections({ ...folders, frequent: [] });
-  const items: MenuItem[] = [...[...pinned, ...recent].filter((folder) => folder !== cwd).map((folder) => ({ label: t("hud.workingFolder.picker.continueIn", fileName(folder, place)), onSelect: () => void recover(folder) })), "separator", { label: t("dock.recentFolders.chooseFolder"), onSelect: () => void choose() }];
+  const listed = [...pinned, ...recent].filter((folder) => folder !== cwd);
+  /** Undefined until the answer: then every folder is offered, and the Host refuses one that is gone. */
+  const [exist, setExist] = useState<Record<string, boolean> | undefined>(undefined);
+  useEffect(() => {
+    let isOver = false;
+    void source.command("folders.exist", { cwds: listed }).then((outcome) => { if (!isOver && outcome.ok) setExist(outcome.value?.exist); });
+    return () => { isOver = true; };
+  }, [listed.join("\n")]);
+  const items: MenuItem[] = [...listed.filter((folder) => exist?.[folder] !== false).map((folder) => ({ label: t("hud.workingFolder.picker.continueIn", fileName(folder, place)), onSelect: () => void recover(folder) })), "separator", { label: t("dock.recentFolders.chooseFolder"), onSelect: () => void choose() }];
   return (
     <div class="ab-notice is-folder" role="alert" aria-label={t("hud.workingFolder.missing.title")}>
       <span class="ab-icon is-warning"><Icon name="folder.badge.questionmark" size={13} /></span>

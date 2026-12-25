@@ -119,6 +119,11 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
     () => roomViewModel({ sessionId, state, row, connection, linked: linked.value, locale, untitled: t("pickle.placeholderTitle"), revision: (revision.current += 1) }),
     [state, row, connection, linked.value, locale],
   );
+  // A follow-up on a finished Pickle: it runs again before its message is here, and the turn before it gets no working line back.
+  const finishedAt = useRef<string | undefined>(undefined);
+  const lastAsked = vm.session?.messages?.filter(({ kind }) => kind === "user_text" || kind === "command_receipt").at(-1)?.id;
+  if (vm.session && !["running", "queued"].includes(vm.session.status)) finishedAt.current = lastAsked;
+  const isBetween = vm.session !== undefined && lastAsked !== undefined && finishedAt.current === lastAsked;
   const cwd = useRef<string | undefined>(undefined);
   cwd.current = vm.session?.cwd ?? row?.cwd;
   const tools = (): ToolList => {
@@ -421,7 +426,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
       style={{ left: `${frame.x}px`, top: `${frame.y - (side === "bottom" ? growth : 0)}px`, width: `${frame.width}px`, height: `${frame.height + growth}px`, "--card-height": `${frame.height}px` }}
     >
       <div class="hud-card-clip">
-        {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <RoomView vm={vm} actions={actions} slots={slots} handle={room} /> : null}
+        {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <RoomView vm={isBetween && vm.session?.status !== "waiting_for_input" ? { ...vm, presence: () => null } : vm} actions={actions} slots={slots} handle={room} /> : null}
         <button type="button" class="hud-card-close" title={`${t("common.close")} (Esc)`} aria-label={t("common.close")} onClick={() => host.close()}><Xmark size={9} /></button>
         {ready && compactionState(vm.session?.status ?? "queued", vm.session?.lastSummary) === "compacting" ? <CompactingOverlay card={node} /> : null}
         <StatusBadge status={t(STATUS_KEY[vm.room.status])} armed={armed} onArm={onArm} />

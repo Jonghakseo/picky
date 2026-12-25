@@ -140,6 +140,17 @@ try {
       await page.move(await page.centre(".pn-artifact-open"));
       await page.until("lit", `${fill} !== ${JSON.stringify(rest)}`);
     }],
+    ["the number of running Pickles sits in the middle of its badge, whichever it is", async (page) => {
+      // parity: P04-067
+      await dock(page);
+      const off: Record<string, number[]> = {};
+      for (let count = 2; count <= 10; count += 1) {
+        await page.evaluate(`(() => { const { source } = __picky; let state; source.subscribe('dock', (next) => { state = next; })(); const ids = Array.from({ length: ${count} }, (_, index) => 'n' + index); const group = state.entries.find(({ kind }) => kind === 'group').group; source.set('dock', { ...state, rows: Object.fromEntries(ids.map((id) => [id, { ...state.rows.two, id, status: 'running' }])), entries: [{ kind: 'group', group: { ...group, isCollapsed: true, memberIds: ids } }] }); })()`);
+        await page.until(`${count} running`, `document.querySelectorAll('[data-group=group] svg g[stroke-linecap]').length > 0 && document.querySelector('[data-group=group] .dock-hit').getAttribute('aria-description').includes(${JSON.stringify(String(count))})`);
+        off[count] = await page.evaluate("(() => { const digits = document.querySelector('[data-group=group] svg g[stroke-linecap]'); const middle = (node) => { const { left, right, top, bottom } = node.getBoundingClientRect(); return [(left + right) / 2, (top + bottom) / 2]; }; const badge = [...digits.parentElement.children].find((node) => node.matches('circle, rect')); const [own, whole] = [middle(digits), middle(badge)]; return [own[0] - whole[0], own[1] - whole[1]]; })()") as number[];
+      }
+      ok(Object.values(off).flat().every((distance) => Math.abs(distance) <= 0.5), `off its middle: ${JSON.stringify(off)}`);
+    }],
   ]);
 } finally {
   await site.close();

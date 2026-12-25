@@ -30,6 +30,7 @@ import { MEMORY_ROWS } from "./commands/memory";
 import { PLUGIN_ROWS } from "./commands/plugins";
 import { REMOTE_ROWS } from "./commands/remote";
 import { LINK_ICON_ROWS } from "./commands/link-icon";
+import { FOLDER_EXIST_ROWS } from "./commands/folder-exist";
 import { repositoryRows } from "./commands/repository";
 import { SHELL_COMMAND_ROWS } from "./commands/shell-command";
 import { STATISTICS_ROWS } from "./commands/statistics";
@@ -135,6 +136,7 @@ const ROWS: Rows<CommandName> = {
   ...ACCOUNT_ROWS,
   ...SHELL_COMMAND_ROWS,
   ...LINK_ICON_ROWS,
+  ...FOLDER_EXIST_ROWS,
   "session.send": {
     args: OnSession.extend({
       kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional(), reviewComments: z.number().int().min(1).max(10_000).optional(),

@@ -51,6 +51,7 @@ import type { MemoryCommands, MemoryState } from "./protocol-memory";
 import type { OnboardingCommands, OnboardingState } from "./protocol-onboarding";
 import type { PluginCommands, PluginsState } from "./protocol-plugins";
 import type { MainActivityCard, MainAgentCommands } from "./protocol-main-agent";
+import type { FolderExistCommands } from "./protocol-folder-exist";
 import type { LinkIconCommands } from "./protocol-link-icon";
 import type { RemoteActivityState, RemoteCommands, RemoteTopicState } from "./protocol-remote";
 import type { ShellCommandCommands, ShellCommandTopicStates } from "./protocol-shell-command";
@@ -581,7 +582,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands, FolderExistCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a

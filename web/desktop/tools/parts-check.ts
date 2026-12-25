@@ -594,7 +594,7 @@ try {
         await page.until("the menu", has(".hud-menu-item"));
         return text(page, ".hud-menu-item");
       };
-      const select = (from: number, to: number): Promise<void> => page.evaluate(`(() => { const words = document.createTreeWalker(document.querySelector('.bubble--agent .md p'), NodeFilter.SHOW_TEXT).nextNode(); getSelection().setBaseAndExtent(words, ${from}, words, ${to}); })()`);
+      const select = async (from: number, to: number): Promise<void> => page.until("no menu, and the keyboard is back", "document.querySelector('.hud-menu') === null && document.activeElement !== document.body").then(() => page.evaluate(`(() => { const words = document.createTreeWalker(document.querySelector('.bubble--agent .md p'), NodeFilter.SHOW_TEXT).nextNode(); getSelection().setBaseAndExtent(words, ${from}, words, ${to}); })()`));
       same(await menu(), ["Copy Text", "Reply"]);
       await page.key("Escape", { keyCode: 27 });
       await select(5, 6);
@@ -750,8 +750,19 @@ try {
       await page.until("the tray", "document.querySelectorAll('.pn-artifact').length === 2");
       const icons = "[...document.querySelectorAll('.pn-artifact-icon')].map((node) => node.firstElementChild.tagName)";
       same(await page.evaluate(icons), ["svg", "svg"]);
+      await page.until("the details and the tray asked", "globalThis.__icons?.length === 2");
       await page.evaluate("for (const answer of globalThis.__icons) answer({ ok: true, value: { icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==' } })");
       await page.until("its icon", `${icons}[1].toUpperCase() === 'IMG'`);
+    }],
+    ["a finished Pickle that runs again shows no work until the message that set it off is here", async (page) => {
+      // parity: P03-096
+      await open(page, items(user("Go"), agent("Done")));
+      const line = { writing: false, preparingTool: false, retry: null, line: { phase: "thinking" } };
+      await change(page, { meta: { status: "running" }, presence: line });
+      await pause(80);
+      same(await page.evaluate("document.querySelector('.presence')"), null);
+      await change(page, items(user("Go"), agent("Done"), user("And then?")));
+      await page.until("now it works", has(".presence"));
     }],
   ]);
 } finally {

@@ -475,9 +475,9 @@ try {
       same(await sent(page, "session.queue.sendNow"), [{ sessionId: "one", itemId: "h1" }]);
     }],
     ["a folder that is gone can be made again or replaced, and an expired cache offers to compact", async (page) => {
-      // parity: P03-174, P03-176, P03-178, P02-119
-      await open(page, { "session.send": "() => ({ ok: false, error: { code: 'workingDirectoryMissing', message: 'gone', uncertain: false } })", "session.recoverFolder": `({ cwd }) => (cwd ? { ok: true, value: null } : ${REFUSED})` });
-      await page.evaluate("(() => { const { source } = __picky; let state; source.subscribe('dock', (next) => { state = next; })(); source.set('dock', { ...state, folders: { pinned: ['/Users/me/other'], recent: [], frequent: [] } }); })()");
+      // parity: P03-174, P03-175, P03-176, P03-178, P02-119
+      await open(page, { "session.send": "() => ({ ok: false, error: { code: 'workingDirectoryMissing', message: 'gone', uncertain: false } })", "folders.exist": "() => ({ ok: true, value: { exist: { '/Users/me/other': true, '/Users/me/lost': false } } })", "session.recoverFolder": `({ cwd }) => (cwd ? { ok: true, value: null } : ${REFUSED})` });
+      await page.evaluate("(() => { const { source } = __picky; let state; source.subscribe('dock', (next) => { state = next; })(); source.set('dock', { ...state, folders: { pinned: ['/Users/me/other'], recent: ['/Users/me/lost'], frequent: [] } }); })()");
       await page.click(".composer-editor");
       await page.type("go on");
       await page.key("Enter", { keyCode: 13, text: "\r" });
@@ -485,7 +485,7 @@ try {
       await page.click(".ab-buttons .q-btn:last-child");
       await page.until("the reason", "document.querySelector('.ab-notice .is-error')?.innerText === \"Couldn't continue: The Host said no.\"");
       await page.click(".ab-buttons .is-primary");
-      await page.until("the folders", "document.querySelector('.hud-menu-item')?.innerText === 'Continue in other'");
+      await page.until("the folders", "document.querySelector('.hud-menu-item')?.innerText === 'Continue in other' && document.querySelectorAll('.hud-menu-item').length === 2");
       await page.click(".hud-menu-item");
       await page.until("it is gone", "document.querySelector('.ab-notice') === null");
       same(await sent(page, "session.recoverFolder"), [{ sessionId: "one" }, { sessionId: "one", cwd: "/Users/me/other" }]);

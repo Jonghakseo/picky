@@ -130,7 +130,7 @@ export function ContextLine(props: ContextLineProps): JSX.Element | null {
       {open?.kind === "details" ? (
         <Layer at={open.at} side="top" role="dialog" label={t("hud.context.details.accessibilityLabel")} class="cx-layer" onClose={close}>
           <Details {...props} git={git} links={links} chip={chip ? <PullRequestLink chip={chip} url={pull!.summary.url} title={pull!.summary.title} openUrl={openUrl} /> : branchPull ? <BranchPull pull={branchPull} openUrl={openUrl} /> : null}
-            shown={[...(pull ? [pull.summary.url] : branchPull ? [branchPull.url] : []), ...unlinked.map(({ url }) => url)]} review={(show) => { close(); props.openReview(show); }} />
+            shown={[...(pull ? [pull.summary.url] : branchPull ? [branchPull.url] : [])]} review={(show) => { close(); props.openReview(show); }} />
         </Layer>
       ) : null}
       {isPopoverOpen && pull ? (
@@ -178,7 +178,7 @@ function Details({ source, sessionId, cwd, git, artifacts, links, chip, shown, u
   }, [isCopied]);
   const summary = git.state?.summary;
   const metrics = summary ? gitSummaryPresentation(summary) : undefined;
-  const badges = linkBadges(artifacts, shown);
+  const badges = linkBadges(artifacts, shown, unlinked.map(({ url }) => url));
   const openTray = async (at: Anchor): Promise<void> => {
     const paths = links.flatMap(({ url, path }) => (url || !path ? [] : [path]));
     const found = await Promise.all(paths.map(async (path) => (await files.describe(path)) !== undefined));

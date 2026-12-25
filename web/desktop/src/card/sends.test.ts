@@ -8,6 +8,7 @@ import { sessionView } from "../testing/recordings";
 import { cardActions, type CardHost } from "./actions";
 import { followPlan, planFold } from "./disclosure";
 import { cardFiles } from "./files";
+import { memoryOf } from "./memory";
 import { visibleQueue } from "./queue";
 import { scheduledGroups } from "./scheduled";
 import { sendDesk, waitsForReply } from "./send-desk";
@@ -76,6 +77,20 @@ describe("a refused send whose card is gone", () => {
     await sending;
     expect(held.draft).toMatchObject({ text: "Go\n\nand then", attachments: ["/shot.png"], replyTo });
     expect(desk.refusal.value).toEqual({ isFolderMissing: false, text: "hud.composer.sendError.unavailable" });
+  });
+
+  // parity: P22-107
+  it("says why in the next card, and not again in the one after that", async () => {
+    const { answers, card, send, desk } = pickle();
+    const actions = card();
+    const sending = send(actions, "Go");
+    actions.close();
+    answers[0]!(REFUSED);
+    await sending;
+    const closed = desk.opened({ giveBack: () => true });
+    expect(desk.refusal.value?.text).toBeDefined();
+    closed();
+    expect(desk.refusal.value).toBeUndefined();
   });
 
   // parity: P22-107, P22-108, P21-136
@@ -178,6 +193,12 @@ describe("the reason of a refused send", () => {
     ]);
   });
 
+  it("of a timed message is the bare one, or the sentence for a missing plugin; before setup there is none", () => {
+    const timed = (error: Partial<RemoteError>) => sendFailureText({ code: "rejected", message: "The time has passed.", ...error }, true);
+    expect([timed({}), timed({ reason: "delayedActionUnavailable" }), timed({ code: "timeout" })]).toEqual(["The time has passed.", "remote.room.composer.scheduleUnavailable", "hud.composer.sendError.unconfirmed"]);
+    expect(sendFailureText({ code: "rejected", message: "Finish connecting", reason: "setupNeeded" })).toBe("");
+  });
+
   // parity: P22-107
   it("stands beside words that come back with an empty line before newer ones, and files once", () => {
     expect([rejoinedDraft("newer", "sent"), rejoinedDraft(" \n", "sent"), rejoinedDraft("newer", " ")]).toEqual(["sent\n\nnewer", "sent", "newer"]);
@@ -187,15 +208,43 @@ describe("the reason of a refused send", () => {
 
 // parity: P21-194
 it("a plan's list stays as the user left it, folds once at the end, and starts folded with the next plan", () => {
-  const plan = planFold("folds");
-  const at = (isComplete: boolean | undefined): boolean => { followPlan("folds", isComplete); return plan.isOpen(); };
+  const [source, plans] = [new RecordedSource({}), new Map<string, boolean>()];
+  const plan = planFold(source, "one");
+  const at = (isComplete: boolean | undefined): boolean => { followPlan(source, plans, "one", isComplete); return plan.isOpen(); };
   expect(at(false)).toBe(false);
   plan.set(true);
-  expect([planFold("folds").isOpen(), planFold("another").isOpen(), at(false)]).toEqual([true, false, true]);
+  expect([planFold(source, "one").isOpen(), planFold(source, "another").isOpen(), at(false)]).toEqual([true, false, true]);
   expect(at(true)).toBe(false);
   plan.set(true);
   expect(at(true)).toBe(true);
   expect(at(false)).toBe(false);
   plan.set(true);
   expect(at(undefined)).toBe(false);
+});
+
+describe("another display's card of the same Pickle", () => {
+  // parity: P21-194, P22-103, P22-170, P22-176
+  it("shows what was done here, also when it opens later, and does not fold a plan it sees for the first time", async () => {
+    const source = new RecordedSource({ cards: { one: { planOpen: true, sending: true } } });
+    const { planOpen, sending, laterAt, askedAgain } = memoryOf(source, "one");
+    expect([planOpen.value, sending.value, sendDesk(source, "one").run(async () => ({ ok: true }))]).toEqual([true, true, undefined]);
+    followPlan(source, new Map(), "one", true);
+    expect(planOpen.value).toBe(true);
+    source.set("cards", { one: { planOpen: false, sending: false, laterAt: AT, askedAgain: ["kim"] } });
+    expect([planOpen.value, sending.value, laterAt.value, [...askedAgain.value]]).toEqual([false, false, AT, ["kim"]]);
+  });
+
+  it("does not take back what this page changed and client-core has not answered", async () => {
+    const source = new RecordedSource({ cards: {} });
+    let answer = (_: CommandOutcome): void => {};
+    source.answer = () => new Promise((resolve) => { answer = resolve; });
+    const memory = memoryOf(source, "one");
+    memory.keep({ planOpen: true });
+    source.set("cards", { one: { planOpen: false } });
+    expect(memory.planOpen.value).toBe(true);
+    source.set("cards", { one: { planOpen: true } });
+    answer({ ok: true, value: null });
+    await vi.waitFor(() => expect(source.sent).toEqual([{ name: "ui.keepCard", args: { sessionId: "one", planOpen: true } }]));
+    expect(memory.planOpen.value).toBe(true);
+  });
 });

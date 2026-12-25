@@ -71,6 +71,14 @@ it("a name for a Pickle that is being restored or deleted is refused before it i
     await under;
   }
   expect(host.commandsOf("renameSession")).toEqual([]);
+  // Its owner is being released: only the Host knows that, and it says so with the same code.
+  host.answer = (command, reply) => {
+    if (command.type !== "renameSession") return undefined;
+    reply({ type: "error", code: "ownerUnavailable", message: "stopping", commandId: command.id });
+    return "handled";
+  };
+  expect(await rename()).toMatchObject({ ok: false, error: { code: "ownerUnavailable" } });
+  host.answer = undefined;
   expect(await rename()).toMatchObject({ ok: true });
 });
 

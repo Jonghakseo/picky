@@ -6,6 +6,7 @@ import { signal, type Signal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { CommandArgs, GithubSession, GithubState } from "../../../../client-core/src/page/protocol";
 import type { PageSource } from "../../page/source";
+import { memoryOf, type Memory } from "../memory";
 import { primaryPullRequest, stillAsked, type ActionKind, type ActionState, type PopoverInputs, type Summary } from "./presentation";
 
 type ActionArgs = Omit<CommandArgs<"github.action">, "sessionId" | "repo" | "number" | "kind">;
@@ -30,9 +31,8 @@ const isSame = (a: { repo: string; number: number } | undefined, b: { repo: stri
 /** What the user did with a Pickle's pull request, for as long as the page lives (`PickyGithubSessionModel`): a card that closes forgets none of it. */
 interface Kept {
   action: Signal<ActionState>;
-  /** Reviewers asked again from the popover, until they answered or the request was withdrawn. */
-  askedAgain: Signal<ReadonlySet<string>>;
-  laterAt: Signal<string | undefined>;
+  /** With "Later" and the reviewers asked again, until they answered or the request was withdrawn. */
+  memory: Memory;
   handOffFailure: Signal<string | undefined>;
   manageFailure: Signal<string | undefined>;
 }
@@ -46,13 +46,14 @@ function keptOf(source: PageSource, sessionId: string): Kept {
     keptBySource.set(source, pickles);
     // Also while no card is open.
     source.subscribe("github", ({ sessions }) => {
-      for (const [id, { askedAgain }] of pickles) {
-        const summary = primaryPullRequest(sessions[id]);
-        if (askedAgain.peek().size > 0 && summary) askedAgain.value = stillAsked(askedAgain.peek(), summary);
+      for (const [id, { memory }] of pickles) {
+        const [summary, asked] = [primaryPullRequest(sessions[id]), memory.askedAgain.peek()];
+        const still = summary ? stillAsked(asked, summary) : asked;
+        if (still.size < asked.size) memory.keep({ askedAgain: [...still] });
       }
     });
   }
-  const kept = all.get(sessionId) ?? { action: signal<ActionState>({ kind: "idle" }), askedAgain: signal<ReadonlySet<string>>(new Set()), laterAt: signal<string | undefined>(undefined), handOffFailure: signal<string | undefined>(undefined), manageFailure: signal<string | undefined>(undefined) };
+  const kept = all.get(sessionId) ?? { action: signal<ActionState>({ kind: "idle" }), memory: memoryOf(source, sessionId), handOffFailure: signal<string | undefined>(undefined), manageFailure: signal<string | undefined>(undefined) };
   all.set(sessionId, kept);
   return kept;
 }
@@ -77,7 +78,7 @@ export function usePullRequest(source: PageSource, sessionId: string, github: Gi
   const on = { sessionId, repo: summary.repo, number: summary.number };
   return {
     summary, session,
-    inputs: { detail: isSame(session.detail, summary) ? session.detail : undefined, action: kept.action.value, askedAgain: kept.askedAgain.value, laterAt: kept.laterAt.value, handOffFailure: kept.handOffFailure.value, manageFailure: kept.manageFailure.value, watching: github.watching, styles: github.styles },
+    inputs: { detail: isSame(session.detail, summary) ? session.detail : undefined, action: kept.action.value, askedAgain: kept.memory.askedAgain.value, laterAt: kept.memory.laterAt.value, handOffFailure: kept.handOffFailure.value, manageFailure: kept.manageFailure.value, watching: github.watching, styles: github.styles },
     run: (kind, args = {}) => {
       if (kept.action.peek().kind === "working") return;
       setAction({ kind: "working", action: kind, ...(args.login ? { login: args.login } : {}) });
@@ -88,7 +89,7 @@ export function usePullRequest(source: PageSource, sessionId: string, github: Gi
         const result = outcome.ok ? outcome.value : { ok: false, message: outcome.error.message };
         const message = result.message?.trim();
         if (!result.ok) return setAction({ kind: "failed", action: kind, ...(message ? { message } : {}) });
-        if (kind === "addReviewer" && args.login) kept.askedAgain.value = new Set([...kept.askedAgain.peek(), args.login]);
+        if (kind === "addReviewer" && args.login) kept.memory.keep({ askedAgain: [...new Set([...kept.memory.askedAgain.peek(), args.login])] });
         setAction(kind === "merge" && message ? { kind: "notice", message } : { kind: "idle" });
       });
     },
@@ -100,7 +101,7 @@ export function usePullRequest(source: PageSource, sessionId: string, github: Gi
       kept.manageFailure.value = undefined;
       void source.command("github.setAutoManage", { ...on, ...change }).then((outcome) => { if (!outcome.ok) kept.manageFailure.value = outcome.error.message; });
     },
-    later: () => { kept.laterAt.value = newsAt; },
+    later: () => { if (newsAt !== undefined) kept.memory.keep({ laterAt: newsAt }); },
     lookedOnGitHub: () => { if (newsAt !== undefined) void source.command("github.dismissActivity", on); },
     opened: () => {
       if (["failed", "notice"].includes(kept.action.peek().kind)) setAction({ kind: "idle" });

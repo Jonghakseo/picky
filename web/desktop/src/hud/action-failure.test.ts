@@ -3,7 +3,7 @@ import { actionFailure, actionOf, refusedName } from "./action-failure";
 
 const failure = (message: string, code = "failed", uncertain = false) => ({ code, message, uncertain });
 
-// parity: P21-153, P22-127, P22-033
+// parity: P22-127, P22-033
 it("names the action and its cause", () => {
   expect(actionFailure("createPickle", failure("The folder is gone."))).toEqual({ title: "hud.actionFailure.createPickle", reason: "The folder is gone." });
   expect(actionFailure("undoRewind", failure("Something followed."))).toEqual({ title: "hud.actionFailure.undoRewind", reason: "Something followed." });

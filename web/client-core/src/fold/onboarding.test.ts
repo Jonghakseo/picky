@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FAST, fakeHost, listed, run, settled, startCore, state } from "../testing/core-page";
+import { fakeHost, FAST, listed, openSession, run, settled, startCore, state } from "../testing/core-page";
 import { until, type FakeHost } from "../testing/fake-host";
 import { FakeNative } from "../testing/fake-native";
 import { FakeShell } from "../testing/fake-shell";
@@ -207,6 +207,11 @@ describe("a request before setup is done", () => {
     expect([shell.calls, host.commandsOf("followUp"), state(page, "draft/a").text]).toEqual([[HUB], [], "hello"]);
     expect(await page.client.command("pickle.create", { cwd: "/work" })).toMatchObject({ ok: true, value: { firstMessage: "none" } });
     expect([shell.calls, host.commandsOf("createEmptyPickleSession")]).toEqual([[HUB], [expect.objectContaining({ type: "createEmptyPickleSession" })]]);
+    // What the phone or the CLI sends goes to the Host by itself; here it only shows.
+    const view = openSession(page, "a");
+    host.commit("a", [{ type: "messageAppend", message: { id: "phone", kind: "user_text", createdAt: "2026-12-01T00:00:00Z", text: "from the phone" } }]);
+    await until("it shows", () => view().messages?.items.at(-1)?.id === "phone");
+    expect(shell.calls).toEqual([HUB]);
   });
 
   // parity: P19-086, P26-058

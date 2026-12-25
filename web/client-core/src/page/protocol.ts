@@ -54,6 +54,7 @@ import type { MainActivityCard, MainAgentCommands } from "./protocol-main-agent"
 import type { FolderExistCommands } from "./protocol-folder-exist";
 import type { LinkIconCommands } from "./protocol-link-icon";
 import type { RemoteActivityState, RemoteCommands, RemoteTopicState } from "./protocol-remote";
+import type { CardCommands, CardTopicStates } from "./protocol-cards";
 import type { ShellCommandCommands, ShellCommandTopicStates } from "./protocol-shell-command";
 
 export type * from "./protocol-hub-home";
@@ -66,10 +67,11 @@ export type * from "./protocol-main-agent";
 export type * from "./protocol-accounts";
 export type * from "./protocol-onboarding";
 export type * from "./protocol-shell-command";
+export type * from "./protocol-cards";
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
-export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates, HubHomeTopicStates, MeetingSideTopicStates, ShellCommandTopicStates {
+export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates, HubHomeTopicStates, MeetingSideTopicStates, ShellCommandTopicStates, CardTopicStates {
   connection: ConnectionState;
   dock: DockState;
   main: MainState;
@@ -582,7 +584,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands, FolderExistCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands, FolderExistCommands, CardCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a

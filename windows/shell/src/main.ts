@@ -23,6 +23,7 @@ import { NoticeCenter } from "./notice-center";
 import { PageMessages, refusePermissions } from "./page-windows";
 import { coreEnvironment, runtimeAt, userFolders } from "./paths";
 import { answerCall } from "./shell-port";
+import { endWith } from "./quit";
 import { StateFile } from "./state-file";
 import { systemPort } from "./system-port";
 import { createTray } from "./tray";
@@ -174,12 +175,12 @@ function run(): void {
     log("a process of Electron ended", { type, reason, exitCode });
     if (type === "GPU") hud.redraw();
   });
-  endWith(core, () => messages.flush(), () => {
-    hud.close();
-    windows.close();
-    tray.destroy();
-    page.disconnect();
-  });
+  endWith(app, {
+    flush: () => messages.flush(),
+    detach: () => core.send({ type: "presenter", attached: false }),
+    close: () => { hud.close(); windows.close(); tray.destroy(); page.disconnect(); },
+    stop: () => core.stop(),
+  }, log);
 
   mkdirSync(folders.support, { recursive: true });
   core.start();
@@ -204,26 +205,6 @@ function shellPort({ dialogs, windows, notices }: { dialogs: Dialogs; windows: A
     showNotice: (notice) => notices.show(notice),
     withdrawNotice: (id) => notices.withdraw(id),
   };
-}
-
-/** Picky ends when the user says so, not with its last window, and takes its processes along. */
-function endWith(core: CoreSession, flush: () => Promise<void>, close: () => void): void {
-  app.on("window-all-closed", () => {});
-  let isQuitting = false;
-  app.on("before-quit", (event) => {
-    if (isQuitting) return;
-    event.preventDefault();
-    isQuitting = true;
-    log("quit");
-    void flush().then(() => {
-      core.send({ type: "presenter", attached: false });
-      close();
-      return core.stop();
-    }).finally(() => {
-      log("stopped");
-      app.exit(0);
-    });
-  });
 }
 
 /** Starts of Picky while it runs, and the address this one was started with. */

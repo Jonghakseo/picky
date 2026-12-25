@@ -5,11 +5,15 @@ import { sendFailureKey } from "@ui/room/policy/send-failure";
 
 const NAMED: ReadonlySet<string> = new Set(["runtimeRestarting", "runtimeUnavailable", "workingDirectoryMissing"]);
 
-export function sendFailureText(error: RemoteError): string {
+export function sendFailureText(error: RemoteError, isTimed = false): string {
   const { code, reason, message } = error;
+  // The Hub is in front with what is missing; the composer has its words back and says nothing.
+  if (reason === "setupNeeded") return "";
   if (reason === "stoppedBeforeDelivery") return t("hud.composer.sendError.stopped");
   // Without an answer nobody knows, and a Host that is away has a sentence of its own.
   if (code === "macOffline" || code === "timeout" || (reason !== undefined && NAMED.has(reason))) return t(sendFailureKey(error));
+  // The list of timed messages has the bare reason (PickyComposerScheduledModel.swift), or a sentence for a plugin that is missing.
+  if (isTimed) return reason === "delayedActionUnavailable" || message.trim() === "" ? t(sendFailureKey(error)) : message;
   return t("hud.composer.sendError.generic", message);
 }
 

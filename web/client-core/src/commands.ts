@@ -32,6 +32,7 @@ import { REMOTE_ROWS } from "./commands/remote";
 import { LINK_ICON_ROWS } from "./commands/link-icon";
 import { FOLDER_EXIST_ROWS } from "./commands/folder-exist";
 import { repositoryRows } from "./commands/repository";
+import { CARD_ROWS } from "./commands/cards";
 import { SHELL_COMMAND_ROWS } from "./commands/shell-command";
 import { STATISTICS_ROWS } from "./commands/statistics";
 import { SURROUNDINGS_ROWS } from "./commands/surroundings";
@@ -135,6 +136,7 @@ const ROWS: Rows<CommandName> = {
   ...MEETING_SIDE_ROWS,
   ...ACCOUNT_ROWS,
   ...SHELL_COMMAND_ROWS,
+  ...CARD_ROWS,
   ...LINK_ICON_ROWS,
   ...FOLDER_EXIST_ROWS,
   "session.send": {

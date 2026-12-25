@@ -272,7 +272,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
     const message = messages.find((held) => held.id === id);
     if (!message) return [];
     const does: BubbleMenuActions = {
-      copyText: desk.copyText, reply: (reply) => room.current?.reply(reply), editInComposer: (text) => { room.current?.setDraft(text); room.current?.focusComposer(); }, openReport: (held) => void openReport(held),
+      copyText: desk.copyText, reply: (reply) => { room.current?.reply(reply); void host.source.command("ui.select", { sessionId }); }, editInComposer: (text) => { room.current?.setDraft(text); room.current?.focusComposer(); }, openReport: (held) => void openReport(held),
       openFile: actions.openFile, revealFile: (path) => void files.reveal(path).then((result) => { if (!result.ok) desk.onUnopened(path, result.error); }),
     };
     const shot = target.closest<HTMLElement>(".screen-context-cell")?.dataset.path;
@@ -377,7 +377,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   }, [ready, hasOlder]);
 
   const question = vm.session?.pendingExtensionUiRequest;
-  const plan = useMemo(() => planFold(sessionId), []);
+  const plan = useMemo(() => planFold(host.source, sessionId), []);
   const slots: RoomSlots = {
     contextLine: (
       <ContextLine
@@ -395,14 +395,14 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
         <ScheduledMessages source={host.source} sessionId={sessionId} groups={waiting} maxHeight={panelMaxHeight(frame.height)} onEdit={editWaiting} openCalendar={() => desk.openHub("calendar")} />
         {plugin.state.value.failure !== undefined && !plugin.isWatched.value ? <p class="sm-failure" role="alert">{plugin.state.value.failure}</p> : null}
         {armed ? <ArmedNotice onCancel={() => onArm(armed.sticky)} /> : null}
-        {refusal?.text !== undefined && !refusal.isFolderMissing ? <p class="composer-note is-error" role="alert">{refusal.text}</p> : null}
+        {refusal?.text && !refusal.isFolderMissing ? <p class="composer-note is-error" role="alert">{refusal.text}</p> : null}
         {(isFolderMissing || refusal?.isFolderMissing) && cwd.current ? <MissingFolderNotice source={host.source} sessionId={sessionId} cwd={cwd.current} folders={desk.folders} place={place} onRecovered={() => { setFolderMissing(false); sends.refusal.value = undefined; }} /> : null}
       </div>
     ),
     rows: inRows.rows,
     followTo: (scroll) => (shownReply.current === undefined ? scroll.scrollHeight : followTo(scroll, shownReply.current.id)),
     plan,
-    failureText: (command, error) => (command === "session.send" || command === "session.schedule" ? sendFailureText(error) : undefined),
+    failureText: (command, error) => (command === "session.send" || command === "session.schedule" ? sendFailureText(error, command === "session.schedule") : undefined),
     composer: {
       rejoin: rejoinedDraft,
       isSending: sends.isSending.value, waits: (kind, status) => waitsForReply(kind, status, messages.length > 0),

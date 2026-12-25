@@ -39,7 +39,7 @@ describe("the room's view of a Pickle", () => {
     expect([vm.macConnected, vm.online]).toEqual([false, false]);
   });
 
-  // parity: P01-117, P01-122, P01-123, P03-095
+  // parity: P01-117, P01-122, P01-123, P03-095, P21-106
   it("has the working line client-core holds, whatever the tools and the clock say meanwhile", () => {
     const at = "2026-01-01T00:00:00.000Z";
     const drawn = (line: PresenceLine | null) => {
@@ -147,11 +147,12 @@ describe("a draft", () => {
   it("takes the links that go along as attachments, forgets them once they left, and `/tree` sends nothing", async () => {
     const { source, card, actions } = host({ text: "", attachments: [], replyTo: null, editorRevision: 1 }, () => ({ ok: true, value: null }));
     const send = (text: string) => actions.command({ type: "session.send", sessionId: "one", text, kind: "steer" });
+    const lastSent = () => source.sent.filter(({ name }) => name === "session.send").at(-1)!.args;
     await send("a");
-    expect([source.sent.at(-1)!.args, vi.mocked(card.onSent).mock.calls.length]).toEqual([{ sessionId: "one", text: "a", kind: "steer" }, 0]);
+    expect([lastSent(), vi.mocked(card.onSent).mock.calls.length]).toEqual([{ sessionId: "one", text: "a", kind: "steer" }, 0]);
     card.attachments = () => ["picky://hub/usage"];
     await send("");
-    expect(source.sent.at(-1)!.args).toMatchObject({ attachments: ["picky://hub/usage"] });
+    expect(lastSent()).toMatchObject({ attachments: ["picky://hub/usage"] });
     expect(card.onSent).toHaveBeenCalledOnce();
     const before = source.sent.length;
     expect(await send(" /tree ")).toEqual({ ok: true });
@@ -168,7 +169,7 @@ describe("a draft", () => {
     expect(card.onFolderMissing).toHaveBeenCalledOnce();
   });
 
-  // parity: P21-153, P22-127
+  // parity: P22-127
   it("that does not duplicate, rewind or undo says so once, outside the room", async () => {
     const error = { code: "failed", message: "no", uncertain: false };
     const { actions, card } = host({ text: "", attachments: [], replyTo: null, editorRevision: 1 }, () => ({ ok: false, error }));

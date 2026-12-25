@@ -188,7 +188,8 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   useEffect(() => { if (shown !== undefined && unread && focused && !minimized) void source.command("session.markRead", { sessionId: shown }); }, [shown, unread, focused, minimized]);
   useEffect(() => { if (shown !== undefined) void source.command("session.warm", { sessionId: shown }); }, [shown]);
 
-  useEffect(() => { for (const id of ids) { const { todo } = rows[id]!; followPlan(id, todo && todo.done === todo.total); } }, [dock?.rows]);
+  const plans = useRef(new Map<string, boolean>());
+  useEffect(() => { for (const id of ids) { const { todo } = rows[id]!; followPlan(source, plans.current, id, todo && todo.done === todo.total); } }, [dock?.rows]);
   // A Pickle that completes while this page watches flashes; one that was already done does not.
   const statuses = useRef(new Map<string, string>());
   useEffect(() => {
@@ -233,7 +234,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const removeGroup = (groupId: string): void => {
     const group = groupWithId(layout, groupId);
     if (group?.memberIds.some((id) => rows[id])) setQuestion({ kind: "removeGroup", groupId });
-    else changeDock("dock.removeGroup", { groupId });
+    else void deleteGroup(groupId);
   };
   const deleteGroup = async (groupId: string): Promise<void> => {
     for (const sessionId of (groupWithId(layout, groupId)?.memberIds ?? []).filter((id) => rows[id])) {

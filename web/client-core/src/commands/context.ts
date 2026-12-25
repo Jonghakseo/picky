@@ -31,6 +31,7 @@ import type { Presentation } from "../presentation";
 import type { Settings } from "../settings";
 import type { ShellPort, ShellVault } from "../shell/port";
 import type { DisplayStore, PositionStore } from "../stores";
+import type { CardMemories } from "../card-memory";
 import type { UiSelection } from "../ui-state";
 import type { VoiceSide } from "../voice/voice-side";
 
@@ -47,6 +48,7 @@ export interface CommandContext {
   dock: Dock;
   main: MainConversation;
   ui: UiSelection;
+  cards: CardMemories;
   notices: NoticeDesk;
   boards: NoticeBoards;
   presentation: Presentation;

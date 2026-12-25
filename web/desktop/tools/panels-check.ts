@@ -287,7 +287,7 @@ try {
       same(await actions(), [["updateBranch", false, null], ["updateBranch", true, null], ["enableAutoMerge", "merge", "abcdef1234567"], ["disableAutoMerge", null, null]]);
     }],
     ["what is new goes to the Pickle with its style, another one, or words for this time only", async (page) => {
-      // parity: P02-042, P02-043, P02-044, P02-045, P02-046, P02-047
+      // parity: P21-154, P02-042, P02-043, P02-044, P02-045, P02-046, P02-047
       await open(page);
       await setGithub(page, { note: "also e2e" });
       await page.click(".cx-pull");

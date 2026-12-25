@@ -79,14 +79,87 @@ try {
       same(await page.evaluate("[document.querySelector('.cx-pull'), document.querySelector('.cx-remote'), document.querySelectorAll('.hud-toast').length]"), [null, null, 0]);
     }],
     ["a message that was sent leaves neither words nor files in the draft, and its Pickle is the selected one", async (page) => {
-      // parity: P22-110, P21-141
-      await open(page, items(user("Go"), agent("Done")));
+      // parity: P22-110
+      await dock(page);
+      await page.evaluate("__picky.source.set('draft/one', { text: '', attachments: ['picky://hub/usage'], replyTo: null, editorRevision: 1 })");
+      await answers(page, {});
+      await change(page, items(user("Go"), agent("Done")));
+      await page.click(row("one"));
+      await page.until("the card is open", "document.querySelector('[data-card=one]:not(.is-opening) .msgs')");
       same(((await sent(page, "ui.openCard")).at(-1) as { sessionId: string }).sessionId, "one");
       await compose(page, "And now");
       await page.key("Enter", { keyCode: 13, text: "\r" });
       await page.until("it was sent", "__picky.source.sent.some(({ name }) => name === 'session.send')");
-      await page.until("the draft is empty", "(() => { const last = __picky.source.sent.filter(({ name }) => name === 'draft.set' || name === 'draft.clear').at(-1); return last && (last.name === 'draft.clear' || (last.args.text === '' && (last.args.attachments ?? []).length === 0)); })()");
+      await page.until("the draft is empty", "(() => { const last = __picky.source.sent.filter(({ name }) => name === 'draft.set' || name === 'draft.clear').at(-1); return last?.args.text === ''; })()");
+      same((await sent(page, "session.send")).map((args) => (args as { attachments?: string[] }).attachments), [["picky://hub/usage"]]);
+      // The files were taken out by name, not left out.
+      await page.until("no files", "__picky.source.sent.filter(({ name, args }) => name === 'draft.set' && args.attachments !== undefined).at(-1)?.args.attachments.length === 0");
       same(await page.evaluate("document.querySelector('.composer-editor').value"), "");
+    }],
+    ["a reply makes its Pickle the selected one, however long its card has been open", async (page) => {
+      // parity: P21-141
+      await open(page, items(user("Go"), agent("Shall I deploy?")));
+      same(await sent(page, "ui.select"), []);
+      await page.click(await page.centre('[data-message-id="m1"] .bubble'), { button: "right" });
+      await page.until("its menu", has(".hud-menu"));
+      await page.evaluate("[...document.querySelectorAll('.hud-menu-item')].find((node) => node.innerText === 'Reply').click()");
+      await page.until("the quote", has(".composer-reply-text"));
+      same(await sent(page, "ui.select"), [{ sessionId: "one" }]);
+    }],
+    ["what was done on another display shows in this card too", async (page) => {
+      // parity: P21-194, P22-103, P22-170, P22-176
+      const plan = { todo: { updatedAt: AT, tasks: [{ id: "1", content: "Step 1", status: "completed" }, { id: "2", content: "Step 2", status: "in_progress" }] } };
+      await open(page, plan, { recording: "panels" });
+      const cards = (memory: object): Promise<void> => page.evaluate(`__picky.source.set("cards", ${JSON.stringify({ one: memory })})`);
+      same(await page.evaluate("[document.querySelector('.todo-list'), document.querySelector('.todo-line') !== null]"), [null, true]);
+      await cards({ planOpen: true });
+      await page.until("the plan is open", has(".todo-list"));
+      await compose(page, "hello");
+      await page.until("it can be sent", "document.querySelector('.send-main').disabled === false");
+      await cards({ planOpen: true, sending: true });
+      await page.until("a message is on its way there", "document.querySelector('.send-main').disabled === true");
+      await cards({ planOpen: true, sending: false });
+      await page.until("over", "document.querySelector('.send-main').disabled === false");
+      await page.click(".cx-pull");
+      await page.until("the news", has('.gh-event[data-mode="manual"]'));
+      await cards({ laterAt: pullRequest().activity!.at });
+      await page.until("put off there", has('.gh-event[data-mode="collapsed"]'));
+    }],
+    ["a message before setup is done comes back without a line in the card", async (page) => {
+      // parity: P21-116
+      await open(page, items(user("Go"), agent("Done")), { table: { "session.send": "() => ({ ok: false, error: { code: 'setupNeeded', message: 'Finish connecting Picky first.', uncertain: false } })" } });
+      await compose(page, "hello");
+      await page.key("Enter", { keyCode: 13, text: "\r" });
+      await page.until("it was asked", "__picky.source.sent.some(({ name }) => name === 'session.send')");
+      await page.until("the words are back", "document.querySelector('.composer-editor').value === 'hello'");
+      await pause(500);
+      same(await page.evaluate("[document.querySelector('.composer-note'), document.querySelector('.hud-toast')]"), [null, null]);
+    }],
+    ["an empty group that cannot be deleted says why, also with the dock not to be changed", async (page) => {
+      // parity: P22-023, P22-127, P21-154
+      await dock(page);
+      await setTopic(page, "dock", "(state) => ({ ...state, canEdit: false, entries: state.entries.map((entry) => (entry.kind === 'group' ? { ...entry, group: { ...entry.group, memberIds: [] } } : entry)) })");
+      const reasons = ["The Pickle dock cannot be changed right now. Try again in a moment.", "Pickle group not found: group"];
+      for (const reason of reasons) {
+        await answers(page, { "dock.removeGroup": `() => ({ ok: false, error: { code: 'failed', message: ${JSON.stringify(reason)}, uncertain: false } })` });
+        await page.click('[data-group="group"]', { button: "right" });
+        await page.until("its menu", has(".hud-menu .hud-menu-item"));
+        await page.evaluate("[...document.querySelectorAll('.hud-menu-item')].at(-1).click()");
+        await page.until(reason, `document.querySelector('.hud-toast')?.innerText.includes(${JSON.stringify(reason)})`);
+        ok((await text(page, ".hud-toast"))[0]!.includes("Couldn't delete the group and archive its Pickles"), "names the action");
+      }
+    }],
+    ["the working line counts the seconds of the current request", async (page) => {
+      // parity: P22-050
+      await open(page, {}, { recording: "working" });
+      const at = new Date(Date.now() - 65_000).toISOString();
+      await change(page, { presence: { writing: false, preparingTool: false, retry: null, line: { phase: "thinking", startedAt: at } } });
+      const seconds = "(() => { const [, minutes, rest] = /(\\d+)\\D+(\\d+)/.exec(document.querySelector('.presence-elapsed')?.textContent ?? '') ?? []; return Number(minutes) * 60 + Number(rest); })()";
+      await page.until("over a minute", `${seconds} >= 65 && ${seconds} < 90`);
+      const before = await page.evaluate(seconds) as number;
+      await page.until("it goes on", `${seconds} > ${before}`);
+      await change(page, { presence: { writing: false, preparingTool: false, retry: null, line: null }, meta: { status: "completed" } });
+      await page.until("gone with the request", "document.querySelector('.presence-elapsed') === null || document.querySelector('.presence').getClientRects().length === 0");
     }],
     ["sending goes back to the end of the conversation, also from far above", async (page) => {
       // parity: P21-133

@@ -181,7 +181,7 @@ export function cardActions(host: CardHost): CardActions {
       return answer(outcome);
     }
     const isFolderMissing = outcome.error.code === "workingDirectoryMissing";
-    if (isClosed) await host.sends.giveBack({ text: args.text, attachments, replyTo: args.replyTo ?? null }, { isFolderMissing, text: sendFailureText(roomError(outcome.error)) });
+    if (isClosed) await host.sends.giveBack({ text: args.text, attachments, replyTo: args.replyTo ?? null }, { isFolderMissing, text: sendFailureText(roomError(outcome.error), page.name === "session.schedule") });
     else if (isFolderMissing) host.onFolderMissing();
     return answer(outcome);
   };

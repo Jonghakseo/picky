@@ -9,6 +9,7 @@ import type { SessionStatus } from "@src/protocol";
 import { ACCEPTED_LINGER_MS, pendingSend, reconcilePendingSends, settlePendingSends, type PendingSend, type PendingTarget } from "@ui/room/policy/pending-send";
 import type { DraftState } from "../../../client-core/src/page/protocol";
 import type { PageSource } from "../page/source";
+import { memoryOf, type Memory } from "./memory";
 import { rejoinedDraft, rejoinedFiles } from "./send-failure";
 
 /** What left the composer. */
@@ -30,7 +31,8 @@ export interface OpenCard {
 }
 
 export class SendDesk {
-  readonly isSending = signal(false);
+  readonly isSending: ReadonlySignal<boolean>;
+  private readonly memory: Memory;
   /** Of a send whose card was closed meanwhile; the card that opens next says it. */
   readonly refusal: Signal<Refusal | undefined> = signal(undefined);
   /** Follow-ups the daemon does not list yet. */
@@ -42,6 +44,8 @@ export class SendDesk {
   private count = 0;
 
   constructor(private readonly source: PageSource, private readonly sessionId: string) {
+    this.memory = memoryOf(source, sessionId);
+    this.isSending = this.memory.sending;
     this.waiting = computed(() => {
       void this.tick.value;
       return reconcilePendingSends(this.held.value, this.target.value, Date.now()).visible;
@@ -50,7 +54,12 @@ export class SendDesk {
 
   opened(card: OpenCard): () => void {
     this.card = card;
-    return () => { if (this.card === card) this.card = undefined; };
+    return () => {
+      if (this.card !== card) return;
+      this.card = undefined;
+      // Said once, not in the next card again.
+      this.refusal.value = undefined;
+    };
   }
 
   /** What the conversation and the queue have now. */
@@ -62,11 +71,11 @@ export class SendDesk {
   /** Runs one send. Undefined while another one is on its way. */
   run<T extends { ok: boolean }>(send: () => Promise<T>, follows?: string): Promise<T> | undefined {
     if (this.isSending.peek()) return undefined;
-    this.isSending.value = true;
+    this.memory.keep({ sending: true });
     this.refusal.value = undefined;
     const placed = follows === undefined ? undefined : this.place(follows);
     const end = (isTaken: boolean): void => {
-      this.isSending.value = false;
+      this.memory.keep({ sending: false });
       if (placed !== undefined) this.settle(placed, isTaken);
     };
     return send().then((outcome) => { end(outcome.ok); return outcome; }, (error: unknown) => { end(false); throw error; });

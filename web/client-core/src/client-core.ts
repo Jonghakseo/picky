@@ -2,6 +2,7 @@
  * client-core: the one process of the desktop client that holds the Host connection and the client's state. It folds what the
  * Host sends, answers pages through the page protocol (`page/protocol.ts`), and is the only writer of every store.
  */
+import { sectionValue } from "@src/domain/session-projection-reducer";
 import { access } from "node:fs/promises";
 import { parse } from "node:path";
 import type { PickyExtensionUiRequest } from "@src/protocol";
@@ -50,6 +51,7 @@ import { memoryStores, type ClientStores } from "./stores";
 import type { ThemeImages } from "./theme-images";
 import { PageConnection, type PageTransport } from "./topics/page-connection";
 import { TopicHub } from "./topics/topic-hub";
+import { CardMemories } from "./card-memory";
 import { UiSelection } from "./ui-state";
 import { readEdgeEndpoint } from "./voice/edge-voice";
 import { HostSecrets } from "./voice/host-secrets";
@@ -145,6 +147,7 @@ export class ClientCore {
   readonly mainQuestions = this.main.questions;
   private readonly alarmRings: AlarmRings;
   private readonly ui: UiSelection;
+  private readonly cards = new CardMemories(() => this.hub.touch("cards"));
   private readonly notices: NoticeDesk;
   private readonly boards: NoticeBoards;
   private readonly presentation: Presentation;
@@ -539,6 +542,7 @@ export class ClientCore {
       dock: this.dock,
       main: this.main,
       ui: this.ui,
+      cards: this.cards,
       notices: this.notices,
       boards: this.boards,
       presentation: this.presentation,
@@ -646,6 +650,7 @@ export class ClientCore {
     dock: () => this.dock.state(),
     main: () => this.main.state(),
     ui: () => ({ ...this.ui.state(), notices: this.notices.list() }),
+    cards: () => this.cards.state(),
     settings: () => this.settings.state(),
     voice: () => this.voice.state(),
     presentation: () => this.presentation.state(),
@@ -901,6 +906,8 @@ export class ClientCore {
     const session = this.sessions.get(sessionId)!;
     const messages = sessionList(session, "messages");
     if (messages) this.rewindUndo.conversationChanged(sessionId, messages);
+    const steps = sectionValue(session.state.sections.todo)?.tasks ?? [];
+    this.cards.planChanged(sessionId, steps.length > 0 ? steps.every(({ status }) => status === "completed") : undefined);
     const resources = resourcesKey(session);
     if (this.resources.has(sessionId) && this.resources.get(sessionId) !== resources) this.slashCommands.invalidate(sessionId);
     this.resources.set(sessionId, resources);
@@ -924,6 +931,7 @@ export class ClientCore {
     this.slashCommands.forget(sessionIds);
     for (const sessionId of sessionIds) this.presenceLines.forget(sessionId);
     this.boards.forget(sessionIds);
+    this.cards.forget(sessionIds);
     this.voice.running?.sessionsRemoved(sessionIds);
     this.desktop?.sessionsRemoved(sessionIds);
     for (const sessionId of sessionIds) {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { AsyncTask } from "@src/domain/async-task-contract";
 import type { PickySessionMessage } from "@src/protocol";
-import type { InProcessPage } from "./bridge/in-process";
+import { connectInProcess, type InProcessPage } from "./bridge/in-process";
 import { SESSION_COMMAND_TIMEOUT_MS } from "./commands/context";
 import { memoryStores } from "./stores";
 import { FAST, fakeHost, listed, openSession, rowIds, run, settled, startCore, state, status } from "./testing/core-page";
@@ -334,6 +334,24 @@ describe("a Pickle that is made while the connection breaks", () => {
     host.dropClients();
     expect(await lost).toMatchObject({ ok: false, error: { uncertain: true } });
   });
+});
+
+// parity: P21-104
+it("a card that opens and a Pickle that is armed show on every display before the click is answered", async () => {
+  const host = await fakeHost();
+  host.add({ id: "a" });
+  const page = startCore(host);
+  await listed(page);
+  const other = connectInProcess(page.core);
+  other.client.subscribe("ui", () => {});
+  state(page, "ui");
+  for (const [name, args] of [["ui.openCard", { sessionId: "a" }], ["ui.toggleArmed", { sessionId: "a", sticky: true }]] as const) {
+    const before = page.received.length;
+    await run(page, name, args as never);
+    expect(page.received.slice(before).map((sent) => (JSON.parse(sent) as { type: string }).type)).toEqual(["patch", "result"]);
+    expect(other.client.state("ui")).toEqual(state(page, "ui"));
+  }
+  expect(other.client.state("ui")).toMatchObject({ armedTarget: { sessionId: "a" }, cardRequest: { action: "open", sessionId: "a" } });
 });
 
 describe("a restore", () => {

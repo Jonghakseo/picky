@@ -184,7 +184,7 @@ describe("questions to a Pickle", () => {
     expect(await waiting).toMatchObject({ commands: [{ name: "new" }] });
   });
 
-  // parity: P21-145
+  // parity: P21-145, P23-072
   it("asks for suggestions again when the Pi session behind the Pickle changed, without an error", async () => {
     let generation = 1;
     const text = { lines: ["look at @src"], cursorLine: 0, cursorCol: 12 };

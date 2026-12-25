@@ -204,7 +204,7 @@ try {
       same(await page.evaluate("document.querySelector('.todo-list')"), null);
     }],
     ["a name, a copy, a folder list and a group that did not change say so in one toast with the reason", async (page) => {
-      // parity: P21-153, P22-033, P22-125, P22-126, P22-127
+      // parity: P22-033, P22-125, P22-126, P22-127
       await open(page, { ...items(user("Go"), agent("Done")), meta: { piSessionFilePath: "/s.jsonl" } });
       const rename = async (name: string): Promise<void> => {
         const { x, y } = await page.centre(".hdr-title");
@@ -256,7 +256,7 @@ try {
       const summary = { kind: "summary", repositoryName: "shop", branchName: "main", hasUncommittedChanges: false, insertions: 0, deletions: 0, aheadCount: 0, behindCount: 0, remoteWebURL: "https://github.com/acme/shop" };
       const found = { kind: "pullRequest", pullRequest: { number: 7, title: "Found", url: "https://github.com/acme/shop/pull/7", state: "open" } };
       await dock(page);
-      await page.evaluate(`(() => { globalThis.__pull = ${JSON.stringify(found)}; __picky.source.answer = (name, args) => (name !== "repository.query" ? { ok: true, value: null } : globalThis.__lost && args.query.kind === "pullRequest" ? { ok: false, error: { code: "noAnswer", message: "", uncertain: true } } : { ok: true, value: { document: args.query.kind === "summary" ? { ...${JSON.stringify(summary)} } : globalThis.__pull, fingerprint: "f" } }); })()`);
+      await page.evaluate(`(() => { globalThis.__pull = ${JSON.stringify(found)}; __picky.source.answer = (name, args) => (name !== "repository.query" ? { ok: true, value: null } : globalThis.__lostAll || (globalThis.__lost && args.query.kind === "pullRequest") ? { ok: false, error: { code: "noAnswer", message: "", uncertain: true } } : { ok: true, value: { document: args.query.kind === "summary" ? { ...${JSON.stringify(summary)} } : globalThis.__pull, fingerprint: "f" } }); })()`);
       await setTopic(page, "dock", "(state) => ({ ...state, rows: { ...state.rows, one: { ...state.rows.one, cwd: '/Users/me/shop' } } })");
       // The connection comes: now the folders can be asked about.
       await setTopic(page, "connection", "(state) => ({ ...state, status: 'connecting' })");
@@ -283,6 +283,14 @@ try {
       await page.until("asked again", `${asked} === ${before + 1}`);
       await pause(200);
       ok((await text(page, ".cx-line"))[0]!.includes("#7"), "no answer leaves it as it was");
+      // The folder's own values stay too when nothing about it is answered.
+      const line = (await text(page, ".cx-line"))[0]!;
+      ok(line.includes("main"), line);
+      await page.evaluate("globalThis.__lostAll = true");
+      await move(2);
+      await pause(1_000);
+      same((await text(page, ".cx-line"))[0], line);
+      await page.evaluate("globalThis.__lostAll = false");
       await page.evaluate("globalThis.__lost = false; globalThis.__pull = { kind: 'pullRequest' };");
       await move(1);
       await page.until("none is left", "!document.querySelector('.cx-line').innerText.includes('#7')");

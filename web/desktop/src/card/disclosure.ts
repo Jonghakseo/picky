@@ -1,25 +1,19 @@
-/** Whether a Pickle's plan is unfolded, for as long as the page lives (Picky/HUD/Conversation/PickySessionDisclosureState.swift). */
-import { signal, type Signal } from "@preact/signals";
+/** Whether a Pickle's plan is unfolded, on every display alike (Picky/HUD/Conversation/PickySessionDisclosureState.swift). */
 import type { PlanFold } from "@ui/room/contract";
+import { foldsPlan } from "../../../client-core/src/page/protocol-cards";
+import type { PageSource } from "../page/source";
+import { memoryOf } from "./memory";
 
-const folds = new Map<string, Signal<boolean>>();
-const wasComplete = new Map<string, boolean>();
-
-function foldOf(sessionId: string): Signal<boolean> {
-  const held = folds.get(sessionId) ?? signal(false);
-  folds.set(sessionId, held);
-  return held;
+export function planFold(source: PageSource, sessionId: string): PlanFold {
+  const { planOpen, keep } = memoryOf(source, sessionId);
+  return { isOpen: () => planOpen.value, set: (isOpen) => keep({ planOpen: isOpen }) };
 }
 
-export const planFold = (sessionId: string): PlanFold => ({ isOpen: () => foldOf(sessionId).value, set: (isOpen) => { foldOf(sessionId).value = isOpen; } });
-
-/**
- * `reconcileTodoProgress`, for every Pickle of the dock, so also while no card is open: a plan that ends folds once, and one that starts
- * again or goes away starts folded. `isComplete` is undefined without a plan.
- */
-export function followPlan(sessionId: string, isComplete: boolean | undefined): void {
-  const before = wasComplete.get(sessionId);
-  if (isComplete === undefined) wasComplete.delete(sessionId);
-  else wasComplete.set(sessionId, isComplete);
-  if (isComplete === undefined || (before === true && !isComplete) || (isComplete && before !== true)) foldOf(sessionId).value = false;
+/** client-core folds it too; here in the same frame as the plan that ended. */
+export function followPlan(source: PageSource, plans: Map<string, boolean>, sessionId: string, isComplete: boolean | undefined): void {
+  const folds = foldsPlan(plans.get(sessionId), isComplete);
+  if (isComplete === undefined) plans.delete(sessionId);
+  else plans.set(sessionId, isComplete);
+  const { planOpen } = memoryOf(source, sessionId);
+  if (folds && planOpen.peek()) planOpen.value = false;
 }

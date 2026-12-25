@@ -98,7 +98,7 @@ try {
       await press(page, ".open-report");
       await page.until("the report", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('합계 보고서')");
       ok((await texts(page, ".pn-header-title"))[0]!.endsWith("response"), "named by its time");
-      same(await page.evaluate("document.querySelector('.open-report').classList.contains('is-shown-beside')"), true);
+      await page.until("its button stays in sight", "document.querySelector('.open-report').classList.contains('is-shown-beside')");
       await page.evaluate("document.querySelector('.composer-editor').focus()");
       await page.key("Escape", { keyCode: 27 });
       await page.until("the report is gone", "document.querySelector('.hud-side-panel') === null");

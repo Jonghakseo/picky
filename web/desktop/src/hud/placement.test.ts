@@ -6,7 +6,7 @@ const at = (side: DockPosition["side"], anchorPercent = 22): DockPosition => ({ 
 const RAIL = { width: 168, height: 300 };
 
 describe("the rail", () => {
-  // parity: P05-083, P05-084
+  // parity: P05-083, P05-084, P20-069
   it("starts 22% down, a whole point, 4 from the edge it is on", () => {
     expect(verticalRailTop(AREA, at("right"))).toBe(193);
     expect(railFrame(AREA, at("right"), RAIL)).toEqual({ x: 1268, y: 193, ...RAIL });
@@ -23,7 +23,7 @@ describe("the rail", () => {
     expect(availableRailLength({ width: 600, height: 800 }, at("top"))).toBe(562);
   });
 
-  // parity: P05-089
+  // parity: P05-089, P20-071
   it("keeps one rail width above the bottom edge", () => {
     expect(clampedAnchor(99, 800, 168)).toBeCloseTo(79);
     expect([clampedAnchor(-4, 800, 168), clampedAnchor(50, 800, 168)]).toEqual([1, 50]);
@@ -35,7 +35,7 @@ describe("the rail", () => {
     expect([0.39, 0.5, 0.61].map((share) => sideAt(share * 1000, 1000, "top"))).toEqual(["top", "top", "bottom"]);
   });
 
-  // parity: P05-092
+  // parity: P05-092, P20-070
   it("turns to the nearer horizontal edge, and back to the right", () => {
     expect([toggledSide(at("right", 49)), toggledSide(at("left", 50)), toggledSide(at("top"))]).toEqual(["top", "bottom", "right"]);
   });
@@ -55,7 +55,7 @@ describe("the card", () => {
     expect(cardFrame(tall, at("bottom"), bottom)).toEqual({ x: bottom.x - 23, y: bottom.y - 650, width: 446, height: 640 });
   });
 
-  // parity: P02-106, P05-173, P05-177, P05-178
+  // parity: P02-106, P05-173, P05-177, P05-178, P20-078
   it("gets shorter on a low dock, never under 320, and keeps a chosen size within the screen", () => {
     expect(cardMaxHeight(AREA, at("right"), 168)).toBe(654);
     expect(cardMaxHeight(AREA, at("right", 60), 168)).toBe(322);

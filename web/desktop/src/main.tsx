@@ -30,6 +30,8 @@ import "@ui/hud-panels/hud-panels.css";
 import "./card/context.css";
 import "./card/overlays.css";
 import "./card/github/github.css";
+import "./page/compact-chips.css";
+import "./page/theme-parts.css";
 
 /** True in `--dev` builds only, which keep the recorded states (build.mjs). */
 declare const __PICKY_RECORDINGS__: boolean;
@@ -83,10 +85,11 @@ async function start(root: HTMLElement): Promise<void> {
     render(<><IconSprite /><HudInLanguage source={source} shell={shell} display={store} positions={positions} {...(params.has("lang") ? { fixed: locale } : {})} isWaiting={false} recorded={page ?? {}} /></>, root);
     return;
   }
-  const storage = browserStorage();
   const source = socketSource(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/pages`);
+  // A fresh install's look until the Host says another; it never follows the system.
+  document.documentElement.dataset.theme ??= "dark";
   const display = new DisplayStore(shell.display, await displayStorage(source, shell.display));
-  render(<><IconSprite /><HudInLanguage source={source} shell={shell} display={display} positions={readPositions(storage)} /></>, root);
+  render(<><IconSprite /><HudInLanguage source={source} shell={shell} display={display} positions={readPositions(browserStorage())} /></>, root);
 }
 
 const root = document.getElementById("hud");

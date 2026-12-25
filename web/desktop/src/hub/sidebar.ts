@@ -4,6 +4,7 @@ import type { HubSidebarProps } from "@ui/hub/shell/Sidebar";
 import { withDockVisible, type DockVisibility } from "@ui/hub/model/dock-control";
 import type { AppSettings } from "@ui/hub/settings/model/types";
 import type { SettingChange, SettingsState } from "../../../client-core/src/page/protocol";
+import { pageLook } from "../page/look";
 import type { HubHost } from "./host";
 import { openFeedback } from "./shared/feedback";
 import { useTopic } from "./topics";
@@ -19,6 +20,12 @@ export function dockChange(visibility: DockVisibility, display: string, isVisibl
   if (next === visibility) return undefined;
   const path = ["hudDockVisibilityByDisplayID", display];
   return Object.hasOwn(next.byDisplay, display) ? { path, value: isVisible } : { path, remove: true };
+}
+
+/** The theme's own, over Picky's. */
+function wordmark(settings: SettingsState | undefined): Pick<HubSidebarProps, "logo"> {
+  const logo = pageLook(settings).theme?.images?.["logo.hub"];
+  return typeof logo === "object" && logo.file !== undefined ? { logo: { url: logo.file, rendering: logo.rendering ?? "template" } } : {};
 }
 
 export function useSidebar(host: HubHost): Omit<HubSidebarProps, "navigator"> {
@@ -39,6 +46,7 @@ export function useSidebar(host: HubHost): Omit<HubSidebarProps, "navigator"> {
     badges: { inbox: { count: newCount, label: t(newCount === 1 ? "hub.inbox.newCount.one" : "hub.inbox.newCount.other", newCount) }, meetings: { count: unreadNotes, label: t(unreadNotes === 1 ? "hub.meetings.unreadNotesCount.one" : "hub.meetings.unreadNotesCount.other", unreadNotes) }, ...(isLocked ? { remote: { isLocked } } : {}) },
     dock: { displays: shell.displays.value, visibility, ...(display === undefined ? {} : { hubDisplay: display }) },
     quit: { requiresRestart: false, hostRunsInBackground: host.connection.value?.host?.lifetime === "background", isBusy: false },
+    ...wordmark(settings),
     appearance: (settings?.app?.values as AppSettings | undefined)?.appearance ?? "dark",
     ...(shell.version === undefined ? {} : { version: shell.version }),
     actions: {

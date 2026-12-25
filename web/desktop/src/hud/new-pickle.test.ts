@@ -40,13 +40,18 @@ it("tells the time in whole units of the page's language", () => {
   expect([ago(90, "ko"), ago(7_300, "en"), ago(86_400 * 15, "ko"), ago(86_400 * 230, "en")]).toEqual(["1분 전", "2 hours ago", "2주 전", "7 months ago"]);
 });
 
-// parity: P05-093, P05-105, P05-107, P05-138, P05-176
+// parity: P05-093, P05-105, P05-107, P05-138, P05-176, P20-069, P20-074, P20-076, P20-077, P20-078
 it("remembers each display's own choices, and survives what it cannot read", () => {
   const kept = new Map<string, string>();
   const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };
   new DisplayStore("left", storage).update({ preset: "large", pinned: true, collapsed: { g: true }, position: { side: "top", anchorPercent: 40 }, cardSize: { width: 500, height: 400 }, fontScale: 1.2 });
   expect(new DisplayStore("left", storage).state.value).toEqual({ fontScale: 1.2, preset: "large", pinned: true, collapsed: { g: true }, position: { side: "top", anchorPercent: 40 }, cardSize: { width: 500, height: 400 } });
   expect(new DisplayStore("right", storage).state.value).toMatchObject({ preset: "medium", pinned: false, collapsed: {}, position: { side: "right", anchorPercent: 22 } });
+  // Whole points, and no size no screen has.
+  kept.set("picky.display.left", '{"cardSize":{"width":500.4,"height":99999}}');
+  expect(new DisplayStore("left", storage).state.value.cardSize).toEqual({ width: 500, height: 10_000 });
+  kept.set("picky.display.left", '{"cardSize":{"width":"wide"}}');
+  expect(new DisplayStore("left", storage).state.value.cardSize).toBeUndefined();
   kept.set("picky.display.left", '{"preset":"huge","position":{"side":"inside"}}');
   expect(new DisplayStore("left", storage).state.value).toMatchObject({ preset: "medium", position: { side: "right", anchorPercent: 22 } });
 });

@@ -8,6 +8,7 @@ import { t } from "@ui/i18n";
 import { dockUnreadBadgeCount } from "@src/remote/status-presentation";
 import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, DockEntry, GithubState, PickleFolders, ShellWindow } from "../../../client-core/src/page/protocol";
 import { archiveError as wordsFor, type ArchiveError, type AsyncOutcome } from "@ui/hud-panels/model/archive";
+import { ThemeImages } from "@ui/desktop/ThemePicture";
 import { ToastSlot, type HudToast } from "@ui/hud-panels/model/notices";
 import { ConversationCard, type CardControls, type CardDesk } from "../card/ConversationCard";
 import { managedState } from "../card/github/presentation";
@@ -29,7 +30,9 @@ import { topicSignal, type PageSource } from "../page/source";
 import { readReport, reportedMessage } from "../report/documents";
 import { preferenceStore } from "../report/preferences";
 import { dockMetrics, dockSizeKey, orientationOf } from "../tokens";
-import { nextFontScale, type DisplayStore } from "./display-state";
+import { useLook } from "../page/look";
+import { isTextSizeAction, nextFontScale, textSize } from "../page/text-size";
+import type { DisplayStore } from "./display-state";
 import { NewPicklePopover } from "./NewPickle";
 import { availableRailLength, cardFrame, clampedAnchor, minimizedButtonOrigin, railFrame, sideAt, toggledSide } from "./placement";
 import { Dialog, Menu, RenameDialog, type MenuItem } from "./Popups";
@@ -70,7 +73,17 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const connection = topics.connection.value.value;
   const dock = topics.dock.value.value;
   const ui = topics.ui.value.value;
-  const { position, preset, collapsed, pinned, cardSize, fontScale } = display.state.value;
+  const settings = topics.settings.value.value;
+  const { position, preset, collapsed, pinned, cardSize, fontScale: ownScale } = display.state.value;
+  const kept = useMemo(() => ({
+    text: textSize(source, (failure) => say(failure)),
+  }), []);
+  useLayoutEffect(() => {
+    display.follow(settings);
+    for (const setting of Object.values(kept)) setting.follow(settings);
+  }, [settings]);
+  const fontScale = kept.text.value.value ?? ownScale;
+  const { images } = useLook(settings, fontScale);
   const area = shell.workArea.value;
   const metrics = useMemo(() => dockMetrics(preset, fontScale), [preset, fontScale]);
 
@@ -329,8 +342,9 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     showNumbers: (on) => setShowsNumbers(on && !minimized),
     run: (action, { editing, number }) => {
       if (action === "escape" && !minimized && question === undefined && cardControls.current?.closePanel()) return true;
-      if (action === "textLarger" || action === "textSmaller" || action === "textReset") {
-        display.update({ fontScale: nextFontScale(fontScale, action) });
+      if (isTextSizeAction(action)) {
+        if (kept.text.value.peek() === undefined) display.update({ fontScale: nextFontScale(fontScale, action) });
+        else kept.text.change(action);
         return true;
       }
       if (minimized || question !== undefined) return false;
@@ -373,8 +387,6 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     },
   });
 
-  // On the document: tokens that do not change with the dock size are computed there.
-  useLayoutEffect(() => document.documentElement.style.setProperty("--hud-font-scale", String(fontScale)), [fontScale]);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => reportHitShapes(root.current!, shell), []);
 
@@ -383,7 +395,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const button = minimizedButtonOrigin(position.side, metrics, size);
   const status = connectionText(source, connection?.status);
   return (
-    <div ref={root} class="hud" data-dock-size={dockSizeKey(preset)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
+    <ThemeImages.Provider value={images}><div ref={root} class="hud" data-dock-size={dockSizeKey(preset)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
       {cardBox && shown !== undefined ? (
         <ConversationCard
           key={shown} desk={desk} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} controls={cardControls} showsKeys={showsNumbers}
@@ -457,7 +469,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
         }}
       />
       {status && !service ? <div class="hud-connection" data-chrome={12} role="status">{status}</div> : null}
-    </div>
+    </div></ThemeImages.Provider>
   );
 
   function renderPopup(open: Popup): JSX.Element | null {

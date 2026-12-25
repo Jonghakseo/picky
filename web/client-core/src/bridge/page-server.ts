@@ -27,6 +27,7 @@ import { LocalOpenTokens } from "@src/gateway/local-open";
 import type { ClientCore } from "../client-core";
 import { FileRefusal } from "../files";
 import { PAGE_KEY_STORAGE } from "../page/client";
+import { THEME_IMAGES_PATH } from "../theme-images";
 
 const OPEN_PATH = "/open";
 /** A file a page asked for with `file.describe`, by its `fileId`. */
@@ -57,7 +58,7 @@ export class PageServer {
   private readonly server: Server;
   private authority = "";
 
-  constructor(private readonly core: Pick<ClientCore, "connectPage" | "files">, pageRoot: string, private readonly now: () => number = Date.now) {
+  constructor(private readonly core: Pick<ClientCore, "connectPage" | "files" | "themeImages">, pageRoot: string, private readonly now: () => number = Date.now) {
     this.tokens = new LocalOpenTokens(now);
     this.site = new StaticSite(pageRoot);
     this.sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_INBOUND_BYTES, perMessageDeflate: false });
@@ -129,6 +130,7 @@ export class PageServer {
       if (url.pathname === OPEN_PATH && method === "GET") return this.signIn(url.searchParams, response);
       if (!this.sessionOf(request)) return refuse(response, 403, "Open this page from Picky again: the link works once.");
       if (url.pathname.startsWith(FILES_PATH)) return await this.serveFile(url.pathname.slice(FILES_PATH.length), response);
+      if (url.pathname.startsWith(THEME_IMAGES_PATH)) return this.serveThemeImage(url.pathname.slice(THEME_IMAGES_PATH.length), response);
       await this.site.serve(response, url.pathname, this.authority, method, request.headers);
     } catch {
       if (response.headersSent) response.destroy();
@@ -158,6 +160,13 @@ export class PageServer {
       await file.handle.close();
       response.end();
     } else await pipeline(file.handle.createReadStream({ end: file.size - 1 }), response);
+  }
+
+  /** Its name says its content, so a page may keep it. */
+  private serveThemeImage(name: string, response: ServerResponse): void {
+    const image = this.core.themeImages.file(name);
+    if (!image) return refuse(response, 404, "This image is not of the theme in use.");
+    sendBytes(response, 200, image, "image/png", { "Cache-Control": "private, max-age=31536000, immutable", "Cross-Origin-Resource-Policy": "same-origin" });
   }
 
   private signIn(link: URLSearchParams, response: ServerResponse): void {

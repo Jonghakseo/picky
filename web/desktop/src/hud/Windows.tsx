@@ -93,6 +93,7 @@ export interface PanelWindowProps {
   actions(files: CardFiles): PanelActions;
   onOpenPath(files: CardFiles, path: string): void;
   onRevealReport(document: ReportDocument): void;
+  /** The same for every report, in a window or beside the card. */
   preferences: ReportPreferences;
   onPreferences(next: ReportPreferences): void;
   openPickle(sessionId: string): void;

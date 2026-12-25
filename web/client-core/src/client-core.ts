@@ -47,6 +47,7 @@ import { Presentation } from "./presentation";
 import { Settings } from "./settings";
 import type { ShellEvents, ShellPort, ShellVault } from "./shell/port";
 import { memoryStores, type ClientStores } from "./stores";
+import type { ThemeImages } from "./theme-images";
 import { PageConnection, type PageTransport } from "./topics/page-connection";
 import { TopicHub } from "./topics/topic-hub";
 import { UiSelection } from "./ui-state";
@@ -126,6 +127,7 @@ export class ClientCore {
   readonly nativeEvents: NativeEvents;
   /** For the bridges that serve files to pages. */
   readonly files: FileAccess;
+  get themeImages(): Pick<ThemeImages, "file"> { return this.settings.themeImages; }
   private readonly log: Log;
   private readonly host: HostClient;
   private readonly stores: ClientStores;

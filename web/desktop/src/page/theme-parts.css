@@ -1,0 +1,28 @@
+/* The user's own Pickle and mascot where the shared room draws them. It is the phone's too and knows nothing of themes, so its drawing is
+ * put away and its box shows the theme's image (look.ts sets the attributes and the variables). The Mac's places: `PickyThemeGlyph`. */
+:root[data-pickle-image] .pi-badge:not(.is-picky) .pi-glyph,
+:root[data-mascot-image] :is(.pi-badge.is-picky .pi-glyph, .hud-card-badge-face > svg, .dock-minimized > svg) {
+  --image: var(--picky-image-pickle);
+  background: currentColor;
+  mask: var(--image) center / contain no-repeat;
+}
+:root[data-mascot-image] :is(.pi-badge.is-picky .pi-glyph, .hud-card-badge-face > svg, .dock-minimized > svg) { --image: var(--picky-image-cursor-normal); }
+:root[data-pickle-image="original"] .pi-badge:not(.is-picky) .pi-glyph,
+:root[data-mascot-image="original"] :is(.pi-badge.is-picky .pi-glyph, .hud-card-badge-face > svg, .dock-minimized > svg) {
+  background: var(--image) center / contain no-repeat;
+  mask: none;
+}
+:root[data-pickle-image] .pi-badge:not(.is-picky) .pi-glyph > *,
+:root[data-mascot-image] :is(.pi-badge.is-picky .pi-glyph, .hud-card-badge-face > svg, .dock-minimized > svg) > * { display: none; }
+
+/* A Pickle's state has one color table, on the card's header as in the dock (`PickyConversationStatusTone.color`). The shared room names the
+ * general colors, which is the same until a theme gives a state its own. */
+.hud-card .is-running { --status: var(--ds-color-pickle-status-running); }
+.hud-card .is-waiting { --status: var(--ds-color-pickle-status-waiting); }
+.hud-card .is-completed { --status: var(--ds-color-pickle-status-completed); }
+.hud-card .is-failed { --status: var(--ds-color-pickle-status-failed); }
+.hud-card .is-blocked { --status: var(--ds-color-pickle-status-blocked); }
+
+/* Controls light up under the pointer; it does not turn into a hand, which stays for links in a text. */
+html body button { transition: filter 0.15s ease-out; }
+html body button, html .hud :is(.work-git-remote, .presence--opens, button.ctx) { cursor: default; }

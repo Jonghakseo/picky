@@ -428,6 +428,11 @@ export interface SettingsState {
   app: { revision: number; file: AppSettingsSnapshotEvent["file"]; values: Record<string, unknown>; secrets: AppSettingsSnapshotEvent["secrets"] } | null;
   /** Both in one record: no name is in both. `settings.change` takes the same names. */
   values: Record<string, unknown>;
+  /**
+   * Where the pages load the image files of `uiTheme` from, by slot. A slot whose file cannot be drawn is missing, and shows Picky's own
+   * image; a `symbol` has no file.
+   */
+  themeImages: Record<string, string>;
 }
 
 /** What a speech service said to a stored key. */

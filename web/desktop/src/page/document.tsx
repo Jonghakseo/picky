@@ -10,13 +10,16 @@ import { render, type JSX } from "preact";
 import { useEffect, useLayoutEffect } from "preact/hooks";
 import "./document.css";
 import { usePlatformStrings } from "@ui/desktop/platform-strings";
+import { ThemeImages } from "@ui/desktop/ThemePicture";
 import { t } from "@ui/i18n";
 import type { ConnectionState, DocumentKind, DocumentWindow, SettingsState, WindowState } from "../../../client-core/src/page/protocol";
-import { lookOf, paint, redrawWords, speak } from "../hub/look";
+import { lookOf, redrawWords, speak } from "../hub/look";
 import { connectionText } from "./connection-text";
 import { startHover } from "./hover";
+import { paint, useLook } from "./look";
 import { BrowserHubShell, domPointer, type HubShell } from "./shell";
 import { RecordedSource, socketSource, topicSignal, type PageSource } from "./source";
+import { systemLanguage } from "./system-language";
 
 declare const __PICKY_RECORDINGS__: boolean;
 
@@ -81,7 +84,7 @@ function createPage<Kind extends DocumentKind>(kind: Kind, address: Asked<Kind>,
   return {
     source, shell, sessionId, window, settings, isActive, say,
     connection: topicSignal(source, "connection").value,
-    fontScale: computed(() => lookOf(settings.value, navigator.language).fontScale),
+    fontScale: computed(() => lookOf(settings.value, systemLanguage()).fontScale),
     onRequest(listener) {
       let isFirst = true;
       window.subscribe((state) => {
@@ -123,12 +126,12 @@ function Foot({ page: { source, connection }, notice }: { page: PageBase; notice
 }
 
 function Look({ page, children }: { page: PageBase; children: JSX.Element }): JSX.Element {
-  const { locale, appearance, fontScale, theme } = lookOf(page.settings.value, navigator.language);
-  const root = document.documentElement;
-  speak(locale, root);
-  useLayoutEffect(() => paint({ appearance, fontScale, theme }, root), [appearance, fontScale, theme]);
+  const settings = page.settings.value;
+  const { locale } = lookOf(settings, systemLanguage());
+  speak(locale, document.documentElement);
+  const { images } = useLook(settings);
   useLayoutEffect(redrawWords, [locale]);
-  return children;
+  return <ThemeImages.Provider value={images}>{children}</ThemeImages.Provider>;
 }
 
 const firstOf = (state: ReadonlySignal<unknown>): Promise<void> => new Promise((resolve) => {
@@ -140,7 +143,7 @@ const firstOf = (state: ReadonlySignal<unknown>): Promise<void> => new Promise((
 export async function startDocument<Kind extends DocumentKind>(kind: Kind, open: (page: DocumentPage<Kind>) => (() => JSX.Element | null) | Promise<() => JSX.Element | null>): Promise<void> {
   const root = document.getElementById("document")!;
   usePlatformStrings();
-  const { locale, ...look } = lookOf(undefined, navigator.language);
+  const { locale, ...look } = lookOf(undefined, systemLanguage());
   speak(locale, document.documentElement);
   const unpaint = paint(look, document.documentElement);
   const query = new URLSearchParams(location.search);
@@ -160,7 +163,7 @@ export async function startDocument<Kind extends DocumentKind>(kind: Kind, open:
   }
   await Promise.all([isRecorded ? firstRecorded(page) : Promise.all([firstOf(page.settings), firstOf(page.window)]), ...[...document.fonts].map((face) => face.load().catch(() => {}))]);
   // Titles and names of tabs are written as the requests are taken.
-  speak(lookOf(page.settings.peek(), navigator.language).locale, document.documentElement);
+  speak(lookOf(page.settings.peek(), systemLanguage()).locale, document.documentElement);
   const Content = await open(page);
   // The pointer over a window behind another one lights nothing up.
   startHover({ onPointer: (listener) => {

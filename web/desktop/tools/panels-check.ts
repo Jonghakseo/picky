@@ -136,7 +136,7 @@ try {
       await page.until("the kept summary", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('검증이 남았어요')");
     }],
     ["without room beside the card a report opens in a window that says why, with a tab for each", async (page) => {
-      // parity: P07-158, P05-198, P07-185
+      // parity: P07-158, P05-198, P07-185, P20-079
       await open(page, { "shell.openWindow": NO_SHELL }, { area: { width: 900, height: 760 } });
       await press(page, ".open-report");
       await page.until("the window", has('[data-window="report"] .pn-report'));

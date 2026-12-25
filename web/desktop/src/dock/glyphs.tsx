@@ -8,6 +8,8 @@ import type { ComponentChildren, JSX } from "preact";
 import { Glyph } from "@ui/icon/Glyph";
 import { folder, folderFill } from "@ui/icon/glyphs.generated";
 import { MARKS } from "@ui/icon/marks.generated";
+import { useThemeImage } from "@ui/desktop/ThemePicture";
+import { themeImageSlots, type ThemeImageSlot } from "@ui/desktop/theme-tokens";
 import type { SessionStatus } from "../../../client-core/src/page/protocol";
 
 const ROSETTE = "M481,195.71l-45.69-43.24-14.6-61.18-61.18-14.6-43.24-45.68-60.29,17.94-60.29-17.94-43.24,45.68-61.18,14.6-14.6,61.18-45.69,43.24,17.94,60.29-17.94,60.29,45.69,43.24,14.6,61.18,61.18,14.6,43.24,45.69,60.29-17.94,60.29,17.94,43.24-45.69,61.18-14.6,14.6-61.18,45.69-43.24-17.94-60.29,17.94-60.29Z";
@@ -27,6 +29,24 @@ const FACES: Record<SessionStatus, string> = {
   blocked: ROSETTE + PAUSE_EYES,
   failed: TILTED_ROSETTE + CROSS_EYES,
 };
+
+/** The faces a theme may replace each on its own (`PickyDockPickleStatusVisual.statusAssetName`). */
+const FACE_SLOTS: Partial<Record<SessionStatus, ThemeImageSlot>> = { waiting_for_input: "pickle.waiting", blocked: "pickle.blocked", failed: "pickle.failed" };
+
+/**
+ * The theme's image of a slot inside a drawing, fitted into a square; undefined where Picky's own is drawn. Its address comes from the
+ * page's variables, as everywhere: an element of HTML in the drawing can read them, an `<image>` cannot.
+ */
+function useThemedFace(slot: ThemeImageSlot): ((at: number, side: number, name: string) => JSX.Element) | undefined {
+  const shape = useThemeImage(slot);
+  if (!shape) return undefined;
+  const placed = `var(${themeImageSlots[slot].variable}) center / contain no-repeat`;
+  return (at, side, name) => (
+    <foreignObject x={at} y={at} width={side} height={side} data-face={name} data-theme-image={slot}>
+      <div style={{ width: "100%", height: "100%", ...(shape === "template" ? { background: "currentColor", mask: placed } : { background: placed }) }} />
+    </foreignObject>
+  );
+}
 
 type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
@@ -51,12 +71,16 @@ function Knockout({ id, box, centres, radius }: { id: string; box: number; centr
 
 function Face({ status, side, box }: { status: SessionStatus; side: number; box: number }): JSX.Element {
   const at = (box - side) / 2;
+  const themed = useThemedFace(FACE_SLOTS[status] ?? "pickle");
+  if (themed) return themed(at, side, status);
   return <path d={FACES[status]} fill="currentColor" fill-rule="evenodd" transform={`translate(${at} ${at}) scale(${side / 512})`} data-face={status} />;
 }
 
 /** Picky's own mark (`PickyCursorNormal`), for the Pickle the next input goes to. */
 function PickyFace({ side, box }: { side: number; box: number }): JSX.Element {
   const at = (box - side) / 2;
+  const themed = useThemedFace("cursor.normal");
+  if (themed) return <g style={{ color: "var(--ds-color-accent-text)" }}>{themed(at, side, "picky")}</g>;
   return (
     <g transform={`translate(${at} ${at}) scale(${side / 512})`} data-face="picky" style={{ color: "var(--ds-color-accent-text)" }}>
       <polyline points="102.5 245.67 193.23 367.37 425.04 214.01" fill="none" stroke="currentColor" stroke-width={80} stroke-linecap="round" stroke-miterlimit={10} />
@@ -155,11 +179,13 @@ export function runningLabel(count: number): string | undefined {
 
 function RunningBadge({ count, x, y }: { count: number; x: number; y: number }): JSX.Element {
   const label = runningLabel(count);
+  const themed = useThemedFace("pickle");
+  const face = RUNNING.side * 0.68;
   return (
     <g transform={`translate(${x} ${y})`} style={{ color: "var(--ds-color-pickle-status-running)" }} data-running={label ?? "1"}>
       <circle r={RUNNING.side / 2} fill="none" stroke="currentColor" stroke-width={1.1} opacity={0.72} />
-      {label === undefined ? (
-        <path d={FACES.running} fill="currentColor" fill-rule="evenodd" transform={`scale(${(RUNNING.side * 0.68) / 512}) translate(-256 -256)`} />
+      {label === undefined ? themed?.(-face / 2, face, "running") ?? (
+        <path d={FACES.running} fill="currentColor" fill-rule="evenodd" transform={`scale(${face / 512}) translate(-256 -256)`} />
       ) : (
         <g fill="none" stroke="currentColor" stroke-width={1.2} stroke-linecap="round" stroke-linejoin="round" transform={label === "9+" ? "translate(-1.5 0) scale(.78)" : undefined}>
           <path d={DIGITS[label[0]!]} />

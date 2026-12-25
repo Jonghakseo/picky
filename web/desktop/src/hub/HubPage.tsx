@@ -6,14 +6,19 @@ import { t } from "@ui/i18n";
 import { createModalHost } from "@ui/hub/model/modal-host";
 import { createNavigator } from "@ui/hub/model/navigator";
 import { HubWindow } from "@ui/hub/shell/HubWindow";
+import { ThemeImages } from "@ui/desktop/ThemePicture";
 import { connectionText } from "../page/connection-text";
 import type { HubShell } from "../page/shell";
 import type { PageSource } from "../page/source";
 import { systemLanguage } from "../page/system-language";
 import { createHubHost, openHub, type HubHost } from "./host";
 import { useOnboarding } from "./onboarding";
-import { lookOf, paint, redrawWords, speak } from "./look";
+import { useLook } from "../page/look";
+import { isTextSizeAction, textSize } from "../page/text-size";
+import { shortcutFor } from "../hud/shortcuts";
+import { lookOf, redrawWords, speak } from "./look";
 import { hubPages } from "./registry";
+import { saveFailure } from "./settings-data";
 import { statistics } from "./shared/statistics";
 import { useSidebar } from "./sidebar";
 
@@ -72,11 +77,25 @@ function Window({ host, fontScale }: { host: HubHost; fontScale: number }): JSX.
 }
 
 export function HubPage({ hub }: { hub: Hub }): JSX.Element {
-  const { locale, appearance, fontScale, theme } = lookOf(hub.host.settings.value, systemLanguage());
+  const { host } = hub;
+  const settings = host.settings.value;
+  const { locale } = lookOf(settings, systemLanguage());
   const root = document.documentElement;
   speak(locale, root);
-  useLayoutEffect(() => paint({ appearance, fontScale, theme }, root), [appearance, fontScale, theme]);
+  const size = useMemo(() => textSize(host.source, (failure) => host.say(saveFailure(failure).detail!)), []);
+  useLayoutEffect(() => size.follow(settings), [settings]);
+  useEffect(() => {
+    const down = (event: KeyboardEvent): void => {
+      const action = event.defaultPrevented || event.isComposing ? undefined : shortcutFor(event)?.action;
+      if (action === undefined || !isTextSizeAction(action)) return;
+      size.change(action);
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
+  }, []);
+  const { fontScale, images } = useLook(settings, size.value.value);
   // As the Mac's window: another language changes the words and nothing else.
   useLayoutEffect(redrawWords, [locale]);
-  return <><Window host={hub.host} fontScale={fontScale} /><Foot {...hub} /></>;
+  return <ThemeImages.Provider value={images}><Window host={host} fontScale={fontScale} /><Foot {...hub} /></ThemeImages.Provider>;
 }

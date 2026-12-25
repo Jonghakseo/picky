@@ -2,6 +2,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { hubTokens } from "../../desktop/tokens/hub";
+import { ThemePicture, useThemeImage } from "../../desktop/ThemePicture";
 import { Mark } from "../../icon/Mark";
 import { t } from "../../i18n";
 import type { JobsRead } from "../calendar/model/types";
@@ -106,6 +107,12 @@ function Activity({ activity, parts, onRetry, onBadges }: { activity: DashboardD
   }
 }
 
+/** The theme's own symbol, tinted with the Hub's brand color where it has none. */
+function HubSymbol(): JSX.Element {
+  const shape = useThemeImage("logo.hubSymbol");
+  return shape ? <ThemePicture slot="logo.hubSymbol" width={48} height={48} shape={shape} class="hd-theme-symbol" /> : <Mark name="PickyHubSymbol" size={48} />;
+}
+
 export function DashboardPage({ isActive, navigator, data, actions, parts, mediaUrl, readNow = Date.now }: DashboardPageProps): JSX.Element {
   const now = useRefresh(isActive, actions.refresh, readNow);
   const { sessions, mainAskedAt, jobs, memory, expiredServices, activity, setup, update, remote } = data;
@@ -124,7 +131,7 @@ export function DashboardPage({ isActive, navigator, data, actions, parts, media
   return (
     <HubColumn>
       <div class="hd">
-        <section class="hb-card hd-greeting"><Mark name="PickyHubSymbol" size={48} /><div><h1>{greeting(now, data.userName)}</h1><p class="hb-selectable">{greetingDetail(now, { started, needed: needed.length, next: upcoming[0] })}</p></div></section>
+        <section class="hb-card hd-greeting"><HubSymbol /><div><h1>{greeting(now, data.userName)}</h1><p class="hb-selectable">{greetingDetail(now, { started, needed: needed.length, next: upcoming[0] })}</p></div></section>
         {data.identity.needsSetup && <section class="hb-card hd-name"><NameEditor identity={data.identity} actions={actions.identity} style="onboarding" /></section>}
         {data.health && <HealthCard health={data.health} onAction={actions.health} />}
         {update && <UpdateCard notice={update.notice} currentVersion={update.currentVersion} actions={actions.update} />}

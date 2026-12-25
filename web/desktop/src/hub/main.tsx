@@ -10,20 +10,11 @@ import { BrowserHubShell } from "../page/shell";
 import { RecordedSource, socketSource } from "../page/source";
 import { systemLanguage } from "../page/system-language";
 import { openHub } from "./host";
-import { createHub, HubPage, type Hub } from "./HubPage";
-import { lookOf, paint, speak } from "./look";
+import { createHub, HubPage } from "./HubPage";
+import { paint, settingsOrTimeout } from "../page/look";
+import { lookOf, speak } from "./look";
 
 declare const __PICKY_RECORDINGS__: boolean;
-
-/** How long the window waits for the settings, so that it does not open in one language and turn to another. */
-const SETTINGS_WAIT_MS = 1_500;
-
-function settingsOrTimeout({ host }: Hub): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, SETTINGS_WAIT_MS);
-    host.settings.subscribe((settings) => { if (settings?.app) resolve(); });
-  });
-}
 
 async function start(root: HTMLElement): Promise<void> {
   usePlatformStrings();
@@ -40,7 +31,7 @@ async function start(root: HTMLElement): Promise<void> {
     window.addEventListener("unhandledrejection", ({ reason }) => errors.push(String(reason)));
     Object.assign(globalThis, { __hub: { source, host: hub.host, openHub, errors } });
   }
-  await Promise.all([recorded ? undefined : settingsOrTimeout(hub), ...[...document.fonts].map((face) => face.load().catch(() => {}))]);
+  await Promise.all([recorded ? undefined : settingsOrTimeout(hub.host.settings), ...[...document.fonts].map((face) => face.load().catch(() => {}))]);
   unpaint();
   render(<HubPage hub={hub} />, root);
   root.dataset.ready = "";

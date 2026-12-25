@@ -8,6 +8,7 @@ import { mainAgentDisplayName } from "@src/domain/main-agent-name";
 import { systemPreferredLanguages } from "@src/platform/system-language";
 import type { HostFrame } from "./host/host-client";
 import type { SettingsState } from "./page/protocol";
+import { ThemeImages } from "./theme-images";
 
 export type Language = "ko" | "en";
 
@@ -26,11 +27,13 @@ export class Settings {
   private app: SettingsState["app"] = null;
   /** Changes the Host did not answer yet. */
   private readonly saving = new Set<Promise<unknown>>();
+  /** Pages load them from here. */
+  readonly themeImages = new ThemeImages();
 
   constructor(private readonly systemLanguages: () => readonly string[] = systemPreferredLanguages) {}
 
   state(): SettingsState {
-    return { core: this.core, app: this.app, values: { ...this.app?.values, ...this.core?.values } };
+    return { core: this.core, app: this.app, values: { ...this.app?.values, ...this.core?.values }, themeImages: this.themeImages.state() };
   }
 
   /** Takes a settings frame; returns false for any other. */
@@ -42,6 +45,7 @@ export class Settings {
     if (frame.type !== "appSettingsSnapshot") return false;
     const { revision, file, settings, secrets } = frame as HostFrame & AppSettingsSnapshotEvent;
     this.app = { revision, file, values: settings, secrets };
+    this.themeImages.follow(settings.uiTheme);
     return true;
   }
 

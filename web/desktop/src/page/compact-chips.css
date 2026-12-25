@@ -1,0 +1,19 @@
+/* `PickyHUDCompactChipButtonStyle` and `PickyHUDInteractionStateLayer`: chips that look small and take clicks on 22 points of height. The
+ * capsule reaches into the room above and below without changing the row. A press wins over the pointer, the pointer over the keyboard. */
+:is(.cx-counts, .cx-remote, .cx-tray) { --chip-fill: transparent; position: relative; isolation: isolate; outline: none; }
+:is(.cx-counts, .cx-remote, .cx-tray)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 50% 0 auto;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--chip-fill);
+  transform: translateY(-50%);
+  transition: background-color 0.15s ease-out;
+}
+:is(.cx-counts, .cx-remote, .cx-tray):focus-visible { --chip-fill: color-mix(in srgb, var(--ds-color-surface3) 42%, transparent); outline: none; box-shadow: none; }
+:is(.cx-counts, .cx-remote, .cx-tray)[data-hover]:not(:disabled) { --chip-fill: color-mix(in srgb, var(--ds-color-surface3) 62%, transparent); filter: none; }
+:is(.cx-counts, .cx-remote)[data-hover]:not(:disabled):not(.is-running) { background: none; }
+:is(.cx-counts, .cx-remote, .cx-tray):active:not(:disabled) { --chip-fill: color-mix(in srgb, var(--ds-color-surface4) 62%, transparent); }
+@media (prefers-reduced-motion: reduce) { :is(.cx-counts, .cx-remote, .cx-tray)::before { transition: none; } }

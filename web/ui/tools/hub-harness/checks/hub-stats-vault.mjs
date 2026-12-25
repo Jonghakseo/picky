@@ -25,7 +25,7 @@ function statistics(check) {
   check("statistics: a link opens the tab and scrolls to the plan limits, which do not wait for the numbers", { ...STATS, limits: "" }, async (page) => {
     await run(page, "changeStatistics({ load: { kind: 'failed', message: 'no answer' } })");
     await run(page, "harness.navigator.send({ type: 'showStatistics', anchor: 'planLimits' })");
-    assert.deepEqual(await page.evaluate("[$('[aria-selected=true]').textContent, Boolean($('#limits')), $('.hb-inline').textContent.includes('no answer')]"), ["AI usage", true, true]);
+    assert.deepEqual(await page.evaluate("[$('[aria-selected=true]').textContent, Boolean($('#hub-statistics-limits .pl-card')), $('.hb-inline').textContent.includes('no answer')]"), ["AI usage", true, true]);
     await run(page, "showSnapshot(longSnapshot(30))");
     await page.size(1020, 560);
     await run(page, "harness.navigator.send({ type: 'showStatistics', anchor: 'pickleRecords' })");

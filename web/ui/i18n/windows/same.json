@@ -5,5 +5,6 @@
   "hud.header.target.route.help": "The page writes the key of web/desktop/shortcuts.json in place of the sign (StatusBadge.tsx).",
   "overlay.activity.xcodeBuild": "Names what an agent runs. Xcode exists only on a Mac, so the line never comes up on Windows.",
   "remote.room.voice.permission.hint": "Shown only on an iPhone, and it names the settings of that iPhone.",
-  "settings.language.system": "Means the language of the system Picky runs on, and Windows has one too."
+  "settings.language.system": "Means the language of the system Picky runs on, and Windows has one too.",
+  "usageLimits.menuBar.toggle": "The check box is drawn only where a host has a place for the limits outside the Hub (`pins` of PlanLimits.tsx). The Windows client has none yet; give it words together with that place."
 }

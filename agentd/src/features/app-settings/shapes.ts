@@ -164,13 +164,14 @@ export const RemoteAccessSchema = z.object({
 });
 type RemoteAccess = z.infer<typeof RemoteAccessSchema>;
 
+/** Swift gives up on the file for a wrong type in four of these. Here each falls back alone, as in the reader of the Host that runs the gateway. */
 const StoredRemoteAccessSchema = z.object({
-  enabled: present(bool, false),
+  enabled: lenient(bool, false),
   entrance: lenient(z.enum(PickyRemoteEntrance), "tailscale"),
   cloudflareMode: lenient(z.enum(PickyRemoteCloudflareMode).optional(), undefined),
-  cloudflareURL: present(z.string(), ""),
-  port: present(RemotePortSchema, DEFAULT_REMOTE_PORT),
-  keepAwake: present(bool, false),
+  cloudflareURL: lenient(z.string(), ""),
+  port: lenient(RemotePortSchema, DEFAULT_REMOTE_PORT),
+  keepAwake: lenient(bool, false),
   telegram: lenient(StoredMessengerSchema, DEFAULT_MESSENGER),
   notificationChannel: lenient(z.enum(PickyRemoteNotificationChannel), "both"),
   trustedNetworkPairing: lenient(bool, false),

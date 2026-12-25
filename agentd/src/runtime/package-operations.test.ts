@@ -1,3 +1,4 @@
+import { hostRunsScheduledJobs } from "../platform/job-scheduler.js";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -493,7 +494,7 @@ describe("Required Cron package", () => {
 });
 
 describe("Cron job removal", () => {
-  it("deletes the job with the installed Cron package's own store lock in Pi's agent directory", async () => {
+  it("deletes the job in Pi's agent directory, with the installed Cron package's own store lock where that package runs the jobs", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-cron-remove-"));
     try {
       const extensionDir = join(root, "pi-extension-cron");
@@ -515,7 +516,7 @@ describe("Cron job removal", () => {
       operations.start();
 
       await expect(operations.removeCronJob("orphan")).resolves.toEqual({ ok: true });
-      expect(existsSync(join(agentDir, "cron", "locked-by-package"))).toBe(true);
+      expect(existsSync(join(agentDir, "cron", "locked-by-package"))).toBe(!hostRunsScheduledJobs());
       expect(JSON.parse(await readFile(join(agentDir, "cron", "jobs.json"), "utf8")).jobs).toEqual([{ id: "keep" }]);
     } finally {
       await rm(root, { recursive: true, force: true });

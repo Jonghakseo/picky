@@ -197,7 +197,7 @@ function vault(check) {
     assert.ok(Math.abs(narrow[0] - narrow[1]) < 2 && narrow[2] > narrow[1] + 20);
   });
 
-  // parity: P11-280, P12-075, P12-077
+  // parity: P11-280, P12-075, P12-077, P23-298
   check("vault: a row changes at once and goes back with the reason", VAULT, async (page) => {
     await run(page, "holdVault(); vaultAnswers.failure = 'vaultWriteFailed'");
     await page.press(`${rowOf("Sentry API")}.querySelector('[role=switch]')`);
@@ -215,9 +215,11 @@ function vault(check) {
     assert.equal(await page.evaluate("$('.hb-dialog h2').textContent"), "Sentry API");
   });
 
-  // parity: P12-074, P12-076
+  // parity: P11-281, P12-074, P12-076
   check("vault: a row's marks, and its menus under the name in a narrow window", { ...VAULT, scale: "1.3" }, async (page) => {
     assert.deepEqual(await page.evaluate(`[${rowOf("AWS console")}.querySelector('.vt-badge').textContent, ${rowOf("Datadog")}.querySelector('.vt-row-missing').title, box('.vt-tile').width]`), ["OTP", "No value on this Mac", 30]);
+    await run(page, "changeVault({ withoutValue: ['aws'], withoutOtp: ['aws', 'admin'] })");
+    assert.deepEqual(await page.evaluate(`[${rowOf("AWS console")}, ${rowOf("Admin")}].map((node) => node.querySelector('.vt-row-missing').title).concat(document.querySelectorAll('.vt-row-missing').length)`), ["No value on this Mac", "No OTP key on this Mac", 2]);
     assert.deepEqual(await page.evaluate("[box('.vt-row-menus .hb-picker').y > box('.vt-row-open').bottom, box('.vt-row-menus .hb-picker').x - box('.vt-row-open').x]"), [true, 42]);
   });
 
@@ -230,7 +232,7 @@ function vault(check) {
     assert.ok(await page.evaluate(`Boolean(${rowOf("site299.example")}) && box('.vt-footnote').bottom <= innerHeight`));
   });
 
-  // parity: P12-079, P12-080, P12-081
+  // parity: P11-285, P12-079, P12-080, P12-081
   check("vault: a group unfolds, and loses only what is off", GROUPED, async (page) => {
     const group = (index = 0) => `document.querySelectorAll('.vt-group')[${index}]`;
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.vt-group')].map((node) => node.querySelector('.vt-row-open').ariaLabel)"), ["Imported from Chrome \u00b7 Personal, 2 logins off", "Imported from Chrome \u00b7 Work, 1 login off", "Imported from a file, 2 logins off"]);
@@ -307,7 +309,7 @@ function vault(check) {
     assert.deepEqual(await page.evaluate("asked('create')[0][0].target"), { hosts: [], header: "X-Mine", prefix: "", methods: ["GET"], pathPrefixes: ["/api/"] });
   });
 
-  // parity: P12-093, P12-101, P12-102, P12-103
+  // parity: P12-093, P12-101, P12-102, P12-103, P24-161
   check("vault: who may use an item and how is saved as it is chosen", VAULT, async (page) => {
     await open(page, "AWS console");
     assert.equal(await page.evaluate("$('.hb-modal-header p').textContent"), "Web login \u00b7 Stored in this Mac's Keychain");
@@ -328,26 +330,80 @@ function vault(check) {
     assert.deepEqual(await page.evaluate("[$('.hb-dialog [role=switch]').ariaChecked, $('.hb-dialog .hb-inline').textContent]"), ["false", "Not connected to Picky. Try again once it connects."]);
   });
 
-  // The value itself is the shell's: the page only asks (P12-095 to P12-099 are native).
-  check("vault: a stored value is shown and copied by the shell, never by the page", VAULT, async (page) => {
+  // parity: P12-095
+  check("vault: a stored value shows while its eye is open, and goes with the dialog", VAULT, async (page) => {
     await open(page, "AWS console");
     assert.equal(await page.evaluate("asked('checkValues').length"), 1);
+    assert.deepEqual([await value(page, "Password"), await value(page, "OTP")], ["\u2022".repeat(24), "\u2022\u2022\u2022 \u2022\u2022\u2022"]);
     await page.press(labelled("Show value"));
+    await page.settle();
+    assert.equal(await value(page, "Password"), "hunter22");
+    await page.press(labelled("Hide value"));
+    assert.deepEqual([await value(page, "Password"), await page.evaluate("asked('value.show').length")], ["\u2022".repeat(24), 1]);
+    await page.press(labelled("Show value"));
+    await page.settle();
+    await page.key("Escape");
+    await gone(page);
+    await open(page, "AWS console");
+    assert.equal(await page.evaluate("document.body.innerHTML.includes('hunter22')"), false);
+    await run(page, "vaultAnswers.failure = 'keyStore'");
+    await page.press(labelled("Show value"));
+    await page.settle();
+    assert.match(await page.evaluate("$('.hb-dialog .hb-inline').textContent"), /^Couldn't save the value to the Keychain/);
+    await run(page, "vaultAnswers.failure = undefined; vaultAnswers.value = undefined");
+    await page.press(labelled("Show value"));
+    await page.settle();
+    assert.deepEqual([await page.evaluate("$('.hb-dialog .hb-inline').textContent"), await value(page, "Password")], ["No value on this Mac", "\u2022".repeat(24)]);
+  });
+
+  check("vault: a value and a code are copied past the page", VAULT, async (page) => {
+    await open(page, "AWS console");
     await page.press(labelled("Copy value"));
+    await page.settle();
+    assert.equal(await page.evaluate("$('.hb-dialog .hb-inline').textContent"), "Copied.");
     await page.press(inDialog("Copy"));
     await page.settle();
-    assert.deepEqual(await page.evaluate("[asked('value.show'), asked('value.copy'), asked('otp.copyCode'), $('.hb-dialog .hb-inline').textContent]"), [[["aws"]], [["aws"]], [["aws"]], "Copied."]);
-    assert.deepEqual([await value(page, "Password"), await value(page, "OTP")], ["\u2022".repeat(24), "\u2022\u2022\u2022 \u2022\u2022\u2022"]);
+    assert.deepEqual(await page.evaluate("[asked('value.copy'), asked('otp.copyCode'), document.body.innerHTML.includes('hunter22')]"), [[["aws"]], [["aws"]], false]);
     assert.match(await page.evaluate("$('.vt-seconds').textContent"), /^([1-9]|[12]\d|30)s$/);
+  });
+
+  // parity: P12-097, P12-098
+  check("vault: another value waits for Save, and a missing one can be added", VAULT, async (page) => {
+    await open(page, "AWS console");
     await page.press(inDialog("Replace"));
+    await type(page, "New password", "fresh");
+    await page.press(inDialog("Cancel"));
+    assert.deepEqual([await page.evaluate("asked('value.replace')"), await value(page, "Password")], [[], "\u2022".repeat(24)]);
+    await page.press(inDialog("Replace"));
+    assert.equal(await page.evaluate(`${labelled("New password")}.value`), "");
     await type(page, "New password", "fresh");
     await page.press(inDialog("Save"));
     await page.settle();
-    assert.deepEqual(await page.evaluate("[asked('value.replace'), $('.hb-dialog input'), document.body.textContent.includes('fresh')]"), [[["aws", "fresh"]], null, false]);
+    assert.deepEqual(await page.evaluate("[asked('value.replace'), $('.hb-dialog input'), document.body.textContent.includes('fresh'), $('.hb-dialog .hb-inline').textContent]"), [[["aws", "fresh"]], null, false, "Value replaced. The new value is used from the next use."]);
     await page.key("Escape");
     await gone(page);
     await open(page, "Datadog");
     assert.equal(await value(page, "Token"), "No value on this Mac");
+    assert.ok(await page.evaluate("$('.vt-missing .vt-hint').textContent.length > 20"), "it is explained");
+    await page.press(inDialog("Add value"));
+    await type(page, "New token value", "fresh");
+    await page.press(inDialog("Save"));
+    await page.settle();
+    assert.equal(await value(page, "Token"), "\u2022".repeat(24));
+  });
+
+  // parity: P12-107
+  check("vault: removing an OTP asks in the footer, waits, and says that it is done", VAULT, async (page) => {
+    await open(page, "AWS console");
+    await page.press(inDialog("Remove OTP"));
+    assert.deepEqual(await page.evaluate("[document.querySelectorAll('.hb-dialog').length, Boolean($('.vt-question')), asked('otp.remove')]"), [1, true, []]);
+    await run(page, "holdVault()");
+    await page.press("$('.vt-question .hb-button-danger')");
+    assert.equal(await page.evaluate("$('.vt-question .hb-button-danger').getAttribute('aria-busy')"), "true");
+    await run(page, "vaultAnswers.release()");
+    await page.settle();
+    assert.deepEqual(await page.evaluate("[$('.vt-question'), $('.hb-dialog .hb-inline').textContent]"), [null, "OTP removed."]);
+    assert.equal(await value(page, "OTP"), "Not set up");
   });
 
   // parity: P12-104, P12-105, P12-106
@@ -469,7 +525,7 @@ function vault(check) {
     assert.deepEqual(await page.evaluate("[asked('imports.reset').length, asked('imports.chooseFile').length]"), [1, 1]);
   });
 
-  // parity: P12-125, P12-126, P12-127, P12-132
+  // parity: P11-282, P12-125, P12-126, P12-127, P12-128, P12-130, P12-132, P24-124
   check("vault: the review counts, names one list at a time, and forgets its settings", { ...VAULT, items: "none" }, async (page) => {
     await page.press(byText("Import"));
     const review = "changeVault({ importing: { kind: 'review', review: importReview } })";
@@ -481,11 +537,20 @@ function vault(check) {
     await page.press("$('.vt-count button', 1)");
     assert.deepEqual(await page.evaluate("[document.querySelectorAll('.vt-names').length, document.querySelectorAll('.vt-names > div').length, $('.vt-names').offsetHeight, $('.vt-names > p').textContent]"), [1, 200, 176, "4 more"]);
     await page.pick("$('.hb-dialog [aria-label=\"Who can use it\"]')", "Pickles only");
+    // The list behind it changes, and the dialog keeps what was read and chosen.
+    await run(page, "changeVault({ items: [{ id: 'x', name: 'X', kind: 'token', enabled: true, subject: 'both', approval: 'ask', notifySeconds: 5, target: { hosts: [], header: 'A', prefix: '' } }] })");
+    assert.deepEqual([await page.evaluate("[$('.hb-dialog').offsetWidth, $('.hb-dialog [aria-label=\"Who can use it\"]').textContent]"), (await page.evaluate(counts)).length], [[560, "Pickles only"], 4]);
     await run(page, "changeVault({ importing: { kind: 'choose' } })");
     await run(page, review);
     assert.equal(await page.evaluate("$('.hb-dialog [aria-label=\"Who can use it\"]').textContent"), "Both");
     await page.press(inDialog("Import 308, update 3"));
     assert.deepEqual(await page.evaluate("asked('imports.start')"), [[{ settings: { subject: "both", approval: "notify", notifySeconds: 5 }, trashesFile: true }]]);
+    await run(page, "changeVault({ importing: { kind: 'writing', done: 12, total: 300 } })");
+    assert.deepEqual(await page.evaluate("[$('[role=progressbar]').ariaValueNow, $('.vt-writing').textContent.includes('12 / 300'), $('.vt-writing').textContent.length > 60]"), ["12", true, true]);
+    for (const [isFileTrashed, text] of [[true, "The file is in the Trash"], [false, "The file could not be moved"]]) {
+      await run(page, `changeVault({ importing: { kind: 'done', outcome: { created: 3, updated: 0, failed: 0 }, source: { kind: 'file' }, isFileTrashed: ${isFileTrashed} } })`);
+      assert.ok(await says(page, text, ".hb-dialog"), text);
+    }
     await page.key("Escape");
     await gone(page);
     assert.equal(await page.evaluate("asked('imports.close').length"), 1);

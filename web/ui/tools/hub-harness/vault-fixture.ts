@@ -50,8 +50,8 @@ const changeItem = (id: string, patch: Parameters<typeof applied>[1]): void => c
 const drop = (ids: readonly string[]): void => changeVault({ items: vault.value.items!.filter(({ id }) => !ids.includes(id)) });
 
 /** What the host answers next: a refusal, uses that cannot be read, a key's reading, and how long it takes. */
-export const vaultAnswers: { failure: FailureCode | undefined; uses: readonly VaultUse[] | undefined; read: OtpRead | undefined; helper: boolean; left: number; hold: Promise<void> | undefined; release: () => void } = {
-  failure: undefined, uses, read: undefined, helper: true, left: 0, hold: undefined, release: () => undefined,
+export const vaultAnswers: { failure: FailureCode | undefined; uses: readonly VaultUse[] | undefined; read: OtpRead | undefined; helper: boolean; left: number; value: string | undefined; hold: Promise<void> | undefined; release: () => void } = {
+  failure: undefined, uses, read: undefined, helper: true, left: 0, value: "hunter22", hold: undefined, release: () => undefined,
 };
 /** Answers wait until `vaultAnswers.release()`. */
 export const holdVault = (): void => { vaultAnswers.hold = new Promise((resolve) => { vaultAnswers.release = () => { vaultAnswers.hold = undefined; resolve(); }; }); };
@@ -82,7 +82,7 @@ export const vaultActions = recorded<VaultActions>({
   listUses: async (id) => { await vaultAnswers.hold; return id === "sentry" ? vaultAnswers.uses : vaultAnswers.uses && []; },
   revokeGrant: (grant) => answer(() => changeVault({ grants: vault.value.grants.filter((other) => other.sessionId !== grant.sessionId) })),
   checkValues: () => undefined,
-  value: { show: () => answer(), copy: () => answer(), replace: (id) => answer(() => changeVault({ withoutValue: vault.value.withoutValue.filter((other) => other !== id) })) },
+  value: { show: async () => { const failure = await answer(); return failure ? { failure } : { value: vaultAnswers.value }; }, copy: () => answer(), replace: (id) => answer(() => changeVault({ withoutValue: vault.value.withoutValue.filter((other) => other !== id) })) },
   otp: {
     describe: async () => { await vaultAnswers.hold; return KEY; }, copyCode: () => answer(), chooseImage: async () => undefined, dropped: () => reading("image"), paste: () => reading("key"), typed: () => reading("key"), findOnScreen: () => reading("image"),
     add: (id) => answer(() => changeItem(id, { otp: {} })), discard: () => undefined, remove: (id) => answer(() => changeItem(id, { otp: null })),

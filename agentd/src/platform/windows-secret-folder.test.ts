@@ -49,6 +49,7 @@ describe("WindowsSecretFolder", () => {
     for (const { script } of runs) for (const secret of secrets.values()) expect(script).not.toContain(Buffer.from(secret).toString("base64").slice(0, 12));
   });
 
+  // parity: P24-103
   it("tells which are there without a run, and removes every other one of its own service", async () => {
     const { runs, run } = fakeWindows();
     const folder = new WindowsSecretFolder(SERVICE, { directory, run });

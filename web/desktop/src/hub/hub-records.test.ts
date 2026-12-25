@@ -82,7 +82,30 @@ describe("the Vault", () => {
   });
 
   it("gives each refusal the sentence the page has for it", () => {
-    expect(["vaultNameTaken", "emptyValue", "notConnected", "noAnswer", "vaultAppUnavailable", "vaultKeychainFailed", "internal"].map((code) => vaultFailure({ code }))).toEqual(["vaultNameTaken", "emptyValue", "disconnected", "timedOut", "keyStore", "keyStore", "other"]);
+    expect(["vaultNameTaken", "emptyValue", "notConnected", "noAnswer", "vaultAppUnavailable", "vaultKeychainFailed", "userNotVerified", "vaultHostValuesNotRegistered", "internal"].map((code) => vaultFailure({ code }))).toEqual(["vaultNameTaken", "emptyValue", "disconnected", "timedOut", "keyStore", "keyStore", "keyStore", "keyStore", "other"]);
+  });
+
+  it("warns of what the Host misses, and of nothing while it has not looked", () => {
+    const { source, host } = hostOn({ vaultItems: { loaded: true, items: [item("a")], grants: [] } }, () => undefined);
+    const { data, follow } = createVault(host);
+    follow();
+    expect([data.value.withoutValue, data.value.withoutOtp]).toEqual([[], []]);
+    source.set("vaultItems", { loaded: true, items: [item("a")], grants: [], withoutValue: ["a"], withoutOtp: ["b"] });
+    expect([data.value.withoutValue, data.value.withoutOtp]).toEqual([["a"], ["b"]]);
+  });
+
+  it("keeps a setup key from its reading until it was added or dropped, and no longer", async () => {
+    let isTaken = false;
+    const { source, host } = hostOn({}, (name) => (name === "vaultItems.readOtpKey" ? done({ digits: 6, period: 30 }) : isTaken ? done() : failure("vaultKeychainFailed")));
+    const { otp } = createVault(host).actions;
+    expect(await otp.typed("JBSW Y3DP")).toEqual({ from: "key", key: { digits: 6, period: 30 } });
+    expect(await otp.add("a")).toBe("keyStore");
+    isTaken = true;
+    expect([await otp.add("a"), await otp.add("a")]).toEqual([undefined, "other"]);
+    await otp.typed("JBSW Y3DP");
+    otp.discard();
+    expect(await otp.add("a")).toBe("other");
+    expect(source.sent.filter(({ name }) => name === "vaultItems.registerOtp").map(({ args }) => args)).toEqual([{ itemId: "a", key: "JBSW Y3DP" }, { itemId: "a", key: "JBSW Y3DP" }]);
   });
 
   // parity: P25-022

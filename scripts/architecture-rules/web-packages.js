@@ -65,7 +65,7 @@ const UI_LIBRARIES = new Set(["@codemirror/commands", "@codemirror/state", "@cod
 const UI_PAGE_MODULES = new Set(["picky:layout", "picky:navigation", "picky:platform"]);
 const DESKTOP_PACKAGE = "web/desktop/";
 /** What the desktop pages draw with, besides web/ui. A shell is reached through web/desktop/src/page/shell.ts, never imported. */
-const DESKTOP_LIBRARIES = new Set(["@preact/signals", "preact", "preact/hooks"]);
+const DESKTOP_LIBRARIES = new Set(["@preact/signals", "jsqr", "preact", "preact/hooks"]);
 
 function isWebSource(relative) {
   if (relative.startsWith(CLIENT_CORE)) return /^web\/client-core\/(src\/page|debug-page)\/[^/]+(?<!\.test)\.ts$/.test(relative);

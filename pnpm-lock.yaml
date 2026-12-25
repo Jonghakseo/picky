@@ -138,6 +138,9 @@ importers:
       '@preact/signals':
         specifier: 2.12.0
         version: 2.12.0(preact@11.3.0)
+      jsqr:
+        specifier: 1.4.0
+        version: 1.4.0
       preact:
         specifier: 11.3.0
         version: 11.3.0

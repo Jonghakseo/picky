@@ -1,6 +1,6 @@
 /**
  * One item opened (`PickyHubVaultDetailDialog`). Who may use it and how changes at once, as in the list; the value and the settings
- * have a Save of their own. The value is never here: the shell shows it, copies it, or takes a new one.
+ * have a Save of their own. The value is here only while the user has it showing.
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -40,14 +40,25 @@ type Say = (notice: Notice | undefined) => void;
 
 function ValueRow({ item, isMissing, actions: { value }, onSay }: { item: VaultItem; isMissing: boolean; actions: VaultActions; onSay: Say }): JSX.Element {
   const [draft, setDraft] = useState<string>();
+  // It goes with this row: when the dialog closes, or shows its other sides.
+  const [shown, setShown] = useState<string>();
   const isLogin = item.kind === "login";
   const label = isLogin ? t("vault.detail.password") : t("vault.detail.token");
   const run = (action: Promise<FailureCode | undefined>, done?: string): void => {
     onSay(undefined);
     void action.then((failure) => { if (failure || done) onSay(failure ? { tone: "error", text: failureText(failure) } : { tone: "success", text: done! }); });
   };
+  const toggle = async (): Promise<void> => {
+    onSay(undefined);
+    if (shown !== undefined) return setShown(undefined);
+    const found = await value.show(item.id);
+    if ("failure" in found) onSay({ tone: "error", text: failureText(found.failure) });
+    else if (found.value === undefined) onSay({ tone: "error", text: failureText("noValue") });
+    else setShown(found.value);
+  };
   const open = (): void => {
     onSay(undefined);
+    setShown(undefined);
     setDraft("");
   };
   const save = async (): Promise<void> => {
@@ -65,8 +76,8 @@ function ValueRow({ item, isMissing, actions: { value }, onSay }: { item: VaultI
   );
   if (isMissing) return <Missing label={label} text={t("vault.detail.token.missing")} detail={t("vault.detail.token.missing.detail")} action={t("vault.detail.token.add")} onPress={open} />;
   return (
-    <SummaryRow label={label} value={DOTS}>
-      <HubGlyphButton icon="eye" label={t("vault.detail.value.show")} onPress={() => run(value.show(item.id))} />
+    <SummaryRow label={label} value={shown ?? DOTS}>
+      <HubGlyphButton icon={shown === undefined ? "eye" : "eye.slash"} label={shown === undefined ? t("vault.detail.value.show") : t("vault.detail.value.hide")} onPress={() => void toggle()} />
       <HubGlyphButton icon="doc.on.doc" label={t("vault.detail.value.copy")} onPress={() => run(value.copy(item.id), t("vault.detail.value.copied"))} />
       <HubTextLink title={t("vault.detail.token.replace")} onPress={open} />
     </SummaryRow>
@@ -87,8 +98,9 @@ function OtpRow({ item, isMissing, otp, onAdd, onSay }: { item: Extract<VaultIte
   const label = t("vault.detail.otp");
   if (!item.otp) return <SummaryRow label={label} value={t("vault.detail.otp.none")} isCode={false} tone="tertiary"><HubTextLink title={t("vault.detail.otp.add")} onPress={onAdd} /></SummaryRow>;
   if (isMissing) return <Missing label={label} text={t("vault.detail.otp.missing")} detail={t("vault.detail.otp.missing.detail")} action={t("vault.detail.otp.readd")} onPress={onAdd} />;
-  if (!key) return <SummaryRow label={label} value={"\u2022\u2022\u2022 \u2022\u2022\u2022"} tone="tertiary" />;
-  return <CodeRow label={label} period={key.period} onCopy={() => void otp.copyCode(item.id).then((failure) => onSay(failure ? { tone: "error", text: failureText(failure) } : { tone: "success", text: t("vault.detail.value.copied") }))} />;
+  const { copyCode } = otp;
+  if (!key || !copyCode) return <SummaryRow label={label} value={"\u2022\u2022\u2022 \u2022\u2022\u2022"} tone="tertiary" />;
+  return <CodeRow label={label} period={key.period} onCopy={() => void copyCode(item.id).then((failure) => onSay(failure ? { tone: "error", text: failureText(failure) } : { tone: "success", text: t("vault.detail.value.copied") }))} />;
 }
 
 // MARK: Who may use it

@@ -14,6 +14,7 @@ export function failureText(code: FailureCode): string {
     case "timedOut": return t("vault.error.timedOut");
     case "emptyValue": return t("vault.error.emptyValue");
     case "keyStore": return t("vault.error.keychain");
+    case "noValue": return t("vault.detail.token.missing");
     default: return t("vault.error.generic");
   }
 }

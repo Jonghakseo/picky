@@ -146,7 +146,7 @@ describe("a Host that keeps the Vault's values", () => {
     expect(outside(one.client, bystander.client)).not.toContain(SECRET);
   });
 
-  // parity: P25-040, P25-016
+  // parity: P25-040, P25-016, P23-295
   it("takes the item back when the store fails, and tells a missing value from an unreadable one", async () => {
     const { ask, client, snapshot } = await page();
     folder.failure = new Error(`store said ${SECRET}`);
@@ -228,6 +228,20 @@ describe("a Host that keeps the Vault's values", () => {
   });
 });
 
+describe("a store that does not do what it is told", () => {
+  // parity: P24-104
+  it("leaves the values that could not be removed, and goes on answering", async () => {
+    const { ask, snapshot } = await page();
+    await ask("createVaultItemWithValue", { item: token, value: SECRET });
+    await ask("createVaultItemWithValue", { item: login, value: SECRET });
+    folder.keepOnly = async () => { throw new Error("the file is in use"); };
+    expect(await ask("removeVaultItem", { itemId: "gh" })).not.toMatchObject({ type: "error" });
+    await vi.waitFor(() => expect(logged.some((line) => line.includes("vault values without an item stay"))).toBe(true));
+    expect([snapshot().items.map(({ id }) => id), snapshot().withoutValue, folder.kept.has("gh.password")]).toEqual([["api"], [], true]);
+    expect(await useToken()).toMatchObject({ status: "done" });
+  });
+});
+
 describe("one-time codes on a Host that keeps the keys", () => {
   // parity: P25-010, P25-039, P25-043, P25-044, P25-045
   it("keeps the key a page brings, types the code of the moment, and drops the key with the code", async () => {
@@ -263,7 +277,7 @@ describe("one-time codes on a Host that keeps the keys", () => {
     expect(outside(client)).not.toContain(KEY);
   });
 
-  // parity: P25-046, P25-047, P25-048
+  // parity: P25-046, P25-047, P25-048, P23-302
   it("reads the key an agent registers from the picture of the tab, and tells the agent only who it is for", async () => {
     const { ask, client, snapshot } = await page();
     await ask("createVaultItemWithValue", { item: login, value: SECRET });

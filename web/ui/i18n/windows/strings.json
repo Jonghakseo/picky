@@ -193,7 +193,7 @@
   "vault.detail.otp.missing": { "ko": "이 PC에 OTP 키가 없어요", "en": "No OTP key on this PC" },
   "vault.detail.token.missing": { "ko": "이 PC에 값이 없어요", "en": "No value on this PC" },
   "vault.empty.import.detail": { "ko": "Chrome이나 다른 비밀번호 관리자에서 내보낸 CSV 파일로 가져와요.", "en": "Bring in passwords from a CSV file exported from Chrome or another password manager." },
-  "vault.error.keychain": { "ko": "값을 저장하지 못했어요. 다시 시도해 주세요.", "en": "Couldn't save the value. Try again." },
+  "vault.error.keychain": { "ko": "값을 저장하거나 읽지 못했어요. 다시 시도해 주세요.", "en": "Couldn't save or read the value. Try again." },
   "vault.footnote": { "ko": "값은 이 PC에 보관해요. 꺼 둔 항목은 에이전트의 목록에 나오지 않아요.", "en": "Values are stored on this PC. Items you turn off don't appear in the lists the agents see." },
   "vault.import.done.trashFailed": { "ko": "파일을 휴지통으로 옮기지 못했어요. 직접 지워 주세요.", "en": "The file could not be moved to the Recycle Bin. Delete it yourself." },
   "vault.import.done.trashed": { "ko": "파일을 휴지통으로 옮겼어요. 휴지통도 비워 주세요.", "en": "The file is in the Recycle Bin. Empty the Recycle Bin too." },

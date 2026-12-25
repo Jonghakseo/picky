@@ -1,6 +1,6 @@
 /**
  * Adds an OTP to a login (`PickyHubVaultOtpDialog`): handed to an agent, or read from a picture, the clipboard, the screen or a
- * typed key. The shell reads and keeps the key; the page is told whom it is for and how its codes are made.
+ * typed key. The page is told whom the key is for and how its codes are made.
  */
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -71,21 +71,21 @@ export function OtpDialog({ item, otp, onClose, onBack }: { item: VaultItem; otp
     // It was read; what was typed is not needed any more.
     setText("");
   };
-  const paste = (): void => void otp.paste().then(settle);
+  const paste = (data?: DataTransfer): void => void otp.paste(data).then(settle);
   const onPaste = useRef(paste);
   onPaste.current = paste;
   const takesPaste = !read && tab === "image";
   useEffect(() => {
     if (!takesPaste) return;
-    // The shell reads the clipboard: what is on it is a key.
     const pasted = (event: ClipboardEvent): void => {
       event.preventDefault();
-      onPaste.current();
+      onPaste.current(event.clipboardData ?? undefined);
     };
     document.addEventListener("paste", pasted);
     return () => document.removeEventListener("paste", pasted);
   }, [takesPaste]);
   useEffect(() => () => otp.discard(), []);
+  const { copyCode } = otp;
   const failed = (code: FailureCode | undefined): void => { if (code) setProblem(failureText(code)); };
   const find = async (): Promise<void> => {
     setBusy("screen");
@@ -117,10 +117,10 @@ export function OtpDialog({ item, otp, onClose, onBack }: { item: VaultItem; otp
             <SummaryRow label={t("vault.otp.issuer")} value={read.key.issuer ?? t("vault.otp.unknown")} isCode={false} />
             <SummaryRow label={t("vault.otp.account")} value={read.key.account ?? t("vault.otp.unknown")} />
             <SummaryRow label={t("vault.otp.method.label")} value={t("vault.otp.method", read.key.digits, read.key.period)} isCode={false} />
-            <CodeRow label={t("vault.otp.current")} period={read.key.period} onCopy={() => void otp.copyCode().then(failed)} />
+            {copyCode && <CodeRow label={t("vault.otp.current")} period={read.key.period} onCopy={() => void copyCode().then(failed)} />}
           </SummaryBox>
           <Caution />
-          <p class="vt-hint">{t("vault.otp.confirm.hint")}</p>
+          {copyCode && <p class="vt-hint">{t("vault.otp.confirm.hint")}</p>}
         </>
       ) : (
         <>
@@ -130,7 +130,7 @@ export function OtpDialog({ item, otp, onClose, onBack }: { item: VaultItem; otp
           {tab === "image" ? (
             <HubDropArea icon="qrcode.viewfinder" title={t("vault.otp.image.title")} detail={t("vault.otp.image.detail")} onFile={(file) => void otp.dropped(file).then(settle)}>
               <HubButton title={t("vault.otp.image.choose")} role="secondary" onPress={() => void otp.chooseImage().then(settle)} />
-              <HubButton title={t("vault.otp.image.paste")} role="secondary" onPress={paste} />
+              <HubButton title={t("vault.otp.image.paste")} role="secondary" onPress={() => paste()} />
               {otp.findOnScreen && <HubButton title={t("vault.otp.image.screen")} role="secondary" isBusy={busy === "screen"} onPress={() => void find()} />}
             </HubDropArea>
           ) : (

@@ -103,6 +103,22 @@ describe("a Vault whose values the Host keeps", () => {
     }
   });
 
+  // parity: P24-109, P25-061
+  it("answers everything else while the secret store takes its time", async () => {
+    const itemId = await add(TOKEN);
+    const write = host.folder.write.bind(host.folder);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    host.folder.write = async (secrets) => { await held; await write(secrets); };
+    let isDone = false;
+    const replacing = page.client.command("vaultItems.replaceValue", { itemId, value: "another" }).then((outcome) => { isDone = true; return outcome; });
+    await run(page, "vaultItems.update", { itemId, patch: { note: "meanwhile" } });
+    expect((await run(page, "vaultItems.uses", {})).uses).toEqual([]);
+    expect([vault().items[0]!.note, isDone]).toEqual(["meanwhile", false]);
+    release();
+    expect(await replacing).toMatchObject({ ok: true });
+  });
+
   // parity: P25-002
   it("has the list for a page that opens long after the connection", async () => {
     await add(TOKEN);
@@ -226,7 +242,7 @@ describe("a stored value", () => {
 describe("a use that waits", () => {
   const wait = (seconds: number) => run(page, "vaultItems.update", { itemId: vault().items[0]!.id, patch: { approval: "notify", notifySeconds: seconds } });
 
-  // parity: P23-296
+  // parity: P23-296, P23-297
   it("fires when the user lets it, and not when they cancel, and one that asks can have a limit", async () => {
     await add(TOKEN);
     await wait(60);
@@ -243,8 +259,12 @@ describe("a use that waits", () => {
     expect(await request()).toMatchObject({ status: "needsApproval", prompt: { timeoutSeconds: 10 } });
   });
 
-  it("is refused when no page showed it, while the list stays where it is", async () => {
+  it("is refused when no page showed it, while the list and an import under review stay", async () => {
     await add(TOKEN);
+    const file = join(host.supportDir, "logins.csv");
+    await writeFile(file, "url,username,password\nhttps://shop.example/,me,one\n");
+    await run(page, "vaultImport.read", { path: file });
+    await until("the review", () => state(page, "vaultImport").kind === "review");
     await wait(1);
     const lists: boolean[] = [];
     page.client.subscribe("vaultItems", ({ loaded }) => void lists.push(loaded));
@@ -253,7 +273,8 @@ describe("a use that waits", () => {
     expect(host.sent).toEqual([]);
     await run(page, "vaultItems.update", { itemId, patch: { note: "still here" } });
     expect(vault().items).toMatchObject([{ note: "still here" }]);
-    expect([lists.every(Boolean), state(page, "connection").status]).toEqual([true, "connected"]);
+    // The Host ends an import with its connection.
+    expect([lists.every(Boolean), state(page, "vaultImport").kind]).toEqual([true, "review"]);
     // It said so on the connection it had.
     await vi.waitFor(() => expect(host.received.filter(({ type }) => type === "registerAppCapabilities").length).toBe(connections + 1));
     await expect(request()).rejects.toMatchObject({ code: "vaultNeedsUser" });

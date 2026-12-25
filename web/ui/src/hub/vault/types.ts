@@ -1,6 +1,6 @@
 /**
- * What the Vault page is given and asks for. No secret comes in: the page knows that a value is set, not what it is. What the user
- * types goes out once, with the action that saves it; showing and copying a stored value, and one-time codes, are the shell's.
+ * What the Vault page is given and asks for. The page knows that a value is set, not what it is: one comes in only when the user asks to
+ * see it, and goes when the dialog closes. What the user types goes out once, with the action that saves it. No one-time code comes in.
  */
 import type { VaultGrant, VaultItem, VaultItemDraft, VaultItemPatch, VaultItemsPatch, VaultUse } from "@src/domain/vault";
 import type { VaultImportCommand, VaultImportState } from "@src/host/vault-import-protocol";
@@ -11,7 +11,9 @@ export type VaultSource = NonNullable<VaultItem["source"]>;
 export type NewItem = VaultItemDraft extends infer Draft ? (Draft extends VaultItemDraft ? Omit<Draft, "id"> : never) : never;
 
 /** The Host's refusals, and what can go wrong before it. */
-export type FailureCode = "vaultNameTaken" | "vaultNotFound" | "vaultInvalid" | "vaultWriteFailed" | "disconnected" | "timedOut" | "emptyValue" | "keyStore" | "other";
+export type FailureCode = "vaultNameTaken" | "vaultNotFound" | "vaultInvalid" | "vaultWriteFailed" | "disconnected" | "timedOut" | "emptyValue" | "keyStore" | "noValue" | "other";
+/** A stored value the user asked to see. None: this computer has none for the item. */
+export type Shown = { value: string | undefined } | { failure: FailureCode };
 /** Undefined when it was done. */
 export type Outcome = Promise<FailureCode | undefined>;
 export interface BatchOutcome {
@@ -19,7 +21,7 @@ export interface BatchOutcome {
   failed: number;
 }
 
-/** What a setup key says about itself. The key stays with the shell. */
+/** What a setup key says about itself. The key stays with whoever read it. */
 export interface OtpKey {
   issuer?: string;
   account?: string;
@@ -65,23 +67,25 @@ export interface VaultActions {
   /** Looks again which values are here. */
   checkValues(): void;
   value: {
-    /** In a window of the shell. */
-    show(id: string): Outcome;
+    show(id: string): Promise<Shown>;
+    /** Straight to the clipboard, past the page. */
     copy(id: string): Outcome;
     replace(id: string, value: string): Outcome;
   };
   otp: {
     /** How the item's codes are made; undefined when its key cannot be read. */
     describe(id: string): Promise<OtpKey | undefined>;
-    /** The code of the moment of the press. Without an id: of the key read last. */
-    copyCode(id?: string): Outcome;
+    /** The code of the moment of the press. Without an id: of the key read last. Absent where nobody gives codes out: then there is no code to stand for either. */
+    copyCode?(id?: string): Outcome;
     /** Each reads a key and keeps it until `add` or `discard`. Undefined when nothing was read and there is nothing to say about it. */
     chooseImage(): Promise<OtpRead | undefined>;
     dropped(file: File | undefined): Promise<OtpRead | undefined>;
-    paste(): Promise<OtpRead | undefined>;
+    /** `data`: what a paste event brought. Without it, by the button, whoever may reads the clipboard. */
+    paste(data?: DataTransfer): Promise<OtpRead | undefined>;
     typed(text: string): Promise<OtpRead | undefined>;
     /** Absent where the screen cannot be read. */
     findOnScreen?(): Promise<OtpRead>;
+    /** Keeps the key read last. */
     add(id: string): Outcome;
     discard(): void;
     remove(id: string): Outcome;

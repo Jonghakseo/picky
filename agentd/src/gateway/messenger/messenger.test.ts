@@ -4,6 +4,7 @@
  * (`FakeTelegram`, in process) and so is the Mac: hub requests are recorded,
  * and main-agent events are fed in the way the gateway core hands them over.
  */
+import { forComputer } from "../computer-copy.js";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,6 +23,9 @@ import type { MessengerAdapterHost, MessengerConnection, MessengerInbound } from
 import { splitMessageText } from "./text.js";
 import { OWNER_CODE_TTL_MS } from "./owner-pairing.js";
 import { MAIN_TURN_STALE_MS } from "./main-turns.js";
+
+/** A sentence of the messenger as this computer's gateway says it (`computer-copy.ts`). */
+const own = (text: string): string => forComputer({ text }).text;
 
 const TOKEN = "123456789:AAH-fake_token_for_tests_only_0123456";
 const OWNER: FakeUser = { id: 4242, first_name: "Jong", username: "jong", language_code: "ko" };
@@ -383,7 +387,7 @@ describe("the main conversation", () => {
     harness.service.handleMainEvent({ type: "mainActivityUpdated", activity: { kind: "thinking" } });
     harness.service.handleMainEvent({ type: "mainMessageAppended", message: { role: "user", text: "Mac 끼어들기", createdAt: "2026-12-10T09:00:01Z" } });
     harness.service.handleMainEvent({ type: "quickReply", contextId: "context-mac-interrupt", text: "Mac 입력의 답" });
-    await until(() => sentTexts(harness).some((text) => text.includes("Mac에서 새 입력이 들어와")), "interrupted notice");
+    await until(() => sentTexts(harness).some((text) => text.includes(own("Mac에서 새 입력이 들어와"))), "interrupted notice");
     expect(sentTexts(harness)).not.toContain("Mac 입력의 답");
     // A late reply of the interrupted turn goes nowhere.
     reply(harness, 0, "늦게 온 답");
@@ -397,7 +401,7 @@ describe("the main conversation", () => {
     await until(() => mainSends(harness).length === 1, "sent");
     harness.service.handleMainEvent({ type: "mainActivityUpdated", activity: { kind: "thinking" } });
     harness.service.handleMainEvent({ type: "mainActivityUpdated" });
-    await until(() => sentTexts(harness).some((text) => text.includes("Mac에서 이 요청을 멈췄어요")), "stopped notice");
+    await until(() => sentTexts(harness).some((text) => text.includes(own("Mac에서 이 요청을 멈췄어요"))), "stopped notice");
   });
 
   it("says the Mac went away instead of waiting forever, and reports a send the Mac refused", async () => {
@@ -409,7 +413,7 @@ describe("the main conversation", () => {
     harness.service.connectionChanged(true);
     harness.hubFailure.value = new Error("refused");
     harness.telegram.message(OWNER, "다시 보내 줘");
-    await until(() => sentTexts(harness).some((text) => text.includes("Mac에 보내지 못했어요")), "send failure");
+    await until(() => sentTexts(harness).some((text) => text.includes(own("Mac에 보내지 못했어요"))), "send failure");
   });
 
   it("holds a message while only the Host link is down, and sends it once the link is back", async () => {
@@ -430,7 +434,7 @@ describe("the main conversation", () => {
     const harness = await connected();
     harness.hubFailure.value = new Error("refused");
     harness.telegram.message(OWNER, "거절될 지시");
-    await until(() => sentTexts(harness).some((text) => text.includes("Mac에 보내지 못했어요")), "send failure");
+    await until(() => sentTexts(harness).some((text) => text.includes(own("Mac에 보내지 못했어요"))), "send failure");
     harness.hubFailure.value = undefined;
     harness.telegram.message(OWNER, "다음 지시");
     await until(() => mainSends(harness).length === 2, "next sent without waiting for a turn");
@@ -442,7 +446,7 @@ describe("the main conversation", () => {
     harness.telegram.message(OWNER, "/doctor");
     await until(() => sentTexts(harness).some((text) => text.includes("모르는 명령")), "unknown command");
     harness.telegram.message(OWNER, "/status");
-    await until(() => sentTexts(harness).some((text) => text.startsWith("Mac: 연결됨")), "status");
+    await until(() => sentTexts(harness).some((text) => text.startsWith(own("Mac: 연결됨"))), "status");
     expect(harness.hubRequests).toHaveLength(0);
 
     harness.telegram.message(OWNER, "작업 하나");
@@ -593,12 +597,12 @@ describe("main-agent questions", () => {
     harness.telegram.message(OWNER, "인증 정보 써 줘");
     await until(() => mainSends(harness).length === 1, "sent");
     harness.service.handleMainEvent({ type: "mainExtensionUiRequested", request: question({ id: "v-1", method: "confirm", presentation: { code: "connectorGmailSearch", params: { query: "x" } } }) });
-    await until(() => sentTexts(harness).some((text) => text.includes("Mac이나 웹에서 답해 주세요")), "unsupported");
+    await until(() => sentTexts(harness).some((text) => text.includes(own("Mac이나 웹에서 답해 주세요"))), "unsupported");
 
     harness.service.handleMainEvent({ type: "mainExtensionUiRequested", request: question({ id: "q-2", method: "select", options: ["a"] }) });
     await until(() => harness.telegram.sent(OWNER.id).some((message) => message.buttons?.flat().some((button) => button.text === "a")), "shown");
     harness.service.handleMainEvent({ type: "mainExtensionUiCancelled", requestId: "q-2" });
-    await until(() => harness.telegram.sent(OWNER.id).some((message) => message.method === "editMessageText" && message.text.includes("Mac에서 답했거나")), "closed");
+    await until(() => harness.telegram.sent(OWNER.id).some((message) => message.method === "editMessageText" && message.text.includes(own("Mac에서 답했거나"))), "closed");
     expect(harness.hubRequests.filter((request) => request.type === "main.answer")).toHaveLength(0);
   });
 
@@ -633,7 +637,7 @@ describe("main-agent questions", () => {
   it("takes a typed answer that starts with / as the answer, and keeps /status a command", async () => {
     const harness = await askedDuringRequest(question({ id: "i-2", method: "input", title: "저장할 경로?" }));
     harness.telegram.message(OWNER, "/status");
-    await until(() => sentTexts(harness).some((text) => text.startsWith("Mac: 연결됨")), "status still a command");
+    await until(() => sentTexts(harness).some((text) => text.startsWith(own("Mac: 연결됨"))), "status still a command");
     harness.telegram.message(OWNER, "/Users/jong/out.txt");
     await until(() => answers(harness).length === 1, "answer");
     expect(answers(harness)[0]).toMatchObject({ requestId: "i-2", value: "/Users/jong/out.txt" });
@@ -645,7 +649,7 @@ describe("main-agent questions", () => {
     harness.telegram.message(OWNER, "/lock");
     await until(() => sentTexts(harness).some((text) => text.startsWith("폰과 웹의 원격 접속을 모두 잠글까요?")), "lock still a command");
     harness.telegram.message(OWNER, "/unlock");
-    await until(() => sentTexts(harness).some((text) => text.startsWith("다시 켜기는 Mac의 Picky Hub")), "unlock still a command");
+    await until(() => sentTexts(harness).some((text) => text.startsWith(own("다시 켜기는 Mac의 Picky Hub"))), "unlock still a command");
     expect(answers(harness)).toEqual([]);
   });
 
@@ -665,7 +669,7 @@ describe("main-agent questions", () => {
     await sleep(40);
     const edits = harness.telegram.sent(OWNER.id).filter((message) => message.method === "editMessageText");
     expect(edits.at(-1)?.text).toBe("답했어요: b");
-    expect(sentTexts(harness).some((text) => text.includes("Mac에서 답했거나"))).toBe(false);
+    expect(sentTexts(harness).some((text) => text.includes(own("Mac에서 답했거나")))).toBe(false);
   });
 
   it("does not bring a question from another turn here while someone uses the Mac", async () => {
@@ -900,7 +904,7 @@ describe("hardening: configuration, old messages, and turn edges", () => {
     harness.telegram.message(OWNER, "조용한 작업");
     harness.telegram.message(OWNER, "다음 작업");
     await until(() => mainSends(harness).length === 1, "sent");
-    await until(() => sentTexts(harness).some((text) => text.includes("Mac에서 이 요청을 멈췄어요")), "ended");
+    await until(() => sentTexts(harness).some((text) => text.includes(own("Mac에서 이 요청을 멈췄어요"))), "ended");
     expect(harness.settledCount.value).toBeGreaterThanOrEqual(1);
     await until(() => mainSends(harness).length === 2, "next sent");
   });
@@ -983,7 +987,7 @@ describe("hardening: closed questions, restarts, and long gaps", () => {
     harnesses.splice(harnesses.indexOf(first), 1);
     await first.service.stop();
     // The old question's message no longer offers its buttons.
-    expect(telegram.sent(OWNER.id).at(-1)).toMatchObject({ method: "editMessageText", text: "예전 질문\n이 질문은 Mac에서 답했거나 닫혔어요." });
+    expect(telegram.sent(OWNER.id).at(-1)).toMatchObject({ method: "editMessageText", text: own("예전 질문\n이 질문은 Mac에서 답했거나 닫혔어요.") });
 
     const second = await startHarness({ dataDir, telegram });
     await until(() => lastStatus(second)?.state === "connected", "connected again");
@@ -1020,7 +1024,7 @@ describe("hardening: closed questions, restarts, and long gaps", () => {
     harness.service.handleMainEvent({ type: "mainExtensionUiCancelled", requestId: "f-1" });
     harness.hubFailure.value = new Error("gone");
     release();
-    await until(() => harness.telegram.sent(OWNER.id).some((message) => message.text === "이 질문은 Mac에서 답했거나 닫혔어요."), "closed line");
+    await until(() => harness.telegram.sent(OWNER.id).some((message) => message.text === own("이 질문은 Mac에서 답했거나 닫혔어요.")), "closed line");
     harness.hubFailure.value = undefined;
     harness.answerGate.value = undefined;
     harness.service.handleMainEvent({ type: "quickReply", contextId: mainSends(harness)[0].contextId, text: "골랐어요" });
@@ -1082,7 +1086,7 @@ describe("hardening: closed questions, restarts, and long gaps", () => {
     harness.hubFailure.value = undefined;
     harness.service.handleMainEvent({ type: "quickReply", contextId: mainSends(harness)[0].contextId, text: "늦게 받은 답" });
     await until(() => sentTexts(harness).includes("늦게 받은 답"), "reply delivered");
-    expect(sentTexts(harness).some((text) => text.includes("Mac에 보내지 못했어요"))).toBe(false);
+    expect(sentTexts(harness).some((text) => text.includes(own("Mac에 보내지 못했어요")))).toBe(false);
   });
 
   it("says how many messages were not sent when it stops, and a stuck send does not hold the stop", async () => {
@@ -1234,7 +1238,7 @@ describe("voice memos", () => {
       return undefined;
     };
     harness.telegram.voice(OWNER, "voice-3", OGG);
-    await until(() => sentTexts(harness).includes("이 Mac에서 음성 메모를 받아쓰지 못했어요. 글로 보내 주세요."), "generic line");
+    await until(() => sentTexts(harness).includes(own("이 Mac에서 음성 메모를 받아쓰지 못했어요. 글로 보내 주세요.")), "generic line");
     harness.telegram.voice(OWNER, "voice-4", OGG, 11 * 60);
     await until(() => sentTexts(harness).some((text) => text.includes("10분, 20MB가 넘는")), "too long");
     expect(transcribes(harness)).toHaveLength(2);
@@ -1257,7 +1261,7 @@ describe("voice memos", () => {
     await until(() => transcribes(harness).length === 1, "transcribing");
     harness.telegram.message(OWNER, "나중에 쓴 것");
     harness.telegram.message(OWNER, "/status");
-    await until(() => sentTexts(harness).some((text) => text.startsWith("Mac: 연결됨")), "status answered meanwhile");
+    await until(() => sentTexts(harness).some((text) => text.startsWith(own("Mac: 연결됨"))), "status answered meanwhile");
     await sleep(60);
     expect(mainSends(harness)).toHaveLength(0);
     release();
@@ -1472,11 +1476,11 @@ describe("Picky's own confirmations", () => {
     expect(message?.text).toContain("답이 없으면 60초 뒤 거절돼요.");
     // The main agent is offered "once" and "always"; "Always allow" stays a choice made at the Mac.
     expect(message?.buttons?.flat().map((button) => button.text)).toEqual(["이번만 허용", "허용 안 함"]);
-    expect(message?.text).toContain("항상 허용은 Mac에서 할 수 있어요.");
+    expect(message?.text).toContain(own("항상 허용은 Mac에서 할 수 있어요."));
     harness.telegram.press(OWNER, messageId(harness), message?.buttons?.flat().find((button) => button.text === "이번만 허용")?.callback_data ?? "");
     await until(() => harness.hubRequests.some((request) => request.type === "main.answer"), "answer");
     expect(harness.hubRequests.find((request) => request.type === "main.answer")).toEqual({ type: "main.answer", requestId: "vault-1", value: { value: { scope: "once" } } });
-    expect(sentTexts(harness).some((text) => text.includes("Mac이나 웹에서 답해 주세요"))).toBe(false);
+    expect(sentTexts(harness).some((text) => text.includes(own("Mac이나 웹에서 답해 주세요")))).toBe(false);
   });
 
   it("offers a Pickle's request the Mac's \"keep allowing this Pickle\" scope", async () => {
@@ -1692,13 +1696,13 @@ describe("/lock", () => {
     await until(() => harness.lock.locked, "locked");
     expect(harness.lock.requestedBy).toEqual([String(OWNER.id)]);
     await until(() => sentTexts(harness).some((text) => text.startsWith("폰과 웹의 원격 접속을 잠갔어요")), "locked line");
-    expect(sentTexts(harness).find((text) => text.startsWith("폰과 웹의 원격 접속을 잠갔어요"))).toContain("Mac의 Picky Hub > 원격 접속에서만");
+    expect(sentTexts(harness).find((text) => text.startsWith("폰과 웹의 원격 접속을 잠갔어요"))).toContain(own("Mac의 Picky Hub > 원격 접속에서만"));
 
     // The same button again is spent; Telegram keeps working and can only say where to turn it back on.
     harness.telegram.press(OWNER, lock.messageId, lock.data);
     await until(() => sentTexts(harness).some((text) => text.startsWith("지난 확인이에요")), "stale press");
     harness.telegram.message(OWNER, "/unlock");
-    await until(() => sentTexts(harness).some((text) => text.startsWith("다시 켜기는 Mac의 Picky Hub")), "unlock answer");
+    await until(() => sentTexts(harness).some((text) => text.startsWith(own("다시 켜기는 Mac의 Picky Hub"))), "unlock answer");
     expect(harness.lock.locked).toBe(true);
     harness.telegram.message(OWNER, "/status");
     await until(() => sentTexts(harness).some((text) => text.includes("폰·웹 원격 접속: 잠김")), "status shows the lock");
@@ -1734,7 +1738,7 @@ describe("/lock", () => {
     await until(() => sentTexts(harness).some((text) => text.startsWith("폰과 웹의 원격 접속을 모두 잠글까요?")), "confirmation");
     const lock = lockButton(harness, "잠그기");
     harness.telegram.press(OWNER, lock.messageId, lock.data);
-    await until(() => sentTexts(harness).some((text) => text.startsWith("Mac의 Picky가 이 기능보다 오래된 버전")), "unavailable line");
+    await until(() => sentTexts(harness).some((text) => text.startsWith(own("Mac의 Picky가 이 기능보다 오래된 버전"))), "unavailable line");
     expect(harness.lock.locked).toBe(false);
   });
 });

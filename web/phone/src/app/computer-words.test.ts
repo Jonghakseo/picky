@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vitest";
 import { createTranslator, setWording, type StringTables } from "@ui/i18n";
-import { nameComputer, pcWords } from "./computer-words";
+import { pcWords } from "@src/remote/computer-words";
+import { nameComputer } from "./computer-words";
 
 const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const read = (file: string): Record<string, any> => JSON.parse(readFileSync(file, "utf8")) as Record<string, any>;

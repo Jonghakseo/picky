@@ -21,6 +21,7 @@ const VALUE_MODULES = new Set([
   "domain/pickle-placeholder-title",
   "domain/remote-access-rules",
   "domain/session-projection-reducer",
+  "remote/computer-words",
   "remote/constants",
   "remote/room-digest",
   "remote/status-presentation",

@@ -3,7 +3,7 @@
  * PickyRecentPickleFolderPicker.swift, PickyDockGroupCreatorView.swift). Any other folder comes from the shell's dialog.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { t } from "@ui/i18n";
 import { Icon } from "@ui/icon/Icon";
 import { FolderIcon, PinIcon, PinSlashIcon } from "@ui/icons";
@@ -123,6 +123,8 @@ function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFol
 
 function GroupCreator({ rows, groupColors, onCreateGroup, onClose, onBack }: NewPickleProps & { onBack: () => void }): JSX.Element {
   const [name, setName] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [color, setColor] = useState(() => newGroupColor(groupColors, Math.random()));
   const create = (): void => {
@@ -137,7 +139,7 @@ function GroupCreator({ rows, groupColors, onCreateGroup, onClose, onBack }: New
       <div class="hud-swatches" role="radiogroup" aria-label={t("group.menu.color")}>
         {GROUP_COLOR_ORDER.map((raw) => <button key={raw} type="button" role="radio" aria-checked={raw === color} aria-label={groupColorName(raw)} title={groupColorName(raw)} style={{ background: groupAccent(raw) }} onClick={() => setColor(raw)} />)}
       </div>
-      <input class="hud-field" data-autofocus value={name} placeholder={t("dock.group.create.placeholder")} aria-label={t("dock.group.create.name")} onInput={(event) => setName(event.currentTarget.value)} />
+      <input ref={field} class="hud-field" value={name} placeholder={t("dock.group.create.placeholder")} aria-label={t("dock.group.create.name")} onInput={(event) => setName(event.currentTarget.value)} />
       {rows.length === 0 ? <p>{t("dock.group.create.empty")}</p> : (
         <>
           <h3>{t("dock.group.create.members")}{chosen.size > 0 ? ` · ${t("dock.group.create.selected", chosen.size)}` : ""}</h3>

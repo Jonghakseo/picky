@@ -33,6 +33,16 @@ export interface MeetingNotice {
   keepsEnd?: boolean;
 }
 
+/** `PickyDockWorktree`: a Pickle whose worktree is being made. Only this page knows it; it takes no number and cannot be moved. */
+export interface WorktreeNotice {
+  /** The id its Pickle will have. */
+  id: string;
+  repository: string;
+  groupId?: string;
+  startedAt: number;
+  failed: boolean;
+}
+
 export interface DockModel {
   /** In dock order, with this display's folds applied. */
   layout: DockLayout;
@@ -52,6 +62,7 @@ export interface DockModel {
   showsNumbers: boolean;
   /** Pickles whose pull requests are managed by themselves, or would be but for the safety net. */
   managed?: Readonly<Record<string, "managing" | "paused">>;
+  worktrees?: readonly WorktreeNotice[];
   alarm?: AlarmNotice;
   mail?: MailNotice;
   meeting?: MeetingNotice;

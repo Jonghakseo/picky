@@ -76,6 +76,18 @@ export function projectDock(layout: DockLayout, visibleIds: readonly string[]): 
   return { items, slots };
 }
 
+/** Rows for Pickles that are not there yet: at the end of their open group, else at the end of the dock. */
+export function withPlaceholders(layout: DockLayout, placeholders: ReadonlyArray<{ id: string; groupId?: string }>): DockLayout {
+  if (placeholders.length === 0) return layout;
+  return {
+    entries: layout.entries.map((entry) => {
+      if (entry.kind !== "group" || entry.group.isCollapsed) return entry;
+      const own = placeholders.filter(({ groupId }) => groupId === entry.group.id).map(({ id }) => id);
+      return own.length === 0 ? entry : { ...entry, group: { ...entry.group, memberIds: [...entry.group.memberIds, ...own] } };
+    }),
+  };
+}
+
 /** Members of an expanded group that are drawn, in stored order. */
 export function visibleMemberIds(projection: DockProjection, groupId: string): string[] {
   return projection.slots.flatMap((slot) => (slot.kind === "session" && slot.container.kind === "group" && slot.container.id === groupId ? [slot.id] : []));

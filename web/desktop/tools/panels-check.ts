@@ -612,6 +612,117 @@ try {
       await page.until("both were sent", "__picky.source.sent.filter(({ name }) => name === 'pickle.create').length === 2");
       same(((await sent(page, "pickle.create")) as Array<{ cwd: string; newWorktree?: boolean }>).map(({ cwd, newWorktree }) => [cwd, newWorktree ?? false]), [["/Users/me/shop", true], ["/Users/me/new", false]]);
     }],
+    ["a worktree being made has a row of its own until its Pickle is there, or for five seconds when it failed", async (page) => {
+      // parity: P04-115, P04-116, P04-117, P04-118, P05-157
+      await start(page, "conversation");
+      await page.evaluate("(() => { __picky.source.answer = (name, args) => (name === 'repository.query' ? { ok: true, value: { document: { kind: 'probe', isGitRepository: true, root: '/Users/me/shop' }, fingerprint: 'f' } } : name === 'pickle.create' ? new Promise((resolve) => { globalThis.__made = resolve; }) : { ok: true, value: null }); })()");
+      const make = async (): Promise<void> => {
+        await page.move(await page.centre('[data-group="group"]'));
+        await page.until("the dock is open", has(".dock.is-expanded"));
+        await page.click('[data-group="group"] .dock-mini-button');
+        await page.until("a checkout", has("[data-worktree]"));
+        await press(page, "[data-worktree]");
+        await page.until("its row", has(".dock-worktree"));
+      };
+      const before = (await box(page, ".dock")).height;
+      await make();
+      same(await page.evaluate("document.querySelector('.dock-worktree').closest('[data-entry]').dataset.entry"), "group:group");
+      same((await box(page, ".dock")).height > before, true);
+      same(await page.evaluate("[document.querySelector('.dock-worktree').getAttribute('aria-label'), document.querySelector('.dock-worktree-time')]"), ["Creating a worktree for shop", null]);
+      await page.move({ x: 5, y: 5 });
+      await page.until("it counts from the third second", "document.querySelector('.dock-worktree-time')?.innerText.startsWith('0:0')");
+      await page.evaluate(`globalThis.__made(${REFUSED})`);
+      await page.until("it failed", "document.querySelector('.dock-worktree.has-failed')?.innerText.includes('Creation failed')");
+      await page.until("and goes", "document.querySelector('.dock-worktree') === null", 7_000);
+      await make();
+      const [, second] = (await sent(page, "pickle.create")) as Array<{ sessionId: string; dockGroupId: string }>;
+      same(second!.dockGroupId, "group");
+      await page.evaluate(`(() => { const { source } = __picky; let state; source.subscribe('dock', (next) => { state = next; })(); source.set('dock', { ...state, rows: { ...state.rows, ${JSON.stringify(second!.sessionId)}: { ...state.rows.one, id: ${JSON.stringify(second!.sessionId)}, title: 'New' } }, entries: [...state.entries, { kind: 'session', id: ${JSON.stringify(second!.sessionId)} }] }); })()`);
+      await page.until("the Pickle takes its place, and its card opens", `document.querySelector('.dock-worktree') === null && document.querySelector('[data-card]')?.dataset.card === ${JSON.stringify(second!.sessionId)}`);
+    }],
+    ["a new group takes a name, a color and members in dock order", async (page) => {
+      // parity: P04-078, P04-080, P04-082, P04-083, P05-152, P05-160, P05-166
+      await start(page, "conversation");
+      await answers(page, {});
+      await page.click(".dock-utilities .is-new");
+      await page.until("the folders", has(".hud-popover .hud-folder"));
+      same(await texts(page, ".hud-popover h3"), ["Pinned", "Frequent", "Recent"]);
+      await press(page, '.hud-folder [title="Remove from recent folders"]');
+      same(await sent(page, "folders.removeRecent"), [{ cwd: "/Users/me/notes" }]);
+      const creator = async (): Promise<void> => {
+        await page.evaluate("[...document.querySelectorAll('.hud-text-button')].at(-1).click()");
+        await page.until("the form", "document.activeElement?.matches('.hud-popover .hud-field')");
+      };
+      await creator();
+      same(await page.evaluate("[document.querySelectorAll('.hud-member').length, document.querySelector('.hud-popover .is-primary').disabled, document.querySelector('.hud-popover').getBoundingClientRect().width]"), [4, true, 286]);
+      await page.evaluate("document.querySelector('.hud-popover .hud-dialog-buttons button').click()");
+      await page.until("back to the folders", has(".hud-popover .hud-folder"));
+      await creator();
+      await page.type(" Release ");
+      await page.evaluate("(() => { const members = document.querySelectorAll('.hud-member'); members[3].click(); members[0].click(); })()");
+      await page.until("both are ticked", "document.querySelectorAll('.hud-member[aria-checked=true]').length === 2");
+      await page.key("Enter", { keyCode: 13, text: "\r" });
+      await page.until("it was sent", "__picky.source.sent.some(({ name }) => name === 'dock.createGroup')");
+      const [made] = (await sent(page, "dock.createGroup")) as Array<{ name: string; memberIds: string[] }>;
+      same([made!.name, made!.memberIds], ["Release", ["one", "four"]]);
+    }],
+    ["what cannot be archived or stopped says why, with the Host's words to copy, and a later toast takes the place", async (page) => {
+      // parity: P05-059, P05-060, P05-188, P05-192, P02-153
+      await open(page, { "session.archive": "({ sessionId }) => (sessionId === 'x' ? { ok: true, value: null } : { ok: false, error: { code: 'blocked_cleanup', message: 'owner gone', uncertain: false } })", "shell.writeClipboard": "({ text }) => { globalThis.__copied = text; return { ok: true, value: null }; }" });
+      await press(page, ".hdr-archive");
+      await page.until("the reason", "document.querySelector('.hud-dialog')?.innerText.includes('Copy Error Details')");
+      await page.evaluate("[...document.querySelectorAll('.hud-dialog button')].find((node) => node.innerText === 'Copy Error Details').click()");
+      await page.until("copied and closed", "globalThis.__copied === 'owner gone' && document.querySelector('.hud-dialog') === null");
+      same(await page.evaluate("document.querySelector('[data-card]') !== null"), true);
+      await answers(page, { "folders.pin": `() => (${REFUSED})` });
+      await press(page, ".hdr-archive");
+      await page.until("undo is offered", has('.hud-toast[data-toast="archived"]'));
+      await page.click(".dock-utilities .is-new");
+      await page.until("a folder", has(".hud-popover"));
+      await page.evaluate("__picky.source.set('dock', (() => { let state; __picky.source.subscribe('dock', (next) => { state = next; })(); return { ...state, folders: { pinned: [], recent: ['/a/b'], frequent: [] } }; })())");
+      await page.until("its pin", has('.hud-folder [title="Pin folder"]'));
+      await press(page, '.hud-folder [title="Pin folder"]');
+      await page.until("one toast at a time", "document.querySelectorAll('.hud-toast').length === 1 && document.querySelector('.hud-toast[data-toast=error]')?.innerText.includes('The Host said no.')");
+      await page.key("Escape", { keyCode: 27 });
+      await page.click('[data-row="one"]');
+      await page.until("the card", has("[data-card=one] .composer-editor"));
+      await page.evaluate("__picky.source.set('ui', { selectedSessionId: null, armedTarget: { sessionId: 'one', sticky: true, revision: 4 }, cardRequest: null, notices: [] })");
+      await page.until("arming puts the card away", "document.querySelector('[data-card]') === null");
+      await page.click('[data-row="one"]');
+      await page.until("it says where the next words go", "document.querySelector('.ab-armed')?.innerText.includes('goes to this Pickle')");
+      await press(page, ".ab-armed button");
+      same(await sent(page, "ui.toggleArmed"), [{ sessionId: "one", sticky: true }]);
+    }],
+    ["the folder's state is drawn from the last answer and asked again as the Pickle moves on", async (page) => {
+      // parity: P03-003, P03-004, P03-019, P03-020, P03-022, P03-023, P02-074
+      const table = { "repository.query": "({ query }) => ({ ok: true, value: { document: query.kind === 'summary' ? { kind: 'summary', repositoryName: 'a-repository-with-a-long-name', branchName: 'feat/a-branch-with-a-very-long-name-that-does-not-fit', hasUncommittedChanges: false, insertions: 0, deletions: 0, aheadCount: 0, behindCount: 0, remoteWebURL: 'https://github.com/acme/shop' } : { kind: 'pullRequest', pullRequest: { number: 7, title: 'Found', url: 'https://github.com/acme/shop/pull/7', state: 'draft' } }, fingerprint: 'f' } })" };
+      await start(page, "panels");
+      await answers(page, table);
+      await page.evaluate("(() => { __picky.source.set('github', { watching: true, styles: [], sessions: {} }); __picky.shell.openExternal = (url) => (globalThis.__opened ??= []).push(url); })()");
+      await page.click('[data-row="one"]');
+      await page.until("the branch's own pull request", "document.querySelector('.cx-pull')?.innerText.replace(/\\s+/g, ' ').trim() === '#7 Draft'");
+      await page.click(".cx-pull");
+      same(await page.evaluate("[globalThis.__opened, document.querySelector('.gh-popover')]"), [["https://github.com/acme/shop/pull/7"], null]);
+      const [folder, line] = [await box(page, ".cx-folder"), await box(page, ".cx-summary")];
+      ok(folder.width <= line.width * 0.35 + 1, "the folder leaves the room to the branch");
+      same(await page.evaluate("document.querySelector('.cx-summary > svg')"), null);
+      const asked = "__picky.source.sent.filter(({ name }) => name === 'repository.query').map(({ args }) => args.query.kind)";
+      const first = await page.evaluate(asked) as string[];
+      await page.click(".cx-chevron");
+      await page.until("the details", has(".cx-details"));
+      await page.key("Escape", { keyCode: 27 });
+      await press(page, ".hud-card-close");
+      await page.until("closed", "document.querySelector('[data-card]') === null");
+      // Every frame of the next opening has the line.
+      await page.evaluate("(() => { globalThis.__lines = []; const look = () => { const node = document.querySelector('[data-card] .cx-line'); if (node) globalThis.__lines.push(node.innerText.includes('feat/a-branch')); if (globalThis.__lines.length < 5) requestAnimationFrame(look); }; requestAnimationFrame(look); })()");
+      await page.click('[data-row="one"]');
+      await page.until("five frames", "globalThis.__lines.length === 5");
+      same(await page.evaluate("globalThis.__lines.includes(false)"), false);
+      same(await page.evaluate(asked), first);
+      await pause(5_100);
+      await page.evaluate("(() => { const { source } = __picky; let state; source.subscribe('session/one', (next) => { state = next; })(); source.set('session/one', { ...state, session: { ...state.session, meta: { ...state.session.meta, updatedAt: '2026-12-20T03:00:00Z' } } }); })()");
+      await page.until("the folder is asked again, GitHub is not", `JSON.stringify(${asked}) === JSON.stringify([...${JSON.stringify(first)}, 'summary'])`);
+    }],
     ["everything around the card takes the mouse and lights up under the pointer; nothing else does", async (page) => {
       // parity: P05-020, P05-206
       await open(page);

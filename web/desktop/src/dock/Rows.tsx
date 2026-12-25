@@ -11,11 +11,12 @@ import { t } from "@ui/i18n";
 import { PlusIcon } from "@ui/icons";
 import { ArchiveBox } from "@ui/room/icons";
 import { Glyph } from "@ui/icon/Glyph";
+import { Icon } from "@ui/icon/Icon";
 import { pinFill } from "@ui/icon/glyphs.generated";
 import { useHover } from "../page/hover";
 import { DOCK_TIMING } from "../tokens";
 import { EmptySlotGlyph, FolderGlyph, RowGlyph, ScheduleClock } from "./glyphs";
-import type { DockActions, DockModel } from "./model";
+import type { DockActions, DockModel, WorktreeNotice } from "./model";
 import { groupAccent, groupColorName, groupName, pickleName, relativeTime, scheduleText, statusText } from "./text";
 
 export type RowPlace = "vertical" | "horizontal";
@@ -241,4 +242,35 @@ export function EmptyGroupRow({ group, model, actions, dropTarget }: { group: Do
 
 export function accentStyle(group: DockGroup): CSSProperties {
   return { "--group-accent": groupAccent(group.colorRaw) } as CSSProperties;
+}
+
+/** "0:03", from the third second on. */
+export function worktreeElapsed(startedAt: number, now: number): string | undefined {
+  const seconds = Math.floor((now - startedAt) / 1_000);
+  return seconds < 3 ? undefined : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** A Pickle whose worktree is being made (Picky/HUD/Dock/PickyDockWorktree.swift). */
+export function WorktreeRow({ worktree, vertical }: { worktree: WorktreeNotice; vertical: boolean }): JSX.Element {
+  const { repository, failed, startedAt } = worktree;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (failed) return;
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [failed]);
+  const words = failed ? t("dock.worktree.failed.accessibility", repository) : t("dock.worktree.creating.accessibility", repository);
+  const elapsed = failed ? undefined : worktreeElapsed(startedAt, now);
+  return (
+    <div class={`dock-row dock-worktree${failed ? " has-failed" : ""}`} data-making={worktree.id} role="status" aria-label={words} title={words}>
+      <span class="dock-lane-icon" aria-hidden="true">{failed ? <Icon name="exclamationmark.circle" size={15} /> : <span class="dock-worktree-progress" />}</span>
+      {vertical ? (
+        <span class="dock-lane-label" aria-hidden="true">
+          {failed ? <b>{t("dock.worktree.failed")}</b> : <Icon name="arrow.triangle.branch" size={12} />}
+          <span class="dock-worktree-name">{repository}</span>
+          {elapsed ? <span class="dock-worktree-time">{elapsed}</span> : null}
+        </span>
+      ) : null}
+    </div>
+  );
 }

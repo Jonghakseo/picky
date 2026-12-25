@@ -14,8 +14,8 @@ import { ConversationCard, type CardControls, type CardDesk } from "../card/Conv
 import { managedState } from "../card/github/presentation";
 import { placeGroup, placeSession } from "../dock/drop";
 import { canCompact, canStop, openAfterClick, openAfterCycle, openAfterNumber } from "../dock/interaction";
-import { cycleOrder, groupWithId, projectDock, railLayout, railSize, shortcutSessionIds, withCollapse, type DockLayout, type Rect } from "../dock/layout";
-import type { Anchor, DockModel } from "../dock/model";
+import { cycleOrder, groupWithId, projectDock, railLayout, railSize, shortcutSessionIds, withCollapse, withPlaceholders, type DockLayout, type Rect } from "../dock/layout";
+import type { Anchor, DockModel, WorktreeNotice } from "../dock/model";
 import { MinimizedDock, Rail } from "../dock/Rail";
 import { MeetingPanel, type MeetingRequests } from "./MeetingPanel";
 import { ArchivedPopover } from "./ArchivedPopover";
@@ -81,6 +81,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const [toast, setToast] = useState<HudToast | undefined>(undefined);
   const toasts = useMemo(() => new ToastSlot(setToast), []);
   useEffect(() => () => toasts.close(), []);
+  const [worktrees, setWorktrees] = useState<readonly WorktreeNotice[]>([]);
   const [meetingOpen, setMeetingOpen] = useState(false);
   const [onMeeting, setOnMeeting] = useState(false);
   const windows = usePanelWindows(display, area);
@@ -89,7 +90,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const now = useNow(recorded?.now);
 
   const failed = useCallback((title: string, reason: string) => toasts.show({ id: crypto.randomUUID(), kind: "error", title, reason }), []);
-  const say = useCallback((failure: { message: string; uncertain: boolean }, title = t("desktop.action.failed")) => (failure.uncertain ? failed(t("desktop.action.uncertain"), t("desktop.action.uncertain.detail")) : failed(title, failure.message)), []);
+  const say = useCallback((failure: { message: string; uncertain: boolean }, title = t("desktop.toast.failed")) => (failure.uncertain ? failed(t("desktop.toast.uncertain"), t("desktop.toast.uncertain.detail")) : failed(title, failure.message)), []);
   /** Sends a change and says when it failed; what really happened shows in the topics. */
   const change = useCallback(async <N extends CommandName>(name: N, args: CommandArgs<N>): Promise<CommandOutcome<N>> => {
     const outcome = await source.command(name, args);
@@ -215,6 +216,11 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     return outcome.ok ? undefined : outcome.error;
   };
   const openHub = (page?: string, more: { itemId?: string } = {}): void => void openWindow({ kind: "hub", ...(page ? { page } : {}), ...more }).then((failure) => { if (failure) say(failure, t("desktop.window.failed")); });
+  /** A `picky://` address leads inside Picky; every other one to the browser. */
+  const openUrl = (url: string): void => {
+    if (!/^picky:/i.test(url)) return shell.openExternal(url);
+    void source.command("shell.openLink", { url }).then((outcome) => { if (!outcome.ok) say(outcome.error, t("hud.markdownLink.cannotOpen")); });
+  };
   const chooseFolder = async (): Promise<string | undefined> => {
     const outcome = await source.command("shell.chooseFolder", {});
     if (!outcome.ok) say(outcome.error, t("desktop.window.failed"));
@@ -261,7 +267,8 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   };
 
   const dragFrom = useRef<{ x: number; y: number } | undefined>(undefined);
-  const rail = railLayout(projectDock(layout, ids), position.side, metrics, availableRailLength(area, position), { alarm: alarm !== undefined, mail: mail !== undefined, meeting: meeting !== undefined });
+  const making = worktrees.filter(({ id }) => !rows[id]);
+  const rail = railLayout(projectDock(withPlaceholders(layout, making), [...ids, ...making.map(({ id }) => id)]), position.side, metrics, availableRailLength(area, position), { alarm: alarm !== undefined, mail: mail !== undefined, meeting: meeting !== undefined });
   const size = railSize(position.side, metrics, rail.railLength);
   const frame = railFrame(area, position, size);
   const dragDock = (delta: { x: number; y: number }, ended: boolean): void => {
@@ -279,6 +286,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     canEdit: dock?.canEdit === true,
     ...(shown === undefined ? {} : { openId: shown }),
     ...(armed ? { armed } : {}),
+    worktrees: making,
     managed: managedOf(topics.github.value.value),
     ...(alarm ? { alarm: dockAlarm(alarm) } : {}),
     ...(mail ? { mail } : {}),
@@ -350,7 +358,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
           key={shown} desk={desk} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} controls={cardControls} showsKeys={showsNumbers}
           armed={armed?.sessionId === shown ? armed : undefined} onArm={(sticky) => void change("ui.toggleArmed", { sessionId: shown, sticky })}
           onRename={(title) => void change("session.rename", { sessionId: shown, title })}
-          host={{ source, archive, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: (url) => shell.openExternal(url) }}
+          host={{ source, archive, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: openUrl }}
           onResize={(next, ended) => { if (next || ended) display.update({ cardSize: next }); }}
         />
       ) : null}
@@ -392,7 +400,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       {popup ? renderPopup(popup) : null}
       {question ? <Fragment key={questionKeyOf(question)}>{renderQuestion(question)}</Fragment> : null}
       {meeting && meetingOpen && !minimized && connection?.everLoaded ? (
-        <MeetingPanel key={meeting.id} meeting={meeting} chrome={cardBox ? unionOf(shellBox ?? frame, cardBox) : (shellBox ?? frame)} area={area} side={position.side} place={{ home: shell.home }} requests={meetingRequests(failed, openHub, (url) => shell.openExternal(url))} pickFolder={chooseFolder} onHover={setOnMeeting} onClose={() => setMeetingOpen(false)} />
+        <MeetingPanel key={meeting.id} meeting={meeting} chrome={cardBox ? unionOf(shellBox ?? frame, cardBox) : (shellBox ?? frame)} area={area} side={position.side} place={{ home: shell.home }} requests={meetingRequests(failed, openHub, openUrl)} pickFolder={chooseFolder} onHover={setOnMeeting} onClose={() => setMeetingOpen(false)} />
       ) : null}
       {windows.list.map((window) => {
         const group = groupOf(window.sessionId);
@@ -400,7 +408,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
           <PanelWindowView
             key={`${window.kind}:${window.sessionId}`} source={source} window={window} windows={windows} display={display} area={area} place={{ home: shell.home, cwd: rows[window.sessionId]?.cwd }} locale={locale}
             pickle={{ title: names.current(window.sessionId), ...(group ? { groupName: groupName(group) } : {}), color: group ? groupAccent(group.colorRaw) : "var(--ds-color-accent)" }}
-            actions={(files) => ({ copyText, openUrl: (url) => shell.openExternal(url), readImage: files.image, openFile: async (path) => (await files.open(path)).ok, revealFile: async (path) => (await files.reveal(path)).ok })}
+            actions={(files) => ({ copyText, openUrl: openUrl, readImage: files.image, openFile: async (path) => (await files.open(path)).ok, revealFile: async (path) => (await files.reveal(path)).ok })}
             onOpenPath={(files, path) => void files.open(path).then((result) => { if (!result.ok) unopened(path, result.error); })} onRevealReport={desk.revealReport} openPickle={(id) => showCard(id, shown)}
           />
         );
@@ -532,8 +540,14 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     // waiting: the Pickle may still appear.
     const sessionId = `session-${crypto.randomUUID()}`;
     setAwaited({ sessionId, created: true });
+    if (more.newWorktree) setWorktrees((held) => [...held.filter(({ failed: over }) => !over), { id: sessionId, repository: cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? cwd, ...(known ? { groupId: known } : {}), startedAt: Date.now(), failed: false }]);
+    const drop = (): void => setWorktrees((held) => held.filter(({ id }) => id !== sessionId));
     const outcome = await source.command("pickle.create", { sessionId, cwd, ...more, ...(known ? { dockGroupId: known } : {}) });
-    if (outcome.ok) return;
+    if (outcome.ok) return drop();
+    if (more.newWorktree) {
+      setWorktrees((held) => held.map((worktree) => (worktree.id === sessionId ? { ...worktree, failed: true } : worktree)));
+      setTimeout(drop, FAILED_WORKTREE_MS);
+    }
     if (!outcome.error.uncertain) setAwaited((held) => (held?.sessionId === sessionId ? undefined : held));
     failed(t("hud.actionFailure.createPickle"), outcome.error.message);
   }
@@ -545,13 +559,16 @@ const managedOf = (github: GithubState | undefined): Record<string, "managing" |
 /** Another question is another dialog, which takes the keyboard anew. */
 const questionKeyOf = (question: Question): string => [question.kind, ...Object.values(question).filter((part) => typeof part === "string")].join(" ");
 
+/** A worktree that could not be made says so in the dock this long. */
+const FAILED_WORKTREE_MS = 5_000;
+
 const NO_FOLDERS: PickleFolders = { pinned: [], recent: [], frequent: [] };
 /** The name before a user gives one; no topic says it yet. */
 const MAIN_AGENT = "Picky";
 
 /** client-core has no command for a meeting yet, so what the card asks for ends in a notice. Opening a page or a link works. */
 function meetingRequests(failed: (title: string, reason: string) => void, openHub: (page: string) => void, openUrl: (url: string) => void): MeetingRequests {
-  const later = (): void => failed(t("desktop.action.failed"), t("desktop.meeting.unavailable"));
+  const later = (): void => failed(t("desktop.toast.failed"), t("desktop.meeting.unavailable"));
   return {
     togglePause: later, stop: later, submit: later, startRecording: later, declineRecording: later, setAutoRecord: later, openBriefing: later, prepareBriefing: later, finishHere: later, keepRecording: later, switchRecording: later,
     continueConversation: later, handOff: later, setActionDone: later, removeAction: later, openPickle: later, openPage: () => openHub("meetings"), openUrl,

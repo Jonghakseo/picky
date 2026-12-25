@@ -93,5 +93,7 @@
 .ab-icon svg { display: block; }
 .ab-buttons { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); margin-top: var(--ds-space-1); }
 .ab-working { display: flex; align-items: center; gap: var(--ds-space-2); }
+.ab-armed { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin-bottom: var(--ds-space-2); padding: 3px var(--ds-space-2); border-radius: 999px; background: var(--ds-color-accent-subtle); font: var(--hud-type-status-medium); color: var(--ds-color-accent-text); }
+.ab-armed > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ab-path { font: var(--hud-type-status-monospaced-medium); color: var(--ds-color-text-secondary); user-select: text; }
 @media (prefers-reduced-motion: reduce) { .ac-list, .sm-panel { animation: none; } .hud-card .activity-head svg { transition: none; } }

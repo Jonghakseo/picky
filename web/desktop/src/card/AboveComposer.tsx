@@ -32,6 +32,11 @@ export function AboveComposer({ card, children }: { card: RefObject<HTMLElement 
   return box ? <div ref={node} class="hud-card-above" style={{ bottom: `${box.below}px` }}>{children}</div> : null;
 }
 
+/** The next words said or typed elsewhere come here (`hud.composer.steerTarget`). */
+export const ArmedNotice = ({ onCancel }: { onCancel: () => void }): JSX.Element => (
+  <div class="ab-armed" role="status"><Icon name="camera.viewfinder" size={11} /><span>{t("hud.composer.steerTarget")}</span><button type="button" title={t("common.cancel")} aria-label={t("common.cancel")} onClick={onCancel}><Icon name="xmark" size={9} /></button></div>
+);
+
 /* The prompt cache ------------------------------------------------------------------------------------------------------------- */
 
 /** `PickyPromptCacheExpiryPresentation`: below this reading everything again is cheap. */

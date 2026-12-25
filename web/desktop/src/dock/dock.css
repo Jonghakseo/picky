@@ -1017,3 +1017,15 @@
 .dock-meeting-words > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dock-meeting-words > .keeps-end { direction: rtl; text-align: left; }
 .dock-meeting-timer { flex: none; font-variant-numeric: tabular-nums; color: var(--meeting-tone); }
+
+/* PickyDockWorktree.swift */
+.dock-worktree { background: var(--ds-color-accent-subtle); color: var(--ds-color-accent-text); }
+.dock-worktree.has-failed { background: var(--ds-color-surface2); color: var(--ds-color-destructive-text); }
+.dock-worktree-progress { width: 13px; height: 13px; border: 2px dotted currentColor; border-radius: 50%; animation: dock-worktree-turn 2s linear infinite; }
+@keyframes dock-worktree-turn { to { rotate: 1turn; } }
+.dock-worktree .dock-lane-label { display: flex; align-items: center; gap: var(--ds-space-1); font: var(--hud-type-supporting); white-space: nowrap; }
+.dock-worktree b { flex: none; font: var(--hud-type-supporting-semibold); }
+.dock-worktree-name { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--ds-color-text-primary); text-overflow: ellipsis; }
+.has-failed .dock-worktree-name { color: var(--ds-color-text-secondary); }
+.dock-worktree-time { flex: none; font: var(--hud-type-meta); font-variant-numeric: tabular-nums; color: var(--ds-color-text-secondary); }
+@media (prefers-reduced-motion: reduce) { .dock-worktree-progress { animation: none; } }

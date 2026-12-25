@@ -25,7 +25,7 @@ import { sessionFeed } from "./session-feed";
 import { shortcutText } from "../hud/shortcuts";
 import { HUD, hudTokens, type DockSide } from "../tokens";
 import { cardActions, type CardHost } from "./actions";
-import { AboveComposer, MissingFolderNotice, PromptCacheNotice } from "./AboveComposer";
+import { AboveComposer, ArmedNotice, MissingFolderNotice, PromptCacheNotice } from "./AboveComposer";
 import { ActivityCalls } from "./ActivityCalls";
 import { CompactingOverlay } from "./CompactingOverlay";
 import { ContextLine } from "./ContextLine";
@@ -324,6 +324,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
             <AboveComposer card={node}>
               {view ? <PromptCacheNotice meta={view.meta} sentCount={sentCount} onCompact={() => void host.source.command("session.compact", { sessionId })} /> : null}
               <ScheduledMessages source={host.source} sessionId={sessionId} groups={waiting} maxHeight={panelMaxHeight(frame.height, hasPlan)} onEdit={editWaiting} openCalendar={() => desk.openHub("calendar")} />
+              {armed ? <ArmedNotice onCancel={() => onArm(armed.sticky)} /> : null}
               {isFolderMissing && cwd.current ? <MissingFolderNotice source={host.source} sessionId={sessionId} cwd={cwd.current} folders={desk.folders} place={place} onRecovered={() => setFolderMissing(false)} /> : null}
             </AboveComposer>
             <ActivityCalls card={node} messages={messages} tools={calls} open={listed} selectedId={top?.kind === "toolCalls" ? call?.id : undefined} place={place} onOpenCall={(id, range) => openCall(id, range, "outside")} onOpenHistory={(range) => desk.openHistory(sessionId, range)} />

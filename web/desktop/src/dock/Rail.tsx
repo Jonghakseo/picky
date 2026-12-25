@@ -14,11 +14,11 @@ import { DOCK, DOCK_SIZE_PRESETS, DOCK_TIMING, hudTokens, orientationOf, type Do
 import { draggedLayout, useDockDrag } from "./drag";
 import { NotchShape } from "./glyphs";
 import { ExpansionState, presetAfterDrag, previewTarget, scrollFades, type PreviewTarget } from "./interaction";
-import { entryId, groupWithId, horizontalNotchLength, listLength, notchShoulder, projectDock, railLayout, railSize, scrollTargetId, shortcutSessionIds, visibleMemberIds, type DockEntry, type DockProjection } from "./layout";
+import { entryId, groupWithId, horizontalNotchLength, listLength, notchShoulder, projectDock, railLayout, railSize, scrollTargetId, shortcutSessionIds, visibleMemberIds, withPlaceholders, type DockEntry, type DockProjection } from "./layout";
 import type { Anchor, DockActions, DockModel } from "./model";
 import { scrollAxisTo, slideFrom } from "./motion";
 import { AlarmButtons, AlarmGlyph, AlarmRow, MailGlyph, MailRow, MeetingGlyph, meetingLabel, MeetingRow, MeetingWords, type NoticeActions } from "./Notices";
-import { AddButton, EmptyGroupRow, GroupHeader, PickleRow, accentStyle } from "./Rows";
+import { AddButton, EmptyGroupRow, GroupHeader, PickleRow, WorktreeRow, accentStyle } from "./Rows";
 import { groupColorName, groupName, pickleName, statusText } from "./text";
 
 export interface RailProps {
@@ -50,7 +50,9 @@ export function Rail({ model, actions, held, stays = false, addingTo, still }: R
   const persisted = projectDock(model.layout, ids);
   const dragging = useDockDrag(root, list, model, actions, persisted);
   const { drag } = dragging;
-  const projection = drag ? projectDock(draggedLayout(model.layout, drag), ids) : persisted;
+  const making = model.worktrees ?? [];
+  // A drag speaks of places the Host knows; what is being made is not one of them.
+  const projection = drag ? projectDock(draggedLayout(model.layout, drag), ids) : making.length > 0 ? projectDock(withPlaceholders(model.layout, making), [...ids, ...making.map(({ id }) => id)]) : persisted;
   const notices = { alarm: model.alarm !== undefined, mail: model.mail !== undefined, meeting: model.meeting !== undefined };
   // A drag over a collapsed group takes a row out of the list; the shell does not shrink for that.
   const minimum = drag?.kind === "session" ? listLength(persisted, orientationOf(side), metrics) : 0;
@@ -241,12 +243,14 @@ function List({ model, actions, projection, drag, needsScroll, viewportLength, v
   const full = listLength(projection, vertical ? "vertical" : "horizontal", metrics);
   const [offset, setOffset] = useState(0);
   const fades = needsScroll ? scrollFades(offset, full, viewportLength) : { leading: false, trailing: false };
-  const numbers = new Map(shortcutSessionIds(projection).slice(0, 9).map((id, index) => [id, index + 1]));
+  const numbers = new Map(shortcutSessionIds(projection).filter((id) => model.rows[id]).slice(0, 9).map((id, index) => [id, index + 1]));
   const targeted = drag?.kind === "session" && drag.target?.kind === "group" ? drag.target.id : undefined;
   const last = projection.items.length - 1;
 
   const row = (id: string): JSX.Element | null => {
     const held = model.rows[id];
+    const making = held ? undefined : model.worktrees?.find((worktree) => worktree.id === id);
+    if (making) return <WorktreeRow key={id} worktree={making} vertical={vertical} />;
     return held ? <PickleRow key={id} row={held} model={model} actions={actions} number={numbers.get(id)} expanded={expanded} dragging={drag?.kind === "session" && drag.id === id} /> : null;
   };
   const block = (group: DockGroup): JSX.Element => {

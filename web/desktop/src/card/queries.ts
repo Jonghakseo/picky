@@ -6,6 +6,7 @@ import type { PickyToolActivity } from "@src/protocol";
 import type { RemoteError, RemoteQuery, RemoteToolHistory, RemoteToolHistoryEntry } from "@src/remote/protocol";
 import type { CommandOutcome } from "../../../client-core/src/page/protocol";
 import type { PageSource } from "../page/source";
+import { folderSummary } from "./git";
 
 export type QueryResult = { ok: true; data: unknown } | { ok: false; error: RemoteError };
 
@@ -37,7 +38,7 @@ export function roomQuery(source: PageSource, request: RemoteQuery, pickle: { cw
   };
   const diff = (scope: Scope): Promise<QueryResult> => inRepository("diff", { scope, limits: DIFF_LIMITS });
   switch (request.type) {
-    case "session.gitSummary": return document(cwd, { kind: "summary" });
+    case "session.gitSummary": return folderSummary(source, cwd).then((outcome) => (outcome.ok ? { ok: true, data: outcome.value.document } : { ok: false, error: failed(outcome) }));
     case "session.diff": return diff({ kind: request.scope });
     case "session.commitDiff": return diff({ kind: "commit", hash: request.hash });
     case "session.commits": return inRepository("commits", {});

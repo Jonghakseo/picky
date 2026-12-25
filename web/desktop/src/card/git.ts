@@ -4,7 +4,7 @@
  * page, so a card that opens again draws its line at once and corrects it when the new answer comes.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { SessionStatus } from "../../../client-core/src/page/protocol";
+import type { CommandOutcome, SessionStatus } from "../../../client-core/src/page/protocol";
 import { parseGitSummary, type GitSummary } from "@ui/room/policy/git-summary";
 import type { PageSource } from "../page/source";
 import type { PullRequestState } from "./github/presentation";
@@ -23,8 +23,31 @@ export const COMPLETED_REFRESH_MS = 60_000;
 const PULL_REQUEST_FRESH_MS = 300_000;
 
 interface Held<T> { value: T; at: number }
-const states = new Map<string, Held<GitState>>();
-const pullRequests = new Map<string, Held<BranchPullRequest | undefined>>();
+type SummaryAnswer = CommandOutcome<"repository.query">;
+interface Known {
+  states: Map<string, GitState>;
+  pullRequests: Map<string, Held<BranchPullRequest | undefined>>;
+  /** The last question about each folder: two that come together, or soon after, are one. */
+  asked: Map<string, Held<Promise<SummaryAnswer>>>;
+}
+const knownBySource = new WeakMap<PageSource, Known>();
+function knownOf(source: PageSource): Known {
+  const known = knownBySource.get(source) ?? { states: new Map(), pullRequests: new Map(), asked: new Map() };
+  knownBySource.set(source, known);
+  return known;
+}
+
+/** The Host's `summary` of a folder. The shared room asks for it as well, for its own line. */
+export function folderSummary(source: PageSource, cwd: string): Promise<SummaryAnswer> {
+  const { asked } = knownOf(source);
+  const last = asked.get(cwd);
+  if (last && Date.now() - last.at < REFRESH_BUCKET_MS) return last.value;
+  const value = source.command("repository.query", { cwd, query: { kind: "summary" } });
+  asked.set(cwd, { value, at: Date.now() });
+  // A question that failed is no answer to keep.
+  void value.then((outcome) => { if (!outcome.ok && asked.get(cwd)?.value === value) asked.delete(cwd); });
+  return value;
+}
 
 export interface Git {
   state: GitState | undefined;
@@ -35,9 +58,12 @@ export interface Git {
 }
 
 export function useGit(source: PageSource, cwd: string | undefined, { status, updatedAt, links }: { status: SessionStatus | undefined; updatedAt: string | undefined; links: readonly string[] }): Git {
+  const { states, pullRequests, asked } = knownOf(source);
   const [, draw] = useState(0);
   const [tick, setTick] = useState(0);
   const bucket = Math.floor(Date.parse(updatedAt ?? "") / REFRESH_BUCKET_MS) || 0;
+  /** The document the line was drawn from. */
+  const drawnFrom = useRef<unknown>(undefined);
   const artifactURLs = useRef(links);
   artifactURLs.current = links;
 
@@ -45,25 +71,28 @@ export function useGit(source: PageSource, cwd: string | undefined, { status, up
     if (!cwd) return;
     let isOver = false;
     const ask = async (): Promise<void> => {
-      const held = states.get(cwd);
-      if (!held || Date.now() - held.at >= REFRESH_BUCKET_MS) {
-        const outcome = await source.command("repository.query", { cwd, query: { kind: "summary" } });
-        // No answer says nothing about the folder: the line stays as it is.
-        const summary = outcome.ok ? parseGitSummary(outcome.value.document) : null;
+      const outcome = await folderSummary(source, cwd);
+      // No answer says nothing about the folder: the line stays as it is.
+      if (!outcome.ok) return;
+      const { document } = outcome.value;
+      if (drawnFrom.current !== document) {
+        const summary = parseGitSummary(document);
         if (!summary) return;
-        const { remoteWebURL } = outcome.ok ? (outcome.value.document as { remoteWebURL?: string }) : {};
-        states.set(cwd, { value: { summary, ...(remoteWebURL ? { webUrl: remoteWebURL } : {}) }, at: Date.now() });
+        drawnFrom.current = document;
+        const { remoteWebURL } = document as { remoteWebURL?: string };
+        states.set(cwd, { summary, ...(remoteWebURL ? { webUrl: remoteWebURL } : {}) });
         if (isOver) return;
         draw((count) => count + 1);
       }
-      const { summary, webUrl } = states.get(cwd)!.value;
-      const key = pullRequestKey(cwd, states.get(cwd)!.value);
+      const state = states.get(cwd)!;
+      const { summary, webUrl } = state;
+      const key = pullRequestKey(cwd, state);
       const known = pullRequests.get(key);
       if (!webUrl || !summary?.branchName || (known && Date.now() - known.at < PULL_REQUEST_FRESH_MS)) return;
-      const outcome = await source.command("repository.query", { cwd, query: { kind: "pullRequest", repositoryURL: webUrl, branch: summary.branchName, artifactURLs: artifactURLs.current } });
-      const document = outcome.ok ? (outcome.value.document as { pullRequest?: BranchPullRequest; error?: unknown }) : undefined;
-      if (!document || document.error) return;
-      pullRequests.set(key, { value: document.pullRequest, at: Date.now() });
+      const answer = await source.command("repository.query", { cwd, query: { kind: "pullRequest", repositoryURL: webUrl, branch: summary.branchName, artifactURLs: artifactURLs.current } });
+      const found = answer.ok ? (answer.value.document as { pullRequest?: BranchPullRequest; error?: unknown }) : undefined;
+      if (!found || found.error) return;
+      pullRequests.set(key, { value: found.pullRequest, at: Date.now() });
       if (!isOver) draw((count) => count + 1);
     };
     void ask();
@@ -75,14 +104,13 @@ export function useGit(source: PageSource, cwd: string | undefined, { status, up
     return () => clearInterval(timer);
   }, [cwd, status]);
 
-  const state = cwd === undefined ? undefined : states.get(cwd)?.value;
+  const state = cwd === undefined ? undefined : states.get(cwd);
   return {
     state,
     pullRequest: cwd !== undefined && state ? pullRequests.get(pullRequestKey(cwd, state))?.value : undefined,
     refresh: () => {
       // Out of date, and still what the line shows until the answer comes.
-      const held = cwd === undefined ? undefined : states.get(cwd);
-      if (held) held.at = 0;
+      if (cwd !== undefined) asked.delete(cwd);
       setTick((count) => count + 1);
     },
   };

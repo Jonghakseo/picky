@@ -9,7 +9,7 @@ import { HubMenu, useContextMenu } from "../../components/menu";
 import { HubSwitch } from "../../components/toggles";
 import { useMeetings } from "../context";
 import { clock } from "../model/format";
-import { briefingLabel, hitGroups, rowMeta, rowTime, sections, showsAutoRecordMark, type Section } from "../model/list";
+import { briefingLabel, hasUnreadNotes, hitGroups, rowMeta, rowTime, sections, showsAutoRecordMark, type Section } from "../model/list";
 import type { MeetingSummary } from "../types";
 import { Label, Marked } from "./parts";
 
@@ -31,12 +31,13 @@ function Row({ meeting, now }: { meeting: MeetingSummary; now: number }): JSX.El
   const briefing = briefingFor(meeting);
   const label = briefingLabel(briefing);
   const hasMark = showsAutoRecordMark(meeting);
+  const isUnread = hasUnreadNotes(meeting);
   return (
     <div class="hm-row" onContextMenu={menu.open}>
       <button type="button" class="hm-row-button hb-focus" aria-current={isSelected ? "true" : undefined} onClick={() => select(meeting.id)}>
         <span class="hm-row-text">
-          <span class="hm-row-title" data-status={meeting.status} data-strong={isSelected || meeting.notesUnread || undefined}>
-            {meeting.notesUnread && <i class="hm-dot" role="img" aria-label={t("hub.meetings.row.unreadNotes")} />}
+          <span class="hm-row-title" data-status={meeting.status} data-strong={isSelected || isUnread || undefined}>
+            {isUnread && <i class="hm-dot" role="img" aria-label={t("hub.meetings.row.unreadNotes")} />}
             {symbol && <Icon name={symbol.icon} size={10} class={symbol.isLive ? "hb-tone-danger" : "hb-tone-tertiary"} />}
             <span>{meeting.title}</span>
           </span>

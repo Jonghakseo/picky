@@ -102,6 +102,9 @@ export function rowTime(meeting: MeetingSummary, now: number): string {
   return kind === "today" || kind === "yesterday" ? timeOfDay(at) : monthDay(at);
 }
 
+/** Finished notes the user has not opened. The Host keeps the mark while they are written again, when there is nothing to read yet. */
+export const hasUnreadNotes = ({ status, notesUnread }: MeetingSummary): boolean => status === "ready" && notesUnread;
+
 export const showsAutoRecordMark = ({ status, autoRecord }: MeetingSummary): boolean => status === "planned" && autoRecord;
 
 export type Briefing =

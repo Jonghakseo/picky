@@ -84,7 +84,7 @@ export const checks: HubCheck[] = [
       [{ path: ["hudDockVisibilityByDisplayID", "browser"], value: false }], [{ path: ["appearance"], value: "light" }],
     ]);
   }],
-  // parity: P17-167
+  // parity: P17-167, P11-016
   ["the sidebar counts the meetings with new notes", async (page, hub) => {
     await hub.open();
     await hub.set("connection", HOST);

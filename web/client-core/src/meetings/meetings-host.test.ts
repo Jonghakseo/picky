@@ -70,7 +70,7 @@ describe("files to import", () => {
 });
 
 describe("the desk", () => {
-  // parity: P17-126, P17-127
+  // parity: P17-126, P17-127, P11-017
   it("remembers which meetings it saw at work, for every page, and not across the Host's own past", async () => {
     const { host, page } = await started();
     list(host, meeting("old"), meeting("a", { status: "recording" }), meeting("again", { status: "summarizing", hasNotes: true }));

@@ -11,6 +11,7 @@ const button = (text) => find("button", text);
 const inDialog = (text) => find(".hb-dialog button", text);
 const listed = (text) => `[...document.querySelectorAll('.hm-row-button')].find((node) => node.textContent.includes(${JSON.stringify(text)}))`;
 const PRICE = "\uac00\uaca9";
+const PRICE_TITLE = "\uac00\uaca9 \uc815\ucc45 \ud68c\uc758";
 const TITLE = "document.querySelector('.hm-title')?.textContent";
 const fact = (label) => `[...document.querySelectorAll('.hm-fact')].find((node) => node.querySelector('dt').textContent === ${JSON.stringify(label)})`;
 const documentOf = (kind) => `document.querySelector('.hm-document[data-kind=${kind}]')`;
@@ -135,15 +136,26 @@ export default (check) => {
     await shows(page, "Couldn't find the meeting. It may have been deleted.");
   }, { size: [1020, 600] });
 
-  // parity: P11-016, P11-017, P11-026
   check("meetings: notes count as read once they are on screen", MEETINGS, async (page) => {
-    assert.deepEqual(await page.evaluate(`[${listed(PRICE)}.querySelector('.hm-dot').getAttribute('aria-label'), getComputedStyle(${listed(PRICE)}.querySelector('.hm-row-title')).fontWeight, asked('markNotesRead')]`), ["New notes", "600", []]);
+    // parity: P11-026
+    assert.deepEqual(await page.evaluate("[$('.hm-dot').getAttribute('aria-label'), box('.hm-dot').width, box('.hm-dot').height, css('.hm-dot', 'border-radius')]"), ["New notes", 7, 7, "50%"]);
+    assert.deepEqual(await page.evaluate(`((title) => [title.firstElementChild.className, getComputedStyle(title.firstElementChild).backgroundColor === ${hue("action")}, title.lastElementChild.textContent, getComputedStyle(title).fontWeight])(${listed(PRICE)}.querySelector('.hm-row-title'))`), ["hm-dot", true, PRICE_TITLE, "600"]);
+    // While they are written again there is nothing new to read.
+    await change(page, "price", "{ status: 'summarizing' }");
+    await open(page);
+    assert.deepEqual([await page.evaluate("$('.hm-dot')"), await asked(page, "markNotesRead")], [null, []]);
+    await open(page, "Kick-off");
+    assert.equal(await page.evaluate(`getComputedStyle(${listed(PRICE)}.querySelector('.hm-row-title')).fontWeight`), "500");
+    await change(page, "price", "{ status: 'ready' }");
+    // parity: P11-016
+    assert.deepEqual(await asked(page, "markNotesRead"), []);
     await page.evaluate("harness.navigator.send({ type: 'windowVisible', visible: false }); harness.open('picky://meeting/price')");
     await page.settle();
     assert.deepEqual(await asked(page, "markNotesRead"), []);
     await page.evaluate("harness.navigator.send({ type: 'windowVisible', visible: true })");
     await page.settle();
     assert.deepEqual([await asked(page, "markNotesRead"), await page.evaluate("$('.hm-dot')")], [[["price"]], null]);
+    // parity: P11-017
     await open(page, "Can we raise");
     assert.deepEqual(await asked(page, "conversationNotesSeen"), [["talk"]]);
   });

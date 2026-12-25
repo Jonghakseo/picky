@@ -1,5 +1,6 @@
 /** What the windows of single Pickles ask for: their requests, the review's unsent work, and files of the reviewed repository. */
 import { z } from "zod";
+import { errorMessage } from "../log";
 import { REPORT_FILE_NAME, writeReport } from "../documents/report-files";
 import { SavedReviewSchema } from "../documents/reviews";
 import { closestExisting, fileInside, isThere } from "../documents/local-file";
@@ -15,6 +16,8 @@ const FilePath = z.string().min(1).max(4_096);
 const Name = z.enum(["probe", "diff", "commits", "commitHashes", "branches", "workingTreeSummary", "files", "file", "diff.fingerprint", "files.fingerprint", "file.fingerprint"]);
 const Milliseconds = z.number().nonnegative();
 const Timing = z.object({ name: Name, ms: Milliseconds, bytes: Milliseconds, failure: z.string().regex(/^\w{1,60}$/).optional() });
+
+const ReportFile = z.object({ fileName: z.string().regex(REPORT_FILE_NAME), markdown: z.string().max(MAX_TEXT_CHARS) });
 
 export const DOCUMENT_ROWS: Rows<keyof DocumentCommands> = {
   "window.done": {
@@ -71,8 +74,20 @@ export const DOCUMENT_ROWS: Rows<keyof DocumentCommands> = {
       return null;
     },
   },
+  "report.keep": {
+    args: ReportFile,
+    run: async ({ fileName, markdown }, context) => {
+      try {
+        await writeReport(context.documents.supportDir, fileName, markdown);
+      } catch (error) {
+        context.log("a report has no Markdown copy", { fileName, error: errorMessage(error) });
+        throw error;
+      }
+      return null;
+    },
+  },
   "report.reveal": {
-    args: z.object({ fileName: z.string().regex(REPORT_FILE_NAME), markdown: z.string().max(MAX_TEXT_CHARS) }),
+    args: ReportFile,
     run: async ({ fileName, markdown }, context) => {
       const shell = shellOf(context);
       await shell.revealFile(await writeReport(context.documents.supportDir, fileName, markdown));

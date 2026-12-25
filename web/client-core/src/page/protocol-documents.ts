@@ -70,6 +70,8 @@ export interface DocumentCommands {
   "review.file": { args: OnSession<{ path: string; action: "open" | "reveal" | "resolve" }>; result: { path: string | null; outside?: true } };
   /** Writes one line to the log. It names the last part of the Pickle's folder and nothing else of the computer. */
   "review.log": { args: OnSession<{ sequence: "load" | "check"; totalMs: number; queries: ReviewTiming[]; changed?: boolean }>; result: null };
+  /** Writes the Markdown copy of a report that was opened. The page shows the report without waiting for it. */
+  "report.keep": { args: { fileName: string; markdown: string }; result: null };
   /** Writes the Markdown copy of a report that is on screen and shows it in the file manager. */
   "report.reveal": { args: { fileName: string; markdown: string }; result: null };
   /** The system's warning sound. */

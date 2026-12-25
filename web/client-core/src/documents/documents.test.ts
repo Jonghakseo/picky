@@ -252,6 +252,17 @@ describe("reports as files", () => {
     for (const fileName of ["../x.md", "a/b.md", ".hidden.md", "x.cmd"]) expect(await page.client.command("report.reveal", { fileName, markdown: "x" })).toMatchObject({ ok: false, error: { code: "invalid" } });
   });
 
+  // parity: P07-167
+  it("writes the copy of a report that opens without the shell, and of two at once the last", async () => {
+    const { host, shell, page } = await opened();
+    const file = join(host.supportDir, "GeneratedReports", "response-m1.md");
+    await run(page, "report.keep", { fileName: "response-m1.md", markdown: "# 결과\n" });
+    expect([await readFile(file, "utf8"), shell.calls]).toEqual(["# 결과\n", []]);
+    await Promise.all(["one", "two", "three"].map((markdown) => run(page, "report.keep", { fileName: "response-m1.md", markdown })));
+    expect([await readFile(file, "utf8"), await readdir(join(host.supportDir, "GeneratedReports"))]).toEqual(["three", ["response-m1.md"]]);
+    expect(await page.client.command("report.keep", { fileName: "../x.md", markdown: "x" })).toMatchObject({ ok: false, error: { code: "invalid" } });
+  });
+
   // parity: P07-168
   it("removes Markdown reports older than 30 days and nothing else", async () => {
     const reports = join(folder, "GeneratedReports");
@@ -266,6 +277,10 @@ describe("reports as files", () => {
     await pruneReports(folder, () => {}, now);
     expect((await readdir(reports)).sort()).toEqual([".old.md", "edge.md", "new.md", "old.txt", "sub.md"]);
     expect(await readdir(join(reports, "sub.md"))).toEqual(["old.md"]);
+    // Neither no folder nor one that cannot be read is an error of the start.
     await pruneReports(join(folder, "nothing here"), () => {});
+    await mkdir(join(folder, "other"));
+    await writeFile(join(folder, "other", "GeneratedReports"), "no folder");
+    await pruneReports(join(folder, "other"), () => {});
   });
 });

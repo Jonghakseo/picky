@@ -263,6 +263,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       if (messageId === undefined) return inPage();
       void openWindow({ kind: "report", sessionId: document.sessionId, messageId, ...(noRoom ? { noRoom } : {}) }).then((failure) => { if (failure) inPage(); });
     },
+    keepReport: (fileName, markdown) => void source.command("report.keep", { fileName, markdown }),
     revealReport: async (document) => {
       const report = await readReport(source, { kind: "report", sessionId: document.sessionId, messageId: reportedMessage(document) ?? "" }, locale);
       const outcome = report && await source.command("report.reveal", { fileName: report.fileName, markdown: document.markdown });

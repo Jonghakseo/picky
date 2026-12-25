@@ -49,6 +49,8 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
         return;
       }
       isMissing.value = false;
+      // The tab does not wait for the disk, and is there without the copy as well.
+      void source.command("report.keep", { fileName: report.fileName, markdown: report.document.markdown });
       opened.set(report.document.id, report);
       tabs.value = openTab(tabs.peek() ?? { tabs: [] }, report.document);
     });

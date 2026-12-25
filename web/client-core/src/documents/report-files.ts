@@ -1,4 +1,4 @@
-/** `<support folder>/GeneratedReports`: the Markdown copies of reports the user wanted as a file, for 30 days (PickyGeneratedReportsPruner.swift). */
+/** `<support folder>/GeneratedReports`: a Markdown copy of every report that was opened (`PickySessionReportRouter.persist`), for 30 days (PickyGeneratedReportsPruner.swift). */
 import { mkdir, readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "@src/platform/atomic-file";
@@ -10,7 +10,20 @@ export const REPORT_FILE_NAME = /^[A-Za-z0-9][\w.-]{0,150}\.md$/;
 
 export const reportsFolder = (supportDir: string): string => join(supportDir, "GeneratedReports");
 
-export async function writeReport(supportDir: string, fileName: string, markdown: string): Promise<string> {
+/** A window and the card can ask for the same file at once: one write after another, the newest last. */
+const writes = new Map<string, Promise<string>>();
+
+export function writeReport(supportDir: string, fileName: string, markdown: string): Promise<string> {
+  const key = join(supportDir, fileName);
+  const write = (): Promise<string> => writeNow(supportDir, fileName, markdown);
+  const next = (writes.get(key) ?? Promise.resolve("")).then(write, write);
+  writes.set(key, next);
+  const forget = (): void => { if (writes.get(key) === next) writes.delete(key); };
+  next.then(forget, forget);
+  return next;
+}
+
+async function writeNow(supportDir: string, fileName: string, markdown: string): Promise<string> {
   const folder = reportsFolder(supportDir);
   await mkdir(folder, { recursive: true });
   const file = join(folder, fileName);

@@ -25,7 +25,6 @@ describe("a report's name", () => {
     expect(tabTitle(document("a", "# 요약", "10:15 응답"))).toBe("10:15 응답 \u00b7 요약");
   });
 
-  // parity: P07-167
   it("makes a file name that Windows takes too", () => {
     expect(reportFileName({ kind: "agent_text", id: "msg:1/2?" })).toBe("response-msg-1-2.md");
     expect(reportFileName({ kind: "system", id: "..", notifyType: "info" })).toBe("notify-report.md");

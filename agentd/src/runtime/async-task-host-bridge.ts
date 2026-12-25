@@ -8,7 +8,14 @@ import { mergeAsyncDetail, registerAsyncTask, rejectAsyncTaskRegistration, regis
 interface Bus { on(channel: string, handler: (data: unknown) => void): () => void; emit(channel: string, data: unknown): void }
 const capabilities = { registration: true, snapshot: true, cancel: true, detail: true, closeAdmission: true, suppressDelivery: true };
 type Provider = { owner: AsyncTaskOwner; revision: number; ready: boolean; snapshot: boolean };
+/** Why the admission signal aborted: the user stopped the Pickle. Any other closure leaves the default abort reason. */
+const USER_STOP = Symbol("async admission closed by the user's stop");
 type ControlResult = Extract<AsyncTaskHostMessage, { type: "control-result" }>;
+
+/** Whether the admission this signal belongs to was closed by the user's stop. */
+export function closedByUserStop(admissionSignal: AbortSignal): boolean {
+  return admissionSignal.aborted && admissionSignal.reason === USER_STOP;
+}
 
 /** Installed before extension construction. Persistence does not depend on handle.subscribe(). */
 export class AsyncTaskHostBridge implements RuntimeAsyncTaskControl {
@@ -23,9 +30,9 @@ export class AsyncTaskHostBridge implements RuntimeAsyncTaskControl {
   private closed = false;
   private admissionLifetime = new AbortController();
   get admissionSignal(): AbortSignal { return this.admissionLifetime.signal; }
-  private invalidateAdmission(): void {
+  private invalidateAdmission(reason?: typeof USER_STOP): void {
     this.closed = true;
-    this.admissionLifetime.abort();
+    this.admissionLifetime.abort(reason);
   }
   private openAdmissionLifetime(): void {
     if (this.admissionLifetime.signal.aborted) this.admissionLifetime = new AbortController();
@@ -88,8 +95,8 @@ export class AsyncTaskHostBridge implements RuntimeAsyncTaskControl {
   }
   get generation(): number { return this.owner.read().control?.controlGeneration ?? 0; }
   get admissionOpen(): boolean { return !this.closed && !this.failed && this.owner.read().control?.admissionState === "open"; }
-  async closeAdmission(): Promise<RuntimeAsyncTaskState> {
-    this.invalidateAdmission();
+  async closeAdmission(options: { userStop?: boolean } = {}): Promise<RuntimeAsyncTaskState> {
+    this.invalidateAdmission(options.userStop ? USER_STOP : undefined);
     const state = await this.owner.transact((current) => ({ ...current, control: { ...current.control, operations: current.control?.operations ?? [], admissionState: "closed", controlGeneration: (current.control?.controlGeneration ?? 0) + 1 } }));
     this.publish(state);
     return state;

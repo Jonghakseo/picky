@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentSession, InlineExtension } from "@earendil-works/pi-coding-agent";
 import { ASYNC_TASK_CONTRACT, AsyncCompletionDeliverySchema, type AgentCycle, type AsyncCompletionDelivery } from "../domain/async-task-contract.js";
 import { asyncIdentity, sameAsyncOwner } from "./async-task-state.js";
-import type { AsyncTaskHostBridge } from "./async-task-host-bridge.js";
+import { closedByUserStop, type AsyncTaskHostBridge } from "./async-task-host-bridge.js";
 import type { RuntimeAsyncTaskEvent } from "./async-task-types.js";
 
 type RequestObservation = { generation: number; deliveries: AsyncCompletionDelivery[]; invalid: boolean };
@@ -128,8 +128,7 @@ export class AsyncTaskModelFence {
     session.sendCustomMessage = this.wrappedSendCustomMessage;
     const original = session.agent.streamFunction;
     this.originalStream = original;
-    session.agent.streamFunction = async (model, context, options) => {
-      const admissionSignal = this.bridge.admissionSignal;
+    const requestWhileAdmitted = async (admissionSignal: AbortSignal, ...[model, context, options]: Parameters<typeof original>) => {
       await this.waitWhileAdmitted(this.settled, admissionSignal, options?.signal);
       await this.waitWhileAdmitted(this.bridge.owner.beforeModelRequest?.() ?? Promise.resolve(), admissionSignal, options?.signal);
       const observed = this.requireCurrentObservation(admissionSignal);
@@ -157,6 +156,15 @@ export class AsyncTaskModelFence {
       // later proves that this request already consumed the delivery.
       if (options?.signal?.aborted || admissionSignal.aborted || !this.bridge.admissionOpen || observed.generation !== this.bridge.generation || session.isCompacting) throw new Error("Async model admission invalidated before dispatch");
       return original(model, context, options);
+    };
+    session.agent.streamFunction = async (...request) => {
+      const admissionSignal = this.bridge.admissionSignal;
+      try { return await requestWhileAdmitted(admissionSignal, ...request); } catch (error) {
+        // A stop closes admission first and aborts the model only after the providers answered. A request that starts in between
+        // (a tool just ended) is refused here while Pi's run is not aborted yet, and Pi would report the user's stop as a failure.
+        if (closedByUserStop(admissionSignal)) session.agent.abort();
+        throw error;
+      }
     };
     this.wrappedStream = session.agent.streamFunction;
   }

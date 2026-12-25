@@ -45,8 +45,11 @@ export interface RuntimeAsyncTaskControl {
   /** Discovered authoritative owners, including providers with zero observed tasks. */
   owners?(): AsyncTaskOwner[];
   control(owner: AsyncTaskOwner, action: Extract<AsyncTaskHostMessage, { type: "control-request" }>["action"], options?: { taskId?: string; deliveryIds?: string[] }): Promise<Extract<AsyncTaskHostMessage, { type: "control-result" }>>;
-  /** Closes the local model fence synchronously, then persists the new generation. */
-  closeAdmission(): Promise<RuntimeAsyncTaskState>;
+  /**
+   * Closes the local model fence synchronously, then persists the new generation. `userStop` says the user asked for it, so a turn
+   * that meets the closed fence before the model abort reaches it ends as cancelled, not as failed.
+   */
+  closeAdmission(options?: { userStop?: boolean }): Promise<RuntimeAsyncTaskState>;
   /** New user input must be explicitly authorized after a stop; old tickets stay fenced. */
   reopenAdmission(): Promise<RuntimeAsyncTaskState>;
   /** Records work a previous runtime left unsettled as interrupted history once the user continues past it. */

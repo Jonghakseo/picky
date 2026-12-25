@@ -698,7 +698,7 @@ export class AsyncControlCoordinator {
   }
 
   private async close(command: Command, handle: RuntimeSessionHandle): Promise<void> {
-    await handle.asyncTasks!.closeAdmission();
+    await handle.asyncTasks!.closeAdmission({ userStop: isUserStop(command) });
     let coverageFailure: unknown;
     try { this.owners(command, handle); } catch (error) { coverageFailure = error; }
     // Provider close suppresses pending completions. Never use it to make release quiescent.
@@ -875,6 +875,10 @@ function runtimeBusy(handle: RuntimeSessionHandle, session: PickyAgentSession): 
 function acknowledgesPreviousOwner(command: Command): boolean {
   return command.type === "stopAsyncTasks" || command.type === "reconcileAsyncControl" && command.inputLease === true
     || command.type === "executeSessionArchive" && command.mode === "stopThenArchive";
+}
+/** The user stops the running turn: alone, or as the stop of "stop then archive". */
+function isUserStop(command: Command): boolean {
+  return command.type === "stopAsyncTasks" || command.type === "executeSessionArchive" && command.mode === "stopThenArchive";
 }
 function outstandingState(session: PickyAgentSession, requestId: string, recovering = false, acknowledgedRuntimeInstanceId?: string, ignoreCurrentAsyncWork = false): boolean {
   const current = <T extends { runtimeInstanceId: string }>(entry: T) => acknowledgedRuntimeInstanceId === undefined || entry.runtimeInstanceId === acknowledgedRuntimeInstanceId;

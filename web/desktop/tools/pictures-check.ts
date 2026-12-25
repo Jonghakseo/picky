@@ -72,7 +72,10 @@ try {
       // parity: P01-185
       // The height of the row in every frame in which the conversation can be seen; "" is a frame without one.
       const watch = "(() => { globalThis.__heights = []; const look = () => { const isSeen = document.querySelector('.hud-card:not(.is-opening) .msgs'); const row = document.querySelector('.tool-image'); if (isSeen) globalThis.__heights.push(row ? row.offsetHeight : ''); requestAnimationFrame(look); }; look(); })()";
-      const heights = (): Promise<unknown[]> => page.evaluate("[...new Set(globalThis.__heights)]");
+      const heights = async (): Promise<unknown[]> => {
+        await page.until("a frame with the row", "typeof globalThis.__heights.at(-1) === 'number'");
+        return page.evaluate("[...new Set(globalThis.__heights)]");
+      };
       await open(page, items(user("Go")), TALL);
       await files(page, { "/tmp/a.png": { size: [1000, 600] } });
       await page.evaluate(watch);

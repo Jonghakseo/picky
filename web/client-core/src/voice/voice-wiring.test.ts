@@ -1,7 +1,9 @@
 /** The voice as a part of client-core: a helper that comes and goes, its topics and commands, and the settings it follows. */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InProcessPage } from "../bridge/in-process";
 import type { ClientCore } from "../client-core";
+import { silentLog } from "../log";
+import { GroqAudioBudget, groqUsageFile } from "../meeting-transcription/groq-budget";
 import { FAST, fakeHost, listed, run, settled, startCore, state } from "../testing/core-page";
 import { until, type FakeHost } from "../testing/fake-host";
 import { FakeNative } from "../testing/fake-native";
@@ -168,7 +170,7 @@ describe("a reply that is read aloud", () => {
 });
 
 describe("Quick Input", () => {
-  // parity: P22-067, P22-143, P23-077
+  // parity: P22-067, P22-143, P23-077, P13-045
   it("sends what was typed with the screens the user chose to the armed Pickle, else to the main agent", async () => {
     const { host, page, clock, attach } = await voiceCore();
     const { native } = await attach();
@@ -247,6 +249,45 @@ describe("words for a composer", () => {
     await run(page, "voice.dictate", { action: "cancel" });
     expect(state(page, "voice").composer).toBeNull();
     expect(state(page, "draft/a").text).toBe("typed\n\nspoken");
+  });
+});
+
+describe("speech recognition at Groq", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  // parity: P17-188
+  it("counts against the same limits as the meetings' transcripts", async () => {
+    const { host, page, clock, attach } = await voiceCore();
+    const { native } = await attach();
+    host.broadcast(appSettings(1, { sttProvider: "groq" }));
+    host.answer = (command, reply) => { if (command.type === "readAppSecret") reply({ type: "appSecretValue", commandId: command.id, account: command.account, value: "gsk_test" }); };
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response('{"text":"hello"}')));
+    await until("Groq is chosen", () => state(page, "settings").values.sttProvider === "groq");
+    await say(native, clock, "not heard here");
+    await until("the request went out", () => host.commandsOf("routeTask").length > 0);
+    expect(host.commandsOf("routeTask")[0]).toMatchObject({ context: { transcript: "hello" } });
+    const now = new Date();
+    // Dictation leaves the meetings' own share alone but not the hour's 7,200 s, of which 4,800 are a meeting's.
+    const budget = new GroqAudioBudget(groqUsageFile(host.supportDir), silentLog, now);
+    budget.record(2_400, "dictation", now);
+    expect(budget.meetingRoom(now)).toBeLessThanOrEqual(4_790);
+  });
+});
+
+describe("a new connection", () => {
+  // parity: P13-002
+  it("reads the conversation and the settings again, and tells the daemon whether replies are spoken", async () => {
+    const { host, page, attach } = await voiceCore();
+    await attach();
+    host.broadcast(appSettings(1, { ttsEnabled: false, notifications: { notifyOnFailed: false, notifyOnWaitingForInput: false } }));
+    await until("the daemon knows", () => host.commandsOf("setMainAgentTTSEnabled").at(-1)?.enabled === false);
+    const counts = () => ["listMainMessages", "getCoreSettings", "setMainAgentTTSEnabled"].map((type) => host.commandsOf(type).length);
+    const before = counts();
+    host.dropClients();
+    await until("the page knows", () => state(page, "connection").status !== "connected");
+    await listed(page);
+    await until("everything was asked for again", () => counts().every((count, index) => count > before[index]!));
+    expect(host.commandsOf("setMainAgentTTSEnabled").at(-1)).toMatchObject({ enabled: false });
   });
 });
 

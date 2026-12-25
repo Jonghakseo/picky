@@ -18,7 +18,7 @@ import { uploadService } from "./transcription-services";
 import type { SecretPort, VoiceSettings } from "./voice-settings";
 import { transcriptionChoice } from "./voice-settings";
 
-export interface VoiceSideOptions extends Pick<VoiceRuntimeOptions, "host" | "settings" | "language" | "agentName" | "pickles" | "edgeEndpoint" | "replyRead" | "makeVoice" | "makeTranscriber"> {
+export interface VoiceSideOptions extends Pick<VoiceRuntimeOptions, "host" | "settings" | "language" | "agentName" | "pickles" | "edgeEndpoint" | "onGroqAudio" | "replyRead" | "makeVoice" | "makeTranscriber"> {
   readonly clock?: Clock;
   readonly secrets: SecretPort;
   readonly environment?: VoiceRuntimeOptions["environment"];

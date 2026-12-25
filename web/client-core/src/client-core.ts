@@ -31,6 +31,7 @@ import { HostClient, type HostClientTiming, type HostFrame } from "./host/host-c
 import { HostControl } from "./host/host-control";
 import { registrationFor } from "./host/registration";
 import { errorMessage, silentLog, type Log } from "./log";
+import { GroqAudioBudget, groqUsageFile } from "./meeting-transcription/groq-budget";
 import { NoticeDesk, type Presenter } from "./notices";
 import type { ConnectionState, HostConnectionStatus, HostServiceState, SessionState, Topic } from "./page/protocol";
 import type { NativeEvents, NativePort } from "./native/port";
@@ -359,6 +360,8 @@ export class ClientCore {
 
   private makeVoice(): VoiceSide {
     const { ui, options } = this;
+    // Dictation and meetings share the user's limits at Groq.
+    const groqAudio = new GroqAudioBudget(groqUsageFile(options.supportDir), this.log);
     return new VoiceSide({
       secrets: new HostSecrets(this.host, this.log),
       ...options.voice,
@@ -367,6 +370,7 @@ export class ClientCore {
       language: () => this.settings.language,
       agentName: () => this.settings.agentName,
       edgeEndpoint: () => readEdgeEndpoint(options.supportDir),
+      onGroqAudio: (seconds) => groqAudio.record(seconds, "dictation", new Date()),
       log: this.log,
       pickles: {
         target: () => ui.state().armedTarget,

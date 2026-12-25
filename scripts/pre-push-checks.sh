@@ -379,6 +379,7 @@ run_step "Host rules match the Swift code" scripts/host-rules-fixture/run.sh --c
 run_step "remote access answers match the Swift code" scripts/remote-access-fixture/run.sh --check
 run_step "plugin catalog answers match the Swift plugin rules" scripts/plugin-catalog-fixture/run.sh --check
 run_step "scheduled job answers match the Swift readers" scripts/cron-jobs-fixture/run.sh --check
+run_step "meeting transcription answers match the Swift rules" scripts/meeting-transcription-fixture/run.sh --check
 run_step "agentd: typecheck" pnpm --dir agentd run typecheck
 run_step "agentd: typecheck (phone web app, client-core, desktop pages, Windows shell)" pnpm --dir agentd run typecheck:web
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint

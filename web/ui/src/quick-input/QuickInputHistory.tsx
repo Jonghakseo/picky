@@ -49,7 +49,7 @@ function Message({ message: { role, text, createdAt, replyTo }, agentName, onRep
     const quoted = replyReference(role, selection ?? text);
     if (quoted) onReply(selection === undefined ? quoted : { ...quoted, partial: true });
   };
-  const { open, menu } = useTextMenu(quote);
+  const { open, menu } = useTextMenu(quote, ".qi-message > :is(p, .rd)");
   return (
     <>
       <article class="qi-message" data-role={role} onContextMenu={open}>

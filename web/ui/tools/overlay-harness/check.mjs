@@ -314,6 +314,18 @@ check("a message has its speaker in color and its time, no bubble, one text to s
   await replyAt(`${answer}.querySelector("strong")`);
   assert.deepEqual((await calls(page, "reply")).map(([{ role, excerpt }]) => [role, excerpt.startsWith("First") || excerpt === said]), [["user", true], ["user", true], ["assistant", true], ["assistant", true]]);
   assert.equal(await count(page, ".qi-message header button"), 0);
+  // All of the text is what was written, without who said it and when.
+  const allOf = async (row) => {
+    // A real right click takes the focus out of the draft first.
+    await page.evaluate(`document.querySelector(".qi-history-view").focus()`);
+    await page.evaluate(`${row}.querySelector("header").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
+    await page.until("the menu", `document.querySelector(".rd-menu")`);
+    await page.evaluate(`[...document.querySelectorAll(".rd-menu button")].find((node) => node.textContent === "Select All").click()`);
+    return page.evaluate("getSelection().toString().trim()");
+  };
+  assert.equal(await allOf(`document.querySelector('.qi-message[data-role="user"]')`), said);
+  assert.match(await allOf(answer), /^First bold\.[^]*2$/);
+  await page.evaluate("getSelection().removeAllRanges()");
   await page.evaluate(`harness.say("and *plain*", { role: "user", replyTo: { role: "assistant", excerpt: "First\\nbold." } })`);
   await page.settle();
   const last = await page.evaluate(`(() => { const node = [...document.querySelectorAll(".qi-message")].at(-1); return [node.querySelector(".qi-message-quote").textContent, node.querySelector(".qi-message-quote").title, node.querySelector("p").textContent, node.querySelectorAll("em").length]; })()`);

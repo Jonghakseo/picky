@@ -553,9 +553,10 @@ type Done = null;
 export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
-   * acknowledged when they have finished, so after that minute they count as accepted.
+   * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a
+   * review the text holds, which only the review window knows; they are counted once the message was delivered.
    */
-  "session.send": { args: OnSession<{ kind: "followUp" | "steer"; text: string; attachments?: string[]; replyTo?: PickyReplyReference; inboxItem?: MessageSubject }>; result: Done };
+  "session.send": { args: OnSession<{ kind: "followUp" | "steer"; text: string; attachments?: string[]; replyTo?: PickyReplyReference; inboxItem?: MessageSubject; reviewComments?: number }>; result: Done };
   /**
    * Refused with the outcome (`blocked_cleanup`, `blocked_delivery`, `stale`, ...) when background work did not stop. Nothing left to
    * stop is a success.
@@ -759,21 +760,21 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands,
    */
   "settings.change": { args: { changes: SettingChange[] }; result: Done };
   /**
-  /**
    * Stores the API key of a speech service in the system's secret store; an empty one deletes it. No page ever gets a key back: `settings`
    * says whether one is set. Refused with `appSecretUnavailable` where the store did not take it.
    */
   "settings.storeKey": { args: { account: Extract<AppSettingsCommand, { type: "writeAppSecret" }>["account"]; key: string }; result: Done };
+  /**
    * A typed request with the screens the user looks at, for the armed Pickle, or for the main agent when none is armed or `sessionId` is
    * null. Refused with `notDelivered`: the text is still the user's. `withScreens` is false when there was no helper to ask.
    */
   "quickInput.submit": { args: { text: string; sessionId?: string | null; replyTo?: PickyReplyReference }; result: { withScreens: boolean } };
-  /** The panel opened: an armed Pickle gets ready. */
   /**
    * Sends a second of silence to the speech service with the stored key. `failed` without a status: no answer came. Refused only when
    * the key itself could not be asked for.
    */
   "voice.checkKey": { args: { provider: "groq" | "openai"; model: string; baseUrl: string }; result: KeyCheck };
+  /** The panel opened: an armed Pickle gets ready. */
   "quickInput.opened": { args: Record<string, never>; result: Done };
   /** The stop pill or Escape. This and the ones below are refused with `voiceOff` while the voice is off. */
   "voice.stopTurn": { args: Record<string, never>; result: Done };

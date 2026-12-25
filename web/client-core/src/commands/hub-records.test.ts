@@ -71,6 +71,7 @@ describe("what people do with Picky", () => {
     expect(state(page, "hubActivity").earned).toEqual({ "hello.1": 5 });
   });
 
+  // parity: P07-156, P20-217
   it("reports what only this client sees, once it was delivered and only to a Host that counts", async () => {
     const answers: Parameters<typeof desktop>[0] = {};
     const { host, page } = await desktop(answers);
@@ -78,9 +79,12 @@ describe("what people do with Picky", () => {
     host.broadcast(ledger({}));
     await settled(page);
     await run(page, "quickInput.submit", { text: "hello" });
-    await run(page, "hubActivity.reviewComments", { count: 3 });
+    await run(page, "session.send", { sessionId: "a", kind: "followUp", text: "three comments", reviewComments: 3 });
+    await run(page, "session.send", { sessionId: "a", kind: "followUp", text: "no review" });
     answers.routeTask = () => ({ type: "error", code: "refused" });
+    answers.followUp = answers.routeTask;
     expect(await refusal(page, "quickInput.submit", { text: "not delivered" })).toBe("refused");
+    expect(await refusal(page, "session.send", { sessionId: "a", kind: "followUp", text: "not delivered", reviewComments: 2 })).toBe("refused");
     await settled(page);
     expect(host.commandsOf("recordHubActivity").map(sentWithout)).toEqual([
       { type: "recordHubActivity", activity: "quickInput", count: 1 },

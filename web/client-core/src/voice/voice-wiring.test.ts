@@ -138,6 +138,35 @@ describe("a turn from elsewhere", () => {
   });
 });
 
+describe("a reply that is read aloud", () => {
+  // parity: P12-001, P20-005
+  it("counts once for the badges however many sentences it has, and not while reading aloud is off", async () => {
+    const { host, page, clock, voice, attach } = await voiceCore();
+    await attach();
+    const counted = () => host.commandsOf("recordHubActivity").map(({ activity, activityId }) => [activity, activityId]);
+    const reply = async (contextId: string) => {
+      for (const text of ["첫 문장이에요.", "둘째 문장이에요."]) host.broadcast({ type: "mainNarrationChunk", contextId, text, originSource: "voice" });
+      host.broadcast({ type: "quickReply", contextId, text: "첫 문장이에요. 둘째 문장이에요.", originSource: "voice", replyKind: "main", didStreamNarration: true });
+      await settled(page);
+      for (let sentence = 0; sentence < 2; sentence += 1) {
+        voice.end();
+        await clock.pass(3);
+      }
+      await settled(page);
+    };
+    host.broadcast({ type: "hubActivitySnapshot", revision: 1, seeded: false, activity: {}, earned: {} });
+    await reply("one");
+    expect(voice.spoken).toHaveLength(2);
+    await reply("two");
+    expect(counted()).toEqual([["spokenReply", "one"], ["spokenReply", "two"]]);
+    host.broadcast(appSettings(1, { ttsEnabled: false }));
+    await reply("three");
+    expect(counted()).toHaveLength(2);
+    host.broadcast({ type: "quickReply", contextId: "four", text: "조용히 보여요.", originSource: "voice", replyKind: "main" });
+    await until("it still shows", () => state(page, "overlay/main")?.bubble?.text === "조용히 보여요.");
+  });
+});
+
 describe("Quick Input", () => {
   // parity: P22-067, P22-143, P23-077
   it("sends what was typed with the screens the user chose to the armed Pickle, else to the main agent", async () => {

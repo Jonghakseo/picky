@@ -84,6 +84,8 @@ export interface VoiceRuntimeOptions extends Omit<HostInputOptions, "styles">, P
   readonly takeScreenChoice?: () => ScreenChoice;
   /** The turn was stopped or lost: what the main agent was doing is not shown any more. */
   readonly clearActivity?: () => void;
+  /** A reply is read aloud: once for each of its sentences, with the id of its request. */
+  readonly replyRead?: (contextID: string) => void;
   /** A press took the floor: an open Quick Input closes. */
   readonly voiceStarted?: () => void;
   /** Quick Input and Focus Pickle, when nothing keeps them from opening. */
@@ -192,6 +194,7 @@ export class VoiceRuntime {
       text: (key, ...args) => this.text(key, ...args),
       takeScreenChoice: () => options.takeScreenChoice?.() ?? {},
       clearActivity: () => this.activityCleared(),
+      replyStarted: (contextID) => { if (this.applied.ttsEnabled) options.replyRead?.(contextID); },
       armedMode: () => settings().armedPickleDispatchMode,
       makeID: this.makeID,
     });

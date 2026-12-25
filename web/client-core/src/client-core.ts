@@ -398,6 +398,7 @@ export class ClientCore {
         this.hub.touch("main");
       },
       gesture: (event) => this.gesture(event),
+      replyRead: (contextId) => this.hubRecords.activity.replyRead(contextId),
       dictated: (draftId, text) => this.drafts.append(draftId, text),
     });
   }
@@ -491,12 +492,12 @@ export class ClientCore {
     }
     const extension = this.extensions.read(topic);
     if (extension) return extension;
-    const id = topic.slice(topic.indexOf("/") + 1);
     return this.readOne(topic);
   }
 
   /** The topics about one display, draft, or Pickle. */
   private readOne(topic: Topic): unknown {
+    const id = topic.slice(topic.indexOf("/") + 1);
     if (topic.startsWith("overlay/")) return this.voice.overlay(id);
     if (topic.startsWith("display/")) return { values: this.stores.displays.get(id) };
     return topic.startsWith("draft/") ? this.drafts.get(id) : this.sessionState(id);

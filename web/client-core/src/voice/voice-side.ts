@@ -18,14 +18,7 @@ import { uploadService } from "./transcription-services";
 import type { SecretPort, VoiceSettings } from "./voice-settings";
 import { transcriptionChoice } from "./voice-settings";
 
-/**
- * API keys stay in the system's secret store, which only the Host reads. The Host has no command yet that hands one out, so every key
- * reads as not set, and the services that need one say so. Wanted: `readAppSecret { account }`, answered with
- * `appSecretValue { commandId, account, value? }` to a client that registered `appSettings`, never logged.
- */
-export const NO_SECRETS: SecretPort = { read: async () => undefined };
-
-export interface VoiceSideOptions extends Pick<VoiceRuntimeOptions, "host" | "settings" | "language" | "agentName" | "pickles" | "edgeEndpoint" | "makeVoice" | "makeTranscriber"> {
+export interface VoiceSideOptions extends Pick<VoiceRuntimeOptions, "host" | "settings" | "language" | "agentName" | "pickles" | "edgeEndpoint" | "replyRead" | "makeVoice" | "makeTranscriber"> {
   readonly clock?: Clock;
   readonly secrets: SecretPort;
   readonly environment?: VoiceRuntimeOptions["environment"];
@@ -167,6 +160,13 @@ export class VoiceSide {
     this.isConnected = isConnected;
     this.runtime?.connectionChanged(isConnected);
   }
+
+  receive(frame: HostFrame): void {
+    this.runtime?.receive(frame);
+  }
+
+  // What pages ask.
+
   /** Whether the service takes the stored key with this model. It needs no helper: nothing is recorded. */
   checkKey(provider: "groq" | "openai", model: string, baseURL: string, signal: AbortSignal): Promise<KeyCheck> {
     const { settings, language, secrets, log, clock = systemClock, environment = process.env } = this.options;
@@ -176,13 +176,6 @@ export class VoiceSide {
     const options = { secrets, environment, clock, log, language };
     return checkTranscription(uploadService(choice, tried, options), options, signal);
   }
-
-
-  receive(frame: HostFrame): void {
-    this.runtime?.receive(frame);
-  }
-
-  // What pages ask.
 
   submit(text: string, options: Parameters<VoiceRuntime["submitText"]>[1]): Promise<SubmitOutcome> | undefined {
     return this.runtime?.submitText(text, options);

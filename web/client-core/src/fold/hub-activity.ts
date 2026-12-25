@@ -9,6 +9,7 @@ type ReportedActivity = Extract<HubActivityCommand, { type: "recordHubActivity" 
 export class HubActivity {
   /** Kept while the connection is away: what was counted stays counted. */
   private held: HubActivityState = { loaded: false, days: {}, earned: {} };
+  private lastReply?: string;
 
   constructor(private readonly send: (command: HostCommand) => void, private readonly onChanged: () => void) {}
 
@@ -28,5 +29,12 @@ export class HubActivity {
   /** Nobody waits for it, and a Host that keeps no ledger is not told. */
   record(activity: ReportedActivity, count = 1): void {
     if (this.held.loaded && count > 0) this.send({ type: "recordHubActivity", activity, count });
+  }
+
+  /** Once per reply, however many sentences it has. The Host remembers the ids too, for after a restart of this process. */
+  replyRead(contextId: string): void {
+    if (contextId === this.lastReply || !this.held.loaded) return;
+    this.lastReply = contextId;
+    this.send({ type: "recordHubActivity", activity: "spokenReply", activityId: contextId });
   }
 }

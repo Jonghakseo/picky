@@ -7,7 +7,7 @@ import { ask, CommandRefusal, Nothing, unlessCancelled, type CommandContext, typ
 /** The page gives up after 30 s with words of its own (`statistics/loader.ts`, `PickyUsageLimitsStore`). */
 const TIMEOUT_MS = 35_000;
 
-export const STATISTICS_ROWS: Rows<Extract<CommandName, `statistics.${string}` | `usage.${string}` | `hubActivity.${string}` | "main.models">> = {
+export const STATISTICS_ROWS: Rows<Extract<CommandName, `statistics.${string}` | `usage.${string}` | "main.models">> = {
   "statistics.read": {
     args: Nothing,
     run: async (_args, context, signal) => statisticsOf(await ask(context, { type: "getHubStatistics" }, { signal, reply: "hubStatisticsResult", timeoutMs: TIMEOUT_MS })),
@@ -28,13 +28,6 @@ export const STATISTICS_ROWS: Rows<Extract<CommandName, `statistics.${string}` |
       const answer = context.host.request({ type: "listMainAgentModels" }, { timeoutMs: TIMEOUT_MS, matches: ({ type }) => type === "mainAgentModelsSnapshot" });
       const { models } = await unlessCancelled(answer, signal) as HostFrame & { models: MainAgentModel[] };
       return { models };
-    },
-  },
-  "hubActivity.reviewComments": {
-    args: z.object({ count: z.number().int().min(1).max(10_000) }),
-    run: async ({ count }, context) => {
-      context.hubRecords.activity.record("reviewComment", count);
-      return null;
     },
   },
 };

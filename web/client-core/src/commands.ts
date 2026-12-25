@@ -123,13 +123,17 @@ const ROWS: Rows<CommandName> = {
   ...MEMORY_ROWS,
   ...REMOTE_ROWS,
   "session.send": {
-    args: OnSession.extend({ kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional() }),
-    run: async ({ sessionId, kind, replyTo, inboxItem, ...message }, context) => {
+    args: OnSession.extend({
+      kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional(), reviewComments: z.number().int().min(1).max(10_000).optional(),
+    }),
+    run: async ({ sessionId, kind, replyTo, inboxItem, reviewComments, ...message }, context) => {
       const text = messageText(message);
       // `/name` is a label, not a message: sent as one it would start a sleeping Pickle's process.
       if (isNameSlashCommand(text)) return await sendToSession(context, { type: "renameSession", sessionId, title: text.trimStart().slice("/name".length).trim() });
       const withContext = (replyTo || inboxItem) && !text.trimStart().startsWith("/");
-      return await sendMessage(context, { type: kind, sessionId, text, ...(withContext ? { context: textContext("text-follow-up", replyTo, undefined, inboxItem ? { inboxItem } : {}) } : {}) });
+      await sendMessage(context, { type: kind, sessionId, text, ...(withContext ? { context: textContext("text-follow-up", replyTo, undefined, inboxItem ? { inboxItem } : {}) } : {}) });
+      if (reviewComments !== undefined) context.hubRecords.activity.record("reviewComment", reviewComments);
+      return null;
     },
   },
   "session.answer": {
@@ -450,14 +454,14 @@ const ROWS: Rows<CommandName> = {
     }),
     run: changeSettings,
   },
-  "settings.updateCore": {
-    args: z.object({ values: z.record(z.string(), z.unknown()) }),
-    run: ({ values }, context) => {
-      const patch = CoreSettingsPatchSchema.safeParse(values);
   "settings.storeKey": {
     args: z.object({ account: z.enum(SPEECH_SECRET_ACCOUNTS), key: z.string().max(2_000) }),
     run: ({ account, key }, context) => sendToHost(context, { type: "writeAppSecret", account, value: key }),
   },
+  "settings.updateCore": {
+    args: z.object({ values: z.record(z.string(), z.unknown()) }),
+    run: ({ values }, context) => {
+      const patch = CoreSettingsPatchSchema.safeParse(values);
       if (!patch.success) throw new CommandRefusal("invalid", patch.error.issues[0]?.message ?? "invalid settings");
       return sendToHost(context, { type: "updateCoreSettings", value: patch.data });
     },

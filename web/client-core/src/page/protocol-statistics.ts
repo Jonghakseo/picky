@@ -35,6 +35,4 @@ export interface StatisticsPageCommands {
   "usage.limits": { args: { force?: boolean }; result: UsageLimits };
   /** The models an account of the user can run. An empty list: no request can run until an account is connected. */
   "main.models": { args: Record<string, never>; result: { models: MainAgentModel[] } };
-  /** The review window delivered this many line comments: only the page knows how many a message held. */
-  "hubActivity.reviewComments": { args: { count: number }; result: null };
 }

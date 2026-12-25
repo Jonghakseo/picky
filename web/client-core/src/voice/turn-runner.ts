@@ -41,6 +41,8 @@ export interface TurnRunnerOptions {
   readonly text: (key: VoiceTextKey, ...args: readonly (string | number)[]) => string;
   readonly takeScreenChoice: () => ScreenChoice;
   readonly clearActivity: () => void;
+  /** The voice took a sentence of a reply. Picky's own words belong to no request. */
+  readonly replyStarted: (contextID: string) => void;
   readonly armedMode: () => ArmedTarget["mode"];
   readonly makeID: () => string;
 }
@@ -108,7 +110,7 @@ export class TurnRunner {
   }
 
   private makeRunners(): Runners {
-    const { apply, dictation, context, voice, visibility, host, disarm, takeScreenChoice, clearActivity, log } = this.options;
+    const { apply, dictation, context, voice, visibility, host, disarm, takeScreenChoice, clearActivity, replyStarted, log } = this.options;
     return {
       startDictation: ({ inputID }) => dictation.start(inputID, "shortcut"),
       stopDictation: () => dictation.stop("shortcut"),
@@ -142,6 +144,7 @@ export class TurnRunner {
           started: (service) => log("speechHeard", { provider: service }),
           over: (isSaid) => apply({ type: "speechEnded", speechID, didFinish: isSaid }),
         });
+        if (isAccepted && contextID !== undefined) replyStarted(contextID);
         apply(isAccepted ? { type: "speechStarted", speechID } : { type: "speechEnded", speechID, didFinish: false });
       },
       prefetchSpeech: ({ text }) => voice().prefetch(text),

@@ -85,9 +85,9 @@ try {
     ["a drag selects across a heading, a list, code and a table", async (page) => {
       // parity: P07-197
       await documents.open(page, `report.html?sessionId=${sessionId}&messageId=${asked}`);
-      await page.until("the report", "document.querySelector('.md--report h1') && document.querySelector('.md--report table, .md--report .md-card')");
+      await page.until("the report", "document.querySelector('.pn-report-text h1') && document.querySelector('.pn-report-text table')");
       const edge = (selector: string, isEnd: boolean): Promise<{ x: number; y: number }> => page.evaluate(`(() => { const node = [...document.querySelectorAll(${JSON.stringify(selector)})].at(-1); const range = document.createRange(); range.selectNodeContents(node); const boxes = [...range.getClientRects()]; const box = boxes.at(${isEnd ? -1 : 0}); return { x: ${isEnd ? "box.right - 1" : "box.left + 1"}, y: box.top + box.height / 2 }; })()`);
-      const [from, to] = [await edge(".md--report h1", false), await edge(".md--report td", true)];
+      const [from, to] = [await edge(".pn-report-text h1", false), await edge(".pn-report-text td", true)];
       await page.drag(from, to, 12);
       await page.mouse("mouseReleased", to);
       const selected = await page.evaluate("getSelection().toString()") as string;
@@ -97,7 +97,7 @@ try {
     ["the reader's zoom and outline are there in the next report, and its file shows in the file manager", async (page) => {
       const open = () => documents.open(page, `report.html?sessionId=${sessionId}&messageId=${asked}`, { width: 1000, height: 680 });
       await open();
-      await page.until("the report", "document.querySelector('.md--report h1')");
+      await page.until("the report", "document.querySelector('.pn-report-text h1')");
       const zoom = "document.querySelector('.pn-report').style.getPropertyValue('--pn-zoom')";
       await page.key("=", { code: "Equal", keyCode: 187, modifiers: CTRL });
       await page.key("O", { code: "KeyO", keyCode: 79, modifiers: CTRL | 8 });

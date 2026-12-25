@@ -19,7 +19,8 @@ export async function startDocuments() {
   const work = await realpath(await mkdtemp(join(tmpdir(), "picky-documents-work-")));
   const host = await startMockHost({ ownsSettings: true });
   const shell = new FakeShell();
-  const core = new ClientCore({ supportDir: host.supportDir, seedHostStores: true, systemLanguages: () => ["en"], shell, presenter: { onUnacknowledged: () => {} } });
+  // The mock runtime has no AI account: with a shell that reports its permissions, first-run setup would hold every message back.
+  const core = new ClientCore({ supportDir: host.supportDir, seedHostStores: true, systemLanguages: () => ["en"], shell, presenter: { onUnacknowledged: () => {} }, environment: { ...process.env, PICKY_SKIP_ONBOARDING: "1" } });
   const server = new PageServer(core, pageRoot);
   await buildDesktop({ outDir: pageRoot, dev: true });
   await server.start();

@@ -114,7 +114,7 @@ export const checks: HubCheck[] = [
   ["accounts: the settings show them with their limits, and act on the one that was pressed", async (page, hub) => {
     await open(page, hub, setup({ isPresented: false, stage: "completed" }));
     const checked = (accountId: string, active: boolean): object => ({ provider: "anthropic", accountId, label: null, name: null, active, plan: "Max 5x", errorMessage: null, needsLogin: false, session: { usedPercent: 25, resetsAt: null }, weekly: null });
-    await page.evaluate(`__hub.source.answer = (name) => name === "usage.limits" ? { ok: true, value: ${JSON.stringify({ providers: [], accounts: [checked("me", true), checked("work", false)] })} } : { ok: true, value: null }`);
+    await page.evaluate(`__hub.source.answer = (name) => name === "usage.limits" ? { ok: true, value: ${JSON.stringify({ providers: [], accounts: [checked("me", true), checked("work", false)] })} } : name.startsWith("accounts.") ? { ok: true, value: null } : undefined`);
     const two = [account("me", true), account("work", false, { name: "Work" })];
     await hub.set("accounts", accounts({ status: { kind: "configured" }, accounts: two }, { status: { kind: "configured" }, accounts: [] }));
     await page.evaluate("__hub.host.openLink('picky://settings/accounts')");

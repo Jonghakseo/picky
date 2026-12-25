@@ -6,7 +6,7 @@ import { classes, px, useHub } from "../components/environment";
 import { HubMenuPicker } from "../components/menus";
 import { HubEmptyState, HubInlineStatus, HubSubsectionTitle } from "../components/states";
 import { activityText, type WeekRules } from "./calendar";
-import { counted, plural } from "./counted";
+import { counted, plural } from "../components/counted";
 import { HabitBlock } from "./HabitBlock";
 import { hourPattern, PEAK_HOURS, sharePercent, type HourPattern } from "./rhythm";
 import { categoryTitle, filteredRecords, lastActivityAt, PERIODS, periodTitle, projects, startedRecords, workDistribution, type PickleRecord, type StatisticsFilter, type StatisticsSnapshot } from "./snapshot";

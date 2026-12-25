@@ -2,7 +2,7 @@
 import type { SymbolName } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { monthStart } from "./calendar";
-import { plural } from "./counted";
+import { plural } from "../components/counted";
 import { createdAt, lastActivityAt, type PickleRecord } from "./snapshot";
 import { tokenText } from "./usage";
 

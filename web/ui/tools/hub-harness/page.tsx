@@ -1,5 +1,5 @@
 /**
- * The Hub on fixture data. `?scene=` picks what is drawn: `hub` with `&page=`, `gallery`, or a part of the Mac's render gallery;
+ * The Hub on fixture data. `?scene=` picks what is drawn: `hub` with `&page=`, `gallery`, `parts`, or a part of the Mac's render gallery;
  * without one the page lists them. `theme`, `lang` and `scale` go in the address too.
  */
 import { computed } from "@preact/signals";
@@ -23,6 +23,7 @@ import { usePlatformStrings } from "../../src/desktop/platform-strings";
 import { setLocale, t, type Locale } from "../../src/i18n";
 import { calls, sidebar, sidebarActions } from "./fixture";
 import { Gallery } from "./gallery";
+import { GalleryParts } from "./gallery-parts";
 import { pageScenes, partScenes } from "./scenes";
 import { expose } from "./expose";
 
@@ -68,14 +69,14 @@ function Alone({ children }: { children: JSX.Element }): JSX.Element {
 }
 
 function List(): JSX.Element {
-  const links = [...HUB_PAGES.map((page) => `hub&page=${page}`), "gallery", ...Object.keys(partScenes)];
+  const links = [...HUB_PAGES.map((page) => `hub&page=${page}`), "gallery", "parts", ...Object.keys(partScenes)];
   return <ul class="scenes">{links.map((link) => <li key={link}><a href={`?scene=${link}`}>{link}</a> <a href={`?scene=${link}&theme=dark`}>dark</a> <a href={`?scene=${link}&lang=en`}>en</a></li>)}</ul>;
 }
 
 function scene(name: string | null): JSX.Element {
   if (name === null) return <List />;
   if (name === "hub") return <Hub />;
-  return <Alone>{name === "gallery" ? <Gallery /> : partScenes[name]!()}</Alone>;
+  return <Alone>{name === "gallery" ? <Gallery /> : name === "parts" ? <GalleryParts /> : partScenes[name]!()}</Alone>;
 }
 
 void Promise.all(["400 14px 'Pretendard Variable'", "600 14px 'Pretendard Variable'", "400 12px D2Coding", "700 12px D2Coding"].map((font) => document.fonts.load(font))).then(() => {

@@ -27,7 +27,7 @@ Every page draws into one document, and every scene file loads into the one harn
   adds `plain: "<page>"` to its query, which keeps the stand-in for that page; `plain: "all"` does so for every page.
 - Copy that the Mac keeps in code instead of the catalog goes into `web/ui/i18n/hub/`. `web/ui/i18n/lazy/` is the phone app's.
 
-Build it from `src/hub/components/`. `docs/hub-component-rules.md` holds for the web too. A number with no token goes into
+Build it from `src/hub/components/`; the scenes `gallery` and `parts` show all of it. `docs/hub-component-rules.md` holds for the web too. A number with no token goes into
 `constants.ts` or beside its use in `hub.css`, with its Swift source.
 
 ## What a page that hosts the window does

@@ -1,5 +1,5 @@
 {
-  "$comment": "The English counted parts of four strings in Picky/Resources/Localizable.xcstrings, copied from their `substitutions`: the pages' string table carries a key's sentence only. statistics.test.ts fails when they differ from the catalog.",
+  "$comment": "The English counted parts of four strings in Picky/Resources/Localizable.xcstrings, copied from their `substitutions`: the pages' string table carries a key's sentence only. statistics/statistics.test.ts fails when they differ from the catalog.",
   "hub.stats.rhythm.streak.unit": { "days": { "argument": 1, "one": "day in a row", "other": "days in a row" } },
   "hub.stats.rhythm.calendar.summary": { "pickles": { "argument": 1, "one": "%arg Pickle", "other": "%arg Pickles" }, "days": { "argument": 2, "one": "%arg active day", "other": "%arg active days" } },
   "hub.stats.rhythm.calendar.dayTooltip": { "pickles": { "argument": 2, "one": "%arg Pickle", "other": "%arg Pickles" } },

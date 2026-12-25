@@ -5,7 +5,7 @@
  */
 import { history, historyKeymap, insertNewline, isolateHistory, standardKeymap } from "@codemirror/commands";
 import { EditorState, Text, Transaction, type Range } from "@codemirror/state";
-import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { Decoration, EditorView, keymap, placeholder as emptyText, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import type { JSX, RefObject } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { px } from "../components/environment";
@@ -22,6 +22,8 @@ export interface MarkdownEditorHandle {
 export interface HubMarkdownEditorProps {
   label: string;
   value: string;
+  /** What an empty document shows. */
+  placeholder?: string;
   /** Buttons above the editor work it through this. */
   handle?: RefObject<MarkdownEditorHandle | null>;
   minHeight: number;
@@ -70,7 +72,7 @@ function perform(view: EditorView, command: MarkdownCommand): void {
 }
 
 /** Opens with the caret at the end. Return continues a list, Tab and Shift-Tab move its items, Ctrl+B makes bold. */
-export function HubMarkdownEditor({ label, value, handle, minHeight, maxHeight, onInput, onSubmit, onCancel }: HubMarkdownEditorProps): JSX.Element {
+export function HubMarkdownEditor({ label, value, placeholder, handle, minHeight, maxHeight, onInput, onSubmit, onCancel }: HubMarkdownEditorProps): JSX.Element {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
   /** The page's functions as they are now; the editor is made once. */
@@ -108,6 +110,7 @@ export function HubMarkdownEditor({ label, value, handle, minHeight, maxHeight, 
         selection: { anchor: doc.length },
         extensions: [
           EditorView.domEventHandlers({ keydown: onKeyDown }), history(), keymap.of([...historyKeymap, ...standardKeymap]), EditorView.lineWrapping, sourceStyle,
+          ...(placeholder ? [emptyText(placeholder)] : []),
           EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "false" }),
           EditorView.updateListener.of((update) => { if (update.docChanged) page.current.onInput(update.state.doc.toString()); }),
         ],

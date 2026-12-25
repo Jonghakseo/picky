@@ -5,7 +5,7 @@ import { t } from "../../i18n";
 import { HubButton } from "../components/buttons";
 import { HubConfirmDialog, HubDialogBody, HubModalHeader } from "../components/modal";
 import { HubInlineStatus } from "../components/states";
-import { plural } from "../statistics/counted";
+import { plural } from "../components/counted";
 import { bulkPatch, hasOtp, targetText, turnOnWarning, type BulkChange, type BulkTarget } from "./bulk";
 import { approvalOptions, subjectOptions, type ApprovalChoice, type Subject } from "./choices";
 import { VaultField, VaultMenu, VaultSegments } from "./parts";

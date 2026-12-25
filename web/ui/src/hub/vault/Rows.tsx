@@ -6,7 +6,7 @@ import { Spinner } from "../components/buttons";
 import { classes, useHub } from "../components/environment";
 import { HubEllipsisMenu, HubMenuPicker } from "../components/menus";
 import { HubSwitch } from "../components/toggles";
-import { plural } from "../statistics/counted";
+import { plural } from "../components/counted";
 import { approvalOf, approvalOptions, approvalPatch, subjectOptions } from "./choices";
 import { sourceTitle, subtitle, type SourceGroup } from "./list";
 import { Badge } from "./parts";

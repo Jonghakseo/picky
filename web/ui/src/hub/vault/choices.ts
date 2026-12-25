@@ -1,6 +1,6 @@
 /** What happens before an item is used, and who may use it (`PickyVaultApprovalChoice`, `PickyVaultSubjectChoice`). */
 import { t } from "../../i18n";
-import { plural } from "../statistics/counted";
+import { plural } from "../components/counted";
 import type { VaultItem, VaultItemPatch } from "./types";
 
 type Settings = Pick<VaultItem, "approval" | "notifySeconds" | "askTimeoutSeconds">;

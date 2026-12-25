@@ -6,7 +6,7 @@ import { Icon } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { classes, px, useHub } from "../components/environment";
 import { dayStart, shortDate, weekdayInitial, type WeekRules } from "./calendar";
-import { counted, plural } from "./counted";
+import { counted, plural } from "../components/counted";
 import { CALENDAR, calendarWeeks, dailyCounts, monthLabels, streaks, weeksThatFit } from "./rhythm";
 import type { PickleRecord } from "./snapshot";
 

@@ -176,6 +176,7 @@ describe("retry and network wait (HUD parity)", () => {
     setLocale("ko");
   });
 
+  // parity: P01-120
   it("shows the network wait without an attempt count", () => {
     const presence = derivePresence(base("running"), 0, { attempt: 0, maxAttempts: 0, errorMessage: "fetch failed", waitingForNetwork: true });
     expect(presence).toMatchObject({ phase: "waitingForNetwork" });

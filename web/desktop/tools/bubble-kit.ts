@@ -24,6 +24,17 @@ export const wear = async (page: Page, theme: ThemeDocument): Promise<void> => {
   const values = { appearance: "light", fontScales: { app: 1, markdownReport: 1, terminal: 1 }, reportViewerOutlinePresented: false, uiTheme: { schemaVersion: 1, images: {}, ...theme }, hudDockSizePreset: "m" };
   await page.evaluate(`__picky.source.set("settings", ${JSON.stringify({ core: null, app: { revision: 1, file: "saved", values, secrets: {} }, values, themeImages: {} })})`);
 };
+/** The color on the screen, 0 to 255 each: what is drawn, not what a style says. */
+export async function pixel(page: Page, { x, y }: { x: number; y: number }): Promise<number[]> {
+  const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x, y, width: 1, height: 1, scale: 1 } }) as { data: string };
+  return page.evaluate(`(async () => { const image = new Image(); image.src = "data:image/png;base64,${data}"; await image.decode(); const context = document.createElement("canvas").getContext("2d"); context.drawImage(image, 0, 0); return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); })()`);
+}
+/** Runs with the wording of Windows, as the shell's web view brings it (standalone/platform.ts). Every page opened in `run` has it. */
+export async function onWindows(page: Page, run: () => Promise<void>): Promise<void> {
+  const own = await page.evaluate("navigator.userAgent") as string;
+  await page.send("Emulation.setUserAgentOverride", { userAgent: own.replace(/\([^)]*\)/, "(Windows NT 10.0; Win64; x64)") });
+  try { await run(); } finally { await page.send("Emulation.setUserAgentOverride", { userAgent: own }); }
+}
 /** Whether an element is drawn with a symbol of the shared icon set. */
 export const draws = (page: Page, node: string, symbol: keyof typeof SYMBOLS): Promise<boolean> => {
   const paths = [...JSON.stringify(SYMBOLS[symbol]).matchAll(/"([Mm][\d.][^"]*)"/g)].map(([, path]) => path!);

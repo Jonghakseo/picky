@@ -1,5 +1,10 @@
 /** The conversation with the main agent in the Hub. The rules behind it are tested in src/hub/conversation/. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+/** The generated drawings of the icon `waveform`: its line names them. */
+const GLYPHS = readFileSync(new URL("../../../src/icon/glyphs.generated.ts", import.meta.url), "utf8").split("\n");
+const WAVEFORM = [...GLYPHS.find((line) => line.startsWith("export const waveform ")).matchAll(/[RF]_\w+/g)].map(([name]) => GLYPHS.find((line) => line.startsWith(`const ${name}:`))).join();
 
 const TALK = { scene: "hub", page: "conversation", lang: "en" };
 const button = (text, within = "document") => `[...${within}.querySelectorAll('button')].find((node) => node.textContent === ${JSON.stringify(text)})`;
@@ -132,6 +137,8 @@ export default (check) => {
     await set(page, `{ tasks: [], decisions: [], messages: [conversation.value.messages[0], conversation.value.messages[2], { id: 'x', role: 'user', text: 'See this\\npicky://hub/calendar', createdAt: conversation.value.messages[0].createdAt, screenContext: { screenshots: [{ path: '/tmp/a.png', widthInPixels: 800, heightInPixels: 500, isCursorScreen: true }], appName: 'Safari' } }, { id: 'y', role: 'user', text: 'picky://settings', createdAt: conversation.value.messages[0].createdAt }] }`);
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hv-reference')].map((node) => node.textContent)"), ["Weekly product sync", "Monthly report failed overnight", "Hub › Calendar", "Hub › Settings"]);
     assert.deepEqual(await page.evaluate("[document.querySelectorAll('.hv-bubble').length, $('.hv-bubble', 2).textContent, document.querySelectorAll('[data-grouped]').length]"), [3, "See this", 1]);
+    const drawn = await page.evaluate("[...$('.hv-reference').querySelectorAll('path')].map((node) => node.getAttribute('d'))");
+    assert.ok(drawn.length > 0 && drawn.every((path) => WAVEFORM.includes(JSON.stringify(path))), "a waveform for the meeting");
     for (let index = 0; index < 4; index += 1) await page.press(`$('.hv-reference', ${index})`);
     assert.deepEqual((await page.evaluate("asked('conversation.openLink')")).flat(), ["picky://meeting/m_gallery01", "picky://inbox/inbox-gallery-report", "picky://hub/calendar", "picky://settings"]);
     await page.press("$('.screen-context-thumb')");

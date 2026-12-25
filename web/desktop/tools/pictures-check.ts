@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 /** Pictures in the conversation and what was on the screen, row by row of the parity ledger. `pnpm --dir web/desktop exec tsx tools/pictures-check.ts [name part ...]`. */
 import { agent, answers, change, has, items, open, press, sent, site, system, TALL, text, time, user, type Item } from "./card-kit";
-import { boxes, boxOf, choose, closeMenu, draws, menuOn, one, styleOf, token } from "./bubble-kit";
+import { boxes, boxOf, choose, draws, menuOn, one, onWindows, styleOf, token } from "./bubble-kit";
 import { near, ok, runChecks, same, type Page } from "./checks";
 
 /** Files by path: `size` is what their beginning says, `drawn` what their bytes are. */
@@ -143,15 +143,26 @@ try {
       same([await sizes(page, ".tool-image-thumb"), await page.evaluate("document.querySelectorAll('.tool-image-thumb img').length"), await draws(page, one(".tool-image-thumb"), "photo.badge.exclamationmark")], [[[280, 175]], 0, true]);
       same(await styleOf(page, one(".tool-image-missing"), "color", "background-color", "padding", "border-radius"), [await token(page, "text-tertiary"), await token(page, "surface2"), "8px 12px", "12px 12px 12px 4px"]);
     }],
+    ["one that could not be read is tried again the next time its row appears", async (page) => {
+      // parity: P01-187
+      await shown(page, items(user("Go"), read("/tmp/a.png")), { "/tmp/a.png": { size: [300, 200], drawn: "broken" } });
+      await page.until("its frame alone", has(".tool-image-thumb svg"));
+      // The same file, as large and as old as before.
+      await page.evaluate("(() => { __files['/tmp/a.png'].drawn = [300, 200]; })()");
+      await change(page, items(user("Go")));
+      await page.until("away", "document.querySelector('.tool-image') === null");
+      await change(page, items(user("Go"), read("/tmp/a.png")));
+      await page.until("the picture", has(".tool-image img"));
+      same(await sizes(page, ".tool-image-thumb"), [[150, 100]]);
+    }],
     ["the right button on a picture leads to its folder and its path", async (page) => {
       // parity: P01-189
-      const folder = "Show in File Explorer";
-      await shown(page, items(user("Go"), read("/tmp/a.png")), { "/tmp/a.png": { size: [300, 200], drawn: [300, 200] } });
-      await page.until("the picture", has(".tool-image img"));
-      const all = await menuOn(page, one(".tool-image-thumb"));
-      same([all.length, all[1]], [2, "Copy Path"]);
-      ok(all[0] === folder || all[0] === "Reveal in Finder", all[0]!);
-      await choose(page, all[0]!);
+      await onWindows(page, async () => {
+        await shown(page, items(user("Go"), read("/tmp/a.png")), { "/tmp/a.png": { size: [300, 200], drawn: [300, 200] } });
+        await page.until("the picture", has(".tool-image img"));
+      });
+      same(await menuOn(page, one(".tool-image-thumb")), ["Reveal in File Explorer", "Copy Path"]);
+      await choose(page, "Reveal in File Explorer");
       same(await opened(page), [{ sessionId: "one", path: "/tmp/a.png", reveal: true }]);
       await menuOn(page, one(".tool-image-caption"));
       await choose(page, "Copy Path");
@@ -182,7 +193,7 @@ try {
       // parity: P01-192
       const shots = [looked("/tmp/a.png", { isCursorScreen: true }), looked("/tmp/b.png")];
       const held: Record<string, Held> = { "/tmp/a.png": { size: [1600, 1000], drawn: [1600, 1000] }, "/tmp/b.png": { size: [1600, 1000], drawn: [1600, 1000] } };
-      await shown(page, items(request(shots)), held);
+      await onWindows(page, () => shown(page, items(request(shots)), held));
       await page.until("the pictures", "document.querySelectorAll('.screen-context-thumb img').length === 2");
       const look = (): Promise<unknown> => page.evaluate("[...document.querySelectorAll('.screen-context-cell')].map((node) => [getComputedStyle(node.querySelector('.screen-context-thumb'), '::after').backgroundColor, getComputedStyle(node.querySelector('.screen-context-info')).opacity])");
       const rest = ["rgba(0, 0, 0, 0)", "0"];
@@ -202,8 +213,8 @@ try {
       await page.click({ x: first!.x + 10, y: first!.y + 10 });
       same(await opened(page), [{ sessionId: "one", path: "/tmp/a.png" }]);
       const menu = await menuOn(page, one(".screen-context-thumb", 1));
-      same([menu[0], menu[1], menu[3], menu.length], ["Open Image", "Show Screen Context", "Copy Path", 4]);
-      await choose(page, menu[2]!);
+      same(menu, ["Open Image", "Show Screen Context", "Reveal in File Explorer", "Copy Path"]);
+      await choose(page, "Reveal in File Explorer");
       await menuOn(page, one(".screen-context-thumb", 1));
       await choose(page, "Copy Path");
       await menuOn(page, one(".screen-context-thumb", 1));

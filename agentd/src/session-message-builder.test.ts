@@ -270,6 +270,7 @@ describe("SessionMessageBuilder", () => {
     expect(messages).toHaveLength(3);
   });
 
+  // parity: P01-164
   it("records questions, cancellations, errors, system messages, and final reports", async () => {
     const { builder, events, messages } = makeBuilder();
 

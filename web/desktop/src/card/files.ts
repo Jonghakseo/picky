@@ -102,7 +102,9 @@ export function cardFiles(source: PageSource, sessionId: string): CardFiles {
       const size = file.pixels ?? drawn;
       show(held, !size ? { state: "gone" } : { state: "there", ...size, ...(drawn ? { address: address! } : { isBroken: true }) });
     }
-    held.version = version;
+    // One that could not be read is tried again the next time its row appears.
+    const shown = held.shown.peek();
+    held.version = shown.state === "there" && shown.address !== undefined ? version : undefined;
     held.isLooking = false;
   };
   const image = (path: string): Promise<string | undefined> => {

@@ -44,7 +44,7 @@ try {
       // It never leads to a report.
       same([await page.evaluate("document.querySelector('.msgs .is-report')"), await noMenuOn(page, box), await page.evaluate("document.querySelector('.hud-side-panel')")], [null, true, null]);
     }],
-    ["an extension's words lose their terminal colors, and one without a level is information", async (page) => {
+    ["an extension's words lose their terminal colors", async (page) => {
       // parity: P01-097
       await open(page, items(user("Go"), system({ notifyType: "warning", text: "\u001b[1;31mred\u001b[0m and plain" }), system({ customType: "deploy", text: "\u001b[32mgreen\u001b[0m" })), TALL);
       same([await text(page, ".notify-body"), await text(page, ".xmsg-body")], [["red and plain"], ["green"]]);

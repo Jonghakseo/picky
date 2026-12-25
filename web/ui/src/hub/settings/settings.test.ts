@@ -4,7 +4,8 @@ import path from "node:path";
 import type { CoreSettingsValues } from "@src/features/core-settings/schema";
 import { beforeAll, describe, expect, it } from "vitest";
 import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
-import { setLocale, t } from "../../i18n";
+import windowsStrings from "../../../i18n/windows/strings.json";
+import { overrideStrings, setLocale, t } from "../../i18n";
 import { accountName, accountRow, meters, namePlaceholder, providerActions, providerNotices, PROVIDER, resetText, signOutQuestion, statusWord, type Account, type ProviderState } from "./model/accounts";
 import { backgroundHostRow, type BackgroundHostState } from "./model/background-host";
 import { bubbleMetrics, bubbleParagraphs, BUBBLE_SIZES } from "./model/bubble-preview";
@@ -20,7 +21,7 @@ import { permissionView } from "./model/permissions";
 import { conflicts, isUsable, keyCaps, shortcutRefusal, type Shortcut } from "./model/shortcuts";
 import { BUILTIN_TOOLS, chromeAnswerOptions, contentScaleOptions, appScaleOptions, enabledToolCount, showsDeviceControl, withTool } from "./model/tools";
 import type { AppSettings } from "./model/types";
-import { connectionText, currentCheck, groqModel, offersVocabulary, showsKeyGuide, STT_FIELDS, STT_PROVIDERS, TTS_FIELDS, TTS_PROVIDERS, ttsParts } from "./model/voice";
+import { connectionText, currentCheck, GROQ_LANGUAGES, groqLanguageTitle, groqModel, offersVocabulary, providerName, showsKeyGuide, STT_FIELDS, STT_PROVIDERS, TTS_FIELDS, TTS_PROVIDERS, ttsParts } from "./model/voice";
 
 beforeAll(() => {
   (globalThis as any).__STRINGS__ = hubStrings();
@@ -45,7 +46,7 @@ describe("saving", () => {
     expect(reduceDraft(saved, { type: "noteEnded" }).status).toBe("idle");
   });
 
-  // parity: P10-006, P10-007, P10-074
+  // parity: P10-006, P10-007, P10-074, P20-087
   it("keeps newer text, a refused text and a key the key store did not take", () => {
     const first = reduceDraft(NO_DRAFT, edit("sttVocabulary", "Picky", ""));
     const newer = reduceDraft(first, edit("sttVocabulary", "Picky, Pickle", ""));
@@ -127,7 +128,7 @@ describe("the main agent's name", () => {
 describe("models", () => {
   const core = (part: Partial<CoreSettingsValues> = {}): CoreSettingsValues => ({ ...bundlePatch("automatic"), ...part }) as CoreSettingsValues;
 
-  // parity: P10-054
+  // parity: P10-054, P19-205
   it("reads a preset back from its choices, and anything else as custom", () => {
     for (const bundle of BUNDLES) expect(currentBundle(core(bundlePatch(bundle)))).toBe(bundle);
     // An unset meeting notes model runs the fast level's model, so nothing differs.
@@ -159,10 +160,12 @@ describe("models", () => {
     expect(["a/one", "a/two", "a/gone", ""].map((model) => lacksFastMode(options, model))).toEqual([true, false, false, false]);
   });
 
-  // parity: P10-059, P20-023, P23-132
+  // parity: P10-059, P20-023, P23-132, P20-024
   it("changes one choice of a Task level and forgets a level with none", () => {
     const one = withTier({}, "fast", { model: "openai/gpt/mini" });
     expect(one).toEqual({ fast: { model: { provider: "openai", id: "gpt/mini" } } });
+    // Without a provider or without an id it is no model: the level stays automatic.
+    for (const pattern of ["gpt-5", "/gpt-5", "openai/", "/"]) expect(withTier({}, "fast", { model: pattern }), pattern).toEqual({});
     const both = withTier(one, "fast", { thinking: "high" });
     expect(both.fast).toEqual({ model: { provider: "openai", id: "gpt/mini" }, thinking: "high" });
     expect(withTier(withTier(both, "fast", { model: "" }), "fast", { thinking: undefined })).toEqual({});
@@ -199,7 +202,7 @@ describe("connected accounts", () => {
     expect((["checking", "notConfigured", "signingOut"] as const).map((kind) => statusWord({ kind }).text)).toEqual(["Checking…", "Not configured", "Disconnecting…"]);
   });
 
-  // parity: P10-032, P10-037, P19-111
+  // parity: P10-032, P10-037, P19-111, P22-246
   it("names an account by the user's name, the email, or its place", () => {
     const accounts = [account("1", { label: "a@b.c", name: "Work" }), account("2", { label: "d@e.f" }), account("3")];
     expect(accounts.map(({ id }) => accountName(accounts, id))).toEqual(["Work", "d@e.f", "Account 3"]);
@@ -265,9 +268,20 @@ describe("voice", () => {
     expect(connectionText("groq", { kind: "failed", status: 500 }).text).toContain("500");
   });
 
-  // parity: P10-070
+  // parity: P10-070, P20-011
   it("runs the accurate Groq model until another is chosen", () => {
     expect([groqModel(" "), groqModel("whisper-large-v3-turbo")]).toEqual(["whisper-large-v3", "whisper-large-v3-turbo"]);
+    expect([GROQ_LANGUAGES[0], groqLanguageTitle("")]).toEqual(["", t("settings.voice.stt.language.auto")]);
+  });
+
+  // parity: P20-003
+  it("calls the system's own speech by its use, and never by the Mac's names on Windows", () => {
+    expect([providerName("local", "transcription"), providerName("local", "speech"), providerName("openai", "speech")]).toEqual(["Apple Speech", "macOS Speech", "OpenAI"]);
+    overrideStrings(windowsStrings);
+    const names = [providerName("local", "transcription"), providerName("local", "speech")];
+    (globalThis as any).__STRINGS__ = hubStrings();
+    expect(new Set(names).size).toBe(2);
+    expect(names.join()).not.toMatch(/Apple|Mac/i);
   });
 
   // parity: P10-079
@@ -302,7 +316,7 @@ describe("shortcuts", () => {
     expect([combo(0), twice(CONTROL + OPTION), combo(0, 49), chord].map(isUsable)).toEqual([false, false, true, true]);
   });
 
-  // parity: P10-084
+  // parity: P10-084, P20-045, P20-046
   it("refuses a shortcut that another role would also start, both ways round", () => {
     for (const [one, other, expected] of [[combo(CONTROL), twice(CONTROL), true], [combo(CONTROL + OPTION), twice(SHIFT), false], [chord, combo(COMMAND), true], [chord, twice(COMMAND), true], [chord, combo(COMMAND, 49), false]] as const) {
       expect([conflicts(one, other), conflicts(other, one)]).toEqual([expected, expected]);
@@ -344,11 +358,12 @@ describe("rows that depend on the system", () => {
     expect(chromeAnswerOptions().map(({ value }) => value)).toEqual(["off", "after3s", "after5s", "after10s", "instant", "denyAfter3s", "denyAfter5s", "denyAfter10s"]);
   });
 
+  // parity: P11-299
   it("text sizes run from 90 to 130 and from 70 to 250 percent", () => {
     for (const [options, first, last] of [[appScaleOptions, "90%", "130%"], [contentScaleOptions, "70%", "250%"]] as const) expect([options[0]!.title, options.at(-1)!.title]).toEqual([first, last]);
   });
 
-  // parity: P10-090
+  // parity: P10-090, P19-213
   it("the reply preview has the sizes of the real bubble", () => {
     expect(BUBBLE_SIZES.map((size) => bubbleMetrics(size).fontSize)).toEqual([12, 13, 15, 17]);
     expect(bubbleMetrics("standard")).toMatchObject({ verticalPadding: 8, horizontalPadding: 12, maxTextWidth: 357, headerFontSize: 11 });

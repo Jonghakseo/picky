@@ -2,8 +2,8 @@
  * Quick Input: the small composer that opens beside the pointer (`QuickInputPanelView`). It fills its window, whose place comes from
  * `quickInputWindow` (overlay/geometry/displays.ts); `onSize` tells the shell how tall it wants to be. The page keeps the draft.
  */
-import type { JSX, TargetedKeyboardEvent } from "preact";
-import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import type { JSX } from "preact";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import { t } from "../i18n";
 import { Icon } from "../icon/Icon";
@@ -12,6 +12,7 @@ import { macLineHeight } from "../overlay/geometry/text-measure";
 import { ThemeGlyph } from "../overlay/view/theme-glyph";
 import { replyPreview } from "../room/policy/reply";
 import { quickInputTokens } from "../desktop/tokens/quick-input";
+import { TextBox } from "../text-box/TextBox";
 import { showsHistory } from "./history";
 import { css } from "../overlay/view/css";
 import { QuickInputHistory, type QuickInputHistoryProps } from "./QuickInputHistory";
@@ -49,46 +50,12 @@ export interface QuickInputProps {
   readonly onSize?: (size: Size) => void;
 }
 
-export type DraftKey = "send" | "newline" | "close" | "ignore" | "type";
-
-/** What a key does in the draft. While an input method composes, every key is its own. */
-export function draftKey({ key, altKey, ctrlKey, metaKey, shiftKey, isComposing, keyCode }: Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey" | "isComposing" | "keyCode">): DraftKey {
-  if (isComposing || keyCode === 229) return "type";
-  if (key === "Escape") return "close";
-  if (key !== "Enter") return "type";
-  if (ctrlKey || metaKey || shiftKey) return "ignore";
-  return altKey ? "newline" : "send";
-}
-
 function Draft({ draft, prompt, fontScale, opening, onDraft, onSubmit, onClose }: Pick<QuickInputProps, "draft" | "fontScale" | "opening" | "onDraft" | "onClose"> & { prompt: string; onSubmit: () => void }): JSX.Element {
-  const field = useRef<HTMLTextAreaElement>(null);
   const size = 13 * fontScale;
   const lineHeight = macLineHeight(size);
   // One line sits in the middle of its row; more lines keep the same room above them, so the line being typed stays.
   const above = Math.max(LAYOUT.minimumDraftTopInset, LAYOUT.draftRowHeight - LAYOUT.draftBottomInset - lineHeight);
-  useLayoutEffect(() => {
-    const node = field.current;
-    if (!node) return;
-    const most = lineHeight * LAYOUT.maxDraftLines;
-    node.style.height = "0";
-    const wanted = node.scrollHeight;
-    node.style.height = `${Math.min(most, Math.max(lineHeight, wanted))}px`;
-    node.style.overflowY = wanted > most + 1 ? "auto" : "hidden";
-  }, [draft, lineHeight]);
-  useEffect(() => field.current?.focus({ preventScroll: true }), [opening]);
-  const onKeyDown = (event: TargetedKeyboardEvent<HTMLTextAreaElement>): void => {
-    const action = draftKey(event);
-    if (action === "type") return;
-    event.preventDefault();
-    if (action === "send" && !event.repeat) onSubmit();
-    if (action === "close") onClose();
-    if (action === "newline") {
-      const node = event.currentTarget;
-      node.setRangeText("\n", node.selectionStart, node.selectionEnd, "end");
-      onDraft(node.value);
-    }
-  };
-  return <textarea ref={field} class="qi-draft" rows={1} value={draft} placeholder={prompt} aria-label={prompt} spellcheck={false} style={css({ fontSize: size, lineHeight: `${lineHeight}px`, marginTop: above })} onInput={(event) => onDraft(event.currentTarget.value)} onKeyDown={onKeyDown} />;
+  return <TextBox class="qi-draft" value={draft} label={prompt} placeholder={prompt} heights={[`${lineHeight}px`, `${lineHeight * LAYOUT.maxDraftLines}px`]} style={css({ fontSize: size, lineHeight: `${lineHeight}px`, marginTop: above })} focusKey={opening} onInput={onDraft} onSubmit={onSubmit} onCancel={onClose} />;
 }
 
 function screensLabel(count: number): string {

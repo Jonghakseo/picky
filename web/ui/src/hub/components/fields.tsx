@@ -1,10 +1,14 @@
 /** Text input in the Hub's frame (`PickyHubInputChrome`, `PickyHubTextArea`, `PickySettingsFieldChrome`). */
 import type { ComponentChildren, JSX, Ref } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { t } from "../../i18n";
+import { isComposingKey } from "../../text-box/keys";
+import { TextBox } from "../../text-box/TextBox";
 import { HubGlyphButton } from "./buttons";
-import { classes, useHub } from "./environment";
+import { classes, px } from "./environment";
+
+export { isComposingKey };
 
 interface FieldProps {
   label: string;
@@ -21,9 +25,6 @@ interface FieldProps {
   onCancel?: () => void;
   onFocusChange?: (isFocused: boolean) => void;
 }
-
-/** Return and Esc belong to an input method while it composes (Korean, Japanese). Chrome reports the key that ends it as 229. */
-export const isComposingKey = (event: Pick<KeyboardEvent, "isComposing" | "keyCode">): boolean => event.isComposing || event.keyCode === 229;
 
 function onKeyDown({ onSubmit, onCancel }: Pick<FieldProps, "onSubmit" | "onCancel">, event: KeyboardEvent): void {
   if (isComposingKey(event)) return;
@@ -111,42 +112,8 @@ export interface HubTextAreaProps extends FieldProps {
 /** The room above and below the text of a box, for a frame that Swift gives with it. */
 export const TEXT_INSETS = 16;
 
-/** A box that grows with its text between two heights, then scrolls. Return submits; Shift or Alt with Return starts a line. */
-export function HubTextArea({ label, value, placeholder, lines = [1, 1], heights, focusKey, selectsAll = false, isInvalid = false, isEnabled = true, isMonospaced = false, textClass, id, inputRef, onInput, onSubmit, onCancel, onFocusChange }: HubTextAreaProps): JSX.Element {
-  const box = useRef<HTMLTextAreaElement | null>(null);
-  const { fontScale, contentWidth } = useHub();
-  useLayoutEffect(() => {
-    const node = box.current!;
-    const style = getComputedStyle(node);
-    const line = parseFloat(style.lineHeight);
-    const [least, most] = heights ?? [line * lines[0], line * lines[1]];
-    const [inset, border] = [parseFloat(style.paddingTop) * 2, parseFloat(style.borderTopWidth) * 2];
-    node.style.height = "0";
-    node.style.height = `${Math.min(Math.max(node.scrollHeight - inset, least), most) + inset + border}px`;
-  }, [value, placeholder, fontScale, contentWidth, lines[0], lines[1], heights?.[0], heights?.[1]]);
-  // After a dialog has given the focus to its first control.
-  useEffect(() => {
-    if (focusKey === undefined) return;
-    const node = box.current!;
-    node.focus({ preventScroll: true });
-    node.setSelectionRange(selectsAll ? 0 : node.value.length, node.value.length);
-  }, [focusKey]);
-  return (
-    <textarea
-      ref={(node) => {
-        box.current = node;
-        if (typeof inputRef === "function") inputRef(node);
-        else if (inputRef) inputRef.current = node;
-      }}
-      id={id} class={classes("hb-field hb-area hb-focus-always", isMonospaced && "hb-area-mono", textClass)} rows={1} spellcheck={false} autocapitalize="off" autocomplete="off" aria-label={label} aria-invalid={isInvalid || undefined} placeholder={placeholder} disabled={!isEnabled} value={value}
-      onInput={(event) => onInput(event.currentTarget.value)} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && event.altKey && !isComposingKey(event)) {
-          event.preventDefault();
-          document.execCommand("insertLineBreak");
-        } else if (event.key === "Enter" && heights) event.stopPropagation();
-        else if (!(event.key === "Enter" && event.shiftKey)) onKeyDown({ ...(onSubmit ? { onSubmit } : {}), ...(onCancel ? { onCancel } : {}) }, event);
-      }}
-    />
-  );
+/** A box that grows with its text between two heights, then scrolls. Return submits, or presses the dialog's default button; Alt+Return starts a line. */
+export function HubTextArea({ lines = [1, 1], heights, isMonospaced = false, textClass, onSubmit, ...box }: HubTextAreaProps): JSX.Element {
+  const [least, most] = heights ? heights.map((height) => px(height + TEXT_INSETS)) : lines.map((count) => `calc(${count} * 1lh + ${px(TEXT_INSETS)})`);
+  return <TextBox {...box} class={classes("hb-field hb-area hb-focus-always", isMonospaced && "hb-area-mono", textClass)} heights={[least!, most!]} returnStartsLine={heights !== undefined} onSubmit={onSubmit && (() => onSubmit())} />;
 }

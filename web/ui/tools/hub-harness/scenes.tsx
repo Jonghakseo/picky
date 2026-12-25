@@ -19,6 +19,7 @@ import { hubPluginsPages } from "./scenes-hub-plugins";
 import { expose } from "./expose";
 import { homePageScenes, homePartScenes } from "./scenes-hub-home";
 import { readingScenes } from "./scenes-reading";
+import { textBoxScenes } from "./scenes-text-box";
 
 expose({ settings, change, answers, remote, changeRemote, entries });
 
@@ -63,4 +64,5 @@ export const partScenes: Record<string, () => JSX.Element> = {
   login: () => <div class="part"><LoginItemChecklistRow state={{ isOn: true, needsApproval: true, error: "denied" }} onChange={() => undefined} onOpenSettings={() => undefined} /></div>,
   ...homePartScenes,
   ...readingScenes,
+  ...textBoxScenes,
 };

@@ -212,7 +212,8 @@ check("the draft grows upward to five lines, then scrolls", { scene: "composer" 
   assert.deepEqual(heights, [86, 102, 118, 134, 134, 134]);
   assert.equal(await page.evaluate(`document.querySelector(".qi-controls").getBoundingClientRect().bottom`), lower);
   assert.deepEqual(await calls(page, "submit"), []);
-  await page.key("Enter", { modifiers: 8 });
+  await page.key("Enter", { modifiers: 2 });
+  assert.deepEqual(await calls(page, "submit"), []);
   await page.key("Enter");
   assert.deepEqual(await calls(page, "submit"), [["한 줄\n2째 줄\n3째 줄\n4째 줄\n5째 줄\n6째 줄\n7째 줄"]]);
 }, [342, 420]);
@@ -223,15 +224,17 @@ check("a long sentence wraps at spaces instead of scrolling away", { scene: "com
   assert.equal((await calls(page, "size")).at(-1)[0].height, 86);
 }, [342, 420]);
 
-// parity: P13-205, P14-141, P14-146
+// parity: P13-205, P13-204, P14-141, P14-146
 check("keys an input method is using neither send nor close", { scene: "composer" }, async (page) => {
-  await page.send("Input.imeSetComposition", { text: "한", selectionStart: 1, selectionEnd: 1 });
+  await page.send("Input.imeSetComposition", { text: "にほん", selectionStart: 3, selectionEnd: 3 });
   await page.key("Enter", { keyCode: 229 });
   await page.key("Escape", { keyCode: 229 });
   assert.deepEqual([await calls(page, "submit"), await calls(page, "close")], [[], []]);
-  await page.type("한글");
+  // The Return chose a candidate.
+  await page.type("日本");
+  assert.deepEqual(await calls(page, "submit"), []);
   await page.key("Enter");
-  assert.deepEqual(await calls(page, "submit"), [["한글"]]);
+  assert.deepEqual(await calls(page, "submit"), [["日本"]]);
   await page.key("Escape");
   await page.click(".qi-close");
   assert.equal((await calls(page, "close")).length, 2);

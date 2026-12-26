@@ -950,8 +950,8 @@ plan(`google-ai-ultra`, [#12614](https://github.com/earendil-works/pi/pull/12614
   refresh token은 이 기기에서 만든 DPoP 키에 묶이며 Google이 7일 뒤 끝낸다(`invalid_grant` -> "Run /login").
   `picky account-list`·`account-switch`가 `google-ai-ultra`(`google`, `gemini`, `ultra`)를 받는다. 모델 목록은
   `getAvailable()`로 Gemini 4 Hydrogen·Neon·Carbon(1.11.0부터 숫자 없이 `Gemini Hydrogen` 등, ID는 그대로), Gemini 3.5 Flash-Lite가 로그인 뒤 그대로 나온다.
-- 오류: `api/google-interactions-errors.js`의 문구(적격 요금제 없음, Pi에서 사용 불가, `Run /login to sign in again.`, 월
-  한도)는 `failed-turn-presentation.ts`가 `googleAiUltra*` 코드로 바꿔 앱·PWA가 Picky 문장으로 보여 준다. Pi 문구는
+- 오류: `api/google-interactions-errors.js`의 문구(적격 요금제 없음, Pi에서 사용 불가, `Please sign in again.`(1.12.0 전에는
+  `Run /login to sign in again.`), 월 한도)는 `failed-turn-presentation.ts`가 `googleAiUltra*` 코드로 바꿔 앱·PWA가 Picky 문장으로 보여 준다. Pi 문구는
   `errorMessage`와 `params.detail`에 그대로 남고, 월 한도의 초기화 시각만 detail에서 읽는다. 전달 전 거절
   (`Authentication failed for "google-ai-ultra"`)은 전처럼 `providerAuthRequired`다.
 - 반영하지 않음: 사용량 카드와 `picky usage`. Google은 Ultra 요금제의 남은 한도를 읽을 API를 두지 않고 한도 초과 429에만
@@ -1126,6 +1126,33 @@ Breaking 항목은 없다. `pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린
   11.0.13을 고정해 `pnpm-workspace.yaml`의 minimatch override를 지웠다. semver는 아직 7.8.5라 override를 남긴다.
 - async task 특성 테스트의 SDK 버전 가드를 `1.11.0`으로 바꾼다. 큐·이벤트 경로가 그대로라 기대 동작은 1.10.0과 같고, opt-in host
   하니스(`with picky SDK`)도 통과했다.
+
+### 1.11.0 -> 1.12.0
+
+2026-12-26. 공식 근거: [Pi 1.12.0 릴리스](https://github.com/earendil-works/pi/releases/tag/v1.12.0)와
+[CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md)의 1.12.0. `pi-ai`,
+`pi-coding-agent`, `pi-tui`만 함께 올린다.
+
+- Google AI Ultra 로그인 만료 문구(필수 대응): `Run /login to sign in again.`이 `Please sign in again.`으로 바뀌었다. 요금제
+  이름이 없는 401과 권한 범위 부족 403은 이 문구로만 만료를 알 수 있는데, 다른 provider도 쓸 만한 표현이다. 그래서
+  `failed-turn-presentation.ts`는 실패한 요청의 provider가 `google-ai-ultra`이고 문구가 끝에 있을 때만 인식한다. provider는
+  Pi가 assistant 메시지에 적은 값을 `RuntimeEvent` status의 `failedProvider`로 넘긴다(앱 프로토콜·저장 형식은 그대로).
+  `auto_retry_end`에는 provider가 없어서 그 이벤트가 대신하는 `agent_end`의 값을 이어받는다. `pi-contract.test.ts`는 설치된
+  `classifyGoogleInteractionsError`의 401·403 결과가 만료로 분류되는지 확인한다.
+- semver override 제거(간소화): `pi-coding-agent`가 7.8.6을 고정한다(GHSA-rfgr-cjwv-66j6). `pnpm-workspace.yaml`의 마지막
+  override였고, lockfile에 남은 semver는 7.8.6 하나다.
+- 그대로 상속: `bash` 도구의 실행 시간과 제한 시간을 `spawn()`이 돌아온 때부터 잰다(#11613, PR #13526). 모델 목록에
+  `github-copilot`·`radius`·`cloudflare-ai-gateway`의 Claude 5.6 등이 더해졌다. Bedrock에서는 지역 접두사 없는
+  `anthropic.claude-*` 7개와 `amazon.nova-2-lite-v1:0`, Llama 4·Pixtral Large·Palmyra ID가 빠졌다. Picky의 기본 모델은
+  Bedrock ID를 쓰지 않아 바꾸지 않았다.
+- 해당 없음: Radius MCP 안내 문구와 `verificationUriComplete`(Radius 기기 로그인), `preferred-providers`가 `pi-ai`로 옮겨 감.
+- T3/T4 결합 지점: `pi-agent-core`, `pi-tui`, `pi-mcp`, `pi-codemode`의 코드와 `agent-session.js`, `core/system-prompt.js`,
+  `picky-mcp.ts`가 읽는 내부 모듈이 1.11.0과 바이트 단위로 같다. `docs/pickle-input-routing.md`와 TLA 주석의 재확인 버전을 올렸다.
+- 패치: `auth-storage.js`, `extensions/mcp/cli.js`, `cli.d.ts`, 번들 청크 `chunk-HUTWQTHQ.js`가 1.11.0과 바이트 단위로 같고
+  `bash.js`의 변경은 abort 재확인 hunk와 겹치지 않아 hunk를 그대로 옮겼다. 설치 뒤 원본 tarball과 다른 파일이 이 다섯 개뿐임을
+  확인했다(`patches/pi-coding-agent@1.12.0.patch`). 세 문제 모두 upstream에 그대로다.
+- `claudeCodeVersion`은 `2.1.322` 그대로라 `CLAUDE_USER_AGENT`를 바꾸지 않는다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.12.0`으로 바꾼다. 큐·이벤트 경로가 그대로라 기대 동작은 1.11.0과 같다.
 
 ## Backward-compatibility policy
 

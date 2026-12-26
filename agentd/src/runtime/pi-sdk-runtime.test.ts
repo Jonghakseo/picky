@@ -2177,6 +2177,22 @@ describe("PiSdkRuntime", () => {
     expect(statusEvents(events)).toContainEqual({ type: "status", status: "completed", summary: "Completed", finalAnswer: "복구 완료", assistantRun: { model: "claude-fake" } });
   });
 
+  it("keeps the failed provider when Pi gives up after a retry", async () => {
+    const fakeSession = new FakeSession();
+    const handle = await makeRuntime(fakeSession).prewarm({ cwd: "/tmp/project", sessionId: "session-retry-gave-up" });
+    const events: unknown[] = [];
+    handle.subscribe((event) => events.push(event));
+    const finalError = "401 Request had invalid authentication credentials. Please sign in again.";
+
+    fakeSession.emit("event", { type: "agent_end", messages: [{ role: "assistant", provider: "google-ai-ultra", stopReason: "error", errorMessage: finalError, content: [] }] });
+    fakeSession.emit("event", { type: "auto_retry_end", success: false, attempt: 1, finalError });
+    await delay(5);
+
+    expect(statusEvents(events).filter((event) => event.status === "failed")).toEqual([
+      { type: "status", status: "failed", summary: finalError, failedProvider: "google-ai-ultra" },
+    ]);
+  });
+
   it("defers context overflow errors long enough for Pi compaction retry to recover", async () => {
     const fakeSession = new FakeSession();
     const runtime = makeRuntime(fakeSession);

@@ -23,23 +23,27 @@ export function isProviderAuthFailure(summary: string): boolean {
 
 /**
  * Pi's wording for the Google AI Ultra plan's errors (`pi-ai` `api/google-interactions-errors.js` and
- * `auth/oauth/google-ai-ultra.js`, 1.9.0). Each ends in a hint written for Pi's terminal (`Run /login`, a Gemini API key),
+ * `auth/oauth/google-ai-ultra.js`, 1.12.0). Each ends in a hint written for Pi's terminal (sign in again, a Gemini API key),
  * so the app says what to do in Picky and keeps Pi's text, which holds Google's own message and reset time, as detail.
  * A model the plan does not include keeps Pi's text: "<model> is not available on the Google AI Ultra plan" says it all.
+ * A pattern with `needsProvider` does not name the plan, so it counts only when the plan's own request failed: any
+ * provider can write "Please sign in again."
  */
-const GOOGLE_AI_ULTRA_FAILURES: ReadonlyArray<{ pattern: RegExp; code: GoogleAiUltraFailureCode }> = [
+const GOOGLE_AI_ULTRA_PROVIDER = "google-ai-ultra";
+const GOOGLE_AI_ULTRA_FAILURES: ReadonlyArray<{ pattern: RegExp; code: GoogleAiUltraFailureCode; needsProvider?: true }> = [
   { pattern: /does not have an eligible Google AI Ultra plan/i, code: "googleAiUltraNotEligible" },
   { pattern: /Google AI Ultra plan is currently unavailable in Pi/i, code: "googleAiUltraUnavailable" },
-  { pattern: /Google AI Ultra plan sign-in is no longer valid|\bRun \/login to sign in again\./i, code: "googleAiUltraSignInRequired" },
+  { pattern: /Google AI Ultra plan sign-in is no longer valid/i, code: "googleAiUltraSignInRequired" },
+  { pattern: /\bPlease sign in again\.$/i, code: "googleAiUltraSignInRequired", needsProvider: true },
   { pattern: /Monthly Google AI Ultra allowance reached|reached your monthly Google AI Ultra allowance/i, code: "googleAiUltraAllowanceReached" },
 ];
 
 type GoogleAiUltraFailureCode = "googleAiUltraNotEligible" | "googleAiUltraUnavailable" | "googleAiUltraSignInRequired" | "googleAiUltraAllowanceReached";
 
-/** Picky's presentation for a failed request on the Google AI Ultra plan, or `undefined` for any other failure. */
-export function googleAiUltraFailurePresentation(summary: string): PickyMessagePresentation | undefined {
+/** Picky's presentation for a failed request on the Google AI Ultra plan, or `undefined` for any other failure. `provider` is the failed request's, when known. */
+export function googleAiUltraFailurePresentation(summary: string, provider: string | undefined): PickyMessagePresentation | undefined {
   const detail = summary.trim();
-  const match = GOOGLE_AI_ULTRA_FAILURES.find((failure) => failure.pattern.test(detail));
+  const match = GOOGLE_AI_ULTRA_FAILURES.find((failure) => (!failure.needsProvider || provider === GOOGLE_AI_ULTRA_PROVIDER) && failure.pattern.test(detail));
   return match ? { code: match.code, params: { detail } } : undefined;
 }
 
@@ -48,8 +52,8 @@ export function googleAiUltraFailurePresentation(summary: string): PickyMessageP
  * `errorMessage` (for the CLI and older apps); a code is added only when Picky can say it better:
  * no detail at all, a sign-in problem that stopped the request before delivery, or a Google AI Ultra plan error.
  */
-export function failedTurnPresentation(summary: string | undefined): PickyMessagePresentation | undefined {
+export function failedTurnPresentation(summary: string | undefined, provider: string | undefined): PickyMessagePresentation | undefined {
   if (!summary) return { code: "agentFailedWithoutDetail" };
   if (isProviderAuthFailure(summary)) return { code: "providerAuthRequired" };
-  return googleAiUltraFailurePresentation(summary);
+  return googleAiUltraFailurePresentation(summary, provider);
 }

@@ -52,7 +52,7 @@ trySetThinkingLevel as piTrySetThinkingLevel,
 } from "./pi-capabilities.js";
 import {
 asRecord,
-autoRetryStartEvent,
+autoRetryEvent,
 networkWaitStatusEvent,
 bashResultPreview,
 branchTranscriptFromEntries,
@@ -1101,14 +1101,10 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
 
   // eslint-disable-next-line complexity -- Recovery events form one ordered state machine whose cancellation and compaction side effects must stay atomic.
   private runtimeEventFromRecoveryPiEvent(event: Record<string, unknown>): RuntimeEvent | undefined {
-    if (event.type === "auto_retry_start") {
+    if (event.type === "auto_retry_start" || event.type === "auto_retry_end") {
+      const replaced = this.pendingTerminalError;
       this.cancelDeferredTerminalError();
-      return autoRetryStartEvent(event);
-    }
-    if (event.type === "auto_retry_end") {
-      this.cancelDeferredTerminalError();
-      if (event.success === false) return { type: "status", status: "failed", summary: stringValue(event.finalError) ?? "Pi runtime retry failed" };
-      return undefined;
+      return autoRetryEvent(event, replaced);
     }
     if (event.type === "compaction_start") {
       this.cancelDeferredTerminalError();

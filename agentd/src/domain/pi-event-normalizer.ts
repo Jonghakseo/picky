@@ -30,7 +30,7 @@ type NormalizedPiEvent =
   | { kind: "assistantDelta"; delta: string }
   | { kind: "thinkingDelta"; delta: string }
   | { kind: "toolCallPreparing" }
-  | { kind: "status"; status: SessionStatus; summary?: string; finalAnswer?: string; assistantRun?: RuntimeAssistantRunMetadata }
+  | { kind: "status"; status: SessionStatus; summary?: string; failedProvider?: string; finalAnswer?: string; assistantRun?: RuntimeAssistantRunMetadata }
   | { kind: "tool"; tool: PickyToolActivity }
   | { kind: "todoState"; todoState: PickyTodoState }
   | { kind: "extensionUi"; request: Record<string, unknown>; waitsForInput: boolean }
@@ -60,7 +60,8 @@ export function normalizePiEvent(event: unknown, context: PiEventNormalizationCo
     // text event cleared it in the daemon; the handler reports only transitions.
     if (assistantEvent.type === "toolcall_start" || assistantEvent.type === "toolcall_delta") return { kind: "toolCallPreparing" };
     if (assistantEvent.type === "error") {
-      return { kind: "status", status: "failed", summary: stringValue(asRecord(assistantEvent.error).errorMessage) ?? stringValue(assistantEvent.error) ?? "Agent error" };
+      const error = asRecord(assistantEvent.error);
+      return failedStatus(stringValue(error.errorMessage) ?? stringValue(assistantEvent.error) ?? "Agent error", error);
     }
     return { kind: "none" };
   }
@@ -158,7 +159,7 @@ export function normalizePiEvent(event: unknown, context: PiEventNormalizationCo
   if (type === "agent_end") {
     const lastMessage = lastAssistantMessage(piEvent.messages);
     const assistantRun = lastMessage ? assistantRunMetadata(lastMessage, context) : assistantRunMetadata(undefined, context);
-    const stopReasonStatus = terminalStatusFromStopReason(lastMessage ? stringValue(lastMessage.stopReason) : undefined, lastMessage ? stringValue(lastMessage.errorMessage) : undefined);
+    const stopReasonStatus = terminalStatusFromStopReason(lastMessage ? stringValue(lastMessage.stopReason) : undefined, lastMessage);
     if (stopReasonStatus) return withFinalAnswer(stopReasonStatus, lastMessage ? assistantTextFromMessage(lastMessage) : undefined, assistantRun);
     return withFinalAnswer(completionStatusFromContext(context), lastMessage ? assistantTextFromMessage(lastMessage) : undefined, assistantRun);
   }
@@ -182,6 +183,7 @@ export function runtimeEventFromPiEvent(event: unknown, context?: PiEventNormali
       type: "status",
       status: normalized.status as RuntimeSessionStatus,
       ...(normalized.summary ? { summary: normalized.summary } : {}),
+      ...(normalized.failedProvider ? { failedProvider: normalized.failedProvider } : {}),
       ...(normalized.finalAnswer ? { finalAnswer: normalized.finalAnswer } : {}),
       ...(normalized.assistantRun ? { assistantRun: normalized.assistantRun } : {}),
     };
@@ -252,10 +254,16 @@ function toolIntroTextFromMessageEnd(message: Record<string, unknown>, context: 
   return assistantRun && hasAssistantRunMetadata(assistantRun) ? { ...event, assistantRun } : event;
 }
 
-function terminalStatusFromStopReason(stopReason: string | undefined, errorMessage?: string): NormalizedPiEvent | undefined {
+function terminalStatusFromStopReason(stopReason: string | undefined, message?: Record<string, unknown>): NormalizedPiEvent | undefined {
   if (stopReason === "aborted") return { kind: "status", status: "cancelled", summary: "Cancelled" };
-  if (stopReason === "error") return { kind: "status", status: "failed", summary: errorMessage?.trim() || "Agent error" };
+  if (stopReason === "error") return failedStatus(stringValue(message?.errorMessage)?.trim() || "Agent error", message);
   return undefined;
+}
+
+/** A failed model request, with the provider Pi wrote on the assistant message that carries the error. */
+function failedStatus(summary: string, message: Record<string, unknown> | undefined): NormalizedPiEvent {
+  const failedProvider = stringValue(message?.provider);
+  return { kind: "status", status: "failed", summary, ...(failedProvider ? { failedProvider } : {}) };
 }
 
 function lastAssistantMessage(messages: unknown): Record<string, unknown> | undefined {

@@ -124,7 +124,7 @@ export function QuestionBubble({
   }
 
   if (!active && canShowAnsweredForm(request, answerValues, cancelled === true)) {
-    return <AnsweredQuestion request={request} values={answerValues} answerRows={answerRows} />;
+    return <AnsweredQuestion request={request} values={answerValues} answerRows={answerRows} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
   }
 
   if (!active) {
@@ -135,6 +135,8 @@ export function QuestionBubble({
         cancelled={cancelled === true}
         expanded={expanded}
         onToggle={() => setExpanded(!expanded)}
+        onOpenExternal={onOpenExternal}
+        onOpenFile={onOpenFile}
       />
     );
   }
@@ -502,7 +504,7 @@ function QuestionFields({ question, index, form, disabled, hidePrompt, otherFiel
   );
 }
 
-interface ClosedQuestionProps {
+interface ClosedQuestionProps extends Pick<QuestionBubbleProps, "onOpenExternal" | "onOpenFile"> {
   request: PickyExtensionUiRequest;
   answerRows?: PickyQuestionAnswerRow[];
   cancelled: boolean;
@@ -514,7 +516,7 @@ interface ClosedQuestionProps {
  * History: what was asked and what was answered. Folded, the line names the answer. Opened, the question stands
  * whole over the recorded answer rows, never the controls again, so an old question can't be re-answered.
  */
-function ClosedQuestion({ request, answerRows, cancelled, expanded, onToggle }: ClosedQuestionProps): JSX.Element {
+function ClosedQuestion({ request, answerRows, cancelled, expanded, onToggle, onOpenExternal, onOpenFile }: ClosedQuestionProps): JSX.Element {
   const rows = cancelled ? [] : answerRows ?? [];
   const [only, another] = request.questions ?? [];
   const title = request.title?.trim() || request.prompt || (another ? undefined : only?.prompt ?? only?.label) || "";
@@ -539,10 +541,10 @@ function ClosedQuestion({ request, answerRows, cancelled, expanded, onToggle }: 
       {expanded ? (
         <Fragment>
           <div class="q-closed-body">
-            {title ? <div class="q-closed-title"><QuestionText text={title} /></div> : null}
+            {title ? <div class="q-closed-title"><QuestionText text={title} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} /></div> : null}
             {detail.map((line) => (
               <div class="q-closed-text" key={line}>
-                <QuestionText text={line} />
+                <QuestionText text={line} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
               </div>
             ))}
           </div>
@@ -562,7 +564,7 @@ function ClosedQuestion({ request, answerRows, cancelled, expanded, onToggle }: 
   );
 }
 
-interface AnsweredQuestionProps {
+interface AnsweredQuestionProps extends Pick<QuestionBubbleProps, "onOpenExternal" | "onOpenFile"> {
   request: PickyExtensionUiRequest;
   values: PickyQuestionAnswerValues;
   answerRows?: PickyQuestionAnswerRow[] | undefined;
@@ -574,7 +576,7 @@ interface AnsweredQuestionProps {
  * dimmed. One chip per question switches which question is shown. Nothing here
  * can change the answer. Mirrors `PickyAskUserQuestionLockedFormBody`.
  */
-function AnsweredQuestion({ request, values, answerRows }: AnsweredQuestionProps): JSX.Element {
+function AnsweredQuestion({ request, values, answerRows, onOpenExternal, onOpenFile }: AnsweredQuestionProps): JSX.Element {
   const questions = request.questions ?? [];
   const [collapsed, setCollapsed] = useState(false);
   const [viewed, setViewed] = useState(questions.length - 1);
@@ -606,17 +608,17 @@ function AnsweredQuestion({ request, values, answerRows }: AnsweredQuestionProps
         <Fragment>
           {heading ? (
             <div class="q-title">
-              <QuestionText text={heading} />
+              <QuestionText text={heading} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
             </div>
           ) : null}
           {request.prompt && request.prompt !== heading ? (
             <div class="q-body">
-              <QuestionText text={request.prompt} />
+              <QuestionText text={request.prompt} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
             </div>
           ) : null}
           {request.description && showsQuestionDescription(stepped, index, true) ? (
             <div class="q-description">
-              <QuestionText text={request.description} />
+              <QuestionText text={request.description} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
             </div>
           ) : null}
           {stepped ? (

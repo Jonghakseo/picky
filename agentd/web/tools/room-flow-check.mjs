@@ -1585,12 +1585,14 @@ async function main() {
 
       // An answered question says what was asked.
       await go("/room/s-models?demo=1");
-      await setSession("s-models", `(session) => ({ pendingExtensionUiRequest: undefined, messages: session.messages.map((message) => message.kind === "agent_question" ? { ...message, answerRows: [{ label: "", value: "gpt-5-codex" }] } : message) })`);
+      await setSession("s-models", `(session) => ({ pendingExtensionUiRequest: undefined, messages: session.messages.map((message) => message.kind === "agent_question" ? { ...message, question: { ...message.question, description: "[report](/tmp/report.md)" }, answerRows: [{ label: "", value: "gpt-5-codex" }] } : message) })`);
       await sleep(300);
       const folded = await run(`document.querySelector(".q-bubble.is-closed").innerText`);
       await run(`document.querySelector(".q-bubble.is-closed .q-collapse").click()`);
       await sleep(200);
       const unfolded = await run(`document.querySelector(".q-bubble.is-closed").innerText`);
+      const fileLink = await run(`document.querySelector(".q-bubble.is-closed .md-file-link")?.textContent ?? null`);
+      expect("answered question: a file named in it still opens", fileLink === "report", fileLink);
       expect("answered question: folded it names the answer", folded.includes("gpt-5-codex") && !folded.includes("어떤 모델로 돌릴까요?"), folded);
       expect("answered question: opened it says what was asked, and the answer once", unfolded.includes("어떤 모델로 돌릴까요?") && unfolded.split("gpt-5-codex").length === 2, unfolded);
 

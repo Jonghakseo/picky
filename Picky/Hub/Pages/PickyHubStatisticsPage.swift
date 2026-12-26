@@ -537,7 +537,7 @@ private struct PickyHubUsageSummaryCards: View {
 
 private struct PickyHubModelUsageTable: View {
     let models: [PickyHubModelUsage]
-    @State private var viewportHeight = PickyHubTheme.Layout.tableViewportMaxHeight
+    @State private var contentSize = CGSize(width: 0, height: PickyHubTheme.Layout.tableViewportMaxHeight)
 
     private enum Width {
         static let model: CGFloat = 170
@@ -594,11 +594,11 @@ private struct PickyHubModelUsageTable: View {
                 .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
                 // Clamp before observing: lazy height estimates may change as
                 // rows mount, but a full viewport must not invalidate on scroll.
-                .onGeometryChange(for: CGFloat.self) { proxy in
-                    min(proxy.size.height, PickyHubTheme.Layout.tableViewportMaxHeight)
-                } action: { viewportHeight = $0 }
+                .onGeometryChange(for: CGSize.self) { proxy in
+                    CGSize(width: proxy.size.width, height: min(proxy.size.height, PickyHubTheme.Layout.tableViewportMaxHeight))
+                } action: { contentSize = $0 }
             })
-            .frame(height: viewportHeight)
+            .pickyHubTableViewport(contentSize: contentSize)
             .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
             .pickyHubCard(radius: PickyHubTheme.Radius.card)
             PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.stats.usage.cacheHitRate.footnote"))

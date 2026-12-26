@@ -57,6 +57,10 @@ function devToolsPort(chrome) {
   });
 }
 
+// Chrome takes `hover: hover` and `pointer: fine` from the attached devices, so a machine without a mouse (a CI runner)
+// would get the phone's styles in the computer-browser checks. Values are Blink's HoverType and PointerType enums.
+const MOUSE_ATTACHED = "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+
 // Own the child from spawn, not from the first successful DevTools handshake.
 export async function openCheckTab() {
   const profile = mkdtempSync(join(tmpdir(), "picky-web-check-profile-"));
@@ -66,7 +70,7 @@ export async function openCheckTab() {
     await stopChrome(chrome, profile);
   };
   try {
-    chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "about:blank"]);
+    chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", MOUSE_ATTACHED, "about:blank"]);
     const port = await devToolsPort(chrome);
     const response = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {
       method: "PUT", signal: AbortSignal.timeout(20_000), redirect: "error",
@@ -76,6 +80,7 @@ export async function openCheckTab() {
     socket = new WebSocket(target.webSocketDebuggerUrl, { perMessageDeflate: false, handshakeTimeout: 20_000 });
     await once(socket, "open");
     const send = devToolsSender(socket);
+    await emulateKoreanMac(send);
     const evaluate = async (expression) => {
       const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? "page threw");
@@ -86,6 +91,21 @@ export async function openCheckTab() {
     await close();
     throw error;
   }
+}
+
+/**
+ * The checks press ⌘K and look for Korean labels. Both follow the browser's platform and language, so a Linux runner or
+ * an English Mac would show another screen. Every check tab therefore reports a Korean Mac, wherever it runs.
+ */
+async function emulateKoreanMac(send) {
+  const { userAgent } = await send("Browser.getVersion");
+  await send("Emulation.setUserAgentOverride", {
+    userAgent: userAgent.replace(/\([^)]*\)/, "(Macintosh; Intel Mac OS X 10_15_7)"),
+    acceptLanguage: "ko-KR,ko",
+    platform: "MacIntel",
+  });
+  await send("Emulation.setLocaleOverride", { locale: "ko-KR" });
+  await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Seoul" });
 }
 
 // The demo server keeps Node alive even when Chrome disappears mid-command.

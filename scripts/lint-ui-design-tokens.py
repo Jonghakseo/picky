@@ -459,7 +459,7 @@ def main() -> int:
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--write-baseline", action="store_true")
     parser.add_argument("--verify-baseline", action="store_true")
-    parser.add_argument("--baseline-commit", default="ce27595f")
+    parser.add_argument("--baseline-commit", default="32394fe9")
     parser.add_argument("--files", type=Path, nargs="+", help="lint these files (mockups) with no baseline instead of the scan roots")
     args = parser.parse_args()
 

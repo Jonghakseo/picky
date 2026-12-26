@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baselineCommit": "ce27595f",
+  "baselineCommit": "32394fe9",
   "scanRoots": [
     "Picky/HUD",
     "Picky/QuickInput",

@@ -7,14 +7,27 @@ SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 usage() {
-  echo "Usage: $0 [--swift-tests|--ui-effects|--hub-focus-perf|--hub-focus-perf-calibrate]" >&2
+  cat >&2 <<EOF
+Usage: $0 [mode]
+  (no mode)          everything the pre-push hook runs
+  --guards           repository guards and release helper tests (Linux or macOS, no Xcode)
+  --agentd-checks    typecheck, lint and agentd tests (Linux or macOS, no Xcode)
+  --web-checks       web screen checks in headless Chrome (Linux or macOS, no Xcode)
+  --macos-checks     SwiftLint, release helper tests and the agentd tests that need macOS
+  --swift-tests      the whole offscreen Swift suite
+  --ui-effects | --hub-focus-perf | --hub-focus-perf-calibrate   isolated VM only
+EOF
 }
 if [ "$#" -gt 1 ]; then usage; exit 64; fi
 TEST_MODE="${1:-local}"
 HUB_FOCUS_PERF_ONLY=false
 HUB_FOCUS_PERF_MODE=gate
 case "$TEST_MODE" in
-  local|--swift-tests) ;;
+  local|--guards|--agentd-checks|--web-checks|--macos-checks|--swift-tests) ;;
+  # Internal: this script calls itself with these while it holds the DerivedData lock.
+  --locked-swift-build-and-test|--locked-swift-test)
+    if [ -z "${PICKY_DERIVED_DATA_LOCK_HELD:-}" ]; then usage; exit 64; fi
+    ;;
   --ui-effects) ;;
   --hub-focus-perf) HUB_FOCUS_PERF_ONLY=true ;;
   --hub-focus-perf-calibrate) HUB_FOCUS_PERF_ONLY=true; HUB_FOCUS_PERF_MODE=calibrate ;;
@@ -44,7 +57,10 @@ DERIVED_DATA_PATH="${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD
 
 # shellcheck source=scripts/lib/pinned-toolchain.sh
 . "$SCRIPT_ROOT/scripts/lib/pinned-toolchain.sh"
-picky_require_pinned_toolchain "pre-push"
+case "$TEST_MODE" in
+  --guards|--agentd-checks|--web-checks) ;;
+  *) picky_require_pinned_toolchain "pre-push" ;;
+esac
 PRE_PUSH_REFS="$(mktemp "${TMPDIR:-/tmp}/picky-pre-push-refs.XXXXXX")"
 PICKY_TEST_LOG=""
 cleanup() {
@@ -164,6 +180,17 @@ run_picky_tests() {
       --xcode-log "$PICKY_TEST_LOG" \
       --profile github-hosted
   fi
+}
+
+# One Xcode run per DerivedData path on this Mac. Every worktree shares the path,
+# so parallel pushes line up here; the build and its tests stay one unit, or the
+# next worktree's build would replace the products in between. The section runs in
+# a child of this script because the lock has to outlive a killed push until
+# xcodebuild has really stopped (scripts/derived-data-lock.py).
+run_locked_swift_section() {
+  # The child resolves DEVELOPER_DIR itself, the way this run did.
+  python3 "$SCRIPT_ROOT/scripts/derived-data-lock.py" --derived-data "$DERIVED_DATA_PATH" -- \
+    env -u DEVELOPER_DIR bash "$SCRIPT_ROOT/scripts/pre-push-checks.sh" "$1"
 }
 
 # PickyRemoteGatewayIntegrationTests launches agentd/dist/gateway/main.js through
@@ -321,12 +348,29 @@ if [ "$UI_EFFECTS" = true ]; then
   exit 0
 fi
 
+if [[ "$TEST_MODE" == --locked-swift-* ]]; then
+  if [ "$TEST_MODE" = --locked-swift-build-and-test ]; then
+    run_step "Picky app build" xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" build
+  fi
+  # `-parallel-testing-enabled NO` forces a single xctest runner process. When xcodebuild
+  # shards PickyTests across two runners (the default), both host processes initialize the
+  # shared Speech/Audio/agentd-launcher frameworks at the same time and one of them
+  # occasionally trips a malloc double-free inside those system frameworks, killing the
+  # runner and reporting every still-scheduled test in that shard as a failure (observed
+  # ~20% of consecutive runs). Serializing the runners avoids the cross-process collision
+  # and trades ~5-9s for deterministic results.
+  # Real UI contracts run in isolated-ui-tests.yml, never on the user's desktop.
+  # scripts/release-local.sh publishes only after that workflow's UI job succeeds.
+  run_picky_tests
+  exit 0
+fi
+
 if [ "$TEST_MODE" = --swift-tests ]; then
   require_command xcodebuild "Install Xcode."
   require_command pnpm "Install pnpm 10.34.5 or run Corepack setup."
   run_step "test environment isolation guard" python3 "$SCRIPT_ROOT/scripts/check-test-environment-isolation.py"
   build_remote_gateway_for_integration_test
-  run_picky_tests
+  run_locked_swift_section --locked-swift-test
   echo "✅ offscreen Swift checks passed; real UI checks belong to isolated CI."
   exit 0
 fi
@@ -336,20 +380,90 @@ fi
 node_pin="$(picky_pinned_node_version "$SCRIPT_ROOT/agentd/package.json")"
 require_command node "Install Node.js ${node_pin:-from agentd/package.json engines.node}."
 
-# Fail fast on architectural regressions, including the file-size ratchet, before
-# invoking any slower dependency checks, builds, or test suites.
-run_step "architecture guard" node scripts/check-architecture-rules.js
-run_step "third-party watchlist" node scripts/check-third-party-watchlist.js
-run_step "agent docs (no plan files, live links, AGENTS.md budget)" python3 scripts/check-agent-docs.py
-run_step "test environment isolation guard" python3 scripts/check-test-environment-isolation.py
-run_step "UI design token guard" python3 scripts/lint-ui-design-tokens.py
-run_step "UI design token baseline provenance" python3 scripts/lint-ui-design-tokens.py --verify-baseline
-# The phone web app's tokens.css is generated from the Swift design system; it fails with the command that regenerates it.
-run_step "web design tokens match the Swift design system" python3 agentd/web/tools/extract-tokens.py --check
-run_step "localization catalog completeness" scripts/check-localizations.sh
-run_step "release helper tests" python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+run_release_helper_tests() {
+  run_step "release helper tests" python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+}
 
-require_command pnpm "Install pnpm 10.34.5 or run Corepack setup."
+run_guards() {
+  # Fail fast on architectural regressions, including the file-size ratchet, before
+  # invoking any slower dependency checks, builds, or test suites.
+  run_step "architecture guard" node scripts/check-architecture-rules.js
+  run_step "third-party watchlist" node scripts/check-third-party-watchlist.js
+  run_step "agent docs (no plan files, live links, AGENTS.md budget)" python3 scripts/check-agent-docs.py
+  run_step "test environment isolation guard" python3 scripts/check-test-environment-isolation.py
+  run_step "UI design token guard" python3 scripts/lint-ui-design-tokens.py
+  run_step "UI design token baseline provenance" python3 scripts/lint-ui-design-tokens.py --verify-baseline
+  # The phone web app's tokens.css is generated from the Swift design system; it fails with the command that regenerates it.
+  run_step "web design tokens match the Swift design system" python3 agentd/web/tools/extract-tokens.py --check
+  run_step "localization catalog completeness" scripts/check-localizations.sh
+  run_release_helper_tests
+}
+
+run_agentd_static_checks() {
+  run_step "agentd: typecheck" pnpm --dir agentd run typecheck
+  run_step "agentd: typecheck (remote web app)" pnpm --dir agentd run typecheck:web
+  run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint
+  run_step "Lint suppression guard" pnpm run check:eslint-suppressions
+  run_step "agentd: anti-slop lint rule tests" pnpm --dir agentd run test:lint-rules
+}
+
+run_agentd_tests() {
+  # Most files run in Vitest's parallel pool. The e2e and integration suites (and
+  # async-control) start real Hosts and child daemons and wait on wall-clock
+  # deadlines; on every core at once they starved each other and a different case
+  # failed on each push (0.20.10-beta.1: four pushes, seven cases). test:ci runs
+  # them in a second phase capped at 4 workers (123s; 393s fully serial). The
+  # WebSocket-heavy server and session-supervisor suites run last, serially.
+  run_step "agentd: tests (parallel + isolated server)" pnpm --dir agentd run test:ci
+}
+
+PNPM_HINT="Install pnpm 10.34.5 or run Corepack setup."
+
+if [ "$TEST_MODE" = --guards ]; then
+  run_guards
+  echo
+  echo "✅ guards passed."
+  exit 0
+fi
+
+if [ "$TEST_MODE" = --agentd-checks ]; then
+  require_command pnpm "$PNPM_HINT"
+  run_agentd_static_checks
+  run_agentd_tests
+  echo
+  echo "✅ agentd checks passed; the macOS-only tests are in --macos-checks."
+  exit 0
+fi
+
+if [ "$TEST_MODE" = --web-checks ]; then
+  require_command pnpm "$PNPM_HINT"
+  run_step "agentd: web screen checks (headless Chrome)" run_web_checks
+  echo
+  echo "✅ web screen checks passed."
+  exit 0
+fi
+
+if [ "$TEST_MODE" = --macos-checks ]; then
+  require_command pnpm "$PNPM_HINT"
+  require_command swiftlint "Install it with: brew install swiftlint"
+  run_swiftlint_warning_first
+  run_release_helper_tests
+  # These files hold cases that skip themselves anywhere but macOS.
+  run_step "agentd: macOS-only tests" pnpm --dir agentd exec vitest run \
+    src/platform/keychain.test.ts \
+    src/host/repository/repository-size-cap.test.ts \
+    src/host/repository/repository-service.test.ts \
+    src/host/repository/__tests__/repository-scenarios.test.ts
+  # A real Host and its child daemons: alone, as test:ci keeps the e2e files apart from the parallel pool.
+  run_step "agentd: macOS-only Host test" pnpm --dir agentd exec vitest run src/host/host-without-app-e2e.test.ts
+  echo
+  echo "✅ macOS checks passed; the Swift suite is a separate mode."
+  exit 0
+fi
+
+run_guards
+
+require_command pnpm "$PNPM_HINT"
 require_command swiftlint "Install it with: brew install swiftlint"
 require_command xcodebuild "Install Xcode command line tools / Xcode."
 
@@ -359,33 +473,12 @@ if [ -s "$PRE_PUSH_REFS" ]; then
   done < <(awk '$2 !~ /^0+$/ { print $2 }' "$PRE_PUSH_REFS" | sort -u)
 fi
 
-run_step "agentd: typecheck" pnpm --dir agentd run typecheck
-run_step "agentd: typecheck (remote web app)" pnpm --dir agentd run typecheck:web
-run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint
-run_step "Lint suppression guard" pnpm run check:eslint-suppressions
-run_step "agentd: anti-slop lint rule tests" pnpm --dir agentd run test:lint-rules
+run_agentd_static_checks
 run_step "agentd: web screen checks (headless Chrome)" run_web_checks
-# Most files run in Vitest's parallel pool. The e2e and integration suites (and
-# async-control) start real Hosts and child daemons and wait on wall-clock
-# deadlines; on every core at once they starved each other and a different case
-# failed on each push (0.20.10-beta.1: four pushes, seven cases). test:ci runs
-# them in a second phase capped at 4 workers (123s; 393s fully serial). The
-# WebSocket-heavy server and session-supervisor suites run last, serially.
-run_step "agentd: tests (parallel + isolated server)" pnpm --dir agentd run test:ci
+run_agentd_tests
 build_remote_gateway_for_integration_test
 run_swiftlint_warning_first
-run_step "Picky app build" xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" build
-
-# `-parallel-testing-enabled NO` forces a single xctest runner process. When xcodebuild
-# shards PickyTests across two runners (the default), both host processes initialize the
-# shared Speech/Audio/agentd-launcher frameworks at the same time and one of them
-# occasionally trips a malloc double-free inside those system frameworks, killing the
-# runner and reporting every still-scheduled test in that shard as a failure (observed
-# ~20% of consecutive runs). Serializing the runners avoids the cross-process collision
-# and trades ~5-9s for deterministic results.
-# Real UI contracts run in isolated-ui-tests.yml, never on the user's desktop.
-# scripts/release-local.sh publishes only after that workflow's UI job succeeds.
-run_picky_tests
+run_locked_swift_section --locked-swift-build-and-test
 
 echo
 echo "✅ pre-push: local checks passed. Real UI/latency validation is required separately in isolated CI."

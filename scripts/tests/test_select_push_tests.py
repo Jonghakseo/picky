@@ -211,9 +211,9 @@ class SelectionTests(unittest.TestCase):
     def test_a_later_push_of_the_branch_counts_only_what_is_new(self):
         first = self.repository.change({"Picky/Foo.swift": None})
         pushed = first.split()[1]
-        self.select(self.repository.change({"agentd/src/gateway/g.ts": None}, remote=pushed))
+        self.select(self.repository.change({"agentd/src/host/a.ts": None}, remote=pushed))
         self.assertEqual(self.plan("swift-action"), ["none"])
-        self.assertEqual(self.plan("agentd-isolated.txt"), ["src/gateway/g-e2e.test.ts"])
+        self.assertEqual(self.plan("agentd-isolated.txt"), ["src/host/a-e2e.test.ts"])
 
     def test_an_unknown_range_asks_for_everything(self):
         head = self.repository.git("rev-parse", "HEAD")

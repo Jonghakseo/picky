@@ -49,7 +49,7 @@ GitHub의 이미지 구성은 변할 수 있다. 따라서 `PICKY_DEVELOPER_DIR`
 
 ## 릴리즈 게이트
 
-릴리즈는 이 맥에서 `scripts/release-local.sh`가 만든다. stable 태그에서 스크립트는 빌드·서명·notarization과 설치 게이트를 마친 뒤, 태그 worktree를 소스로 로컬 VM 게이트(`scripts/vm-ui-gate/run.sh --source <worktree>`)를 돌린다. 로그(`~/Library/Logs/picky-vm-ui-gate-<tag>.log`)의 첫 줄이 태그 커밋과 같고 통과로 끝나야 배포한다. 아니면 R2 업로드, Sparkle appcast 갱신, Slack 알림을 하나도 하지 않고 멈춘다. 그때 Apple notarization 제출은 이미 끝났을 수 있으나, 그 산출물은 로컬 릴리즈 worktree에만 남는다. Tart나 골든 VM이 없으면 빌드 전에 멈춘다.
+릴리즈는 이 맥에서 `scripts/release-local.sh`가 만든다. 모든 채널에서 태그 커밋이 GitHub 전체 검사(`full-checks.yml`, 오프스크린 계약)를 통과해야 배포한다. 아래는 그와 별개인 WindowServer UI 게이트다. stable 태그에서 스크립트는 빌드·서명·notarization과 설치 게이트를 마친 뒤, 태그 worktree를 소스로 로컬 VM 게이트(`scripts/vm-ui-gate/run.sh --source <worktree>`)를 돌린다. 로그(`~/Library/Logs/picky-vm-ui-gate-<tag>.log`)의 첫 줄이 태그 커밋과 같고 통과로 끝나야 배포한다. 아니면 R2 업로드, Sparkle appcast 갱신, Slack 알림을 하나도 하지 않고 멈춘다. 그때 Apple notarization 제출은 이미 끝났을 수 있으나, 그 산출물은 로컬 릴리즈 worktree에만 남는다. Tart나 골든 VM이 없으면 빌드 전에 멈춘다.
 
 사용자가 GitHub로 돌리라고 하면 `--github-ui-gate`를 준다. 그러면 예전처럼 시작할 때 `isolated-ui-tests.yml`을 태그 기준(`-f ref=<tag>`)으로 띄우고, 배포 직전에 `gh run watch`로 결과를 기다린다. 이미 끝난 run은 `--ui-gate-run <id>`, 이미 통과한 로컬 VM 로그는 `--local-ui-gate <log>`로 재사용한다.
 

@@ -85,7 +85,7 @@ struct PickyMemoryDreamReview: Equatable {
     let changes: [PickyMemoryDreamChange]
     /// Suggestions that arrived since.
     let newCount: Int
-    /// The daemon refuses to apply while a cleanup runs.
+    /// The daemon refuses to apply or discard while a cleanup runs.
     let isCleanupRunning: Bool
 
     static func of(_ opened: PickyMemoryDreamProposal, in state: PickyMemoryDreamingState?) -> PickyMemoryDreamReview {

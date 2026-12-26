@@ -238,6 +238,8 @@ export class MemoryDreamingService {
 
   async discardProposal(proposalId: string): Promise<void> {
     await this.serial(async () => {
+      // The run told the model about the memories as they were when it started, so it would suggest what is discarded now again.
+      if (this.running) throw new MemoryDreamingError("Wait for the running cleanup to finish.");
       const reviewed = this.reviewedChanges(proposalId);
       if (!reviewed) return;
       await this.keepDeclinedUnused(reviewed);
@@ -392,11 +394,25 @@ export class MemoryDreamingService {
         this.logger("memory dreaming archive scan failed", { error: messageOf(error) });
       }
     }
+    if (this.pullBackFutureTimes()) changed = true;
     if (this.state.firstQueuedAt === null && this.queued().length > 0) {
       this.state.firstQueuedAt = this.now().toISOString();
       changed = true;
     }
     if (changed) await this.persist();
+  }
+
+  /**
+   * A time stored while the Mac's clock was ahead would push the next run out by as much. It becomes now, once: moved
+   * on every check, the deadline would never come.
+   */
+  private pullBackFutureTimes(): boolean {
+    const now = this.now();
+    const isFuture = (time: string | null | undefined) => Boolean(time) && Date.parse(time!) > now.getTime();
+    const { lastRun, firstQueuedAt } = this.state;
+    if (lastRun && isFuture(lastRun.finishedAt)) this.state.lastRun = { ...lastRun, finishedAt: now.toISOString() };
+    if (isFuture(firstQueuedAt)) this.state.firstQueuedAt = now.toISOString();
+    return this.state.lastRun !== lastRun || this.state.firstQueuedAt !== firstQueuedAt;
   }
 
   /** Counts summaries pushed out of a full queue. One the running cleanup is reading counts only if that run fails to read it. */

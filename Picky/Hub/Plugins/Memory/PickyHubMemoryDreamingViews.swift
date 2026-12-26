@@ -75,7 +75,7 @@ struct PickyHubMemoryDreamingCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if suggestions > 0, let proposal = state.proposal {
                         HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
-                            Text(verbatim: L10n.t("hub.memory.dreaming.status.pending", suggestions))
+                            Text(verbatim: L10n.t("hub.memory.dreaming.status.running.suggestions", suggestions))
                                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -325,7 +325,7 @@ struct PickyHubMemoryDreamingReviewDialog: View {
                 PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.memory.dreaming.review.waitForRun"))
             }
             HStack(spacing: PickyHubTheme.Spacing.related) {
-                PickyHubButton(title: "hub.memory.dreaming.review.discard", role: .danger, isEnabled: !isWorking && !changes.isEmpty) {
+                PickyHubButton(title: "hub.memory.dreaming.review.discard", role: .danger, isEnabled: !isWorking && !changes.isEmpty && !review.isCleanupRunning) {
                     Task { await finish { await model.discard(proposal) } }
                 }
                 .fixedSize()

@@ -164,6 +164,24 @@ describe("the daily deadline", () => {
     expect(state).toMatchObject({ paused: false, pendingCompactions: 0 });
   });
 
+  it.each([true, false])("runs within a day of the clock being set right, after times were stored while it was ahead (ran before: %s)", async (ranBefore) => {
+    const ahead = NOW + 30 * 24 * HOUR;
+    now = ahead;
+    compact();
+    busy = !ranBefore;
+    await tickAt(ahead, service());
+    expect(calls).toBe(ranBefore ? 1 : 0);
+    busy = true;
+    now = ahead + MINUTE;
+    compact();
+
+    await tickAt(NOW, service());
+    for (let time = NOW + HOUR; time < NOW + 24 * HOUR; time += HOUR) await tickAt(time, service());
+    expect(calls).toBe(ranBefore ? 1 : 0);
+    await tickAt(NOW + 24 * HOUR, service());
+    expect(calls).toBe(ranBefore ? 2 : 1);
+  });
+
   it("still starts when the conversations' activity cannot be read", async () => {
     const dreaming = service();
     await ranThenBusy(dreaming);
@@ -268,6 +286,23 @@ describe("a proposal waiting at the deadline", () => {
     await restarted.applyProposal(state.proposal!.id, state.proposal!.changes.map((change) => change.id));
     expect((await restarted.snapshot()).proposal).toBeNull();
     expect((await memory.list()).entries.map((entry) => entry.content).sort()).toEqual(["fresh", "new kept", "second"]);
+  });
+
+  it("does not let the proposal be decided while a run that read the memories before is still going", async () => {
+    const dreaming = service();
+    const opened = (await waiting(dreaming, remove(kept, "delete kept"))).proposal!;
+    const refused: unknown[] = [];
+    reply = async () => {
+      await dreaming.discardProposal(opened.id).catch((error: unknown) => refused.push(error));
+      await dreaming.applyProposal(opened.id, []).catch((error: unknown) => refused.push(error));
+      return propose(remove(kept, "delete kept"))();
+    };
+    await tickAt(now, dreaming);
+    expect(refused).toHaveLength(2);
+
+    // Once it ended, the review opened before still decides, also about the suggestion the run made again.
+    await dreaming.discardProposal(opened.id);
+    expect((await dreaming.snapshot()).proposal).toBeNull();
   });
 
   it("discards only what an opened review showed", async () => {

@@ -54074,13 +54074,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A cleanup is running. You can apply suggestions when it finishes."
+            "value": "A cleanup is running. You can apply or discard suggestions when it finishes."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메모리를 정리하고 있어요. 끝나면 적용할 수 있어요."
+            "value": "메모리를 정리하고 있어요. 끝나면 적용하거나 버릴 수 있어요."
           }
         }
       }
@@ -54709,6 +54709,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "정리하고 있어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.running.suggestions": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld suggestion waiting for review"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld suggestions waiting for review"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "검토를 기다리는 제안 %lld개"
           }
         }
       }

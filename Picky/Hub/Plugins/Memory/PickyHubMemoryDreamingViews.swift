@@ -2,8 +2,8 @@
 //  PickyHubMemoryDreamingViews.swift
 //  Picky
 //
-//  Memory page: the cleanup card (toggle and one status line) and the dialog
-//  that reviews a cleanup proposal. State lives in PickyHubMemoryDreamingViewModel.
+//  Memory page: the cleanup card (toggle, status, schedule, and rules) and the
+//  dialog that reviews a cleanup proposal. State lives in PickyHubMemoryDreamingViewModel.
 //
 
 import SwiftUI
@@ -16,15 +16,20 @@ struct PickyHubMemoryDreamingCard: View {
     /// Memories with a cleanup lock on, counted from the list below the card.
     var lockedMemoryCount = 0
     let onShowRules: () -> Void
+    let onShowHistory: () -> Void
+    @State private var showsInfo = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PickyHubSettingsRow(
-                title: "hub.memory.dreaming.title",
-                detail: "hub.memory.dreaming.detail",
-                controlMaxWidth: 60,
-                showsDivider: true
-            ) {
+            HStack(spacing: DS.Spacing.space1) {
+                Text(l10n: "hub.memory.dreaming.title")
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                // How cleanup works and what it sends stays one click away, so the card shows only what changes.
+                PickyHubInboxQuietIconButton(title: L10n.t("hub.memory.dreaming.info"), systemImage: "info.circle") { showsInfo.toggle() }
+                    .pickyInstantPopover(isPresented: $showsInfo, arrowEdge: .bottom) { PickyHubMemoryDreamingInfo() }
+                Spacer(minLength: PickyHubTheme.Spacing.related)
                 Toggle(L10n.t("hub.memory.dreaming.title"), isOn: Binding(
                     get: { model.state?.enabled ?? false },
                     set: { enabled in Task { await model.setEnabled(enabled) } }
@@ -33,8 +38,16 @@ struct PickyHubMemoryDreamingCard: View {
                 .toggleStyle(.pickySwitch(.hub))
                 .disabled(model.state == nil || model.isSending)
             }
+            .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
+            .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
+            .overlay(alignment: .bottom) {
+                if model.state != nil { PickyHubSettingsRowDivider() }
+            }
             if let state = model.state, state.enabled || state.proposal != nil || state.undo != nil {
                 statusRow(state)
+            }
+            if let state = model.state, let line = PickyMemoryDreamingScheduleLine.of(state) {
+                scheduleRow(line, hasHistory: !(state.runs ?? []).isEmpty)
             }
             if let state = model.state {
                 rulesRow(state)
@@ -42,9 +55,8 @@ struct PickyHubMemoryDreamingCard: View {
             if let feedback = model.feedback {
                 PickyHubInlineStatus(tone: feedback.isError ? .error : .success, message: feedback.message)
                     .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
-                    .padding(.top, PickyHubTheme.Spacing.rowVertical)
+                    .padding(.bottom, PickyHubTheme.Spacing.rowVertical)
             }
-            PickyHubSettingsCardNote(text: "hub.memory.dreaming.note", tone: PickyHubTheme.Colors.textTertiary)
         }
         .pickyHubCard(radius: PickyHubTheme.Radius.card)
     }
@@ -53,13 +65,24 @@ struct PickyHubMemoryDreamingCard: View {
         switch PickyMemoryDreamingStatus.of(state) {
         case .neverRun:
             row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: L10n.t("hub.memory.dreaming.status.neverRun"), detail: pendingText(state)) { runButton(state) }
-        case .running(let conversations):
+        case .running(let conversations, let suggestions):
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 ProgressView().controlSize(.small)
-                Text(verbatim: conversations > 0 ? L10n.t("hub.memory.dreaming.status.runningCount", conversations) : L10n.t("hub.memory.dreaming.status.running"))
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                    Text(verbatim: conversations > 0 ? L10n.t("hub.memory.dreaming.status.runningCount", conversations) : L10n.t("hub.memory.dreaming.status.running"))
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if suggestions > 0, let proposal = state.proposal {
+                        HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                            Text(verbatim: L10n.t("hub.memory.dreaming.status.pending", suggestions))
+                                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            PickyHubTextLink(title: "hub.memory.dreaming.review") { onReview(proposal) }
+                        }
+                    }
+                }
                 Spacer(minLength: PickyHubTheme.Spacing.related)
                 PickyHubButton(title: "hub.memory.dreaming.stop", role: .secondary) { Task { await model.cancel() } }
                     .fixedSize()
@@ -81,8 +104,18 @@ struct PickyHubMemoryDreamingCard: View {
         case .lastRun(let text):
             row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: text, detail: appliedEarlier(state) ?? pendingText(state), links: undoLinks(state)) { runButton(state) }
         case .failed(let text):
-            row(icon: "exclamationmark.triangle.fill", tint: PickyHubTheme.Colors.danger, title: text, detail: state.paused == true ? L10n.t("hub.memory.dreaming.status.paused") : appliedEarlier(state), isError: true, links: state.paused == true ? [] : undoLinks(state)) {
+            row(icon: "exclamationmark.triangle.fill", tint: PickyHubTheme.Colors.danger, title: text, detail: appliedEarlier(state), isError: true, links: undoLinks(state)) {
                 PickyHubButton(title: "hub.memory.dreaming.retry", role: .secondary, isBusy: model.isSending) { Task { await model.runNow() } }
+                    .fixedSize()
+            }
+        }
+    }
+
+    /// When the next cleanup runs and what it waits for, with the way to the earlier ones.
+    private func scheduleRow(_ line: PickyMemoryDreamingScheduleLine, hasHistory: Bool) -> some View {
+        row(icon: "calendar.badge.clock", tint: PickyHubTheme.Colors.textTertiary, title: line.title, detail: line.detail) {
+            if hasHistory {
+                PickyHubButton(title: "hub.memory.dreaming.history.view", role: .secondary, action: onShowHistory)
                     .fixedSize()
             }
         }
@@ -101,7 +134,8 @@ struct PickyHubMemoryDreamingCard: View {
             icon: "list.bullet.clipboard",
             tint: PickyHubTheme.Colors.textTertiary,
             title: ruleCount > 0 ? L10n.t("hub.memory.dreaming.rules.count", ruleCount) : L10n.t("hub.memory.dreaming.rules.title"),
-            detail: detail
+            detail: detail,
+            showsDivider: false
         ) {
             PickyHubButton(title: ruleCount > 0 ? "hub.memory.dreaming.rules.view" : "hub.memory.dreaming.rules.write", role: .secondary, action: onShowRules)
                 .fixedSize()
@@ -149,6 +183,7 @@ struct PickyHubMemoryDreamingCard: View {
         emphasized: Bool = false,
         isError: Bool = false,
         links: [(PickyL10nKey, () -> Void)] = [],
+        showsDivider: Bool = true,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
         HStack(alignment: .center, spacing: PickyHubTheme.Spacing.related) {
@@ -182,7 +217,29 @@ struct PickyHubMemoryDreamingCard: View {
         .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
         .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
         .background(emphasized ? PickyHubTheme.Colors.actionTint : Color.clear)
-        .overlay(alignment: .bottom) { PickyHubSettingsRowDivider() }
+        .overlay(alignment: .bottom) {
+            if showsDivider { PickyHubSettingsRowDivider() }
+        }
+    }
+}
+
+/// How cleanup works and what it sends to the model, behind the card's info button.
+struct PickyHubMemoryDreamingInfo: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            paragraph("hub.memory.dreaming.info.when")
+            paragraph("hub.memory.dreaming.info.what")
+            paragraph("hub.memory.dreaming.note")
+        }
+        .padding(PickyHubTheme.Spacing.cardInset)
+        .frame(width: PickyHubTheme.Control.maximumFieldWidth + 2 * PickyHubTheme.Spacing.cardInset)
+    }
+
+    private func paragraph(_ key: PickyL10nKey) -> some View {
+        Text(l10n: key)
+            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+            .foregroundColor(PickyHubTheme.Colors.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -190,9 +247,12 @@ struct PickyHubMemoryDreamingCard: View {
 
 struct PickyHubMemoryDreamingReviewDialog: View {
     @ObservedObject var model: PickyHubMemoryDreamingViewModel
-    let proposal: PickyMemoryDreamProposal
     let displayName: (String?) -> String
     let onClose: () -> Void
+    /// What the user is deciding about: the proposal as opened, or as last brought up to date with "Show them too".
+    @State private var proposal: PickyMemoryDreamProposal
+    /// The review while a decision is sent, so the list does not change under the button before the dialog closes.
+    @State private var decided: PickyMemoryDreamReview?
     @State private var selected: Set<String>
     @State private var expanded: Set<String>
     @State private var isWorking = false
@@ -206,17 +266,16 @@ struct PickyHubMemoryDreamingReviewDialog: View {
 
     init(model: PickyHubMemoryDreamingViewModel, proposal: PickyMemoryDreamProposal, displayName: @escaping (String?) -> String, onClose: @escaping () -> Void) {
         self.model = model
-        self.proposal = proposal
         self.displayName = displayName
         self.onClose = onClose
+        _proposal = State(initialValue: proposal)
         _selected = State(initialValue: Set(proposal.changes.filter(\.isApplicable).map(\.id)))
         _expanded = State(initialValue: Set(proposal.changes.prefix(1).map(\.id)))
     }
 
-    /// The live copy of this proposal, so a memory edited while the dialog is open shows as no longer applicable.
-    private var changes: [PickyMemoryDreamChange] {
-        model.state?.proposal?.id == proposal.id ? model.state?.proposal?.changes ?? proposal.changes : proposal.changes
-    }
+    /// Follows the live state, so a memory edited while the dialog is open shows as no longer applicable.
+    private var review: PickyMemoryDreamReview { decided ?? PickyMemoryDreamReview.of(proposal, in: model.state) }
+    private var changes: [PickyMemoryDreamChange] { review.changes }
     private var applicable: [PickyMemoryDreamChange] { changes.filter(\.isApplicable) }
     private var selectedIDs: [String] { applicable.map(\.id).filter(selected.contains) }
 
@@ -227,6 +286,14 @@ struct PickyHubMemoryDreamingReviewDialog: View {
                 title: L10n.t("hub.memory.dreaming.review.title"),
                 onClose: onClose
             )
+            if review.newCount > 0 {
+                PickyHubInlineStatus(
+                    tone: .neutral,
+                    message: L10n.t("hub.memory.dreaming.review.newArrived", review.newCount),
+                    actionTitle: "hub.memory.dreaming.review.showNew",
+                    action: showNewSuggestions
+                )
+            }
             selectAll
             ScrollView {
                 VStack(spacing: 0) {
@@ -254,8 +321,11 @@ struct PickyHubMemoryDreamingReviewDialog: View {
             if let feedback = model.feedback, feedback.isError {
                 PickyHubInlineStatus(tone: .error, message: feedback.message)
             }
+            if review.isCleanupRunning {
+                PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.memory.dreaming.review.waitForRun"))
+            }
             HStack(spacing: PickyHubTheme.Spacing.related) {
-                PickyHubButton(title: "hub.memory.dreaming.review.discard", role: .danger, isEnabled: !isWorking) {
+                PickyHubButton(title: "hub.memory.dreaming.review.discard", role: .danger, isEnabled: !isWorking && !changes.isEmpty) {
                     Task { await finish { await model.discard(proposal) } }
                 }
                 .fixedSize()
@@ -266,7 +336,7 @@ struct PickyHubMemoryDreamingReviewDialog: View {
                     title: L10n.t("hub.memory.dreaming.review.apply", selectedIDs.count),
                     role: .primary,
                     isBusy: isWorking,
-                    isEnabled: !selectedIDs.isEmpty && !isWorking,
+                    isEnabled: !selectedIDs.isEmpty && !isWorking && !review.isCleanupRunning,
                     titleIsLiteral: true
                 ) {
                     let ids = selectedIDs
@@ -305,6 +375,14 @@ struct PickyHubMemoryDreamingReviewDialog: View {
 
     private func toggle(_ set: inout Set<String>, _ id: String) {
         if set.contains(id) { set.remove(id) } else { set.insert(id) }
+    }
+
+    /// Takes in what arrived since, selected like the rest; what the user already decided stays.
+    private func showNewSuggestions() {
+        guard let live = model.state?.proposal else { return }
+        let known = Set(proposal.changes.map(\.id))
+        selected.formUnion(live.changes.filter { $0.isApplicable && !known.contains($0.id) }.map(\.id))
+        proposal = live
     }
 
     private func reviewActions(for change: PickyMemoryDreamChange) -> PickyHubMemoryDreamChangeReview {
@@ -353,10 +431,11 @@ struct PickyHubMemoryDreamingReviewDialog: View {
     }
 
     private func finish(_ work: () async -> Bool) async {
+        decided = review
         isWorking = true
         let done = await work()
         isWorking = false
-        if done { onClose() }
+        if done { onClose() } else { decided = nil }
     }
 }
 

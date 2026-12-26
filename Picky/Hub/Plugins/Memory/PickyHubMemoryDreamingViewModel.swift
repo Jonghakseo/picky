@@ -13,7 +13,8 @@ import Foundation
 /// The one status line under the toggle. Pure, so the copy for each state can be checked without a view.
 enum PickyMemoryDreamingStatus: Equatable {
     case neverRun
-    case running(conversations: Int)
+    /// `suggestions`: how many wait for review while the cleanup runs.
+    case running(conversations: Int, suggestions: Int)
     case pending(count: Int, summary: String)
     case undoable(text: String)
     case undone(text: String)
@@ -21,7 +22,7 @@ enum PickyMemoryDreamingStatus: Equatable {
     case failed(text: String)
 
     static func of(_ state: PickyMemoryDreamingState) -> PickyMemoryDreamingStatus {
-        if let running = state.running { return .running(conversations: running.sessionCount) }
+        if let running = state.running { return .running(conversations: running.sessionCount, suggestions: state.proposal?.changes.count ?? 0) }
         if let proposal = state.proposal, !proposal.changes.isEmpty {
             return .pending(count: proposal.changes.count, summary: summary(of: proposal.changes))
         }
@@ -74,6 +75,25 @@ enum PickyMemoryDreamingStatus: Equatable {
         let date = parser.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
         guard let date else { return iso }
         return date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(LocaleManager.nonisolatedEffectiveLocale))
+    }
+}
+
+/// What an open review shows. It keeps to the suggestions it was opened with: a cleanup that finishes meanwhile may
+/// add some, and those must not be applied or thrown away with the ones the user read.
+struct PickyMemoryDreamReview: Equatable {
+    /// The opened suggestions as they are now. One that a later cleanup replaced is left out.
+    let changes: [PickyMemoryDreamChange]
+    /// Suggestions that arrived since.
+    let newCount: Int
+    /// The daemon refuses to apply while a cleanup runs.
+    let isCleanupRunning: Bool
+
+    static func of(_ opened: PickyMemoryDreamProposal, in state: PickyMemoryDreamingState?) -> PickyMemoryDreamReview {
+        let isRunning = state?.running != nil
+        guard let live = state?.proposal else { return PickyMemoryDreamReview(changes: opened.changes, newCount: 0, isCleanupRunning: isRunning) }
+        let openedIDs = Set(opened.changes.map(\.id))
+        let shown = live.changes.filter { openedIDs.contains($0.id) }
+        return PickyMemoryDreamReview(changes: shown, newCount: live.changes.count - shown.count, isCleanupRunning: isRunning)
     }
 }
 
@@ -142,8 +162,10 @@ final class PickyHubMemoryDreamingViewModel: ObservableObject {
     /// Returns true when the proposal was handled, so the review dialog can close.
     func apply(_ proposal: PickyMemoryDreamProposal, changeIDs: [String]) async -> Bool {
         feedback = nil
+        let earlierBatch = state?.undo?.backupId
         guard let state = await send(PickyCommandEnvelope(type: .applyMemoryDreamingProposal, proposalId: proposal.id, changeIds: changeIDs)) else { return false }
-        let applied = state.undo?.source == "review" ? state.undo?.changeCount ?? 0 : 0
+        // With nothing applied, `undo` is still the batch before.
+        let applied = state.undo?.backupId != earlierBatch ? state.undo?.changeCount ?? 0 : 0
         let notApplied = changeIDs.count - applied
         // The status line already names the applied batch; only what it leaves out is said here.
         if notApplied > 0 {

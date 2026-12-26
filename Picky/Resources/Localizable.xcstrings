@@ -53453,22 +53453,6 @@
         }
       }
     },
-    "hub.memory.dreaming.detail": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When a long conversation is compacted, or 6 hours after you archive a Pickle, Picky cleans up the related memories after 30 minutes without use. A project conversation covers that project's memories and your shared memories; the main conversation covers shared memories. Secrets and exact duplicates are cleaned up right away; other changes wait for your review."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "대화가 길어져 압축되거나 보관한 피클이 6시간 지나면, Picky를 30분 이상 쓰지 않을 때 그 대화와 관련된 메모리를 다시 정리해요. 프로젝트 대화는 그 프로젝트 메모리와 공통 메모리를, 메인 대화는 공통 메모리를 봐요. 비밀값 가리기와 완전히 같은 메모리 합치기는 바로 적용하고, 나머지는 검토할 제안으로 남겨요."
-          }
-        }
-      }
-    },
     "hub.memory.dreaming.error": {
       "localizations": {
         "en": {
@@ -53497,6 +53481,306 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld개는 그사이 메모리가 바뀌어 적용하지 않았어요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.dropped": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld waiting conversation was left out before this cleanup"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld waiting conversations were left out before this cleanup"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 정리 전에 밀린 대화 %lld개는 넣지 못했어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.meta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the latest 30 cleanups"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 30번까지 남겨요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup prefers a quiet moment, and runs even while you work once a day has passed since the last one. The latest 10 compacted conversations and the latest 10 archived Pickles wait for it; beyond that, the oldest are left out."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리는 Picky가 조용할 때 먼저 하고, 마지막 정리에서 하루가 지나면 작업 중이어도 해요. 정리를 기다리는 대화는 압축된 대화와 보관한 피클을 최근 10개씩 두고, 넘치면 오래된 것부터 빠져요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.outcome.applied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaned up: %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바로 정리 %lld개"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.outcome.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "중지됨"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.outcome.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실패"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.outcome.noChanges": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to change"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꿀 내용 없음"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.outcome.proposed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested: %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제안 %lld개"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversations checked: %1$lld, memories: %2$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화 %1$lld개, 메모리 %2$lld개 확인"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup history"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 기록"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.trigger.deadline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A day had passed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "하루가 지나 시작"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.trigger.manual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started by you"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 시작"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.trigger.queueFull": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many conversations were waiting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대기 대화가 가득 차서 시작"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.trigger.quiet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky was quiet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "조용해서 시작"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.history.view": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View history"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 보기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.info": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About automatic memory cleanup"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 자동 정리 설명"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.info.what": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A project conversation covers that project's memories and your shared memories; the main conversation covers shared memories. Secrets and exact duplicates are cleaned up right away; other changes wait for your review."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로젝트 대화는 그 프로젝트 메모리와 공통 메모리를, 메인 대화는 공통 메모리를 봐요. 비밀값 가리기와 완전히 같은 메모리 합치기는 바로 적용하고, 나머지는 검토할 제안으로 남겨요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.info.when": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When a long conversation is compacted, or 6 hours after you archive a Pickle, Picky cleans up the related memories after 30 minutes without use. If you never step away and there are conversations to clean up after, it does so once a day has passed since the last cleanup."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화가 길어져 압축되거나 보관한 피클이 6시간 지나면, Picky를 30분 이상 쓰지 않을 때 관련 메모리를 다시 정리해요. 계속 쓰고 있어도, 정리할 대화가 있으면 마지막 정리에서 하루가 지났을 때 정리해요."
           }
         }
       }
@@ -53741,6 +54025,206 @@
         }
       }
     },
+    "hub.memory.dreaming.review.newArrived": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A cleanup added %lld new suggestion. It stays for later whether you apply or discard these."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A cleanup added %lld new suggestions. They stay for later whether you apply or discard these."
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그사이 정리에서 새 제안 %lld개가 나왔어요. 지금 적용하거나 버려도 새 제안은 남아요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.showNew": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show them too"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "함께 보기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.waitForRun": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cleanup is running. You can apply suggestions when it finishes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리를 정리하고 있어요. 끝나면 적용할 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.schedule.dropped": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Too many waiting since the last cleanup: %lld conversation was left out"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Too many waiting since the last cleanup: %lld conversations were left out"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지난 정리 뒤 밀린 대화가 많아 %lld개는 정리에 넣지 못했어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.schedule.nothingQueued": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No new conversations to clean up after"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로 정리할 대화가 없어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.schedule.runBy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next cleanup starts by %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 정리는 늦어도 %@까지 시작해요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.schedule.soon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup starts within 10 minutes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10분 안에 정리를 시작해요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.schedule.waiting.interval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts sooner once Picky is quiet after %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 이후 조용해지면 그 전에 시작해요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.schedule.waiting.quiet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts sooner after 30 quiet minutes with no Pickle working"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 중인 피클이 없고 30분 동안 조용하면 그 전에 시작해요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.schedule.waiting.retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After repeated failures, it tries again once a day"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연속으로 실패해서 하루에 한 번만 다시 시도해요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.schedule.waiting.review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can start sooner once you review the suggestions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제안을 검토하면 그 전에 시작할 수 있어요"
+          }
+        }
+      }
+    },
     "hub.memory.dreaming.status.pending.conversations": {
       "localizations": {
         "en": {
@@ -53765,22 +54249,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "다음 정리를 기다리는 대화 %lld개"
-          }
-        }
-      }
-    },
-    "hub.memory.dreaming.status.paused": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic cleanup stopped after repeated failures. Try again to resume it."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "연속으로 실패해 자동 정리를 멈췄어요. 다시 시도하면 이어서 해요."
           }
         }
       }

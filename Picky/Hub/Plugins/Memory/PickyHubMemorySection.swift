@@ -28,7 +28,7 @@ struct PickyHubMemorySection: View {
     // MARK: Content
 
     @ViewBuilder private var content: some View {
-        PickyHubMemoryDreamingCard(model: dreaming, onReview: presentReview, onShowApplied: presentApplied, lockedMemoryCount: model.lockedMemoryCount, onShowRules: presentRules)
+        PickyHubMemoryDreamingCard(model: dreaming, onReview: presentReview, onShowApplied: presentApplied, lockedMemoryCount: model.lockedMemoryCount, onShowRules: presentRules, onShowHistory: presentHistory)
             .task { [model] in
                 dreaming.onMemoriesChanged = { [weak model] in await model?.refresh() }
                 dreaming.currentEntry = { [weak model] in model?.entry(withID: $0) }
@@ -169,6 +169,12 @@ struct PickyHubMemorySection: View {
     private func presentRules() {
         modalHost.present(width: 560, accessibilityLabel: L10n.t("hub.memory.dreaming.rules.title")) {
             PickyHubMemoryDreamingRulesDialog(model: dreaming, onClose: { modalHost.dismiss() })
+        }
+    }
+
+    private func presentHistory() {
+        modalHost.present(width: 560, accessibilityLabel: L10n.t("hub.memory.dreaming.history.title")) {
+            PickyHubMemoryDreamingHistoryDialog(model: dreaming, onClose: { modalHost.dismiss() })
         }
     }
 

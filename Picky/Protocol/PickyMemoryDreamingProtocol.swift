@@ -69,6 +69,39 @@ struct PickyMemoryDreamLastRun: Codable, nonisolated Equatable {
     var lockedOutCount: Int? = nil
 }
 
+/// Conversation summaries that left a full queue before any cleanup read them.
+struct PickyMemoryDreamDropped: Codable, nonisolated Equatable {
+    let compactions: Int
+    let archives: Int
+
+    var total: Int { compactions + archives }
+}
+
+/// One finished cleanup in the history.
+struct PickyMemoryDreamRun: Codable, nonisolated Equatable {
+    let finishedAt: String
+    let outcome: String
+    let sessionsReviewed: Int
+    let memoriesReviewed: Int
+    let autoAppliedCount: Int
+    let proposedCount: Int
+    let errorMessage: String?
+    /// Why it started: `quiet`, `deadline`, `queueFull`, or `manual`.
+    let trigger: String
+    /// Dropped between the end of the run before this one and the end of this one.
+    let dropped: PickyMemoryDreamDropped
+}
+
+/// What automatic cleanup is waiting for.
+struct PickyMemoryDreamSchedule: Codable, nonisolated Equatable {
+    /// `quiet`, `interval` (until `notBefore`), `review`, `retry` (once a day after repeated failures),
+    /// `conversations` (nothing to clean up after), or `nextCheck`.
+    let waitingFor: String
+    let notBefore: String?
+    /// The next cleanup starts by this time, whatever it is waiting for. Nil with nothing queued.
+    let runBy: String?
+}
+
 /// The user's feedback on what cleanup suggests, in their words. Every cleanup reads all rules as instructions.
 struct PickyMemoryDreamRule: Codable, Equatable, Identifiable {
     let id: String
@@ -110,10 +143,15 @@ struct PickyMemoryDreamingState: Codable, nonisolated Equatable {
     let lastUndo: PickyMemoryDreamUndoResult?
     /// Conversations waiting for the next cleanup: compactions and archived Pickles. Absent from older daemons.
     var pendingCompactions: Int? = nil
-    /// Automatic cleanup stopped after repeated failures; a manual run resumes it.
+    /// Automatic cleanup failed repeatedly and tries again only once a day, until a run succeeds.
     var paused: Bool? = nil
     /// The user's cleanup rules, oldest first. Absent from older daemons.
     var rules: [PickyMemoryDreamRule]? = nil
+    /// Finished runs, newest first. Absent from older daemons, like the two below.
+    var runs: [PickyMemoryDreamRun]? = nil
+    var droppedSinceLastRun: PickyMemoryDreamDropped? = nil
+    /// Nil while cleanup is off or running.
+    var schedule: PickyMemoryDreamSchedule? = nil
 }
 
 nonisolated struct PickyMemoryDreamingStateEvent: Decodable, Equatable {

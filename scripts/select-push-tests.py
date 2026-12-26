@@ -385,7 +385,7 @@ def main() -> int:
     else:
         lines.append("  Swift: nothing to build or test")
     if not agentd_count and action != "test":
-        lines.append("  No test runs for this push. That is not a pass of the tests: GitHub's full checks decide.")
+        lines.append("  No agentd or Swift test runs for this push. That is not a pass of those tests: GitHub's full checks decide.")
     lines.extend(f"  ⚠️ {note}" for note in notes)
     (options.out / "summary.txt").write_text("\n".join(lines) + "\n")
     return 0

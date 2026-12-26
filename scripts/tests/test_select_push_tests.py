@@ -183,7 +183,7 @@ class SelectionTests(unittest.TestCase):
         self.assertIn("No test can be chosen for Xcode project or Swift packages", summary)
         # The project still has to build, and nothing claims that tests ran.
         self.assertEqual(self.plan("swift-action"), ["build"])
-        self.assertIn("No test runs for this push. That is not a pass", summary)
+        self.assertIn("No agentd or Swift test runs for this push. That is not a pass", summary)
 
     def test_a_push_without_code_runs_no_test_and_says_so(self):
         for name, refs in {"docs only": self.repository.change({"docs/note.md": None}),
@@ -193,7 +193,7 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(self.status, 0)
                 self.assertEqual(self.plan("swift-action"), ["none"])
                 self.assertEqual(self.plan("agentd-parallel.txt") + self.plan("agentd-isolated.txt"), [])
-                self.assertIn("No test runs for this push", self.summary())
+                self.assertIn("No agentd or Swift test runs for this push", self.summary())
 
     def test_a_later_push_of_the_branch_counts_only_what_is_new(self):
         first = self.repository.change({"Picky/Foo.swift": None})
@@ -252,7 +252,7 @@ class PushRunnerTests(runner_tests.RunnerFixture):
         result = self.push(self.repository.change({"docs/note.md": None}))
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.xcode_calls(), [])
-        self.assertIn("No test runs for this push. That is not a pass", result.stdout)
+        self.assertIn("No agentd or Swift test runs for this push. That is not a pass", result.stdout)
         self.assertNotIn("every local check passed", result.stdout)
 
     def test_a_swift_change_without_a_suite_still_compiles_the_suites(self):

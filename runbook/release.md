@@ -157,9 +157,12 @@ caffeinate -d -i scripts/release-local.sh <X.Y.Z>
 
 ### 실패했을 때
 
-- 전체 검사 실패(`GitHub's full checks have not passed` 또는 `did not pass`): 배포하지 않고 멈춘다. 출력의 실행 주소에서 실패한 검사를 본다. 스크립트는 다시 실행하지 않는다.
+- 전체 검사 미확인(`GitHub's full checks are not confirmed`): 배포하지 않고 멈춘다. 바로 위의 `full checks:` 줄이 이유를 말한다. 스크립트는 실패한 실행을 다시 돌리지 않는다.
+  - `failed on <sha>`: 출력의 실행 주소에서 실패한 검사를 본다.
   - 태그 소스의 결함이면 고친 뒤 다음 버전으로 다시 낸다.
-  - 코드와 무관한 실패(러너를 배정받지 못해 취소됨 등)면 `gh run rerun <run-id> --failed`로 실패한 작업만 다시 돌리고 같은 명령을 다시 실행한다. 스크립트가 그 실행을 기다린다. 빌드가 끝난 뒤였다면 `--publish-only`로 이어 간다.
+  - 코드와 무관한 실패(러너를 배정받지 못해 실패로 끝남 등)면 `gh run rerun <run-id> --failed`로 실패한 작업만 다시 돌리고 같은 명령을 다시 실행한다. 스크립트가 그 실행을 기다린다. 빌드가 끝난 뒤였다면 `--publish-only`로 이어 간다.
+  - 실행이 취소로만 끝났다면 스크립트가 태그에서 한 번 새로 시작한다. 이번 릴리즈가 시작한 실행까지 취소되면 멈춘다(`was cancelled`). 같은 명령을 다시 실행하면 새로 시작한다.
+  - `could not ask GitHub`: 검사 결과가 아니라 조회가 실패한 것이다. 기다리는 중의 조회 실패는 다음 주기에 다시 묻고, 10분 내내 실패할 때만 멈춘다. `gh auth status`와 네트워크를 확인하고 `--publish-only`로 이어 간다.
   - `full-checks.yml`이 생기기 전(#187 이전)의 커밋을 가리키는 태그는 이 방법으로 검사할 수 없어 배포되지 않는다.
 - 빌드·노타라이즈 단계 실패: 원인을 고치고 같은 명령을 다시 실행한다. 아무것도 배포되지 않았다.
   - `No Keychain password item found for profile: picky-notary`: 실행 중에 화면이 잠기면 `notarytool`이 로그인 키체인의 프로필을 읽지 못해 이렇게 실패한다(2026-12-06). 잠금을 푼 뒤 `xcrun notarytool history --keychain-profile picky-notary`가 기록을 보여 주면 같은 명령을 다시 실행한다. 릴리즈는 `caffeinate -d -i scripts/release-local.sh ...`로 실행해 화면이 꺼지거나 잠기지 않게 한다.

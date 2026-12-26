@@ -177,7 +177,9 @@ python3 "${POLICY_ROOT}/scripts/release-version-policy.py" check-lineage --tag "
 marketing_version="$(jq -r .marketingVersion <<<"${metadata}")"
 tag_commit="$(git -C "${POLICY_ROOT}" rev-parse "${tag}^{commit}")"
 full_checks() {
-  python3 "${POLICY_ROOT}/scripts/release-full-checks.py" --repo "${repo}" --ref "${tag}" --sha "${tag_commit}" "$@"
+  # The file lives as long as this run's lock: a run this release started is not started a second time.
+  python3 "${POLICY_ROOT}/scripts/release-full-checks.py" --repo "${repo}" --ref "${tag}" --sha "${tag_commit}" \
+    --started-file "${LOCK_DIR}/full-checks-started" "$@"
 }
 
 mkdir "${LOCK_DIR}" 2>/dev/null || die "another release-local run holds ${LOCK_DIR}"
@@ -189,7 +191,7 @@ if [[ "${build_only}" == true ]]; then
   echo "build-only: skipping GitHub's full checks" >&2
 else
   log "GitHub's full checks of ${tag} (${tag_commit:0:12})"
-  full_checks --start || die "GitHub's full checks have not passed on ${tag}; nothing was built or published"
+  full_checks --start || die "GitHub's full checks are not confirmed for ${tag} (reason above); nothing was built or published"
 fi
 
 # --- UI gate on GitHub (remote, runs while we build) -------------------------
@@ -402,7 +404,7 @@ update_zip="${package_dir}/$(m update_zip_name)"
 [[ "${channel}" == alpha ]] || install_gate "${meta_file}" "${package_dir}"
 
 log "Waiting for GitHub's full checks of ${tag}"
-full_checks || die "GitHub's full checks did not pass on ${tag}; nothing was published"
+full_checks || die "GitHub's full checks are not confirmed for ${tag} (reason above); nothing was published"
 
 if [[ -n "${ui_gate_run}" ]]; then
   log "Waiting for the isolated UI gate (run ${ui_gate_run})"

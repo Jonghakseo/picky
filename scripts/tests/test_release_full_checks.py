@@ -32,6 +32,10 @@ if arguments[:2] == ["repo", "view"]:
     print("owner/name")
 elif arguments[:2] == ["run", "list"]:
     note("list " + arguments[arguments.index("--commit") + 1])
+    if state["lists"] in scenario.get("failing_lists", []) or state["lists"] >= scenario.get("lists_fail_from", 1e9):
+        state["lists"] += 1
+        json.dump(state, open(state_path, "w"))
+        sys.exit("HTTP 502: bad gateway")
     answers = scenario["after_dispatch"] if state["dispatched"] else scenario["runs"]
     print(json.dumps(answers[min(state["lists"], len(answers) - 1)]))
     state["lists"] += 1
@@ -77,10 +81,13 @@ class FullChecksFixture(unittest.TestCase):
         path.chmod(0o755)
 
     def scenario(self, runs, after_dispatch=None, **extra):
-        """`runs` is what each successive listing shows; the last one repeats."""
-        (self.directory / "scenario.json").write_text(json.dumps({"runs": runs, "after_dispatch": after_dispatch or [[]], **extra}))
+        """`runs` is what each successive listing shows; the last one repeats. It starts a new story."""
+        self.continue_scenario(runs, after_dispatch, **extra)
         for leftover in (self.gh_log, Path(f"{self.gh_log}.state")):
             leftover.unlink(missing_ok=True)
+
+    def continue_scenario(self, runs, after_dispatch=None, **extra):
+        (self.directory / "scenario.json").write_text(json.dumps({"runs": runs, "after_dispatch": after_dispatch or [[]], **extra}))
 
     def gh_calls(self):
         return self.gh_log.read_text().splitlines() if self.gh_log.exists() else []
@@ -143,6 +150,41 @@ class FullChecksGateTests(FullChecksFixture):
         result = self.gate()
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertEqual(len(self.dispatches()), 1)
+
+    def test_the_two_calls_of_one_release_start_one_run_between_them(self):
+        started = self.directory / "started"
+        mine = RUNNING["databaseId"]
+        self.scenario([[]], after_dispatch=[[RUNNING], [RUNNING], [dict(CANCELLED, databaseId=mine)]])
+        self.assertEqual(self.gate("--start", "--started-file", str(started)).returncode, 0)
+        result = self.gate("--started-file", str(started))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(len(self.dispatches()), 1)
+
+    def test_a_run_that_main_cancelled_after_the_release_began_is_started_on_the_tag(self):
+        # The release began while main's run was waiting; a newer merge then replaced it.
+        started = self.directory / "started"
+        self.scenario([[RUNNING]])
+        self.assertEqual(self.gate("--start", "--started-file", str(started)).returncode, 0)
+        self.scenario([[CANCELLED]], after_dispatch=[[CANCELLED, RUNNING], [CANCELLED, dict(PASSED, databaseId=RUNNING["databaseId"])]])
+        result = self.gate("--started-file", str(started))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.dispatches(), [f"dispatch {TAG}"])
+
+    def test_a_listing_that_fails_while_waiting_is_asked_again(self):
+        self.scenario([[RUNNING], [RUNNING], [PASSED]], failing_lists=[1])
+        result = self.gate()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_github_out_of_reach_stops_and_does_not_call_it_a_failed_check(self):
+        cases = {"before the build, at once": ("--start",), "while waiting, after the limit": ()}
+        for name, arguments in cases.items():
+            with self.subTest(name):
+                self.scenario([[RUNNING]], lists_fail_from=0 if arguments else 1)
+                self.env["PICKY_FULL_CHECKS_UNREACHABLE_LIMIT_SECONDS"] = "0.3"
+                result = self.gate(*arguments)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("could not ask GitHub", result.stdout)
+                self.assertNotIn("failed on", result.stdout)
 
     def test_a_tag_that_cannot_be_checked_stops(self):
         self.scenario([[]], dispatch_error="HTTP 404: workflow not found on ref")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Require a passing Full checks run (.github/workflows/full-checks.yml) of one commit.
 
-  scripts/release-full-checks.py --repo OWNER/NAME --ref TAG --sha COMMIT [--start]
+  scripts/release-full-checks.py --repo OWNER/NAME --ref TAG --sha COMMIT [--start] [--started-file FILE]
 
 A release ships a commit only when GitHub's full checks passed on exactly that
 commit. Every run of the workflow for the commit counts, whatever started it
@@ -13,11 +13,16 @@ commit. Every run of the workflow for the commit counts, whatever started it
   the cause, or when the failure was GitHub's (no runner), rerun the failed
   jobs yourself and call this again; it waits for the rerun;
 - none, or only cancelled ones (main keeps only the newest waiting run): start
-  one on the ref, once, and wait for it.
+  one on the ref, once, and wait for it. --started-file names a file that is
+  written when a run is started, so that the two calls of one release start
+  one run between them; a started run that was cancelled stops the release.
 
 --start is for the beginning of a release: it fails early on a failed run and
 starts a missing one, so the checks run while the build does. Without it the
-script returns 0 only after a run of the commit has succeeded.
+script returns 0 only after a run of the commit has succeeded. While it waits,
+a listing that fails (GitHub or the network for a moment) is asked again; only
+when GitHub cannot be asked for several minutes on end does it give up, and it
+says that, not that the checks failed.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -33,6 +39,8 @@ WORKFLOW = "full-checks.yml"
 POLL_SECONDS = float(os.environ.get("PICKY_FULL_CHECKS_POLL_SECONDS", "30"))
 # The macOS job may take its whole 120-minute limit after waiting for a runner.
 WAIT_LIMIT_SECONDS = float(os.environ.get("PICKY_FULL_CHECKS_WAIT_LIMIT_SECONDS", str(180 * 60)))
+# How long listings may keep failing while waiting before this gives up. An expired login must not hide for hours.
+UNREACHABLE_LIMIT_SECONDS = float(os.environ.get("PICKY_FULL_CHECKS_UNREACHABLE_LIMIT_SECONDS", str(10 * 60)))
 DISPATCH_LOOKUPS = 30
 DISPATCH_LOOKUP_SECONDS = min(POLL_SECONDS, 4)
 # A completed run that neither passed nor failed the commit: it says nothing about it.
@@ -84,12 +92,23 @@ def dispatch(repo: str, ref: str, sha: str, known: set[int]) -> None:
     raise GateError(f"started {WORKFLOW} on {ref}, but no run for {sha[:12]} appeared")
 
 
-def require(repo: str, ref: str, sha: str, start_only: bool) -> None:
-    dispatched = False
+def require(repo: str, ref: str, sha: str, start_only: bool, started_file: Path | None) -> None:
+    dispatched = started_file is not None and started_file.exists()
     reported: int | None = None
     deadline = time.monotonic() + WAIT_LIMIT_SECONDS
+    unreachable_since: float | None = None
     while True:
-        runs = runs_of(repo, sha)
+        try:
+            runs = runs_of(repo, sha)
+        except GateError as error:
+            # Before the build there is nothing to lose by stopping. After it, one bad answer must not end the release.
+            unreachable_since = unreachable_since or time.monotonic()
+            if start_only or time.monotonic() - unreachable_since >= UNREACHABLE_LIMIT_SECONDS:
+                raise GateError(f"could not ask GitHub for the runs of {sha[:12]}; the checks themselves may be fine.\n{error}") from error
+            say(f"{error}; asking again in {POLL_SECONDS:g}s")
+            time.sleep(POLL_SECONDS)
+            continue
+        unreachable_since = None
         state, run = verdict(runs)
         if state == "passed":
             say(f"passed on {sha[:12]}: {run['url']}")
@@ -104,6 +123,8 @@ def require(repo: str, ref: str, sha: str, start_only: bool) -> None:
                 raise GateError(f"the run started for {sha[:12]} was cancelled; start it again and rerun this")
             dispatch(repo, ref, sha, {known["databaseId"] for known in runs})
             dispatched = True
+            if started_file is not None:
+                started_file.touch()
             continue
         if run["databaseId"] != reported:
             say(f"{'running' if start_only else 'waiting for'} {run['url']}")
@@ -121,9 +142,10 @@ def main() -> int:
     parser.add_argument("--ref", required=True, help="the pushed tag; a missing run is started on it")
     parser.add_argument("--sha", required=True, help="the commit the tag points at")
     parser.add_argument("--start", action="store_true", help="do not wait for a queued or running run")
+    parser.add_argument("--started-file", type=Path, help="written when a run is started; if present, none is started again")
     options = parser.parse_args()
     try:
-        require(options.repo, options.ref, options.sha, options.start)
+        require(options.repo, options.ref, options.sha, options.start, options.started_file)
     except GateError as error:
         say(str(error))
         return 1

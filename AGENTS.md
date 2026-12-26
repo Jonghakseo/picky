@@ -39,4 +39,4 @@ This file is a router loaded into every session. It holds only rules no check ca
 
 ## Checks
 
-`scripts/pre-push-checks.sh` runs every guard; their messages name the fix. Web and remote pushes need headless Chrome (`PICKY_CHROME_PATH`, see `docs/build-and-test.md`). The fast ones to run before finishing: `node scripts/check-architecture-rules.js` (file-size limits and the UI/runtime pitfalls), `pnpm --dir agentd run lint`, `python3 scripts/lint-ui-design-tokens.py`, `scripts/check-localizations.sh`, `python3 scripts/check-agent-docs.py`.
+`scripts/pre-push-checks.sh` runs every guard; their messages name the fix. A push runs only the tests its commits affect; the full set runs on GitHub for main and releases (`docs/build-and-test.md`). Web and remote pushes need headless Chrome (`PICKY_CHROME_PATH`, see `docs/build-and-test.md`). The fast ones to run before finishing: `node scripts/check-architecture-rules.js` (file-size limits and the UI/runtime pitfalls), `pnpm --dir agentd run lint`, `python3 scripts/lint-ui-design-tokens.py`, `scripts/check-localizations.sh`, `python3 scripts/check-agent-docs.py`.

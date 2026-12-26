@@ -16,7 +16,9 @@ RUNNER = ROOT / "scripts/pre-push-checks.sh"
 LOG_VALIDATOR = runpy.run_path(str(ROOT / "scripts/validate-ui-effect-test-log.py"))["validate_log"]
 
 
-class DesktopTestRunnerTests(unittest.TestCase):
+class RunnerFixture(unittest.TestCase):
+    """The real runner script with stand-ins for Xcode and the other tools it starts."""
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -75,8 +77,9 @@ if selectors:
         fixture = pathlib.Path(os.environ["FAKE_PERF_FIXTURE"])
         shutil.copyfile(fixture, report)
         shutil.copyfile(fixture.parent / "fixture.png", report.parent / "fixture.png")
-    suite, method = selector.split("/", 1)
-    print(f"✔ Test {method} passed after 0.1 seconds.")
+    # A whole suite (a push's chosen suites) or one contract of it.
+    suite, _, method = selector.partition("/")
+    print(f"✔ Test {method or 'example()'} passed after 0.1 seconds.")
     print(f"✔ Suite {suite} passed after 0.1 seconds.")
     print("✔ Test run with 1 test passed after 0.1 seconds.")
 else:
@@ -89,14 +92,17 @@ else:
         python.write_text(f"#!{sys.executable}\n" + f'''import os, sys
 if len(sys.argv) > 1 and ("--ui-effect-selectors" in sys.argv or any(
     sys.argv[1].endswith(name) for name in (
-        "validate-ui-effect-test-log.py", "test_hub_focus_perf_runner.py", "derived-data-lock.py")
+        "validate-ui-effect-test-log.py", "test_hub_focus_perf_runner.py", "derived-data-lock.py",
+        "select-push-tests.py")
 )):
     os.execv({sys.executable!r}, [{sys.executable!r}] + sys.argv[1:])
 ''')
         python.chmod(0o755)
         for name in ("node", "pnpm", "swiftlint"):
             command = self.bin / name
-            command.write_text(f'#!/bin/sh\n[ "$FAKE_FAILING_COMMAND" = {name} ] && exit 1\nexit 0\n')
+            command.write_text(f'#!/bin/sh\necho "{name} $*" >> "$FAKE_CALLS.tools"\n'
+                               f'[ "$FAKE_FAILING_COMMAND" = {name} ] && exit 1\n'
+                               'case "$*" in *"${FAKE_FAILING_ARGUMENT:-no such argument}"*) exit 1 ;; esac\nexit 0\n')
             command.chmod(0o755)
         # The runner asks the Mac whether its displays sleep and wakes them for the Swift suite.
         # A test must neither read this Mac's displays nor turn them on.
@@ -141,6 +147,9 @@ os.execvp(arguments[command], arguments[command:])
         wakes = Path(self.env["FAKE_WAKES"])
         return [json.loads(line) for line in wakes.read_text().splitlines()] if wakes.exists() else []
 
+
+
+class DesktopTestRunnerTests(RunnerFixture):
     def test_default_push_never_enables_ui_even_with_leaked_flags(self):
         result = self.run_runner(PICKY_PRE_PUSH_UI_EFFECT_TESTS="1", PICKY_UI_TEST_SESSION="isolated",
                                  TEST_RUNNER_PICKY_PRE_PUSH_UI_EFFECT_TESTS="1",

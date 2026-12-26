@@ -167,6 +167,15 @@ class SelectionTests(unittest.TestCase):
         # The agentd test names the catalog file itself.
         self.assertEqual(self.plan("agentd-parallel.txt"), ["src/domain/catalog.test.ts"])
 
+    def test_a_file_is_followed_by_name_only_where_a_test_spells_out_its_folder_too(self):
+        # prompt.test.ts is about an AGENTS.md the product writes; only docs.test.ts reads this repository's file.
+        self.repository.write("agentd/src/domain/prompt.test.ts", 'expect(seeded).toContain("release.md");\n')
+        self.repository.write("agentd/src/domain/docs.test.ts", 'const runbook = read("runbook/release.md");\n')
+        self.repository.write("runbook/release.md", "steps\n")
+        base = self.repository.commit("more tests")
+        self.select(self.repository.change({"runbook/release.md": None}, remote=base))
+        self.assertEqual(self.plan("agentd-parallel.txt"), ["src/domain/docs.test.ts"])
+
     def test_a_change_no_rule_can_follow_is_reported_not_passed_over(self):
         self.select(self.repository.change({"pnpm-lock.yaml": "new lock\n", "Picky.xcodeproj/project.pbxproj": "// changed\n"}))
         summary = self.summary()

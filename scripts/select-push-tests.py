@@ -19,8 +19,9 @@ agentd tests (agentd/, vitest):
      importing it: they run when a changed source is in their own folder tree,
      and all of them when a file directly in agentd/src changed, which every
      daemon loads;
-  4. tests that name a changed file they cannot import: a contracts/ folder, or
-     another file by name.
+  4. tests that read a changed file they cannot import: a contracts/ folder
+     (also through a helper that names it), or another file whose name and
+     folder the test itself spells out.
 
 Swift tests (PickyTests, chosen as whole suites):
   1. suites in a changed test file;
@@ -128,10 +129,20 @@ def names_contracts_folder(text: str, folder: str) -> bool:
         re.search(rf"contracts/{re.escape(folder)}\b", text) is not None or f'"{folder}"' in text or f"'{folder}'" in text)
 
 
-def mention_of(path: str) -> str | None:
-    """What a test would have to contain to be reading this file by name."""
-    name = path.rsplit("/", 1)[-1]
-    return None if name in GENERIC_NAMES or len(name) < 8 else name
+def mention_of(path: str) -> tuple[str, str] | None:
+    """What a test would have to spell out to be reading this file: its name and the folder it is in.
+
+    The name alone is not enough. `AGENTS.md` and `SKILL.md` are also things the product writes, and tests about
+    those say nothing about this repository's files of that name."""
+    folder, _, name = path.rpartition("/")
+    if name in GENERIC_NAMES or len(name) < 8 or (not folder and name.endswith(".md")):
+        return None
+    return name, folder.rsplit("/", 1)[-1]
+
+
+def names_file(text: str, mention: tuple[str, str]) -> bool:
+    name, folder = mention
+    return name in text and (not folder or folder in text)
 
 
 def changed_catalog_keys(root: Path, ranges: list[tuple[str, str]]) -> set[str]:
@@ -178,20 +189,24 @@ def plan_agentd(root: Path, changed: list[str], notes: list[str]) -> dict[str, l
         if AGENTD_TEST.search(path):
             choose(path, "changed")
 
-    # Files the import graph cannot see from outside: found by name, then followed like a changed source.
+    # Files the import graph cannot see: a contract is found by its folder name, also in a helper the tests import,
+    # which is then followed like a changed source. Any other file counts only where a test itself names it.
     named: list[str] = []
     folders = sorted({path.split("/")[1] for path in changed if path.startswith("contracts/") and path.count("/") >= 2})
-    mentions = sorted({mention for path in changed if not AGENTD_TEST.search(path)
-                       and not re.search(r"^agentd/.*\.(tsx?|mjs|js)$", path) and (mention := mention_of(path))})
+    mentions = sorted({mention for path in changed if not re.search(r"^agentd/.*\.(tsx?|mjs|js)$", path)
+                       and (mention := mention_of(path))})
     if folders or mentions:
         for path in tracked(root, "agentd/src/*.ts", "agentd/src/*.tsx", "agentd/web/*.ts", "agentd/web/*.tsx"):
             text = read(root, path)
-            if any(names_contracts_folder(text, folder) for folder in folders) or any(mention in text for mention in mentions):
-                relative = path[len("agentd/"):]
-                if AGENTD_TEST.search(relative):
-                    choose(relative, "names a changed file")
+            relative = path[len("agentd/"):]
+            is_test = AGENTD_TEST.search(relative) is not None
+            if any(names_contracts_folder(text, folder) for folder in folders):
+                if is_test:
+                    choose(relative, "reads a changed contract")
                 else:
                     named.append(relative)
+            elif is_test and any(names_file(text, mention) for mention in mentions):
+                choose(relative, "names a changed file")
 
     sources = [path for path in existing if not AGENTD_TEST.search(path)]
     for test in related_agentd_tests(root, sorted(set(sources + named))):
@@ -304,7 +319,7 @@ def plan_swift(root: Path, changed: list[str], ranges: list[tuple[str, str]], no
             choose_file(path, "reads a changed contract")
         elif quoted_keys and any(key in text for key in quoted_keys):
             choose_file(path, "names a changed string key")
-        elif any(mention in text for mention in mentions):
+        elif any(names_file(text, mention) for mention in mentions):
             choose_file(path, "names a changed file")
 
     held = sorted(set(chosen) & SWIFT_NEVER_ON_PUSH)

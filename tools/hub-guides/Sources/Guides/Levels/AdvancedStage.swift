@@ -243,7 +243,7 @@ struct AdvHubShell<Content: View>: View {
         let deps = hub.dependencies
         PickyHubModalOverlay(host: deps.modalHost) {
             HStack(spacing: 0) {
-                PickyHubSidebarView(navigator: hub.navigator, inbox: deps.inbox, meetings: deps.meetings, restartRequirement: .none, backgroundHost: deps.backgroundHost, dockDisplayIDProvider: { nil },
+                PickyHubSidebarView(navigator: hub.navigator, inbox: deps.inbox, meetings: deps.meetings, remoteLock: .none, restartRequirement: .none, backgroundHost: deps.backgroundHost, dockDisplayIDProvider: { nil },
                                     focusedControl: $focus, onFeedbackTapped: {})
                 GeometryReader { viewport in
                     content()

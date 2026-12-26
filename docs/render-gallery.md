@@ -116,6 +116,14 @@ TEST_RUNNER_PICKY_FEEDBACK_GALLERY_OUTPUT=/private/tmp/feedback xcodebuild test 
 
 `PickyFeedbackHistoryRenderGalleryTests` writes eleven PNGs of the production feedback dialog with example feedback: the sent feedback tab (failed, unconfirmed, and sent entries), one opened entry, the empty state, and the write tab with its notice, in light and dark, plus the list and the opened entry at 130% font scale, and, from an unshown window, the list scrolled to an old failed entry below ten sent ones (that test also asserts the scroll offset). It sends nothing. The renders do not show scrolling, copying, or deleting.
 
+## Memory cleanup
+
+```bash
+TEST_RUNNER_PICKY_MEMORY_CLEANUP_GALLERY_OUTPUT=/private/tmp/memory-cleanup xcodebuild test -only-testing:PickyTests/PickyHubMemoryDreamingRenderGalleryTests ...
+```
+
+`PickyHubMemoryDreamingRenderGalleryTests` writes the production cleanup card in nine states (`card-*`), the content behind its info button (`info-*`), the history dialog (`history-*`), and the review dialog as opened, after a cleanup added suggestions, and while one runs (`review-*`), in Korean and English, light and dark. The popover's frame and arrow do not render offscreen.
+
 ## Theme row (Settings)
 
 ```bash

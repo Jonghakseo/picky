@@ -80,6 +80,12 @@
     "rules": [
       { "id": "0d6f5c0e-6f0a-4f3e-9b55-1c2d3e4f5a6b", "text": "저장소 경로와 worktree 규칙은 다른 폴더에서도 필요하면 공통 범위에 둬요.", "createdAt": "2026-10-17T09:00:00.000Z", "origin": "Product 작업 경로 규칙의 프로젝트 범위 지정" },
       { "id": "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "text": "회의에서 나온 일회성 결정은 메모리로 만들지 않아요.", "createdAt": "2026-10-17T09:05:00.000Z", "origin": null }
-    ]
+    ],
+    "runs": [
+      { "finishedAt": "2026-10-18T03:14:02.000Z", "outcome": "proposed", "sessionsReviewed": 12, "memoriesReviewed": 64, "autoAppliedCount": 1, "proposedCount": 3, "lockedOutCount": 1, "errorMessage": null, "trigger": "deadline", "dropped": { "compactions": 1, "archives": 4 } },
+      { "finishedAt": "2026-10-17T03:10:00.000Z", "outcome": "failed", "sessionsReviewed": 5, "memoriesReviewed": 62, "autoAppliedCount": 0, "proposedCount": 0, "lockedOutCount": 0, "errorMessage": "model offline", "trigger": "quiet", "dropped": { "compactions": 0, "archives": 0 } }
+    ],
+    "droppedSinceLastRun": { "compactions": 0, "archives": 2 },
+    "schedule": { "waitingFor": "review", "notBefore": null, "runBy": "2026-10-19T03:24:02.000Z" }
   }
 }

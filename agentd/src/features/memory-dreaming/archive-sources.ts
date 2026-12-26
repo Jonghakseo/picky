@@ -56,7 +56,7 @@ export interface ArchiveScan {
 }
 
 /**
- * One pass over the archived Pickles; changes `state` in place and says whether it changed.
+ * One pass over the archived Pickles; changes `state` in place and says whether it changed and what the full queue dropped.
  *
  * - Only archives at or after `archiveSourceSince` count. The first pass sets it, so archives from before the feature
  *   existed are never read.
@@ -64,7 +64,7 @@ export interface ArchiveScan {
  * - Six hours after archiving, the session is summarized once. A range vcc would refuse to compact leaves the cursor
  *   where it was, so a reopened conversation later brings it along.
  */
-export async function scanArchives(state: ArchiveState, scan: ArchiveScan): Promise<boolean> {
+export async function scanArchives(state: ArchiveState, scan: ArchiveScan): Promise<{ changed: boolean; dropped: CompactionRecord[] }> {
   const nowMs = scan.now.getTime();
   let changed = false;
   if (state.archiveSourceSince === null) {
@@ -91,12 +91,14 @@ export async function scanArchives(state: ArchiveState, scan: ArchiveScan): Prom
     const record = await summarizeOnce(state, pickle, watch, scan);
     if (record) fresh.push(record);
   }
+  let dropped: CompactionRecord[] = [];
   if (fresh.length > 0) {
     const next = enqueueArchives(state.pendingArchives, fresh);
     state.pendingArchives = next.pending;
-    if (next.dropped > 0) scan.logger("memory dreaming archives dropped", { dropped: next.dropped });
+    dropped = next.dropped;
+    if (dropped.length > 0) scan.logger("memory dreaming archives dropped", { dropped: dropped.length });
   }
-  return changed;
+  return { changed, dropped };
 }
 
 /** The candidate for one settled archive, moving that session's cursor; nothing when the range is too short or unreadable. */

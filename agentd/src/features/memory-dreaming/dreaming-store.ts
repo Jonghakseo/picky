@@ -2,9 +2,12 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import path from "node:path";
 import { z } from "zod";
 import { MemoryEntrySchema } from "../memory/schema.js";
-import { DreamLastRunSchema, DreamProposalSchema, DreamRuleSchema, DreamUndoSchema } from "./schema.js";
+import { DreamDroppedSchema, DreamLastRunSchema, DreamProposalSchema, DreamRuleSchema, DreamRunRecordSchema, DreamUndoSchema } from "./schema.js";
 
 const BACKUPS_KEPT = 10;
+/** About a week of runs at the shortest interval, a month at one a day. */
+export const MAX_RUN_RECORDS = 30;
+export const MAX_PROPOSAL_VERSIONS = 10;
 
 const QueuedSummarySchema = z.object({
   id: z.string().min(1), sessionTitle: z.string(), cwd: z.string().optional(), at: z.string(), summary: z.string(),
@@ -39,7 +42,7 @@ const PersistedStateSchema = z.object({
   archiveCursors: z.record(z.string(), z.string()).default({}),
   /** Compactions at or before this were already queued, so a scan only picks up new ones. Null before the first scan. */
   compactionCursor: z.string().nullable().default(null),
-  /** Automatic runs that failed in a row; the wait grows with it, and automatic cleanup stops at the limit. */
+  /** Automatic runs that failed in a row; the wait grows with it, and at the limit only the daily deadline starts one. */
   consecutiveFailures: z.number().int().nonnegative().default(0),
   lastRun: DreamLastRunSchema.nullable(),
   /** Stored without `stale`; it is computed against the memories when the state is sent. */
@@ -48,6 +51,16 @@ const PersistedStateSchema = z.object({
   lastUndo: z.object({ at: z.string(), restored: z.number().int().nonnegative(), skipped: z.number().int().nonnegative() }).nullable(),
   /** The user's cleanup rules, oldest first. */
   rules: z.array(DreamRuleSchema).default([]),
+  /** When a conversation was first queued, for the deadline of the first run ever. Not used once there is a `lastRun`. */
+  firstQueuedAt: z.string().nullable().default(null),
+  /** Finished runs, newest first, at most `MAX_RUN_RECORDS`. */
+  runs: z.array(DreamRunRecordSchema).default([]),
+  droppedSinceLastRun: DreamDroppedSchema.default({ compactions: 0, archives: 0 }),
+  /**
+   * What the waiting proposal held before later runs added to it, newest first, at most `MAX_PROPOSAL_VERSIONS`. A review opened
+   * on one of these decides only about the changes it showed.
+   */
+  proposalVersions: z.array(z.object({ id: z.string(), changeIds: z.array(z.string()) })).default([]),
 });
 export type PersistedDreamingState = z.infer<typeof PersistedStateSchema>;
 
@@ -69,6 +82,7 @@ export const EMPTY_DREAMING_STATE: PersistedDreamingState = {
   version: 1, enabledPreference: null, lastRun: null, proposal: null, undo: null, lastUndo: null,
   pendingCompactions: [], compactionCursor: null, consecutiveFailures: 0,
   pendingArchives: [], archiveSourceSince: null, archiveWatch: {}, archiveCursors: {}, rules: [],
+  firstQueuedAt: null, runs: [], droppedSinceLastRun: { compactions: 0, archives: 0 }, proposalVersions: [],
 };
 
 export class MemoryDreamingStore {

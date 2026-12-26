@@ -1,6 +1,8 @@
-import type { MemorySnapshot } from "../memory/memory-store.js";
+import type { MemoryDraft, MemorySnapshot } from "../memory/memory-store.js";
 import type { CompactionRecord } from "./compaction-sources.js";
+import { normalized } from "./principles.js";
 import type { CandidateChange } from "./proposal.js";
+import type { DreamChange } from "./schema.js";
 
 /** At most this many compactions wait for cleanup, and one run reads at most this many. The newest are kept. */
 export const MAX_PENDING_COMPACTIONS = 10;
@@ -18,20 +20,20 @@ export interface CleanupGroup {
 
 /**
  * Adds compactions found after `cursor` to the queue and keeps the newest `MAX_PENDING_COMPACTIONS`. A null cursor
- * (the first scan) takes the newest ones already on disk.
+ * (the first scan) takes the newest ones already on disk; the older ones it leaves out do not count as dropped.
  */
 export function enqueueCompactions(
   pending: readonly CompactionRecord[],
   found: readonly CompactionRecord[],
   cursor: string | null,
-): { pending: CompactionRecord[]; cursor: string | null } {
+): { pending: CompactionRecord[]; cursor: string | null; dropped: CompactionRecord[] } {
   const fresh = found.filter((record) => cursor === null || record.at > cursor);
   const known = new Set(pending.map((record) => record.id));
   const merged = [...pending, ...fresh.filter((record) => !known.has(record.id))]
-    .sort((lhs, rhs) => lhs.at.localeCompare(rhs.at))
-    .slice(-MAX_PENDING_COMPACTIONS);
+    .sort((lhs, rhs) => lhs.at.localeCompare(rhs.at));
+  const kept = merged.slice(-MAX_PENDING_COMPACTIONS);
   const newest = fresh.reduce<string | null>((latest, record) => (latest === null || record.at > latest ? record.at : latest), cursor);
-  return { pending: merged, cursor: newest };
+  return { pending: kept, cursor: newest, dropped: cursor === null ? [] : merged.slice(0, merged.length - kept.length) };
 }
 
 /**
@@ -39,11 +41,11 @@ export function enqueueCompactions(
  * cursor: an archive waits six hours before it qualifies, so a cursor moved by other summaries meanwhile would drop it.
  * The per-session entry cursor (archive-sources.ts) keeps one conversation from entering twice.
  */
-export function enqueueArchives(pending: readonly CompactionRecord[], fresh: readonly CompactionRecord[]): { pending: CompactionRecord[]; dropped: number } {
+export function enqueueArchives(pending: readonly CompactionRecord[], fresh: readonly CompactionRecord[]): { pending: CompactionRecord[]; dropped: CompactionRecord[] } {
   const known = new Set(pending.map((record) => record.id));
   const merged = [...pending, ...fresh.filter((record) => !known.has(record.id))].sort((lhs, rhs) => lhs.at.localeCompare(rhs.at));
   const kept = merged.slice(-MAX_PENDING_ARCHIVES);
-  return { pending: kept, dropped: merged.length - kept.length };
+  return { pending: kept, dropped: merged.slice(0, merged.length - kept.length) };
 }
 
 /**
@@ -95,4 +97,38 @@ export function laterWins(changesByGroup: readonly CandidateChange[][]): Candida
     }
   }
   return kept.reverse();
+}
+
+/**
+ * The waiting proposal's changes with a new run's added after them. As in `laterWins`, the new run is the current
+ * truth: a waiting change gives way when the new run changes one of its memories (for review or already applied) or
+ * writes the same memory. A memory edited since keeps its place but not its id, so both are compared. A suggestion the
+ * new run makes again exactly keeps its id, so a review already open on it still decides about it.
+ */
+export function mergeWaiting(waiting: readonly DreamChange[], fresh: readonly DreamChange[], applied: readonly DreamChange[]): DreamChange[] {
+  const newer = [...fresh, ...applied];
+  const touched = new Set(newer.flatMap((change) => change.removes.flatMap((entry) => [entry.memoryId, placeOf(entry)])));
+  const written = newer.flatMap((change) => change.adds);
+  const kept = waiting.filter((change) => !change.removes.some((entry) => touched.has(entry.memoryId) || touched.has(placeOf(entry)))
+    && !change.adds.some((draft) => written.some((other) => writesSame(draft, other))));
+  const waitingIds = new Map(waiting.map((change) => [suggestionOf(change), change.id]));
+  return [...kept, ...fresh.map((change) => {
+    const suggestion = suggestionOf(change);
+    const id = waitingIds.get(suggestion) ?? change.id;
+    waitingIds.delete(suggestion);
+    return { ...change, id };
+  })];
+}
+
+type Placed = Pick<MemoryDraft, "scope" | "projectId" | "topic" | "title" | "content">;
+
+const scopeOf = (memory: Placed) => `${memory.scope}/${memory.projectId ?? ""}`;
+const placeOf = (memory: Placed) => JSON.stringify([scopeOf(memory), memory.topic.trim().toLowerCase(), memory.title.trim()]);
+
+function writesSame(lhs: Placed, rhs: Placed): boolean {
+  return scopeOf(lhs) === scopeOf(rhs) && (normalized(lhs.title) === normalized(rhs.title) || normalized(lhs.content) === normalized(rhs.content));
+}
+
+function suggestionOf(change: DreamChange): string {
+  return JSON.stringify([change.kind, change.removes.map((entry) => entry.memoryId).sort(), change.adds.map((draft) => [placeOf(draft), draft.content.trim(), draft.tier])]);
 }

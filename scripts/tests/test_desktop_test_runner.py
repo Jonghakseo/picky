@@ -45,6 +45,13 @@ class DesktopTestRunnerTests(unittest.TestCase):
 def mark(event):
     with open(os.environ["FAKE_CALLS"] + ".timeline", "a") as file:
         file.write(json.dumps({"event": event, "run": os.environ.get("FAKE_RUN"), "pid": os.getpid()}) + "\\n")
+if os.environ.get("FAKE_SLOW_TO_STOP"):
+    # Like the real one, it takes a moment to wind down after SIGTERM.
+    import signal
+    def wind_down(*_):
+        time.sleep(1.5)
+        os._exit(143)
+    signal.signal(signal.SIGTERM, wind_down)
 if os.environ.get("FAKE_RUN"):
     mark("start")
     time.sleep(float(os.environ["FAKE_XCODE_SECONDS"]))
@@ -232,10 +239,10 @@ os.execvp(arguments[command], arguments[command:])
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertEqual(len(self.xcode_test_run_calls()), 1)
 
-    def start_runner(self, *args, **environment):
+    def start_runner(self, *args, own_group=False, **environment):
         process = subprocess.Popen(["bash", str(RUNNER), *args], cwd=ROOT, env=dict(self.env, **environment),
                                    stdin=subprocess.DEVNULL, text=True, stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT)
+                                   stderr=subprocess.STDOUT, start_new_session=own_group)
         self.addCleanup(process.stdout.close)
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
@@ -282,6 +289,20 @@ os.execvp(arguments[command], arguments[command:])
                     os.kill(build, 0)
                 self.assertEqual([(entry["run"], entry["event"]) for entry in self.timeline()],
                                  [("holder", "start"), ("waiter", "start"), ("waiter", "end")])
+
+    def test_a_signal_to_the_whole_group_keeps_the_lock_until_the_build_has_ended(self):
+        # A closed terminal: every process of the push gets SIGTERM at once. The script's shells end at
+        # once; the build needs longer and must still own the path until it is gone.
+        holder = self.start_runner("--swift-tests", own_group=True, FAKE_RUN="holder", FAKE_XCODE_SECONDS="60",
+                                   FAKE_SLOW_TO_STOP="1")
+        build = self.wait_for(self.timeline)[0]["pid"]
+        waiter = self.start_runner("--swift-tests", FAKE_RUN="waiter", FAKE_XCODE_SECONDS="0")
+        self.wait_for(lambda: "Holder: /" in waiter.stdout.readline())
+        os.killpg(holder.pid, signal.SIGTERM)
+        self.wait_for(lambda: any(entry["run"] == "waiter" for entry in self.timeline()))
+        with self.assertRaises(ProcessLookupError):
+            os.kill(build, 0)
+        self.assertEqual(waiter.wait(timeout=20), 0)
 
     def test_a_failing_guard_does_not_wait_for_another_build(self):
         self.start_runner("--swift-tests", FAKE_RUN="holder", FAKE_XCODE_SECONDS="60")

@@ -453,7 +453,9 @@ if [ "$TEST_MODE" = --macos-checks ]; then
     src/platform/keychain.test.ts \
     src/host/repository/repository-size-cap.test.ts \
     src/host/repository/repository-service.test.ts \
-    src/host/host-without-app-e2e.test.ts
+    src/host/repository/__tests__/repository-scenarios.test.ts
+  # A real Host and its child daemons: alone, as test:ci keeps the e2e files apart from the parallel pool.
+  run_step "agentd: macOS-only Host test" pnpm --dir agentd exec vitest run src/host/host-without-app-e2e.test.ts
   echo
   echo "✅ macOS checks passed; the Swift suite is a separate mode."
   exit 0

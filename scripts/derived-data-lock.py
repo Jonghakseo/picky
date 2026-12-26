@@ -9,10 +9,13 @@ kernel file lock on `PATH.lock`, so no crash can leave it behind:
 
 - The command and what it starts inherit the lock. When this process alone is
   killed, the path stays locked until the build that still uses it has ended.
-- When the caller dies (a killed push), this process stops the command first
-  and releases the lock after that, so the next run never overlaps the old one.
-- When the command ends, the lock is released explicitly. A stray child that
-  inherited it cannot keep the next run waiting.
+- When the caller dies (a killed push) or a signal arrives, this process stops
+  the command and everything it started, and does not unlock by hand: whatever
+  survives still holds the lock, so the next run never overlaps the old one.
+  This covers a signal sent to the whole process group (a closed terminal),
+  where the command's shell ends at once and leaves xcodebuild behind.
+- When the command ends by itself, the lock is released explicitly. A stray
+  child that inherited it cannot keep the next run waiting.
 
 While waiting it prints who holds the path, since when, and how to stop a stuck
 holder. Exit status: the command's, or 128 + signal number.
@@ -31,6 +34,8 @@ import sys
 import time
 
 POLL_SECONDS = 0.5
+# How often the command's process tree is noted, to find it again once its parents are gone.
+SNAPSHOT_SECONDS = 2
 REPORT_SECONDS = 60
 STOP_GRACE_SECONDS = 10
 
@@ -98,6 +103,7 @@ def try_lock(lock_path: Path) -> int | None:
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
         # Someone may have deleted the file in between; a lock on it protects nothing.
         if os.path.samestat(os.fstat(descriptor), os.stat(lock_path)):
+            os.ftruncate(descriptor, 0)  # The record of whoever held it before.
             return descriptor
     except (BlockingIOError, FileNotFoundError):
         pass
@@ -140,10 +146,10 @@ def descendants(root: int) -> set[int]:
     return found
 
 
-def stop(command: subprocess.Popen) -> None:
-    """End the command and everything below it. It shares the caller's process
-    group, which may hold the user's shell job, so the group is never signalled."""
-    running = descendants(command.pid)
+def stop(command: subprocess.Popen, running: set[int]) -> None:
+    """End these processes and everything below them. The command shares the
+    caller's process group, which may hold the user's shell job, so the group is
+    never signalled."""
     for number, patience in ((signal.SIGTERM, STOP_GRACE_SECONDS), (signal.SIGKILL, STOP_GRACE_SECONDS)):
         for pid in list(running):
             if is_alive(pid):
@@ -166,16 +172,25 @@ def run(arguments: list[str], descriptor: int, derived_data: Path, interruption:
     command = subprocess.Popen(arguments, stdin=subprocess.DEVNULL, pass_fds=(descriptor,),
                                env={**os.environ, "PICKY_DERIVED_DATA_LOCK_HELD": str(derived_data)})
     record = {"pid": interruption.caller, "command_pid": command.pid, "worktree": os.getcwd(), "since": time.time()}
-    os.ftruncate(descriptor, 0)
     os.pwrite(descriptor, json.dumps(record).encode(), 0)
+    tree = {command.pid}
+    noted_at = 0.0
     while True:
+        if time.monotonic() - noted_at >= SNAPSHOT_SECONDS:
+            tree = descendants(command.pid)
+            noted_at = time.monotonic()
         try:
             status = command.wait(timeout=POLL_SECONDS)
-            return status if status >= 0 else 128 - status
         except subprocess.TimeoutExpired:
-            if interruption.requested:
-                stop(command)
-                return interruption.status
+            if not interruption.requested:
+                continue
+            stop(command, tree | descendants(command.pid))
+            return interruption.status
+        if interruption.requested:
+            # The command's shell is gone, but what it started may live on under launchd.
+            stop(command, tree)
+            return interruption.status
+        return status if status >= 0 else 128 - status
 
 
 def main() -> int:
@@ -195,8 +210,9 @@ def main() -> int:
     try:
         return run(options.command, descriptor, derived_data, interruption)
     finally:
-        os.ftruncate(descriptor, 0)
-        fcntl.flock(descriptor, fcntl.LOCK_UN)
+        # Closing alone frees the lock only once no process of this run holds it any more.
+        if not interruption.requested:
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
         os.close(descriptor)
 
 

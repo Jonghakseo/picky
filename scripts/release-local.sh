@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 # Build, notarize, and publish one Picky release from this Mac to dl.picky.day.
-# GitHub hosts only the tag and, with --github-ui-gate, the UI gate run; no
-# GitHub Release, asset, or appcast is written.
+# GitHub hosts the tag, the full checks of its commit and, with
+# --github-ui-gate, the UI gate run; no GitHub Release, asset, or appcast is
+# written.
+#
+# Nothing is published unless GitHub's full checks (full-checks.yml) passed on
+# the tag's commit: every channel, and --publish-only too. A run that is still
+# going is waited for, a missing one is started, a failed one stops the release
+# (scripts/release-full-checks.py). This replaces the agentd typecheck and
+# tests this script used to repeat on the tag source.
 #
 # Replaces the build and publish jobs of the former GitHub Actions release
 # workflow. The WindowServer UI-effect gate must run in an isolated macOS VM
@@ -30,8 +37,8 @@
 #                   log must name this tag's commit and end in a pass.
 #   --publish-only  Skip the build and publish the artifacts a previous run left
 #                   in the release worktree (after a publish-step failure).
-#   --build-only    Build, notarize, and sign the update zip, then stop. No UI
-#                   gate, no R2 or Slack side effects.
+#   --build-only    Build, notarize, and sign the update zip, then stop. No full
+#                   checks, no UI gate, no R2 or Slack side effects.
 #
 # Inputs outside the repo (never committed):
 #   ~/.config/picky/release.env                 signing identity, team, notary
@@ -89,7 +96,7 @@ while [[ $# -gt 0 ]]; do
     --local-ui-gate) local_ui_gate="$2"; shift 2 ;;
     --publish-only) publish_only=true; shift ;;
     --build-only) build_only=true; shift ;;
-    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) [[ -z "${tag}" ]] || die "only one tag"; tag="$1"; shift ;;
   esac
@@ -168,9 +175,24 @@ metadata="$(python3 "${POLICY_ROOT}/scripts/release-version-policy.py" resolve \
   || die "${tag} is not a canonical tag; legacy reruns are not supported locally"
 python3 "${POLICY_ROOT}/scripts/release-version-policy.py" check-lineage --tag "${tag}" --repo "${POLICY_ROOT}"
 marketing_version="$(jq -r .marketingVersion <<<"${metadata}")"
+tag_commit="$(git -C "${POLICY_ROOT}" rev-parse "${tag}^{commit}")"
+full_checks() {
+  # The file lives as long as this run's lock: a run this release started is not started a second time.
+  python3 "${POLICY_ROOT}/scripts/release-full-checks.py" --repo "${repo}" --ref "${tag}" --sha "${tag_commit}" \
+    --started-file "${LOCK_DIR}/full-checks-started" "$@"
+}
 
 mkdir "${LOCK_DIR}" 2>/dev/null || die "another release-local run holds ${LOCK_DIR}"
 trap 'rm -rf "${LOCK_DIR}"' EXIT
+
+# --- Full checks on GitHub (remote, run while we build) -----------------------
+# A failed run stops here, before a 30-minute build; a missing one is started.
+if [[ "${build_only}" == true ]]; then
+  echo "build-only: skipping GitHub's full checks" >&2
+else
+  log "GitHub's full checks of ${tag} (${tag_commit:0:12})"
+  full_checks --start || die "GitHub's full checks are not confirmed for ${tag} (reason above); nothing was built or published"
+fi
 
 # --- UI gate on GitHub (remote, runs while we build) -------------------------
 if [[ "${build_only}" == true ]]; then
@@ -217,12 +239,10 @@ if [[ "${publish_only}" == false ]]; then
   cd "${WORKTREE}"
   git --no-pager log -1 --oneline
 
-  # --- Tests (formerly the agentd-tests workflow gate) ---------------------
-  log "agentd typecheck and tests"
+  # --- Dependencies and release helper tests -------------------------------
+  # The agentd typecheck and tests of this commit ran in GitHub's full checks.
+  log "Dependencies and release helper tests"
   pnpm install --frozen-lockfile
-  pnpm --dir agentd run typecheck
-  pnpm --dir agentd run --if-present typecheck:web
-  pnpm --dir agentd run test:ci
   python3 -m unittest discover -s "${POLICY_ROOT}/scripts/tests" -p 'test_*.py'
 
   # --- Build and sign ------------------------------------------------------
@@ -383,6 +403,9 @@ update_zip="${package_dir}/$(m update_zip_name)"
 # cannot be published without passing it.
 [[ "${channel}" == alpha ]] || install_gate "${meta_file}" "${package_dir}"
 
+log "Waiting for GitHub's full checks of ${tag}"
+full_checks || die "GitHub's full checks are not confirmed for ${tag} (reason above); nothing was published"
+
 if [[ -n "${ui_gate_run}" ]]; then
   log "Waiting for the isolated UI gate (run ${ui_gate_run})"
   gh run watch "${ui_gate_run}" -R "${repo}" --exit-status --interval 30 >/dev/null \
@@ -404,7 +427,6 @@ elif [[ "${ui_gate_mode}" == vm || "${ui_gate_mode}" == log ]]; then
   fi
   # scripts/vm-ui-gate/run.sh names the exact source commit first and prints
   # the pass line last; a modified checkout carries a "+modified" suffix.
-  tag_commit="$(git -C "${POLICY_ROOT}" rev-parse "${tag}^{commit}")"
   grep -qxF "vm UI gate: source ${tag_commit}" "${local_ui_gate}" \
     || die "${local_ui_gate} is not a local VM UI gate run of ${tag} (${tag_commit})"
   grep -qF "VM UI gate passed." "${local_ui_gate}" \

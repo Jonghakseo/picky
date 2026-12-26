@@ -148,7 +148,8 @@ caffeinate -d -i scripts/release-local.sh <X.Y.Z>
 ```
 
 - 채널은 태그 형식으로 정해진다: `X.Y.Z` stable, `-beta.N` beta, `-alpha.N` alpha.
-- 스크립트는 게이트(stable은 UI 게이트 포함)를 통과한 뒤에만 `dl.picky.day`에 올린다. GitHub Release는 만들지 않으며, `gh`는 저장소 이름 확인과 `--github-ui-gate` 실행·대기에만 쓴다. `gh release create`를 따로 하지 않는다.
+- 스크립트는 태그 커밋이 GitHub 전체 검사(`.github/workflows/full-checks.yml`)를 통과한 것을 확인한 뒤에만 배포한다. 채널과 상관없이, `--publish-only`에서도 확인한다. 통과한 실행이 있으면 진행하고, 진행 중이면 기다리고, 없거나 취소됐으면 태그에서 새로 실행해 기다리고, 실패한 실행만 있으면 빌드 전에 멈춘다. main에 올라간 커밋은 보통 이미 검사가 돌았거나 도는 중이다. 처음부터 돌면 40분쯤 걸리며 빌드와 나란히 돈다.
+- 스크립트는 게이트(stable은 UI 게이트 포함)를 통과한 뒤에만 `dl.picky.day`에 올린다. GitHub Release는 만들지 않으며, `gh`는 저장소 이름 확인, 전체 검사 확인·실행·대기, `--github-ui-gate` 실행·대기에만 쓴다. `gh release create`를 따로 하지 않는다.
 - 30~40분에 로컬 UI 게이트 몇 분이 더 걸리므로 에이전트는 백그라운드 bash(`bash`의 `runInBackground` 또는 `bash_async`)로 실행하고 완료 알림을 기다린다. 다른 `xcodebuild`가 돌고 있으면 끝난 뒤 실행한다.
 - `git push origin <tag>`의 pre-push hook이 실패하면 로그를 확인한다. **`--no-verify` 사용 금지.**
 - 필요한 로컬 입력(레포 밖): `~/.config/picky/release.env`(서명 identity, 팀, notarytool 키체인 프로필 `picky-notary`, Slack 토큰·채널), `~/.config/picky/r2-release-credentials.env`, 키체인의 Developer ID 인증서와 Sparkle EdDSA 키(계정 `ed25519`). 처음 실행하면 `sign_update`의 키체인 접근 허용 창이 뜰 수 있다.
@@ -156,6 +157,13 @@ caffeinate -d -i scripts/release-local.sh <X.Y.Z>
 
 ### 실패했을 때
 
+- 전체 검사 미확인(`GitHub's full checks are not confirmed`): 배포하지 않고 멈춘다. 바로 위의 `full checks:` 줄이 이유를 말한다. 스크립트는 실패한 실행을 다시 돌리지 않는다.
+  - `failed on <sha>`: 출력의 실행 주소에서 실패한 검사를 본다.
+  - 태그 소스의 결함이면 고친 뒤 다음 버전으로 다시 낸다.
+  - 코드와 무관한 실패(러너를 배정받지 못해 실패로 끝남 등)면 `gh run rerun <run-id> --failed`로 실패한 작업만 다시 돌리고 같은 명령을 다시 실행한다. 스크립트가 그 실행을 기다린다. 빌드가 끝난 뒤였다면 `--publish-only`로 이어 간다.
+  - 실행이 취소로만 끝났다면 스크립트가 태그에서 한 번 새로 시작한다. 이번 릴리즈가 시작한 실행까지 취소되면 멈춘다(`was cancelled`). 같은 명령을 다시 실행하면 새로 시작한다.
+  - `could not ask GitHub`: 검사 결과가 아니라 조회가 실패한 것이다. 기다리는 중의 조회 실패는 다음 주기에 다시 묻고, 10분 내내 실패할 때만 멈춘다. `gh auth status`와 네트워크를 확인하고 `--publish-only`로 이어 간다.
+  - `full-checks.yml`이 생기기 전(#187 이전)의 커밋을 가리키는 태그는 이 방법으로 검사할 수 없어 배포되지 않는다.
 - 빌드·노타라이즈 단계 실패: 원인을 고치고 같은 명령을 다시 실행한다. 아무것도 배포되지 않았다.
   - `No Keychain password item found for profile: picky-notary`: 실행 중에 화면이 잠기면 `notarytool`이 로그인 키체인의 프로필을 읽지 못해 이렇게 실패한다(2026-12-06). 잠금을 푼 뒤 `xcrun notarytool history --keychain-profile picky-notary`가 기록을 보여 주면 같은 명령을 다시 실행한다. 릴리즈는 `caffeinate -d -i scripts/release-local.sh ...`로 실행해 화면이 꺼지거나 잠기지 않게 한다.
 - 패키지 agentd 점검 실패(`the packaged agentd failed its background job and subagent check`): 빌드 직후, DMG를 만들기 전에 멈춘다. `scripts/verify-packaged-async-runtime.mjs`가 앱 안의 agentd를 번들 Node로 띄워 백그라운드 bash와 subagent를 실제로 돌려 본 결과다. `build/package/async-runtime-check.log`와 `async-runtime-evidence/`의 `compiled-*-failure.json`(데몬 출력 포함)으로 원인을 찾는다. 태그 소스의 결함이면 고친 뒤 다음 버전으로 다시 낸다. 건너뛰는 옵션은 없다.
@@ -169,7 +177,7 @@ caffeinate -d -i scripts/release-local.sh <X.Y.Z>
   scripts/release-local.sh <tag> --publish-only --ui-gate-run <run-id>   # GitHub로 돌린 경우
   ```
 
-- 빌드 경로만 점검: `scripts/release-local.sh <기존 태그> --build-only` (게이트·배포·Slack 없음).
+- 빌드 경로만 점검: `scripts/release-local.sh <기존 태그> --build-only` (전체 검사 확인·게이트·배포·Slack 없음).
 
 ### UI 게이트 실패 조사
 
@@ -186,7 +194,8 @@ VM 환경 문제가 의심되면 사용자에게 알리고, 사용자가 요청�
 스크립트가 exit 0으로 끝나고 마지막에 `Released <tag>`를 출력해야 한다. 그 사이 다음이 모두 끝난 것이다.
 
 - stable이면 WindowServer UI-effect gate 성공: 기본은 로컬 VM, 요청 시 GitHub-hosted `isolated-ui-tests.yml` (측정 불가는 실패이며, 오프스크린 검증으로 대체하지 않음). beta·alpha는 생략
-- 태그 소스의 agentd typecheck·테스트와 릴리즈 헬퍼 테스트 통과
+- 태그 커밋의 GitHub 전체 검사(`full-checks.yml`: 가드, agentd 타입 검사·린트·테스트, 웹 화면 검사, SwiftLint, Swift 오프스크린 테스트) 통과
+- 릴리즈 헬퍼 테스트 통과
 - 패키지된 agentd에서 백그라운드 bash와 subagent가 끝까지 돌고, subagent 사용량이 Pickle 세션에 기록됨(패키지 agentd 점검)
 - Developer ID 서명 및 Apple notarization 성공
 - 같은 채널의 직전 게시 build 앱에 새 update zip이 Sparkle로 실제 설치됨(설치 게이트, 게시 전)
@@ -228,9 +237,9 @@ DMG 주소(`https://dl.picky.day/releases/<tag>/<dmg>`, 스크립트 마지막 �
 - **appcast는 R2 하나**: 설치된 앱은 R2 피드 `https://dl.picky.day/appcast.xml`(버킷 `picky-releases`)만 읽고, 스크립트도 이것만 갱신한다. GitHub `auto-update` 릴리즈의 `appcast.xml`은 0.17.0 이전 빌드가 읽던 옛 피드로, 더는 갱신하지 않는다. 그 빌드들을 dl.picky.day 빌드로 넘기는 고정 피드이므로 `auto-update` 태그/릴리즈와 그 `appcast.xml`은 지우지 않는다. 전환 기록은 `docs/private-distribution-migration.md`를 따른다.
 - **R2 배포**: `scripts/publish-r2-release.sh`가 dmg·update zip·R2 appcast(stable이면 `Picky.dmg`, `latest.json`까지)를 올리고 공개 URL에 새 build가 보이는지 확인한다.
 - **UI 게이트**: stable 릴리즈에서 스크립트가 빌드 뒤 `scripts/vm-ui-gate/run.sh --source <worktree>`를 돌린다. 게스트 스크립트와 검사는 현재 체크아웃의 것을 쓴다. `--github-ui-gate`면 `.github/workflows/isolated-ui-tests.yml`(수동 실행 전용)을 `gh workflow run ... -f ref=<tag>`로 띄우고 기본 브랜치의 정책 스크립트로 태그 소스를 검사한다. beta·alpha는 게이트 옵션을 줄 때만 기다린다. self-hosted runner나 로컬 데스크톱에서 대신 돌리지 않는다(`docs/test-desktop-isolation.md`).
-- **나머지 CI**: agentd lint·typecheck·테스트, UI 토큰 가드, 릴리즈 헬퍼 테스트는 push 때 `scripts/pre-push-checks.sh`가, 릴리즈 때 스크립트가 태그 소스로 다시 돌린다. main에 push된 커밋은 `.github/workflows/full-checks.yml`도 전체를 검사하지만, 릴리즈 스크립트는 아직 그 결과를 보지 않는다.
+- **전체 검사**: 가드, agentd lint·typecheck·테스트, 웹 화면 검사, SwiftLint, Swift 오프스크린 테스트는 `.github/workflows/full-checks.yml`이 main에 push된 커밋마다 GitHub에서 돌린다. 릴리즈 스크립트는 `scripts/release-full-checks.py`로 태그 커밋의 실행 결과를 확인하고, 통과하지 않은 커밋은 배포하지 않는다. agentd typecheck와 테스트를 태그 소스에서 다시 돌리던 단계는 없앴다. 릴리즈 헬퍼 테스트는 스크립트가 계속 돌린다. push 때는 `scripts/pre-push-checks.sh`가 같은 검사를 로컬에서도 돌린다.
 - **새 태그 검증**: stable=`X.Y.Z`, beta=`X.Y.Z-beta.N`, alpha=`X.Y.Z-alpha.N`. 숫자형 beta나 `*-stable` 같은 legacy 태그 재실행은 로컬 스크립트가 지원하지 않는다.
-- **동작**: 태그 checkout → agentd 테스트 → build → 중첩 Mach-O 재서명 → 패키지 agentd 점검(`scripts/verify-packaged-async-runtime.mjs`) → DMG notarize/staple → Sparkle update zip(`scripts/sparkle-update-zip.py`, 구조 검사) + `sign_update` → 설치 게이트(`scripts/sparkle-install-smoke.py`) → (UI 게이트: 로컬 VM 실행 또는 GitHub run 대기) → R2(`scripts/publish-r2-release.sh`) → 배포 점검(`scripts/check-distribution-health.py`) → Slack.
+- **동작**: 전체 검사 확인(없으면 실행) → 태그 checkout → 릴리즈 헬퍼 테스트 → build → 중첩 Mach-O 재서명 → 패키지 agentd 점검(`scripts/verify-packaged-async-runtime.mjs`) → DMG notarize/staple → Sparkle update zip(`scripts/sparkle-update-zip.py`, 구조 검사) + `sign_update` → 설치 게이트(`scripts/sparkle-install-smoke.py`) → 전체 검사 통과 대기 → (UI 게이트: 로컬 VM 실행 또는 GitHub run 대기) → R2(`scripts/publish-r2-release.sh`) → 배포 점검(`scripts/check-distribution-health.py`) → Slack.
 - **패키지 agentd 점검**: 소스 테스트는 provider를 직접 불러오지만, 앱은 잠금 파일로 설치한 provider를 별도 로더로 합쳐 싣는다. 이 경로는 패키지에서만 돈다. 0.23.15는 다른 검사를 모두 통과하고도 subagent 사용량을 기록하지 못했다(합성 로더가 Pi 1.8.0의 `appendUsage`를 provider에 넘기지 않음). 점검은 실행 중인 Picky와 무관하게 임시 폴더에서 약 30초 돈다. 손으로 돌릴 때는 `node scripts/verify-packaged-async-runtime.mjs <Picky.app>`.
 - **설치 게이트**: Sparkle 바이너리 배포본에는 명령줄 업데이터가 없어서, 앱의 `Package.resolved`에 고정된 Sparkle 태그(커밋까지 확인)로 `sparkle-cli`를 한 번 빌드해 `~/Library/Caches/Picky/sparkle-cli/<버전>/`에 캐시한다. 기준 앱은 `https://dl.picky.day/appcast.xml`에서 같은 채널의, 새 build보다 낮은 최신 항목이다. 임시 폴더의 앱 사본만 바꾸고, Sparkle이 남기는 `SULastCheckTime`은 원래 값으로 되돌린다.
 - **동시 실행 금지**: 스크립트가 `$TMPDIR/picky-release-local.lock`으로 막는다. appcast는 통째로 읽고 다시 쓰므로 두 릴리즈가 겹치면 한쪽 항목이 사라진다.

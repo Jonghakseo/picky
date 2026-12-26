@@ -106,7 +106,7 @@
 
 ### 2.5 검증 게이트
 
-- [x] (결정에 따라 대체) PR CI에 agentd 테스트와 Swift 오프스크린 suite를 추가하고 릴리즈가 그 결과에 의존하게 하는 안은 macOS 러너 비용 때문에 접었다(2026-10-17, `88fd5076a`). 같은 검사는 `scripts/pre-push-checks.sh`(agentd typecheck·lint·`test:ci`, Swift 오프스크린 suite)가 푸시 전에 로컬로 돌리고, `scripts/release-local.sh`가 태그 소스에서 agentd typecheck와 `test:ci`를 다시 돌린다. 실제 UI 게이트(`isolated-ui-tests.yml`)는 stable 태그에서만 통과해야 배포하고, beta·alpha는 건너뛴다. PR마다 도는 CI는 없다. (2026-12-25 변경) 저장소가 다시 공개로 바뀌어 표준 러너가 무료가 됐으므로, 같은 검사 전체를 main push마다 `.github/workflows/full-checks.yml`도 돌린다. 원래 항목은 `e452693fc`, `2b476b70d`에서 agentd 쪽만 CI에 올렸다.
+- [x] (결정에 따라 대체) PR CI에 agentd 테스트와 Swift 오프스크린 suite를 추가하고 릴리즈가 그 결과에 의존하게 하는 안은 macOS 러너 비용 때문에 접었다(2026-10-17, `88fd5076a`). 같은 검사는 `scripts/pre-push-checks.sh`(agentd typecheck·lint·`test:ci`, Swift 오프스크린 suite)가 푸시 전에 로컬로 돌리고, `scripts/release-local.sh`가 태그 소스에서 agentd typecheck와 `test:ci`를 다시 돌린다. 실제 UI 게이트(`isolated-ui-tests.yml`)는 stable 태그에서만 통과해야 배포하고, beta·alpha는 건너뛴다. PR마다 도는 CI는 없다. (2026-12-25 변경) 저장소가 다시 공개로 바뀌어 표준 러너가 무료가 됐으므로, 같은 검사 전체를 main push마다 `.github/workflows/full-checks.yml`도 돌린다. 릴리즈는 다시 그 결과에 의존한다: `scripts/release-local.sh`는 태그 커밋이 이 검사를 통과해야 배포하고, agentd typecheck와 `test:ci`를 태그 소스에서 다시 돌리지 않는다. 원래 항목은 `e452693fc`, `2b476b70d`에서 agentd 쪽만 CI에 올렸다.
 - [x] `typecheck:web`을 pre-push나 build에 연결한다(`agentd/package.json:19`). `e452693fc` (pre-push와 CI)
 - [x] 원격 gateway Swift 통합 테스트(`PICKY_REMOTE_GATEWAY_INTEGRATION=1`)를 어느 게이트에서든 실행한다. `e452693fc` (pre-push 오프스크린 suite)
 - [ ] Remote 실기기 확인 6항목을 끝내고 결과를 기록한다: 재시작한 실제 앱, iPhone 홈 화면 앱, Tailscale Serve, 폰의 Cloudflare 접속, 잠긴 폰 푸시, 맥 음성 인식(`docs/remote-pwa-plan.md:228`).

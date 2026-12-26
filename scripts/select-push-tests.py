@@ -28,7 +28,9 @@ Swift tests (PickyTests, chosen as whole suites):
   2. suites in a test file that names a type a changed Swift file declares or
      extends;
   3. suites in a test file that names a changed contracts/ folder, a changed
-     string catalog key, or another changed file by name.
+     string catalog key, or another changed file by name;
+  4. the suite that starts the built agentd gateway, when the gateway's code
+     changed. It is the only check of what the app and that process agree on.
   The two render galleries and the focus performance suite never run on a push.
 
 DIR receives: agentd-parallel.txt, agentd-isolated.txt, agentd-serial.txt (test
@@ -67,6 +69,8 @@ SWIFT_ROOTS = ("Picky/", "PickyTests/", "Packages/")
 # CI only: about 155s and 43s of offscreen rendering, and the isolated-VM performance contract.
 SWIFT_NEVER_ON_PUSH = {"PickyHubRenderGalleryTests", "PickyThemeLiveRenderTests", "PickyHubFocusPerformanceTests"}
 GATEWAY_SUITE = "PickyRemoteGatewayIntegrationTests"
+# What agentd/dist/gateway/main.js is built from: the gateway, what it shares with the phone, and the files every daemon loads.
+GATEWAY_CODE = re.compile(r"^agentd/src/(gateway/|remote/|[^/]+\.ts$)")
 SWIFT_DECLARATION = re.compile(
     r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|internal|private|fileprivate|final|open|nonisolated|indirect)\s+)*"
     r"(struct|class|enum|actor|protocol|extension|typealias)\s+([A-Za-z_][A-Za-z0-9_]*)", re.M)
@@ -267,7 +271,7 @@ def plan_swift(root: Path, changed: list[str], ranges: list[tuple[str, str]], no
     relevant = [path for path in changed if path.startswith(SWIFT_ROOTS) or path.startswith("Picky.xcodeproj/")
                 or path.endswith(".xcconfig")]
     contract_folders = sorted({path.split("/")[1] for path in changed if path.startswith("contracts/") and path.count("/") >= 2})
-    if not relevant and not contract_folders:
+    if not changed:
         return "none", [], []
 
     test_files = tracked(root, "PickyTests/*.swift")
@@ -282,6 +286,9 @@ def plan_swift(root: Path, changed: list[str], ranges: list[tuple[str, str]], no
     for path in relevant:
         if path in suites_of:
             choose_file(path, "changed")
+    if any(GATEWAY_CODE.match(path) and not AGENTD_TEST.search(path) for path in changed):
+        if any(GATEWAY_SUITE in suites for suites in suites_of.values()):
+            chosen.setdefault(GATEWAY_SUITE, "starts the changed gateway")
 
     # Types a changed Swift file declares, and project types it extends.
     changed_swift = [path for path in relevant if path.endswith(".swift") and (root / path).is_file()]
@@ -371,6 +378,8 @@ def main() -> int:
     (options.out / "swift-suites.txt").write_text("".join(f"{suite}\n" for suite in suites))
     if GATEWAY_SUITE in suites:
         (options.out / "needs-gateway-build").touch()
+    else:
+        (options.out / "needs-gateway-build").unlink(missing_ok=True)
 
     agentd_count = sum(len(agentd[phase]) for phase in ("parallel", "isolated", "serial"))
     lines = [f"Tests chosen for this push ({len(changed)} changed files). The full set runs on GitHub for main and for releases."]

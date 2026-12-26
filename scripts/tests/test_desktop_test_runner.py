@@ -101,7 +101,8 @@ if len(sys.argv) > 1 and ("--ui-effect-selectors" in sys.argv or any(
         for name in ("node", "pnpm", "swiftlint"):
             command = self.bin / name
             command.write_text(f'#!/bin/sh\necho "{name} $*" >> "$FAKE_CALLS.tools"\n'
-                               f'[ "$FAKE_FAILING_COMMAND" = {name} ] && exit 1\nexit 0\n')
+                               f'[ "$FAKE_FAILING_COMMAND" = {name} ] && exit 1\n'
+                               'case "$*" in *"${FAKE_FAILING_ARGUMENT:-no such argument}"*) exit 1 ;; esac\nexit 0\n')
             command.chmod(0o755)
         # The runner asks the Mac whether its displays sleep and wakes them for the Swift suite.
         # A test must neither read this Mac's displays nor turn them on.

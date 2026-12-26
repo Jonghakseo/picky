@@ -45,6 +45,7 @@ FILES = {
     "PickyTests/PickyCopyTests.swift": 'import Testing\n\nstruct PickyCopyTests {\n    @Test func title() { #expect(L10n.t("hub.title") == "허브") }\n}\n',
     "PickyTests/PickyVoiceContractTests.swift": 'import Testing\n\nstruct PickyVoiceContractTests {\n    @Test func turn() { load("contracts/voice/turn.json") }\n}\n',
     "PickyTests/PickyHubRenderGalleryTests.swift": "import Testing\n\nstruct PickyHubRenderGalleryTests {\n    @Test func gallery() { _ = PickyFoo() }\n}\n",
+    "PickyTests/PickyRemoteGatewayIntegrationTests.swift": "import Testing\n\nstruct PickyRemoteGatewayIntegrationTests {\n    @Test func startsTheBuiltGateway() {}\n}\n",
     "PickyTests/Support.swift": "struct FooFixture {\n}\n",
     "docs/note.md": "note\n",
     "pnpm-lock.yaml": "lock\n",
@@ -139,6 +140,18 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(self.plan("agentd-parallel.txt"), ["src/domain/meetings.test.ts"])
         self.assertEqual(self.plan("swift-suites.txt"), ["PickyVoiceContractTests"])
         self.assertEqual(self.plan("swift-action"), ["test"])
+
+    def test_changed_gateway_code_runs_the_swift_suite_that_starts_the_built_gateway(self):
+        # No Swift file changed. The suite launches agentd's gateway as the app does, so it is chosen across the languages.
+        self.select(self.repository.change({"agentd/src/gateway/g.ts": None}))
+        self.assertEqual(self.plan("swift-suites.txt"), ["PickyRemoteGatewayIntegrationTests"])
+        self.assertEqual(self.plan("swift-action"), ["test"])
+        self.assertTrue((self.out / "needs-gateway-build").exists())
+
+        base = self.repository.git("rev-parse", "HEAD")
+        self.select(self.repository.change({"agentd/src/host/a.ts": None}, remote=base))
+        self.assertEqual(self.plan("swift-action"), ["none"])
+        self.assertFalse((self.out / "needs-gateway-build").exists())
 
     def test_swift_suites_follow_the_types_a_changed_file_declares_or_extends(self):
         cases = {
@@ -270,6 +283,12 @@ class PushRunnerTests(runner_tests.RunnerFixture):
                 self.assertEqual(result.returncode, 0, result.stdout)
                 self.assertEqual(self.swift_selections(), [["-skip-testing:PickyTests/PickyHubFocusPerformanceTests"]])
                 self.assertIn("pnpm --dir agentd run test:ci", self.tool_calls("pnpm"))
+
+    def test_a_push_whose_tests_cannot_be_chosen_stops_and_names_the_way_to_run_everything(self):
+        result = self.push(self.repository.change({"agentd/src/host/a.ts": None}), FAKE_FAILING_ARGUMENT="related-tests.mjs")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("PICKY_PRE_PUSH_FULL=1", result.stdout)
+        self.assertEqual(self.xcode_calls(), [])
 
     def test_chosen_suites_that_run_no_test_fail_the_push(self):
         result = self.push(self.repository.change({"Picky/Foo.swift": None}), FAKE_EMPTY_RUN="1")

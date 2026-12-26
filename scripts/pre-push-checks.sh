@@ -517,6 +517,7 @@ if [ "${PICKY_PRE_PUSH_FULL:-}" != 1 ] && [ -s "$PRE_PUSH_REFS" ]; then
     rm -rf "$PUSH_PLAN"
     PUSH_PLAN=""
   elif [ "$plan_status" -ne 0 ]; then
+    echo "❌ pre-push: could not choose the tests for this push (scripts/select-push-tests.py exited $plan_status). Fix it, or push with PICKY_PRE_PUSH_FULL=1 to run every check." >&2
     exit "$plan_status"
   fi
 fi

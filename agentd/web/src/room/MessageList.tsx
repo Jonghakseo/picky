@@ -66,6 +66,7 @@ import {
   activitySummaryLabel,
   bubbleKind,
   errorRecovery,
+  isTurnBoundary,
   mergeTurnActivitySnapshots,
   recoverableErrorId,
   visibleActivityCounts,
@@ -224,10 +225,10 @@ function SessionRows({
   for (let index = history.start; index < messages.length; index += 1) {
     const message = messages[index];
     const at = parseTimestamp(message.createdAt);
-    if (at !== null && crossesDay(previousDay, at)) {
-      if (previousDay !== null || leadingDivider) {
-        rows.push(<DateDivider key={`day-${message.id}`} title={dateDividerTitle(at, now, language)} />);
-      }
+    if (at !== null) {
+      // A turn that runs past midnight stays whole (PickyConversationListView.dateDividerTitle).
+      const mayDivide = previousDay === null ? leadingDivider : isTurnBoundary(message);
+      if (mayDivide && crossesDay(previousDay, at)) rows.push(<DateDivider key={`day-${message.id}`} title={dateDividerTitle(at, now, language)} />);
       previousDay = at;
     }
     const kind = bubbleKind(message);

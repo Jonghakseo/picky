@@ -79,7 +79,7 @@ export function activitySummaryLabel(range: ToolHistoryRange | undefined): strin
 
 type ActivitySnapshot = NonNullable<PickySessionMessage["activitySnapshot"]>;
 
-function isTurnBoundary(message: PickySessionMessage): boolean {
+export function isTurnBoundary(message: PickySessionMessage): boolean {
   return message.kind === "user_text" || message.kind === "command_receipt";
 }
 

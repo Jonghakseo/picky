@@ -47,6 +47,9 @@
  *   reply reads as its plain text.
  * - Paths cut from their start (New Pickle sheet, tool history, the diff's file list): the characters read in the path's
  *   order (the first one left of the last), a short or Korean one shows whole, and a long one hides its start, not its end.
+ * - Questions (room/bubbles/QuestionBubble.tsx): inline markdown only, a chip for a step left empty, one retry at a time, a
+ *   taken answer locks the form until the Mac closes the question, typing survives leaving at once, an answered one opened
+ *   again says what was asked. Day dividers (room/MessageList.tsx) are headings and stand between turns.
  * - Dictation (room/composer/Composer.tsx `VoiceRow`): the recording timer counts in a room that is not working.
  *
  * Exits 1 and lists every failed expectation. Chrome runs with a throwaway profile and is killed by pid.
@@ -1510,6 +1513,103 @@ async function main() {
     })()`);
     expect("dictation: the live region reads the state without the ticking time", spoken?.includes("듣는 중") && !/\d:\d\d/.test(spoken), { spoken });
     await run(`document.querySelector(".voice-cancel")?.click()`);
+
+    {
+      // Questions. The room is given its session directly: what is checked is how the phone draws and answers it.
+      const setSession = (roomId, patch) => run(`(() => {
+        const room = globalThis.__pickyDemo.store.runtime("${roomId}");
+        const { session } = room.value;
+        room.value = { ...room.value, session: { ...session, ...(${patch})(session) } };
+      })()`);
+      const ask = async (request) => {
+        await go("/room/s-models?demo=1");
+        await setSession("s-models", `(session) => ({ pendingExtensionUiRequest: { ...session.pendingExtensionUiRequest, options: undefined, ...${JSON.stringify(request)} } })`);
+        await sleep(300);
+      };
+
+      // What it asks takes inline markdown only.
+      const asked = "- first\n- second **bold**\n1. x\n---\n    indented";
+      await ask({ title: "- pick `one`", description: asked });
+      const words = await run(`(() => {
+        const read = (selector) => { const node = document.querySelector(selector); return { text: node.innerText, blocks: node.querySelectorAll("ul, ol, hr, pre, h1, h2, h3, table, blockquote").length, bold: node.querySelector("strong")?.textContent ?? null }; };
+        return { title: read(".q-bubble .q-title"), description: read(".q-bubble .q-description") };
+      })()`);
+      expect("question text: no blocks, its lines and indents kept", words.title.text === "- pick one" && words.title.blocks === 0
+        && words.description.text === "- first\n- second bold\n1. x\n---\n    indented" && words.description.blocks === 0 && words.description.bold === "bold", words);
+
+      // A step left empty keeps its way back.
+      const steps = { method: "askUserQuestion", title: "Plan", questions: [{ id: "note", type: "text", label: "Note", required: false, prompt: "A note?" }, { id: "go", type: "text", label: "Go", prompt: "Go?" }] };
+      await ask(steps);
+      await run(`document.querySelector(".q-foot .q-btn.is-primary").click()`);
+      await sleep(200);
+      const chips = await run(`[...document.querySelectorAll(".q-prev .q-chip")].map((chip) => chip.innerText.replace(/\\s+/g, " ").trim())`);
+      const onward = await run(`document.querySelector(".q-step").textContent`);
+      expect("question steps: an empty answer has a chip too", onward === "2 / 2" && JSON.stringify(chips) === JSON.stringify(["Note —"]), { onward, chips });
+      await run(`document.querySelector(".q-prev .q-chip")?.click()`);
+      await sleep(200);
+      const stepBack = await run(`document.querySelector(".q-step").textContent`);
+      expect("question steps: the chip goes back to that step", stepBack === "1 / 2", stepBack);
+
+      // A refused answer: one retry at a time, and once it is taken nothing can be answered again until the question closes.
+      await ask({ options: ["alpha-long-option-name", "beta-long-option-name", "gamma-long-option-name"] });
+      await control("holdAnswers()");
+      await run(`document.querySelector(".q-opt").click()`);
+      await sleep(100);
+      await control(`settleAnswers("refused")`);
+      await sleep(200);
+      await control("holdAnswers()");
+      await run(`document.querySelector(".q-failed .q-link").click()`);
+      await sleep(100);
+      await run(`document.querySelector(".q-failed .q-link")?.click()`);
+      await sleep(100);
+      const retried = await control("heldAnswers()");
+      expect("question retry: a second press while it is on its way sends nothing", retried === 1, retried);
+      await control(`settleAnswers("taken")`);
+      await sleep(200);
+      const locked = await run(`({ open: [...document.querySelectorAll(".q-bubble button")].filter((button) => !button.disabled).length, sending: document.querySelector(".q-bubble").classList.contains("is-sending") })`);
+      expect("question taken: locked until the Mac closes it", locked.open === 0 && locked.sending, locked);
+
+      // What was typed is kept also when the room is left before the next paint.
+      await go("/room/s-keys?demo=1");
+      await run(`(async () => {
+        const field = document.querySelector(".q-field");
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "half an answer");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+        document.querySelector(".hdr-back").click();
+      })()`);
+      await sleep(500);
+      await openRow("s-keys");
+      const kept = await run(`document.querySelector(".q-field")?.value ?? null`);
+      expect("question draft: kept when the room is left at once", kept === "half an answer", kept);
+
+      // An answered question says what was asked.
+      await go("/room/s-models?demo=1");
+      await setSession("s-models", `(session) => ({ pendingExtensionUiRequest: undefined, messages: session.messages.map((message) => message.kind === "agent_question" ? { ...message, question: { ...message.question, description: "[report](/tmp/report.md)" }, answerRows: [{ label: "", value: "gpt-5-codex" }] } : message) })`);
+      await sleep(300);
+      const folded = await run(`document.querySelector(".q-bubble.is-closed").innerText`);
+      await run(`document.querySelector(".q-bubble.is-closed .q-collapse").click()`);
+      await sleep(200);
+      const unfolded = await run(`document.querySelector(".q-bubble.is-closed").innerText`);
+      const fileLink = await run(`document.querySelector(".q-bubble.is-closed .md-file-link")?.textContent ?? null`);
+      expect("answered question: a file named in it still opens", fileLink === "report", fileLink);
+      expect("answered question: folded it names the answer", folded.includes("gpt-5-codex") && !folded.includes("어떤 모델로 돌릴까요?"), folded);
+      expect("answered question: opened it says what was asked, and the answer once", unfolded.includes("어떤 모델로 돌릴까요?") && unfolded.split("gpt-5-codex").length === 2, unfolded);
+
+      // Days: a heading for a screen reader, between turns and not inside one that ran past midnight.
+      await setSession("s-models", `() => {
+        const at = (days, hour) => { const day = new Date(); day.setDate(day.getDate() - days); day.setHours(hour, 0, 0, 0); return day.toISOString(); };
+        return { pendingExtensionUiRequest: undefined, messages: [
+          { id: "n1", kind: "user_text", text: "하나", createdAt: at(3, 23) }, { id: "n2", kind: "agent_text", text: "자정 뒤", createdAt: at(2, 1) },
+          { id: "n3", kind: "user_text", text: "둘", createdAt: at(2, 2) }, { id: "n4", kind: "user_text", text: "셋", createdAt: at(1, 9) },
+        ] };
+      }`);
+      await sleep(300);
+      const order = await run(`[...document.querySelectorAll(".msgs .date-divider, .msgs .bubble")].map((node) => (node.matches(".date-divider") ? "|" : node.innerText.trim())).join(" ")`);
+      expect("days: a turn that ran past midnight is not divided", order === "| 하나 자정 뒤 둘 | 셋", order);
+      const headings = await run(`[...document.querySelectorAll(".msgs .date-divider")].every((node) => node.getAttribute("role") === "heading" && node.getAttribute("aria-level") !== null)`);
+      expect("days: a divider is a heading", headings, headings);
+    }
 
     // Both the settings action and the launch answer must work without a socket revoke event.
     await go("/settings?demo=1");

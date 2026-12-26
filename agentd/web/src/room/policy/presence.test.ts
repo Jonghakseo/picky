@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type { PickyAgentSession, PickyToolActivity } from "../../../../src/protocol";
 import { setLocale } from "../i18n";
-import { derivePresence, presenceTitle } from "./presence";
+import { elapsedText, derivePresence, presenceTitle } from "./presence";
 
 function running(tool: Partial<PickyToolActivity> & Pick<PickyToolActivity, "name">): PickyAgentSession {
   return {
@@ -159,5 +159,12 @@ describe("retry and network wait (HUD parity)", () => {
     const session = base("running", { agentCycle: { phase: "idle" } });
     expect(derivePresence(session, 0, retry)?.phase).toBe("retrying");
     expect(derivePresence(session, 0)).toBeNull();
+  });
+});
+
+describe("elapsed time of the work line", () => {
+  it("counts hours from the first one on", () => {
+    const since = (seconds: number): string | null => elapsedText("2026-10-05T06:00:00.000Z", Date.parse("2026-10-05T06:00:00.000Z") + seconds * 1_000);
+    expect([since(5), since(3_599), since(3_600), since(3_725)]).toEqual(["0:05", "59:59", "1:00:00", "1:02:05"]);
   });
 });

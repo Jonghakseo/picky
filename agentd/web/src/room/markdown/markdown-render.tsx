@@ -10,7 +10,7 @@
  * (`Picky/HUD/PickyMarkdownBlockSpacing.swift`, `PickyBubbleMarkdownContentView.swift`,
  * `Picky/HUD/Artifacts/PickyReportViewer.swift`); the values live in room.css.
  */
-import { lexer } from "marked";
+import { Lexer, lexer } from "marked";
 import type { Tokens, TokensList, Token } from "marked";
 import type { ComponentChildren, CSSProperties, JSX } from "preact";
 
@@ -20,7 +20,8 @@ import type { MarkdownProps } from "./Markdown";
 import { MermaidBlock } from "./MermaidBlock";
 
 /** The document as elements. A plain function: `Markdown` calls it inside its own render. */
-export function renderMarkdown({ text, onOpenExternal, onOpenFile, class: className }: MarkdownProps): JSX.Element {
+export function renderMarkdown({ text, onOpenExternal, onOpenFile, class: className, inline }: MarkdownProps): JSX.Element {
+  if (inline) return <div class={className ?? "md"}><p>{renderInline(new Lexer().inlineTokens(text), { onOpenExternal, onOpenFile })}</p></div>;
   const tokens = lexed(text);
   if (!tokens) {
     // A malformed document still has to show its text rather than disappear.

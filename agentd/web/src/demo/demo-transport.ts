@@ -89,6 +89,12 @@ export interface DemoControl {
   /** Sends from now on wait for `settleSends`. */
   holdSends(): void;
   settleSends(ok: boolean): void;
+  /** Answers to a Pickle's question from now on wait for `settleAnswers`. */
+  holdAnswers(): void;
+  /** What the Mac says to the held answers: refused, or taken with the question still open until its next transaction. */
+  settleAnswers(outcome: "refused" | "taken"): void;
+  /** How many answers wait. */
+  heldAnswers(): number;
   /** Sends (`session.send`, `main.send`) the phone made so far: a share fills a composer and must not add one. */
   sendsMade(): number;
   /** The `inbox.add` commands the phone sent so far (quick capture), as sent. */
@@ -236,6 +242,17 @@ export class DemoTransport implements Transport {
       this.inboxAddsHeld = false;
       for (const { commandId, command } of this.heldInboxAdds.splice(0)) this.runCommand(commandId, command);
     },
+    holdAnswers: () => {
+      this.answersHeld = true;
+    },
+    settleAnswers: (outcome) => {
+      this.answersHeld = false;
+      for (const commandId of this.heldAnswerIds.splice(0)) {
+        if (outcome === "taken") this.ok(commandId);
+        else this.emit({ type: "command.result", commandId, ok: false, error: { code: "rejected", message: "demo", reason: "runtimeUnavailable" } });
+      }
+    },
+    heldAnswers: () => this.heldAnswerIds.length,
     settleSends: (ok) => {
       this.sendsHeld = false;
       for (const { commandId, command } of this.heldSends.splice(0)) {
@@ -246,6 +263,8 @@ export class DemoTransport implements Transport {
   };
   private readonly muted = new Set<string>();
   private sendCount = 0;
+  private answersHeld = false;
+  private readonly heldAnswerIds: string[] = [];
 
   /** The New Pickle sheet's folders; pinning moves one between the lists, as the Host does. */
   private folders: RemoteFolders = demoFolders;
@@ -318,6 +337,10 @@ export class DemoTransport implements Transport {
         if (message.command.type === "session.send" || message.command.type === "main.send") this.sendCount += 1;
         if (this.sendsHeld && (message.command.type === "session.send" || message.command.type === "main.send")) {
           this.heldSends.push({ commandId: message.commandId, command: message.command });
+          break;
+        }
+        if (this.answersHeld && message.command.type === "session.answer") {
+          this.heldAnswerIds.push(message.commandId);
           break;
         }
         this.later(() => this.runCommand(message.commandId, message.command), 120);

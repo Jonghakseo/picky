@@ -291,10 +291,8 @@
  * Title, body and description are labels: inline markdown only, so paragraphs lose their gaps. */
 .md--inline > p {
   margin: 0;
-}
-
-.md--inline > p + p {
-  margin-top: 4px;
+  /* `.inlineOnlyPreservingWhitespace`: a small file tree in a question keeps its shape. */
+  white-space: pre-wrap;
 }
 
 .md--inline code {

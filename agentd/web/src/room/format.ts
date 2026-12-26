@@ -45,8 +45,8 @@ export function dateDividerTitle(at: number, now: number, locale: string): strin
   const day = startOfDay(at);
   const today = startOfDay(now);
   if (day === today) return t("hud.conversation.dateDivider.today");
-  const oneDay = 24 * 60 * 60 * 1000;
-  if (day === today - oneDay) return t("hud.conversation.dateDivider.yesterday");
+  // By the calendar: the day the clocks change has 23 or 25 hours.
+  if (day === new Date(today).setDate(new Date(today).getDate() - 1)) return t("hud.conversation.dateDivider.yesterday");
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
   return formatter(locale, {
     ...(sameYear ? {} : { year: "numeric" }),

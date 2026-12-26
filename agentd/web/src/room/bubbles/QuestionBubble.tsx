@@ -13,7 +13,7 @@
  * (`policy/question-drafts.ts`). Title, body and description take inline markdown only.
  */
 import { Fragment } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { JSX, TargetedEvent } from "preact";
 
 import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "../../../../src/protocol";
@@ -64,7 +64,7 @@ export interface QuestionBubbleProps {
 
 /** Question copy is a label: inline markdown only, so block syntax is dropped (`PickyQuestionMarkdown`). */
 function QuestionText({ text, onOpenExternal, onOpenFile }: { text: string } & Pick<QuestionBubbleProps, "onOpenExternal" | "onOpenFile">): JSX.Element {
-  return <Markdown class="md md--inline" text={inlineQuestionMarkdown(text)} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
+  return <Markdown class="md md--inline" inline text={inlineQuestionMarkdown(text)} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
 }
 
 export function QuestionBubble({
@@ -80,6 +80,7 @@ export function QuestionBubble({
   const [expanded, setExpanded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [taken, setTaken] = useState(false);
   const [lastValue, setLastValue] = useState<unknown>(undefined);
   // What was picked or typed before this bubble left the screen comes back with it.
   const [draft] = useState(() => (active ? questionDrafts.draft(request.id) : undefined));
@@ -91,8 +92,9 @@ export function QuestionBubble({
   const settled = useRef(false);
   const mounted = useRef(false);
 
-  // The draft follows the edits; it is dropped once the question closes or the answer is taken.
-  useEffect(() => {
+  // The draft follows the edits, at once: the bubble may be gone by the next frame. It is dropped once the question closes or
+  // the answer is taken.
+  useLayoutEffect(() => {
     if (!active) {
       questionDrafts.removeDraft(request.id);
       return;
@@ -108,10 +110,13 @@ export function QuestionBubble({
 
   async function send(value: unknown): Promise<void> {
     setSubmitting(true);
+    setFailed(false);
     setLastValue(value);
     const ok = await onAnswer(value);
     setSubmitting(false);
     setFailed(!ok);
+    // Taken, it stays locked until the daemon closes the question.
+    setTaken(ok);
     if (ok) {
       settled.current = true;
       questionDrafts.removeDraft(request.id);
@@ -119,7 +124,7 @@ export function QuestionBubble({
   }
 
   if (!active && canShowAnsweredForm(request, answerValues, cancelled === true)) {
-    return <AnsweredQuestion request={request} values={answerValues} answerRows={answerRows} />;
+    return <AnsweredQuestion request={request} values={answerValues} answerRows={answerRows} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
   }
 
   if (!active) {
@@ -130,6 +135,8 @@ export function QuestionBubble({
         cancelled={cancelled === true}
         expanded={expanded}
         onToggle={() => setExpanded(!expanded)}
+        onOpenExternal={onOpenExternal}
+        onOpenFile={onOpenFile}
       />
     );
   }
@@ -137,7 +144,7 @@ export function QuestionBubble({
   const questions = request.questions ?? [];
   const options = request.options ?? [];
   const layout = optionsLayout(options);
-  const disabled = submitting;
+  const disabled = submitting || taken;
   const stepped = method === "askUserQuestion" && usesSteps(questions);
   const stepIndex = Math.min(step, Math.max(questions.length - 1, 0));
   const current = method === "askUserQuestion" ? questions[stepIndex] : undefined;
@@ -175,7 +182,7 @@ export function QuestionBubble({
 
   return (
     <div
-      class={`q-bubble${submitting ? " is-sending" : ""}`}
+      class={`q-bubble${disabled ? " is-sending" : ""}`}
       data-question-id={request.id}
     >
       <div class="q-header">
@@ -298,10 +305,6 @@ export function QuestionBubble({
               {stepIndex > 0 ? (
                 <div class="q-prev">
                   {questions.slice(0, stepIndex).map((question, index) => {
-                    const answer = displayAnswer(form, question, index);
-                    if (!answer) return null;
-                    const label = question.label ?? question.prompt ?? "";
-                    const value = answer.more > 0 ? t("hud.question.answerMore", answer.first, answer.more) : answer.first;
                     return (
                       <button
                         key={formQuestionKey(question, index)}
@@ -310,8 +313,7 @@ export function QuestionBubble({
                         disabled={disabled}
                         onClick={() => setStep(index)}
                       >
-                        {label ? <span class="q-chip-label">{label}</span> : null}
-                        <span class="q-chip-value">{value}</span>
+                        {chipText(form, question, index)}
                       </button>
                     );
                   })}
@@ -367,6 +369,19 @@ export function QuestionBubble({
 
       {failure}
     </div>
+  );
+}
+
+/** A step on its chip: its name, and its answer, "—" for one that was left empty. */
+function chipText(form: FormState, question: FormQuestion, index: number): JSX.Element {
+  const answer = displayAnswer(form, question, index);
+  const label = question.label ?? question.prompt ?? "";
+  const value = answer ? (answer.more > 0 ? t("hud.question.answerMore", answer.first, answer.more) : answer.first) : "—";
+  return (
+    <Fragment>
+      {label ? <span class="q-chip-label">{label}</span> : null}
+      <span class="q-chip-value">{value}</span>
+    </Fragment>
   );
 }
 
@@ -489,7 +504,7 @@ function QuestionFields({ question, index, form, disabled, hidePrompt, otherFiel
   );
 }
 
-interface ClosedQuestionProps {
+interface ClosedQuestionProps extends Pick<QuestionBubbleProps, "onOpenExternal" | "onOpenFile"> {
   request: PickyExtensionUiRequest;
   answerRows?: PickyQuestionAnswerRow[];
   cancelled: boolean;
@@ -498,18 +513,17 @@ interface ClosedQuestionProps {
 }
 
 /**
- * History: what was asked and what was answered. Expanding shows the recorded
- * answer rows, never the controls again, so an old question can't be re-answered.
+ * History: what was asked and what was answered. Folded, the line names the answer. Opened, the question stands
+ * whole over the recorded answer rows, never the controls again, so an old question can't be re-answered.
  */
-function ClosedQuestion({ request, answerRows, cancelled, expanded, onToggle }: ClosedQuestionProps): JSX.Element {
+function ClosedQuestion({ request, answerRows, cancelled, expanded, onToggle, onOpenExternal, onOpenFile }: ClosedQuestionProps): JSX.Element {
   const rows = cancelled ? [] : answerRows ?? [];
-  const title = request.title ?? request.prompt ?? "";
+  const [only, another] = request.questions ?? [];
+  const title = request.title?.trim() || request.prompt || (another ? undefined : only?.prompt ?? only?.label) || "";
   const summary = (cancelled ? null : answerSummary(rows)) ?? title;
   const detail = [request.prompt === title ? undefined : request.prompt, request.description].filter(
     (line): line is string => (line ?? "").length > 0,
   );
-  // The collapsed line already carries the title whenever there is no answer to show.
-  const repeatsTitle = summary === title && detail.length > 0;
   return (
     <div class={`q-bubble is-closed${cancelled ? " is-skipped" : ""}`}>
       <button
@@ -521,35 +535,36 @@ function ClosedQuestion({ request, answerRows, cancelled, expanded, onToggle }: 
       >
         {cancelled ? <MinusCircle class="q-head-icon" /> : <CheckCircle class="q-head-icon" size={13} />}
         <span class="q-status">{t(cancelled ? "hud.question.cancelled" : "hud.question.answered")}</span>
-        {summary ? <span class="q-collapsed-title">· {summary}</span> : null}
+        {!expanded && summary ? <span class="q-collapsed-title">· {summary}</span> : null}
         {expanded ? <ChevronDown class="q-chevron" /> : <ChevronRight class="q-chevron" />}
       </button>
       {expanded ? (
-        rows.length > 0 ? (
-          <dl class="q-answers">
-            {rows.map((row, index) => (
-              <Fragment key={`${row.label}-${index}`}>
-                {row.label ? <dt>{row.label}</dt> : null}
-                <dd class={row.label ? undefined : "is-wide"}>{row.value}</dd>
-              </Fragment>
-            ))}
-          </dl>
-        ) : (
+        <Fragment>
           <div class="q-closed-body">
-            {title && !repeatsTitle ? <div class="q-closed-title">{title}</div> : null}
+            {title ? <div class="q-closed-title"><QuestionText text={title} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} /></div> : null}
             {detail.map((line) => (
               <div class="q-closed-text" key={line}>
-                {line}
+                <QuestionText text={line} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
               </div>
             ))}
           </div>
-        )
+          {rows.length > 0 ? (
+            <dl class="q-answers">
+              {rows.map((row, index) => (
+                <Fragment key={`${row.label}-${index}`}>
+                  {row.label ? <dt>{row.label}</dt> : null}
+                  <dd class={row.label ? undefined : "is-wide"}>{row.value}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          ) : null}
+        </Fragment>
       ) : null}
     </div>
   );
 }
 
-interface AnsweredQuestionProps {
+interface AnsweredQuestionProps extends Pick<QuestionBubbleProps, "onOpenExternal" | "onOpenFile"> {
   request: PickyExtensionUiRequest;
   values: PickyQuestionAnswerValues;
   answerRows?: PickyQuestionAnswerRow[] | undefined;
@@ -561,7 +576,7 @@ interface AnsweredQuestionProps {
  * dimmed. One chip per question switches which question is shown. Nothing here
  * can change the answer. Mirrors `PickyAskUserQuestionLockedFormBody`.
  */
-function AnsweredQuestion({ request, values, answerRows }: AnsweredQuestionProps): JSX.Element {
+function AnsweredQuestion({ request, values, answerRows, onOpenExternal, onOpenFile }: AnsweredQuestionProps): JSX.Element {
   const questions = request.questions ?? [];
   const [collapsed, setCollapsed] = useState(false);
   const [viewed, setViewed] = useState(questions.length - 1);
@@ -593,17 +608,17 @@ function AnsweredQuestion({ request, values, answerRows }: AnsweredQuestionProps
         <Fragment>
           {heading ? (
             <div class="q-title">
-              <QuestionText text={heading} />
+              <QuestionText text={heading} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
             </div>
           ) : null}
           {request.prompt && request.prompt !== heading ? (
             <div class="q-body">
-              <QuestionText text={request.prompt} />
+              <QuestionText text={request.prompt} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
             </div>
           ) : null}
           {request.description && showsQuestionDescription(stepped, index, true) ? (
             <div class="q-description">
-              <QuestionText text={request.description} />
+              <QuestionText text={request.description} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
             </div>
           ) : null}
           {stepped ? (
@@ -615,9 +630,6 @@ function AnsweredQuestion({ request, values, answerRows }: AnsweredQuestionProps
               </div>
               <div class="q-prev">
                 {questions.map((question, step) => {
-                  const answer = displayAnswer(form, question, step);
-                  const label = question.label ?? question.prompt ?? "";
-                  const value = answer ? (answer.more > 0 ? t("hud.question.answerMore", answer.first, answer.more) : answer.first) : "—";
                   return (
                     <button
                       key={formQuestionKey(question, step)}
@@ -626,8 +638,7 @@ function AnsweredQuestion({ request, values, answerRows }: AnsweredQuestionProps
                       aria-pressed={step === index}
                       onClick={() => setViewed(step)}
                     >
-                      {label ? <span class="q-chip-label">{label}</span> : null}
-                      <span class="q-chip-value">{value}</span>
+                      {chipText(form, question, step)}
                     </button>
                   );
                 })}

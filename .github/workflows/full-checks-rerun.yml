@@ -1,0 +1,44 @@
+name: Full checks rerun
+
+# GitHub sometimes assigns no runner to the macOS job of Full checks: 15 minutes
+# later the job is cancelled without a step having run (4 of the first 12 runs,
+# 2026-12-25 and 26). Xcode 27.1 exists only on the xcode-27 image, so there is
+# no other runner to move to. Such a run says nothing about the code, but it
+# shows main as failed and stops a release until somebody starts it again.
+#
+# This starts that job again, at most twice per run. A job that ran and failed
+# is never retried: scripts/rerun-unstarted-jobs.py looks for GitHub's own note
+# on the cancelled job. It needs `actions: write` for that one call, which
+# full-checks.yml itself does not have. It runs only for runs of this
+# repository's own workflow (Full checks has no pull_request trigger) and with
+# the script of the default branch.
+on:
+  workflow_run:
+    workflows: ["Full checks"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun-unstarted:
+    name: Start again jobs that got no runner
+    if: ${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - name: Check out the default branch's script
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Start again jobs that got no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 scripts/rerun-unstarted-jobs.py --repo "$GITHUB_REPOSITORY" --run-id "$RUN_ID" --attempt "$RUN_ATTEMPT"

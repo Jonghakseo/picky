@@ -46,8 +46,9 @@ const siteDir = demo ? resolve(demo) : mkdtempSync(join(tmpdir(), "picky-web-hit
  * `type: [selector, text]` fills a field, `eval` runs a script (awaited) in the page, `wait` gives a timed state (a demo
  * notice) time to show, `scope` checks only the controls inside one element that covers the screen on purpose, and
  * `require` names what the scene must draw (a scene whose subject is missing would pass with nothing checked).
- * `openedAt` gives the moment the demo counts its times back from (fixtures.ts), for this scene only; `scrolled` says that
- * the scene is there for a control whose center a list has scrolled out of sight.
+ * `openedAt` gives the moment the demo counts its times back from (fixtures.ts), for this scene only: an expression the
+ * page works out, because the page draws its dates in its own time zone, which is not this process's on every machine
+ * (check-chrome.mjs). `scrolled` says that the scene is there for a control whose center a list has scrolled out of sight.
  */
 
 /** A large photo the phone shrinks, so its chip offers "Original" (plan decision 17). */
@@ -118,7 +119,7 @@ const PAGES = [
     require: [".attachment-original", ".attachment-retry"],
   },
   // Three minutes after midnight the last messages are of two days: one more date line, and a Task's name half under the header.
-  { url: "/room/main?demo=1", openedAt: () => new Date().setHours(0, 3, 0, 0), scrolled: true },
+  { url: "/room/main?demo=1", openedAt: "new Date().setHours(0, 3, 0, 0)", scrolled: true },
 ];
 
 const MIME = {
@@ -286,7 +287,7 @@ async function main() {
       const { url: page, click, type, eval: script, wait, scope, touch = false, edges = false, require = [], openedAt, scrolled = false } = typeof entry === "string" ? { url: entry } : entry;
       await tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
       // The scenes before it opened this site, so the tab's storage is the demo's.
-      const clock = openedAt && (await tab.send("Runtime.evaluate", { expression: `(() => { const kept = sessionStorage.getItem(${JSON.stringify(DEMO_CLOCK)}); sessionStorage.setItem(${JSON.stringify(DEMO_CLOCK)}, "${openedAt()}"); return kept; })()`, returnByValue: true }));
+      const clock = openedAt && (await tab.send("Runtime.evaluate", { expression: `(() => { const kept = sessionStorage.getItem(${JSON.stringify(DEMO_CLOCK)}); sessionStorage.setItem(${JSON.stringify(DEMO_CLOCK)}, String(${openedAt})); return kept; })()`, returnByValue: true }));
       await tab.send("Page.navigate", { url: `http://127.0.0.1:${port}${page}` });
       await sleep(800);
       if (touch) {

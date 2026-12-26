@@ -9,7 +9,9 @@ cd "$ROOT"
 usage() {
   cat >&2 <<EOF
 Usage: $0 [mode]
-  (no mode)          everything the pre-push hook runs
+  (no mode)          as the pre-push hook: guards, typecheck and lint always, and the tests the
+                     outgoing commits affect (scripts/select-push-tests.py). Run by hand, or with
+                     PICKY_PRE_PUSH_FULL=1, it runs every check, as GitHub does for main.
   --guards           repository guards and release helper tests (Linux or macOS, no Xcode)
   --agentd-checks    typecheck, lint and agentd tests (Linux or macOS, no Xcode)
   --web-checks       web screen checks in headless Chrome (Linux or macOS, no Xcode)
@@ -25,7 +27,7 @@ HUB_FOCUS_PERF_MODE=gate
 case "$TEST_MODE" in
   local|--guards|--agentd-checks|--web-checks|--macos-checks|--swift-tests) ;;
   # Internal: this script calls itself with these while it holds the DerivedData lock.
-  --locked-swift-build-and-test|--locked-swift-test)
+  --locked-swift-build-and-test|--locked-swift-test|--locked-swift-chosen|--locked-swift-compile)
     if [ -z "${PICKY_DERIVED_DATA_LOCK_HELD:-}" ]; then usage; exit 64; fi
     ;;
   --ui-effects) ;;
@@ -63,8 +65,16 @@ case "$TEST_MODE" in
 esac
 PRE_PUSH_REFS="$(mktemp "${TMPDIR:-/tmp}/picky-pre-push-refs.XXXXXX")"
 PICKY_TEST_LOG=""
+# The tests chosen for this push (scripts/select-push-tests.py); empty while everything runs.
+PUSH_PLAN=""
+# Only the locked child of a push reads the list; a leaked variable must not narrow any other mode.
+CHOSEN_SWIFT_SUITES=""
+if [ "$TEST_MODE" = --locked-swift-chosen ]; then
+  CHOSEN_SWIFT_SUITES="${PICKY_PRE_PUSH_SWIFT_SUITES:?the chosen suites file}"
+fi
 cleanup() {
   rm -f "$PRE_PUSH_REFS"
+  if [ -n "$PUSH_PLAN" ]; then rm -rf "$PUSH_PLAN"; fi
 }
 trap cleanup EXIT
 # Git supplies a finite refs stream. Narrow performance runs never read stdin,
@@ -155,6 +165,15 @@ run_picky_tests() {
     local log_name="${selected_test//\//-}"
     PICKY_TEST_LOG="${HUB_FOCUS_PERF_REPORT%.json}.${log_name}.log"
   fi
+  if [ -n "$CHOSEN_SWIFT_SUITES" ]; then
+    selector=()
+    local suite
+    while IFS= read -r suite; do
+      selector+=("-only-testing:PickyTests/$suite")
+    done < "$CHOSEN_SWIFT_SUITES"
+    label="Picky offscreen suites chosen for this push: ${#selector[@]} (desktop activation prohibited)"
+    PICKY_TEST_LOG="${HUB_FOCUS_PERF_REPORT%.json}.chosen.log"
+  fi
   if [ "$HUB_FOCUS_PERF_ONLY" = true ]; then
     selector=("-only-testing:PickyTests/PickyHubFocusPerformanceTests")
     label="Isolated Hub focus performance gate"
@@ -171,6 +190,11 @@ run_picky_tests() {
   local xcode_status=${PIPESTATUS[0]}
   set -e
   if [ "$xcode_status" -ne 0 ]; then return "$xcode_status"; fi
+  # Xcode succeeds when a selector matches nothing. Suites that ran no test are not a pass.
+  if [ -n "$CHOSEN_SWIFT_SUITES" ] && ! grep -Eq 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$PICKY_TEST_LOG"; then
+    echo "❌ pre-push: the Swift suites chosen for this push ran no test (see $PICKY_TEST_LOG). Check their names in scripts/select-push-tests.py, or push with PICKY_PRE_PUSH_FULL=1." >&2
+    return 1
+  fi
   if [ -n "$selected_test" ]; then
     python3 "$SCRIPT_ROOT/scripts/validate-ui-effect-test-log.py" --selector "$selected_test" --log "$PICKY_TEST_LOG"
   fi
@@ -352,6 +376,12 @@ if [[ "$TEST_MODE" == --locked-swift-* ]]; then
   if [ "$TEST_MODE" = --locked-swift-build-and-test ]; then
     run_step "Picky app build" xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" build
   fi
+  if [ "$TEST_MODE" = --locked-swift-compile ]; then
+    # A Swift change for which no suite could be chosen: at least the suites must still compile against it.
+    run_step "Picky app and its suites: compile only" \
+      xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" build-for-testing
+    exit 0
+  fi
   # `-parallel-testing-enabled NO` forces a single xctest runner process. When xcodebuild
   # shards PickyTests across two runners (the default), both host processes initialize the
   # shared Speech/Audio/agentd-launcher frameworks at the same time and one of them
@@ -475,10 +505,61 @@ fi
 
 run_agentd_static_checks
 run_step "agentd: web screen checks (headless Chrome)" run_web_checks
-run_agentd_tests
-build_remote_gateway_for_integration_test
-run_swiftlint_warning_first
-run_locked_swift_section --locked-swift-build-and-test
+
+# A push runs only the tests its commits affect; GitHub runs all of them for main and for releases
+# (full-checks.yml, release-full-checks.py). By hand, with PICKY_PRE_PUSH_FULL=1, or when the outgoing
+# range cannot be worked out, everything runs here as before.
+if [ "${PICKY_PRE_PUSH_FULL:-}" != 1 ] && [ -s "$PRE_PUSH_REFS" ]; then
+  PUSH_PLAN="$(mktemp -d "${TMPDIR:-/tmp}/picky-pre-push-plan.XXXXXX")"
+  plan_status=0
+  python3 "$SCRIPT_ROOT/scripts/select-push-tests.py" --root "$ROOT" --refs "$PRE_PUSH_REFS" --out "$PUSH_PLAN" || plan_status=$?
+  if [ "$plan_status" -eq 3 ]; then
+    rm -rf "$PUSH_PLAN"
+    PUSH_PLAN=""
+  elif [ "$plan_status" -ne 0 ]; then
+    exit "$plan_status"
+  fi
+fi
+
+if [ -z "$PUSH_PLAN" ]; then
+  run_agentd_tests
+  build_remote_gateway_for_integration_test
+  run_swiftlint_warning_first
+  run_locked_swift_section --locked-swift-build-and-test
+  echo
+  echo "✅ pre-push: every local check passed. Real UI/latency validation is required separately in isolated CI."
+  exit 0
+fi
+
+run_chosen_agentd_tests() {
+  local phase file files
+  for phase in parallel isolated serial; do
+    files=()
+    while IFS= read -r file; do
+      files+=("$file")
+    done < "$PUSH_PLAN/agentd-$phase.txt"
+    if [ "${#files[@]}" -eq 0 ]; then continue; fi
+    # The phases of test:ci (run_agentd_tests explains them), over the chosen files only.
+    case "$phase" in
+      parallel) run_step "agentd: ${#files[@]} chosen test files" pnpm --dir agentd exec vitest run "${files[@]}" ;;
+      isolated) run_step "agentd: ${#files[@]} chosen test files that start real processes (4 workers)" pnpm --dir agentd exec vitest run --maxWorkers=4 "${files[@]}" ;;
+      serial) run_step "agentd: ${#files[@]} chosen server suites, one at a time" pnpm --dir agentd exec vitest run --no-file-parallelism "${files[@]}" ;;
+    esac
+  done
+}
 
 echo
-echo "✅ pre-push: local checks passed. Real UI/latency validation is required separately in isolated CI."
+echo "▶ $(cat "$PUSH_PLAN/summary.txt")"
+run_chosen_agentd_tests
+run_swiftlint_warning_first
+case "$(cat "$PUSH_PLAN/swift-action")" in
+  test)
+    if [ -e "$PUSH_PLAN/needs-gateway-build" ]; then build_remote_gateway_for_integration_test; fi
+    PICKY_PRE_PUSH_SWIFT_SUITES="$PUSH_PLAN/swift-suites.txt" run_locked_swift_section --locked-swift-chosen
+    ;;
+  build) run_locked_swift_section --locked-swift-compile ;;
+esac
+
+echo
+echo "✅ pre-push: the checks chosen for this push passed. Everything else is GitHub's (full-checks.yml)."
+cat "$PUSH_PLAN/summary.txt"

@@ -12,7 +12,7 @@ description: Picky 저장소의 작업을 브랜치로 올려 GitHub PR을 만�
 - PR은 스쿼시 병합된다. PR 제목이 main 커밋의 헤더가 된다(`<제목> (#N)`).
 - 병합되면 원격 브랜치는 GitHub가 자동으로 지운다.
 - draft가 아닌 PR은 열리자마자 AI 코드 리뷰(`.github/workflows/code-review.yml`)를 한 번 받는다. push만으로는 다시 돌지 않는다.
-- push할 때 pre-push 훅이 `scripts/pre-push-checks.sh`(agentd 테스트, Swift 테스트 등)를 돌린다. 수십 분 걸린다.
+- push할 때 pre-push 훅이 `scripts/pre-push-checks.sh`를 돌린다. 가드·타입 검사·린트는 항상 돌고, 테스트는 나가는 커밋이 영향을 주는 것만 돈다(몇 분, Swift가 많이 걸리면 10분 안팎). 전체 검사는 머지 뒤 main에서 GitHub가 돌린다(`full-checks.yml`). 훅이 출력하는 "Tests chosen for this push" 요약에 고를 수 없었던 변경이 적혀 있으면 PR 본문의 "확인하지 못한 것"에 옮긴다.
 
 ## 1. 상태 확인
 

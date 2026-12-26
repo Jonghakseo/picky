@@ -42,21 +42,38 @@ class RerunUnstartedJobsTests(unittest.TestCase):
         gh.chmod(0o755)
         self.reruns = self.directory / "reruns"
 
-    def reruns_for(self, jobs, notes):
+    def reruns_for(self, jobs, notes, *arguments):
         (self.directory / "run.json").write_text(json.dumps({"jobs": jobs, "notes": notes}))
         self.reruns.unlink(missing_ok=True)
         result = subprocess.run(
-            [sys.executable, str(SCRIPT), "--repo", "owner/name", "--run-id", "7", "--attempt", "1"], text=True,
+            [sys.executable, str(SCRIPT), "--repo", "owner/name", "--run-id", "7", "--attempt", "1", *arguments], text=True,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
             env=dict(os.environ, PATH=f"{self.directory / 'bin'}:{os.environ['PATH']}", FAKE_RUN=str(self.directory / "run.json"),
                      FAKE_RERUNS=str(self.reruns)))
         self.assertEqual(result.returncode, 0, result.stdout)
+        self.output = result.stdout
         return self.reruns.read_text().split() if self.reruns.exists() else []
 
     def test_a_job_that_got_no_runner_is_started_again_and_a_failed_one_beside_it_is_not(self):
         jobs = [job(1, "Linux", "failure"), job(2, "macOS", "cancelled", steps=0)]
         self.assertEqual(self.reruns_for(jobs, {"2": [NO_RUNNER], "1": ["Process completed with exit code 1."]}),
                          ["repos/owner/name/actions/jobs/2/rerun"])
+
+    def test_one_restart_covers_every_job_when_none_of_them_got_a_runner(self):
+        # GitHub takes one restart per finished run; a second call for the other job would be refused.
+        jobs = [job(1, "Linux", "cancelled", steps=0), job(2, "macOS", "cancelled", steps=0)]
+        self.assertEqual(self.reruns_for(jobs, {"1": [NO_RUNNER], "2": [NO_RUNNER]}),
+                         ["repos/owner/name/actions/runs/7/rerun-failed-jobs"])
+
+    def test_beside_a_real_failure_one_job_is_started_again_and_the_other_waits(self):
+        jobs = [job(1, "Linux", "failure"), job(2, "macOS", "cancelled", steps=0), job(3, "macOS UI", "cancelled", steps=0)]
+        self.assertEqual(self.reruns_for(jobs, {"2": [NO_RUNNER], "3": [NO_RUNNER]}), ["repos/owner/name/actions/jobs/2/rerun"])
+        self.assertIn("waits for the next attempt: macOS UI", self.output)
+
+    def test_listing_names_the_jobs_and_starts_nothing(self):
+        jobs = [job(1, "Linux", "failure"), job(2, "macOS", "cancelled", steps=0)]
+        self.assertEqual(self.reruns_for(jobs, {"2": [NO_RUNNER]}, "--list"), [])
+        self.assertEqual(self.output, "macOS\n")
 
     def test_a_job_that_ran_or_was_cancelled_on_purpose_is_left_alone(self):
         cases = {

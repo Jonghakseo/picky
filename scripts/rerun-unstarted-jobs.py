@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Start again the jobs of one workflow run that GitHub never gave a runner.
 
-  scripts/rerun-unstarted-jobs.py --repo OWNER/NAME --run-id ID --attempt N
+  scripts/rerun-unstarted-jobs.py --repo OWNER/NAME --run-id ID --attempt N [--list]
 
 Called by .github/workflows/full-checks-rerun.yml when a Full checks run ends
 without success. GitHub sometimes assigns no macOS runner: after 15 minutes
@@ -12,6 +12,13 @@ Only that case is started again, and only that job. A job that ran and failed
 is never retried here (a failure must be seen and fixed), and neither is a job
 somebody cancelled or one that a newer run replaced: those have no such note.
 The workflow limits how often a run is started again.
+
+GitHub accepts one restart per finished run. When every job that did not
+succeed is such a job, they are all started again with one call; next to a job
+that really failed, one is started again and any other waits for the next
+attempt. --list only prints the names of the jobs that got no runner; the
+release gate asks with it whether a failed run is about to be started again
+(scripts/release-full-checks.py).
 """
 
 from __future__ import annotations
@@ -43,17 +50,28 @@ def main() -> int:
     parser.add_argument("--repo", required=True)
     parser.add_argument("--run-id", required=True, type=int)
     parser.add_argument("--attempt", required=True, type=int)
+    parser.add_argument("--list", action="store_true", help="print the jobs that got no runner; start nothing")
     options = parser.parse_args()
 
     jobs = json.loads(gh_api(f"repos/{options.repo}/actions/runs/{options.run_id}/attempts/{options.attempt}/jobs?per_page=100"))["jobs"]
-    restarted = 0
-    for job in jobs:
-        if never_started(options.repo, job):
-            gh_api("-X", "POST", f"repos/{options.repo}/actions/jobs/{job['id']}/rerun")
-            print(f"started again: {job['name']} (GitHub assigned it no runner in attempt {options.attempt})")
-            restarted += 1
-    if not restarted:
+    unstarted = [job for job in jobs if never_started(options.repo, job)]
+    if options.list:
+        print("".join(f"{job['name']}\n" for job in unstarted), end="")
+        return 0
+    if not unstarted:
         print("nothing to start again: every job of this run either ran or was cancelled on purpose")
+        return 0
+    unsuccessful = [job for job in jobs if job.get("conclusion") not in {"success", "skipped"}]
+    if len(unstarted) == len(unsuccessful):
+        gh_api("-X", "POST", f"repos/{options.repo}/actions/runs/{options.run_id}/rerun-failed-jobs")
+        chosen = unstarted
+    else:
+        chosen = unstarted[:1]
+        gh_api("-X", "POST", f"repos/{options.repo}/actions/jobs/{chosen[0]['id']}/rerun")
+    for job in chosen:
+        print(f"started again: {job['name']} (GitHub assigned it no runner in attempt {options.attempt})")
+    for job in unstarted[len(chosen):]:
+        print(f"waits for the next attempt: {job['name']} (GitHub takes one restart per finished run)")
     return 0
 
 

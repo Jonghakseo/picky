@@ -10,8 +10,10 @@ commit. Every run of the workflow for the commit counts, whatever started it
 - one succeeded: pass;
 - one is queued or running: wait for it (--start: report it and return);
 - one failed and none is running: stop. Nothing is retried here. After fixing
-  the cause, or when the failure was GitHub's (no runner), rerun the failed
-  jobs yourself and call this again; it waits for the rerun;
+  the cause, rerun the failed jobs yourself and call this again; it waits for
+  the rerun. One case is not the code's: GitHub gave a job no runner. Then
+  full-checks-rerun.yml starts that job again by itself within a minute or so,
+  and this waits for that instead of stopping;
 - none, or only cancelled ones (main keeps only the newest waiting run): start
   one on the ref, once, and wait for it. --started-file names a file that is
   written when a run is started, so that the two calls of one release start
@@ -41,6 +43,9 @@ POLL_SECONDS = float(os.environ.get("PICKY_FULL_CHECKS_POLL_SECONDS", "30"))
 WAIT_LIMIT_SECONDS = float(os.environ.get("PICKY_FULL_CHECKS_WAIT_LIMIT_SECONDS", str(180 * 60)))
 # How long listings may keep failing while waiting before this gives up. An expired login must not hide for hours.
 UNREACHABLE_LIMIT_SECONDS = float(os.environ.get("PICKY_FULL_CHECKS_UNREACHABLE_LIMIT_SECONDS", str(10 * 60)))
+# full-checks-rerun.yml starts a run again while its attempt is below this, and needs about a minute to do so.
+RERUN_ATTEMPT_LIMIT = 3
+RERUN_GRACE_SECONDS = float(os.environ.get("PICKY_FULL_CHECKS_RERUN_GRACE_SECONDS", str(10 * 60)))
 DISPATCH_LOOKUPS = 30
 DISPATCH_LOOKUP_SECONDS = min(POLL_SECONDS, 4)
 # A completed run that neither passed nor failed the commit: it says nothing about it.
@@ -64,7 +69,7 @@ def gh(*arguments: str) -> str:
 
 def runs_of(repo: str, sha: str) -> list[dict]:
     listed = json.loads(gh("run", "list", "-R", repo, "--workflow", WORKFLOW, "--commit", sha, "--limit", "50",
-                           "--json", "databaseId,status,conclusion,createdAt,event,url"))
+                           "--json", "databaseId,status,conclusion,createdAt,event,url,attempt"))
     return sorted(listed, key=lambda run: run["createdAt"], reverse=True)
 
 
@@ -77,6 +82,16 @@ def verdict(runs: list[dict]) -> tuple[str, dict | None]:
         if group:
             return name, group[0]
     return "missing", None
+
+
+def jobs_without_runner(repo: str, run: dict) -> list[str]:
+    """Names of the failed run's jobs that GitHub gave no runner, which full-checks-rerun.yml starts again."""
+    if run.get("attempt", 1) >= RERUN_ATTEMPT_LIMIT:
+        return []
+    listing = subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("rerun-unstarted-jobs.py")), "--repo", repo, "--run-id", str(run["databaseId"]),
+         "--attempt", str(run.get("attempt", 1)), "--list"], capture_output=True, text=True)
+    return listing.stdout.split("\n")[:-1] if listing.returncode == 0 else []
 
 
 def dispatch(repo: str, ref: str, sha: str, known: set[int]) -> None:
@@ -97,6 +112,8 @@ def require(repo: str, ref: str, sha: str, start_only: bool, started_file: Path 
     reported: int | None = None
     deadline = time.monotonic() + WAIT_LIMIT_SECONDS
     unreachable_since: float | None = None
+    awaited_rerun: tuple[int, int] | None = None
+    rerun_deadline = 0.0
     while True:
         try:
             runs = runs_of(repo, sha)
@@ -114,9 +131,23 @@ def require(repo: str, ref: str, sha: str, start_only: bool, started_file: Path 
             say(f"passed on {sha[:12]}: {run['url']}")
             return
         if state == "failed":
+            attempt = (run["databaseId"], run.get("attempt", 1))
+            if awaited_rerun != attempt:
+                unstarted = jobs_without_runner(repo, run)
+                if unstarted:
+                    say(f"GitHub gave no runner to {', '.join(unstarted)} in {run['url']}; that says nothing about the code. "
+                        f"full-checks-rerun.yml starts it again; waiting up to {RERUN_GRACE_SECONDS / 60:g} minutes for that.")
+                    awaited_rerun, rerun_deadline = attempt, time.monotonic() + RERUN_GRACE_SECONDS
+            if awaited_rerun == attempt:
+                if time.monotonic() < rerun_deadline:
+                    time.sleep(POLL_SECONDS)
+                    continue
+                raise GateError(
+                    f"{run['url']} got no runner and was not started again within {RERUN_GRACE_SECONDS / 60:g} minutes.\n"
+                    f"Start it with 'gh run rerun {run['databaseId']} -R {repo} --failed' and run this again.")
             raise GateError(
                 f"failed on {sha[:12]}: {run['url']}\n"
-                f"Fix the cause first. If the failure was not the code's (no runner), rerun it with "
+                f"Fix the cause first. If the failure was not the code's, rerun it with "
                 f"'gh run rerun {run['databaseId']} -R {repo} --failed' and run this again.")
         if state == "missing":
             if dispatched:

@@ -413,7 +413,7 @@ private final class StageHubRemoteGateway: PickyRemoteGatewayControlling {
     }
     var onStateChange: ((PickyRemoteGatewayState) -> Void)?
 
-    func start(port: Int, hubToken: String, appSupportRoot: URL) {
+    func start(port: Int, hubToken: String, appSupportRoot: URL, webEnabled: Bool) {
         state = .running(port: port)
     }
 

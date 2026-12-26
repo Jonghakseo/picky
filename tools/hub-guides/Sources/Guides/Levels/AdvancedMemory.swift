@@ -130,11 +130,17 @@ extension AdvancedGuides {
     }
 
     static var memoryState: PickyMemoryDreamingState {
-        PickyMemoryDreamingState(
+        var state = PickyMemoryDreamingState(
             available: true, enabled: true, running: nil, lastRun: nil, proposal: memoryProposal,
             undo: PickyMemoryDreamUndo(backupId: "backup-1", appliedAt: ISO8601DateFormatter().string(from: StageClock.ago(26 * 3600)),
                                        changeCount: 2, source: "auto"),
             lastUndo: nil)
+        func iso(_ hoursAfterProposal: Double) -> String { ISO8601DateFormatter().string(from: proposalDate.addingTimeInterval(hoursAfterProposal * 3600)) }
+        state.runs = [PickyMemoryDreamRun(
+            finishedAt: iso(0), outcome: "proposed", sessionsReviewed: 4, memoriesReviewed: 7, autoAppliedCount: 0, proposedCount: 3,
+            errorMessage: nil, trigger: "quiet", dropped: PickyMemoryDreamDropped(compactions: 0, archives: 0))]
+        state.schedule = PickyMemoryDreamSchedule(waitingFor: "review", notBefore: nil, runBy: iso(24))
+        return state
     }
 
     static var memoryModels: (memory: PickyHubMemoryViewModel, dreaming: PickyHubMemoryDreamingViewModel)?
@@ -191,7 +197,7 @@ extension AdvancedGuides {
     }
 
     /// Desktop points measured on the rendered page: 검토하기 on the cleanup card, then the dialog's apply button.
-    static var memoryPageClip: GuideClip { memoryScene("am-hub-memory", pointer: CGPoint(x: 1228, y: 330)) }
+    static var memoryPageClip: GuideClip { memoryScene("am-hub-memory", pointer: CGPoint(x: 1234, y: 298)) }
     /// The review dialog is centered in the window; its apply button is 292 points below the window's middle.
     static var memoryReviewClip: GuideClip {
         memoryScene("am-hub-memory-review", pointer: CGPoint(x: 1046, y: hubOrigin.y + PickyHubTheme.Layout.defaultWindowSize.height / 2 + 292))

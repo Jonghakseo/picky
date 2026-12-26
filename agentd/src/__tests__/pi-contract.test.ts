@@ -22,12 +22,13 @@
 
 import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import * as pi from "@earendil-works/pi-coding-agent";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { getModel } from "@earendil-works/pi-ai/compat";
+import { failedTurnPresentation } from "../domain/failed-turn-presentation.js";
 import { cliModelCatalog, PI_DEFAULT_THINKING_LEVEL } from "../runtime/task/picky-task-runtime.js";
 
 const HARD_PACKAGE_EXPORTS = [
@@ -202,27 +203,32 @@ describe("thinking off on a model that cannot turn it off", () => {
 });
 
 describe("pi-ai Google AI Ultra wording", () => {
-  // `failed-turn-presentation.ts` reads these phrases from a failed turn's summary without knowing its provider.
-  // Pi must still write them, and the one that does not name the plan must stay the plan's own: another provider
-  // writing it would show a Claude or ChatGPT user Picky's Google sentence.
-  it("keeps the phrases Picky classifies inside the Google AI Ultra modules", async () => {
-    const dist = fileURLToPath(new URL("../../node_modules/@earendil-works/pi-ai/dist", import.meta.url));
-    const files = (await readdir(dist, { recursive: true })).filter((file) => file.endsWith(".js"));
-    const sources = await Promise.all(files.map(async (file) => ({ file: relative(dist, join(dist, file)), text: await readFile(join(dist, file), "utf8") })));
-    const ultraModules = ["api/google-interactions-errors.js", "auth/oauth/google-ai-ultra.js"];
+  const piAiDist = fileURLToPath(new URL("../../node_modules/@earendil-works/pi-ai/dist", import.meta.url));
+
+  // `failed-turn-presentation.ts` reads these phrases from a failed turn's summary, so Pi must still write them.
+  it("still writes the phrases Picky classifies", async () => {
+    const files = (await readdir(piAiDist, { recursive: true })).filter((file) => file.endsWith(".js"));
+    const sources = await Promise.all(files.map((file) => readFile(join(piAiDist, file), "utf8")));
     for (const phrase of [
-      "Run /login to sign in again.",
+      "Please sign in again.",
       "does not have an eligible Google AI Ultra plan",
       "Google AI Ultra plan is currently unavailable in Pi",
       "Google AI Ultra plan sign-in is no longer valid",
       "Monthly Google AI Ultra allowance reached",
     ]) {
-      const writers = sources.filter((source) => source.text.includes(phrase)).map((source) => source.file);
-      expect(writers.length, `pi-ai no longer writes "${phrase}"`).toBeGreaterThan(0);
+      expect(sources.some((text) => text.includes(phrase)), `pi-ai no longer writes "${phrase}"`).toBe(true);
     }
-    // The other phrases name the plan; this one does not, so only the plan's own modules may write it.
-    const signInAgain = sources.filter((source) => source.text.includes("Run /login to sign in again.")).map((source) => source.file);
-    expect(signInAgain.filter((file) => !ultraModules.includes(file)), "\"Run /login to sign in again.\" outside the Google AI Ultra modules").toEqual([]);
+  });
+
+  it.each([
+    [401, "Request had invalid authentication credentials."],
+    [403, "Request had insufficient authentication scopes."],
+  ])("turns Pi's own message for a rejected sign-in (%i) into Picky's", async (status, message) => {
+    const { classifyGoogleInteractionsError } = await import(pathToFileURL(join(piAiDist, "api/google-interactions-errors.js")).href) as {
+      classifyGoogleInteractionsError(input: { status: number; headers: Headers; body: string; modelId: string }): { message: string };
+    };
+    const error = classifyGoogleInteractionsError({ status, headers: new Headers(), body: JSON.stringify({ error: { message } }), modelId: "gemini-4-hydrogen" });
+    expect(failedTurnPresentation(error.message, "google-ai-ultra")).toEqual({ code: "googleAiUltraSignInRequired", params: { detail: error.message } });
   });
 });
 

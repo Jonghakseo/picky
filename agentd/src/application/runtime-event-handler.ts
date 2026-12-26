@@ -388,7 +388,7 @@ export class RuntimeEventHandler {
     if (event.status === "failed" && !event.compactionFailed) {
       // A runtime summary is the agent's own wording and stays verbatim; Picky's own sentence
       // (no detail, or a sign-in problem it can name) travels as a code the app localizes.
-      const presentation = failedTurnPresentation(event.summary);
+      const presentation = failedTurnPresentation(event.summary, event.failedProvider);
       await this.dependencies.messageBuilder.recordError(
         sessionId,
         event.summary ?? "Agent failed",

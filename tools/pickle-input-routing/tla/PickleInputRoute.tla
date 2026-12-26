@@ -1,6 +1,6 @@
 ------------------------- MODULE PickleInputRoute -------------------------
 (* Auto delivery of a message sent to a working Pickle: agentd/src/application/pickle-input-router.ts with
-   SessionSupervisor.interruptForInput, against Pi 1.6.0's queues (rechecked on 1.11.0). Not product code;
+   SessionSupervisor.interruptForInput, against Pi 1.6.0's queues (rechecked on 1.12.0). Not product code;
    docs/pickle-input-routing.md says what each rule is for. Change a rule in the router and here together, then run run.sh.
 
    Pi, as read from pi-agent-core's agent-loop.js and pi-coding-agent's agent-session.js:

@@ -552,13 +552,12 @@ describe("RuntimeEventHandler presentation codes", () => {
     expect(harness.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", summary, {});
   });
 
-  // Pi 1.9.0's wording for the Google AI Ultra plan ends in hints for its terminal (`/login`, a Gemini API key).
+  // Pi 1.12.0's wording for the Google AI Ultra plan ends in hints for its terminal (sign in again, a Gemini API key).
   // The entry keeps Pi's text as the detail, which carries Google's message and reset time.
   it.each([
     ["403 The caller does not have permission. Your Google account does not have an eligible Google AI Ultra plan. Upgrade at https://ai.dev/ultra, or use a Gemini API key.", "googleAiUltraNotEligible"],
     ["403 OAuth client is not authorized. The Google AI Ultra plan is currently unavailable in Pi.", "googleAiUltraUnavailable"],
-    ["401 Request had invalid authentication credentials. Run /login to sign in again.", "googleAiUltraSignInRequired"],
-    ["Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again.", "googleAiUltraSignInRequired"],
+    ["Your Google AI Ultra plan sign-in is no longer valid. Please sign in again.", "googleAiUltraSignInRequired"],
     ["429 Resource exhausted. Monthly Google AI Ultra allowance reached (resets in 12d 4h). Use a Gemini API key until then. Learn more: https://ai.dev/connect", "googleAiUltraAllowanceReached"],
     ["429 You've reached your monthly Google AI Ultra allowance in third-party apps. Resets in 3d 2h. Learn more: https://ai.dev/connect", "googleAiUltraAllowanceReached"],
   ])("tags a Google AI Ultra plan failure so the app can explain it: %s", async (summary, code) => {
@@ -567,6 +566,21 @@ describe("RuntimeEventHandler presentation codes", () => {
     await harness.handler.handle("pickle-1", { type: "status", status: "failed", summary });
 
     expect(harness.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", summary, { presentation: { code, params: { detail: summary } } });
+  });
+
+  it.each([
+    "401 Request had invalid authentication credentials. Please sign in again.",
+    "403 Request had insufficient authentication scopes. Please sign in again.",
+  ])("asks for a new Google sign-in only when the plan's own request was rejected: %s", async (summary) => {
+    const ultra = inputHarness();
+    await ultra.handler.handle("pickle-1", { type: "status", status: "failed", summary, failedProvider: "google-ai-ultra" });
+    expect(ultra.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", summary, { presentation: { code: "googleAiUltraSignInRequired", params: { detail: summary } } });
+
+    for (const failedProvider of ["anthropic", undefined]) {
+      const other = inputHarness();
+      await other.handler.handle("pickle-1", { type: "status", status: "failed", summary, ...(failedProvider ? { failedProvider } : {}) });
+      expect(other.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", summary, {});
+    }
   });
 
   it("leaves a model the Google AI Ultra plan does not include with Pi's own text", async () => {

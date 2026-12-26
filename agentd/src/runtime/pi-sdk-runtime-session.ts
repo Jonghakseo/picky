@@ -1106,8 +1106,10 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
       return autoRetryStartEvent(event);
     }
     if (event.type === "auto_retry_end") {
+      // This event repeats the error text of the `agent_end` it replaces but not its provider.
+      const failedProvider = this.pendingTerminalError?.failedProvider;
       this.cancelDeferredTerminalError();
-      if (event.success === false) return { type: "status", status: "failed", summary: stringValue(event.finalError) ?? "Pi runtime retry failed" };
+      if (event.success === false) return { type: "status", status: "failed", summary: stringValue(event.finalError) ?? "Pi runtime retry failed", ...(failedProvider ? { failedProvider } : {}) };
       return undefined;
     }
     if (event.type === "compaction_start") {

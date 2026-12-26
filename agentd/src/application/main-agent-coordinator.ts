@@ -1316,7 +1316,7 @@ export class MainAgentCoordinator {
         // A sign-in Pi refused before delivery reaches the user as Picky's own sentence; the
         // reply text keeps Pi's wording for the CLI, the web app, and older apps.
         const replyPresentation = draftReply === undefined && failureSummary !== undefined
-          ? (isProviderAuthFailure(failureSummary) ? { code: "providerAuthRequired" as const } : googleAiUltraFailurePresentation(failureSummary))
+          ? (isProviderAuthFailure(failureSummary) ? { code: "providerAuthRequired" as const } : googleAiUltraFailurePresentation(failureSummary, event.failedProvider))
           : undefined;
         if (rawReply) {
           const reply = cleanFinalAnswer(rawReply);

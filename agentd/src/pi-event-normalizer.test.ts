@@ -26,6 +26,8 @@ describe("normalizePiEvent", () => {
     ]) {
       expect(normalizePiEvent(event)).toMatchObject({ kind: "status", status: "failed", summary: error.errorMessage });
     }
+    expect(runtimeEventFromPiEvent({ type: "agent_end", messages: [{ ...error, provider: "google-ai-ultra" }] }))
+      .toMatchObject({ type: "status", status: "failed", failedProvider: "google-ai-ultra" });
     expect(normalizePiEvent({ type: "agent_end", messages: [{ ...error, errorMessage: undefined }] }))
       .toMatchObject({ kind: "status", status: "failed", summary: "Agent error" });
   });

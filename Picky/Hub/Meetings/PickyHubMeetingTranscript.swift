@@ -79,6 +79,7 @@ struct PickyHubMeetingTranscriptView: View {
     @State private var playerDurationMs = 0
     @FocusState private var isFindFocused: Bool
     @State private var didNameVoice = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var shownRun: PickyMeetingTranscriptRun? {
         PickyHubMeetingsPresentation.shownRun(in: runs, picked: pickedRunID, visibleRunID: summary.visibleRunId)
@@ -343,7 +344,7 @@ struct PickyHubMeetingTranscriptView: View {
             }
             .onChange(of: scrollTarget) { _, target in
                 guard let target else { return }
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .center) }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .center) }
             }
         }
     }

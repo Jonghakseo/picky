@@ -176,13 +176,7 @@ final class PickyReviewStore: ObservableObject {
     /// New-side lines the reviewer revealed around the hunks, by file path.
     private var revealedLines: [String: IndexSet] = [:]
     /// The diff's new side of each file a reveal needed, read once per diff.
-    private var newSideTexts: [String: NewSideText] = [:]
-    private enum NewSideText: Equatable {
-        case loading
-        case loaded([String])
-        /// Unreadable, or not the version the diff was made from (it changed since): nothing can be revealed.
-        case unavailable
-    }
+    private var newSideTexts: [String: PickyReviewNewSideText] = [:]
     private var shownDiffCache: (files: [PickyReviewFileDiff], gaps: [Int: PickyReviewFileGaps])?
     private var diffToken = 0
     private var fileToken = 0
@@ -622,7 +616,10 @@ final class PickyReviewStore: ObservableObject {
 
     private func apply(diff loaded: PickyReviewDiff) {
         // The same changes read again keep their rows, scroll, and selection.
-        guard diff != .loaded(loaded) else { return }
+        guard diff != .loaded(loaded) else {
+            readUnreadNewSidesAgain()
+            return
+        }
         let previousPaths = Set(diffFiles.map(\.path))
         // A viewed file whose diff changed since it was marked needs another look.
         // Marks of files that are not in this diff stay for when they come back
@@ -644,6 +641,25 @@ final class PickyReviewStore: ObservableObject {
             currentDiffPath = loaded.files.first?.path
         }
         diffDidChange()
+        readOpenMarkdownPreviews(of: loaded)
+    }
+
+    /// A refresh that brought the same diff keeps the texts it has and asks again for the rest: those that could not be read,
+    /// and those whose answer the refresh dropped.
+    private func readUnreadNewSidesAgain() {
+        let kept = newSideTexts.filter { !$0.value.needsAnotherRead(session: sessionToken) }
+        guard kept.count != newSideTexts.count, let loaded = diff.value else { return }
+        newSideTexts = kept
+        shownDiffCache = nil
+        rebuildDiffRows()
+        readOpenMarkdownPreviews(of: loaded)
+    }
+
+    /// The text an open preview is drawn from goes with its diff or a failed read; without a read it would say "Loading" for good.
+    private func readOpenMarkdownPreviews(of loaded: PickyReviewDiff) {
+        for file in loaded.files where markdownPreviewPaths.contains(file.path) && Self.canPreviewMarkdown(file) {
+            withNewSide(of: file) { [weak self] _ in self?.rebuildDiffRows() }
+        }
     }
 
     /// The file list for the current scope's files: the working tree, or the commit.
@@ -788,18 +804,6 @@ final class PickyReviewStore: ObservableObject {
         }
         changeCheckInFlight = task
         return task
-    }
-
-    static func message(for error: Error) -> String {
-        switch error as? PickyReviewLoadError {
-        case .notGitRepository: return L10n.t("hud.changes.notGitRepository")
-        case .noBranchBase: return L10n.t("hud.review.scope.branch.unavailable")
-        case .gitFailed(let message): return L10n.t("hud.changes.error", message)
-        case .resultTooLarge: return L10n.t("hud.review.error.tooLarge")
-        case .hostUnavailable: return L10n.t("hud.review.error.hostUnavailable")
-        // Only a loader's own `PickyReviewLoadError` reaches here. Anything else is an internal type whose text means nothing to the reader.
-        case nil: return L10n.t("hud.review.error.hostUnavailable")
-        }
     }
 
     /// Sidebar tree for a mode, memoized per filter so scrolling (which
@@ -1127,12 +1131,12 @@ final class PickyReviewStore: ObservableObject {
             return nil
         case nil:
             guard let loaded = diff.value, let repository = loadedRepository, file.status != .deleted, !file.isBinary else { return nil }
-            newSideTexts[path] = .loading
             let session = sessionToken
+            newSideTexts[path] = .loading(session: session)
             return Task { [weak self] in
                 guard let self else { return }
                 let content = await self.loader.readFile(repository: repository, path: path, revision: loaded.numbering.newSide)
-                guard session == self.sessionToken, self.diff.value == loaded, self.newSideTexts[path] == .loading else { return }
+                guard session == self.sessionToken, self.diff.value == loaded, self.newSideTexts[path] == .loading(session: session) else { return }
                 // A file read only in part has no reliable end to reveal or render up to.
                 if case .text(let lines, false) = content,
                    PickyReviewContextExpansion.matches(file, newLines: lines) {
@@ -1140,8 +1144,8 @@ final class PickyReviewStore: ObservableObject {
                     body(lines)
                 } else {
                     self.newSideTexts[path] = .unavailable
-                    // The file changed since the diff was read; a refresh shows the new diff.
-                    if case .text = content, loaded.scope.revision == .workingTree { self.hasNewChanges = true }
+                    // The file changed since the diff was read; a refresh shows the new diff. One read only in part says nothing about that.
+                    if case .text(_, false) = content, loaded.scope.revision == .workingTree { self.hasNewChanges = true }
                     self.shownDiffCache = nil
                     self.rebuildDiffRows()
                 }

@@ -17,6 +17,27 @@ struct PickyPanelKeyboardShortcutTests {
         #expect(PickyPanelKeyboardShortcut.isCloseWindowShortcut(koreanPhysicalW))
     }
 
+    /// The key's place decides only where the layout types no ASCII letter there. On a French keyboard key 13 is Z.
+    @Test(arguments: [
+        (characters: "ц", keyCode: UInt16(13), closes: true),
+        (characters: "w", keyCode: 6, closes: true),
+        (characters: "w", keyCode: 43, closes: true),
+        (characters: "z", keyCode: 13, closes: false),
+        (characters: ",", keyCode: 13, closes: false),
+    ])
+    func closeShortcutFollowsTheLetterTheLayoutTypes(characters: String, keyCode: UInt16, closes: Bool) throws {
+        let event = try Self.keyEvent(characters: characters, keyCode: keyCode)
+        #expect(PickyPanelKeyboardShortcut.isCloseWindowShortcut(event) == closes)
+    }
+
+    /// "Dvorak - QWERTY ⌘" types a comma on key 13, and W there while Command is held.
+    @Test func closeShortcutFollowsALayoutThatChangesUnderCommand() throws {
+        let place = try Self.keyEvent(characters: "w", ignoringModifiers: ",", keyCode: 13)
+        #expect(PickyPanelKeyboardShortcut.isCloseWindowShortcut(place))
+        let comma = try Self.keyEvent(characters: ",", ignoringModifiers: "w", keyCode: 43)
+        #expect(!PickyPanelKeyboardShortcut.isCloseWindowShortcut(comma))
+    }
+
     @Test func closeShortcutRequiresPlainCommandW() throws {
         let commandR = try Self.keyEvent(characters: "r", keyCode: 15)
         #expect(!PickyPanelKeyboardShortcut.isCloseWindowShortcut(commandR))
@@ -167,6 +188,7 @@ struct PickyPanelKeyboardShortcutTests {
 
     private static func keyEvent(
         characters: String,
+        ignoringModifiers: String? = nil,
         modifiers: NSEvent.ModifierFlags = .command,
         keyCode: UInt16
     ) throws -> NSEvent {
@@ -178,7 +200,7 @@ struct PickyPanelKeyboardShortcutTests {
             windowNumber: 0,
             context: nil,
             characters: characters,
-            charactersIgnoringModifiers: characters,
+            charactersIgnoringModifiers: ignoringModifiers ?? characters,
             isARepeat: false,
             keyCode: keyCode
         ))

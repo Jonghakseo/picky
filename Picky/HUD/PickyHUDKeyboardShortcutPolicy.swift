@@ -31,7 +31,6 @@ enum PickyHUDKeyboardShortcutPolicy {
     private static let eKeyCode: UInt16 = 14
     private static let nKeyCode: UInt16 = 45
     private static let kKeyCode: UInt16 = 40
-    private static let wKeyCode: UInt16 = 13
     private static let returnKeyCode: UInt16 = 36
     private static let keypadEnterKeyCode: UInt16 = 76
     private static let deleteKeyCode: UInt16 = 51
@@ -83,59 +82,90 @@ enum PickyHUDKeyboardShortcutPolicy {
     /// terminal instead of terminal input.
     static func shouldInterceptWhileTerminalFocused(
         keyCode: UInt16,
+        characters: String? = nil,
         charactersIgnoringModifiers: String?,
         modifiers: NSEvent.ModifierFlags
     ) -> Bool {
         guard modifiers == .command else { return false }
         if isExtendedTerminalShortcut(
             keyCode: keyCode,
+            characters: characters,
             charactersIgnoringModifiers: charactersIgnoringModifiers,
             modifiers: modifiers
         ) {
             return true
         }
-        if keyCode == wKeyCode { return true }
-        return charactersIgnoringModifiers?.lowercased() == "w"
+        return PickyCommandKey.isLetter(
+            "w",
+            ansiKeyCode: PickyPanelKeyboardShortcut.ansiWKeyCode,
+            keyCode: keyCode,
+            characters: characters,
+            charactersIgnoringModifiers: charactersIgnoringModifiers
+        )
     }
 
     static func isLatestResponseReportShortcut(
         keyCode: UInt16,
+        characters: String? = nil,
         charactersIgnoringModifiers: String?,
         modifiers: NSEvent.ModifierFlags
     ) -> Bool {
         guard modifiers == .command else { return false }
-        if keyCode == rKeyCode { return true }
-        return charactersIgnoringModifiers?.lowercased() == "r"
+        return PickyCommandKey.isLetter(
+            "r",
+            ansiKeyCode: rKeyCode,
+            keyCode: keyCode,
+            characters: characters,
+            charactersIgnoringModifiers: charactersIgnoringModifiers
+        )
     }
 
     static func isNotifyOnCompletionShortcut(
         keyCode: UInt16,
+        characters: String? = nil,
         charactersIgnoringModifiers: String?,
         modifiers: NSEvent.ModifierFlags
     ) -> Bool {
         guard modifiers == .command else { return false }
-        if keyCode == nKeyCode { return true }
-        return charactersIgnoringModifiers?.lowercased() == "n"
+        return PickyCommandKey.isLetter(
+            "n",
+            ansiKeyCode: nKeyCode,
+            keyCode: keyCode,
+            characters: characters,
+            charactersIgnoringModifiers: charactersIgnoringModifiers
+        )
     }
 
     static func isExtendedTerminalShortcut(
         keyCode: UInt16,
+        characters: String? = nil,
         charactersIgnoringModifiers: String?,
         modifiers: NSEvent.ModifierFlags
     ) -> Bool {
         guard modifiers == .command else { return false }
-        if keyCode == eKeyCode { return true }
-        return charactersIgnoringModifiers?.lowercased() == "e"
+        return PickyCommandKey.isLetter(
+            "e",
+            ansiKeyCode: eKeyCode,
+            keyCode: keyCode,
+            characters: characters,
+            charactersIgnoringModifiers: charactersIgnoringModifiers
+        )
     }
 
     static func isScreenContextTargetShortcut(
         keyCode: UInt16,
+        characters: String? = nil,
         charactersIgnoringModifiers: String?,
         modifiers: NSEvent.ModifierFlags
     ) -> Bool {
         guard modifiers == .command else { return false }
-        if keyCode == kKeyCode { return true }
-        return charactersIgnoringModifiers?.lowercased() == "k"
+        return PickyCommandKey.isLetter(
+            "k",
+            ansiKeyCode: kKeyCode,
+            keyCode: keyCode,
+            characters: characters,
+            charactersIgnoringModifiers: charactersIgnoringModifiers
+        )
     }
 
     /// Cmd+K arms or disarms the open Pickle from its own composer too. Opening a

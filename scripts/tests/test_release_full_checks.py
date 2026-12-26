@@ -44,15 +44,20 @@ elif arguments[:2] == ["workflow", "run"]:
     if scenario.get("dispatch_error"):
         sys.exit(scenario["dispatch_error"])
     state = {"lists": 0, "dispatched": True}
+elif arguments[0] == "api" and "/attempts/" in arguments[1]:
+    # What scripts/rerun-unstarted-jobs.py --list reads: the failed run's jobs, and below, GitHub's note on each.
+    print(json.dumps({"jobs": scenario.get("jobs", [])}))
+elif arguments[0] == "api" and "/check-runs/" in arguments[1]:
+    print(json.dumps([{"message": "The job was not acquired by Runner of type hosted even after multiple attempts"}]))
 else:
     sys.exit("unexpected gh " + " ".join(arguments))
 json.dump(state, open(state_path, "w"))
 '''
 
 
-def run(run_id, status, conclusion=None, created="2026-12-26T00:00:00Z"):
+def run(run_id, status, conclusion=None, created="2026-12-26T00:00:00Z", attempt=1):
     return {"databaseId": run_id, "status": status, "conclusion": conclusion, "createdAt": created, "event": "push",
-            "url": f"https://github.example/runs/{run_id}"}
+            "url": f"https://github.example/runs/{run_id}", "attempt": attempt}
 
 
 PASSED = run(1, "completed", "success")
@@ -186,6 +191,45 @@ class FullChecksGateTests(FullChecksFixture):
                 self.assertIn("could not ask GitHub", result.stdout)
                 self.assertNotIn("failed on", result.stdout)
 
+    def test_a_run_that_failed_only_for_want_of_a_runner_is_waited_for_while_it_is_started_again(self):
+        # GitHub cancelled the macOS job without running a step. full-checks-rerun.yml starts it again about a minute later.
+        no_runner = [{"id": 9, "name": "macOS", "conclusion": "cancelled", "steps": []}]
+        again = FAILED["databaseId"]
+        for arguments in ((), ("--start",)):
+            with self.subTest(arguments=arguments):
+                self.scenario([[FAILED], [FAILED], [run(again, "in_progress", attempt=2)], [run(again, "completed", "success", attempt=2)]],
+                              jobs=no_runner)
+                result = self.gate(*arguments)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("gave no runner to macOS", result.stdout)
+                self.assertEqual(self.dispatches(), [])
+
+    def test_a_run_without_a_runner_that_is_not_started_again_stops_and_says_how_to_start_it(self):
+        no_runner = [{"id": 9, "name": "macOS", "conclusion": "cancelled", "steps": []}]
+        cases = {"nobody started it again in time": (FAILED, "0.3", "was not started again within"),
+                 "it had its automatic attempts": (dict(FAILED, attempt=3), "600", "the automatic restarts are used up")}
+        for name, (failed, grace, reason) in cases.items():
+            with self.subTest(name):
+                self.scenario([[failed]], jobs=no_runner)
+                self.env["PICKY_FULL_CHECKS_RERUN_GRACE_SECONDS"] = grace
+                result = self.gate()
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("got no runner", result.stdout)
+                self.assertIn(reason, result.stdout)
+                self.assertIn(f"gh run rerun {failed['databaseId']}", result.stdout)
+
+    def test_a_real_failure_beside_a_job_without_a_runner_stops_at_once(self):
+        # Starting macOS again cannot make this run pass: Linux ran and failed.
+        jobs = [{"id": 8, "name": "Linux", "conclusion": "failure", "steps": [{"name": "step"}]},
+                {"id": 9, "name": "macOS", "conclusion": "cancelled", "steps": []}]
+        for arguments in ((), ("--start",)):
+            with self.subTest(arguments=arguments):
+                self.scenario([[FAILED]], jobs=jobs)
+                result = self.gate(*arguments)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("failed on", result.stdout)
+                self.assertEqual([call for call in self.gh_calls() if call.startswith("list")], [f"list {'a' * 40}"])
+
     def test_a_tag_that_cannot_be_checked_stops(self):
         self.scenario([[]], dispatch_error="HTTP 404: workflow not found on ref")
         result = self.gate()
@@ -200,7 +244,8 @@ class ReleaseRequiresFullChecksTests(FullChecksFixture):
     def setUp(self):
         super().setUp()
         policy = self.directory / "policy"
-        for name in ("release-local.sh", "release-full-checks.py", "release-version-policy.py", "lib/pinned-toolchain.sh"):
+        for name in ("release-local.sh", "release-full-checks.py", "rerun-unstarted-jobs.py", "release-version-policy.py",
+                     "lib/pinned-toolchain.sh"):
             (policy / "scripts" / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / "scripts" / name, policy / "scripts" / name)
         self.published = self.directory / "published"

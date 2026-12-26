@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { logAgentd } from "../../local-log.js";
 import { MemoryStoreError, type MemoryDraft, type MemoryEntry, type MemorySnapshot } from "../memory/memory-store.js";
-import { enqueueCompactions, everyScope, groupSnapshot, laterWins, planGroups, type CleanupGroup } from "./cleanup-plan.js";
+import { enqueueCompactions, everyScope, groupSnapshot, laterWins, mergeWaiting, planGroups, type CleanupGroup } from "./cleanup-plan.js";
 import { scanArchives, type ArchiveSources } from "./archive-sources.js";
 import type { CompactionRecord, CompactionSources } from "./compaction-sources.js";
 import { docFoldersFor } from "./doc-folders.js";
 import { docsTools, type DocsTool } from "./docs-tools.js";
 import { repositoryRootOf } from "./project-of-cwd.js";
-import { EMPTY_DREAMING_STATE, type MemoryDreamingStore, type PersistedDreamingState } from "./dreaming-store.js";
+import { EMPTY_DREAMING_STATE, MAX_PROPOSAL_VERSIONS, MAX_RUN_RECORDS, type MemoryDreamingStore, type PersistedDreamingState } from "./dreaming-store.js";
 import {
   AUTO_APPLY_MAX_REMOVED_FRACTION,
   DREAM_SYSTEM_PROMPT,
@@ -26,16 +26,11 @@ import {
 } from "./principles.js";
 import { parseProposedChanges, type CandidateChange } from "./proposal.js";
 import { MEMORY_LOCK_KINDS } from "../memory/types.js";
-import type { DreamChange, DreamProposal, DreamRule, MemoryDreamingState } from "./schema.js";
+import { IDLE_MS, TICK_MS, isPaused, isQueueFull, runTimes, scheduleOf } from "./run-schedule.js";
+import type { DreamChange, DreamDropped, DreamProposal, DreamRule, DreamRunRecord, DreamRunTrigger, MemoryDreamingState } from "./schema.js";
 
-const HOUR_MS = 60 * 60_000;
-/** Automatic cleanup runs at most this often; after failures the wait doubles (6h, 12h, 24h). */
-export const RUN_INTERVAL_MS = 6 * HOUR_MS;
-/** Automatic cleanup waits until nothing happened in any conversation for this long and no Pickle is working. */
-export const IDLE_MS = 30 * 60_000;
-/** After this many automatic failures in a row, automatic cleanup stops until a manual run. */
-export const MAX_CONSECUTIVE_FAILURES = 3;
-const TICK_MS = 10 * 60_000;
+export { IDLE_MS, MAX_CONSECUTIVE_FAILURES, RUN_DEADLINE_MS, RUN_INTERVAL_MS } from "./run-schedule.js";
+
 const FIRST_TICK_MS = 2 * 60_000;
 const MEMORY_PROMPT_CONTENT_CHARS = 1_500;
 /** Model turns one pass may spend reading documents before it must submit. */
@@ -84,7 +79,11 @@ interface ApplyResult {
   applied: number;
   skipped: number;
   failed: number;
+  /** The changes that were applied. */
+  changes: DreamChange[];
 }
+
+const NOTHING_APPLIED: ApplyResult = { applied: 0, skipped: 0, failed: 0, changes: [] };
 
 /**
  * Memory cleanup on the primary daemon. One instance owns the state file;
@@ -94,10 +93,12 @@ interface ApplyResult {
 export class MemoryDreamingService {
   private state: PersistedDreamingState = structuredClone(EMPTY_DREAMING_STATE);
   private loaded?: Promise<void>;
-  private running?: { startedAt: string; sessionCount: number; abort: AbortController };
+  private running?: { startedAt: string; sessionCount: number; abort: AbortController; reading: Set<string>; displaced: CompactionRecord[] };
   private queue: Promise<unknown> = Promise.resolve();
   private firstTimer?: NodeJS.Timeout;
   private tickTimer?: NodeJS.Timeout;
+  /** The schedule and queue counts as last broadcast, so a check announces them only when they changed. */
+  private announced = "";
   private readonly listeners = new Set<(state: MemoryDreamingState) => void>();
   private readonly now: () => Date;
   private readonly logger: (message: string, fields?: Record<string, string | number | undefined>) => void;
@@ -148,15 +149,18 @@ export class MemoryDreamingService {
     return {
       // Memory is built into Picky, so cleanup is always available. The field stays for apps that read it.
       available: true,
-      enabled: this.state.enabledPreference ?? true,
+      enabled: this.enabled,
       running: this.running ? { startedAt: this.running.startedAt, sessionCount: this.running.sessionCount } : null,
       lastRun: this.state.lastRun,
       proposal,
       undo: this.state.undo,
       lastUndo: this.state.lastUndo,
       pendingCompactions: this.state.pendingCompactions.length + this.state.pendingArchives.length,
-      paused: this.state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES,
+      paused: isPaused(this.state),
       rules: this.state.rules,
+      runs: this.state.runs,
+      droppedSinceLastRun: this.state.droppedSinceLastRun,
+      schedule: this.enabled && !this.running ? scheduleOf(this.state, this.now().getTime()) : null,
     };
   }
 
@@ -217,14 +221,14 @@ export class MemoryDreamingService {
   async applyProposal(proposalId: string, changeIds: readonly string[]): Promise<ApplyResult> {
     const result = await this.serial(async () => {
       if (this.running) throw new MemoryDreamingError("Wait for the running cleanup to finish.");
-      const proposal = this.state.proposal;
-      if (!proposal || proposal.id !== proposalId) throw new MemoryDreamingError("This proposal is no longer current.");
+      const reviewed = this.reviewedChanges(proposalId);
+      if (!reviewed) throw new MemoryDreamingError("This proposal is no longer current.");
       // A memory locked since the proposal was made keeps its lock, whatever the app selected.
       const current = new Map((await this.options.memory.list()).entries.map((entry) => [entry.memoryId, entry]));
-      const selected = proposal.changes.filter((change) => changeIds.includes(change.id) && !lockedNow(change, current));
-      const result = selected.length > 0 ? await this.applyBatch(selected, "review") : { applied: 0, skipped: 0, failed: 0 };
-      await this.keepDeclinedUnused(proposal.changes.filter((change) => !changeIds.includes(change.id)));
-      this.state.proposal = null;
+      const selected = reviewed.filter((change) => changeIds.includes(change.id) && !lockedNow(change, current));
+      const result = selected.length > 0 ? await this.applyBatch(selected, "review") : NOTHING_APPLIED;
+      await this.keepDeclinedUnused(reviewed.filter((change) => !changeIds.includes(change.id)));
+      this.closeReview(reviewed);
       await this.persist();
       return result;
     });
@@ -234,12 +238,54 @@ export class MemoryDreamingService {
 
   async discardProposal(proposalId: string): Promise<void> {
     await this.serial(async () => {
-      if (this.state.proposal?.id !== proposalId) return;
-      await this.keepDeclinedUnused(this.state.proposal.changes);
-      this.state.proposal = null;
+      const reviewed = this.reviewedChanges(proposalId);
+      if (!reviewed) return;
+      await this.keepDeclinedUnused(reviewed);
+      this.closeReview(reviewed);
       await this.persist();
     });
     await this.emit();
+  }
+
+  /**
+   * The waiting changes a review of `proposalId` showed: all of them for the current proposal, and for one a later run
+   * added to, those it already had. Undefined when no such proposal waits.
+   */
+  private reviewedChanges(proposalId: string): DreamChange[] | undefined {
+    const proposal = this.state.proposal;
+    if (!proposal) return undefined;
+    if (proposal.id === proposalId) return proposal.changes;
+    const shown = this.state.proposalVersions.find((version) => version.id === proposalId)?.changeIds;
+    return shown && proposal.changes.filter((change) => shown.includes(change.id));
+  }
+
+  /** Takes the reviewed changes out of the proposal. What the user has not seen keeps waiting. */
+  private closeReview(reviewed: readonly DreamChange[]): void {
+    const changes = this.state.proposal?.changes.filter((change) => !reviewed.includes(change)) ?? [];
+    this.state.proposal = this.state.proposal && changes.length > 0 ? { ...this.state.proposal, changes } : null;
+    this.state.proposalVersions = [];
+  }
+
+  /** Adds a run's suggestions to the ones waiting for review. A changed proposal gets a new id and remembers the old one. */
+  private addToProposal(review: readonly DreamChange[], applied: readonly DreamChange[], counts: { sessionsReviewed: number; memoriesReviewed: number }): void {
+    const waiting = this.state.proposal;
+    const changes = mergeWaiting(waiting?.changes ?? [], review, applied);
+    if (waiting && review.length === 0 && changes.length === waiting.changes.length) return;
+    if (changes.length === 0) {
+      this.state.proposal = null;
+      this.state.proposalVersions = [];
+      return;
+    }
+    if (waiting) {
+      this.state.proposalVersions = [{ id: waiting.id, changeIds: waiting.changes.map((change) => change.id) }, ...this.state.proposalVersions].slice(0, MAX_PROPOSAL_VERSIONS);
+    }
+    this.state.proposal = {
+      id: randomUUID(),
+      createdAt: this.now().toISOString(),
+      sessionsReviewed: (waiting?.sessionsReviewed ?? 0) + counts.sessionsReviewed,
+      memoriesReviewed: counts.memoriesReviewed,
+      changes,
+    };
   }
 
   async undo(backupId: string): Promise<{ restored: number; skipped: number }> {
@@ -277,26 +323,42 @@ export class MemoryDreamingService {
   }
 
   /**
-   * Queues new compactions, then runs a cleanup when every automatic condition holds: something queued, Picky idle
-   * for `IDLE_MS`, `RUN_INTERVAL_MS` (doubled per failure) since the last run, and fewer than
-   * `MAX_CONSECUTIVE_FAILURES` failures in a row. Exposed for tests.
+   * Queues new compactions, then runs a cleanup when one is due (run-schedule.ts has the conditions). Exposed for tests.
    */
   async tick(): Promise<void> {
     try {
       await this.ensureLoaded();
-      if (!(this.state.enabledPreference ?? true)) return;
+      if (!this.enabled) return;
       await this.serial(() => this.scanSources());
-      if (this.running || this.state.proposal || this.queued().length === 0) return;
-      if (this.state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) return;
-      const now = this.now().getTime();
-      const last = this.state.lastRun;
-      const wait = RUN_INTERVAL_MS * 2 ** Math.min(this.state.consecutiveFailures, MAX_CONSECUTIVE_FAILURES - 1);
-      if (last && now - Date.parse(last.finishedAt) < wait) return;
-      const activity = await this.options.compactions.activity();
-      if (activity.anyRunning || now - activity.lastActivityAt < IDLE_MS) return;
-      await this.run("automatic");
+      if (this.running) return;
+      const trigger = await this.dueTrigger();
+      // The user may have turned cleanup off while the conversations were read.
+      if (trigger && this.enabled) await this.run(trigger);
+      else if (this.scheduleKey() !== this.announced) await this.emit();
     } catch (error) {
       this.logger("memory dreaming check failed", { error: messageOf(error) });
+    }
+  }
+
+  /** Why an automatic run should start now, or undefined to keep waiting. */
+  private async dueTrigger(): Promise<Exclude<DreamRunTrigger, "manual"> | undefined> {
+    if (this.queued().length === 0) return undefined;
+    const now = this.now().getTime();
+    const { notBefore, dueAt } = runTimes(this.state);
+    const ready = !this.state.proposal && !isPaused(this.state) && now >= notBefore;
+    if (ready && await this.isQuiet(now)) return "quiet";
+    if (now >= dueAt) return "deadline";
+    return ready && isQueueFull(this.state) ? "queueFull" : undefined;
+  }
+
+  /** Conversations that cannot be read count as busy: that must not keep the deadline from being checked. */
+  private async isQuiet(now: number): Promise<boolean> {
+    try {
+      const activity = await this.options.compactions.activity();
+      return !activity.anyRunning && now - activity.lastActivityAt >= IDLE_MS;
+    } catch (error) {
+      this.logger("memory dreaming activity not read", { error: messageOf(error) });
+      return false;
     }
   }
 
@@ -308,6 +370,10 @@ export class MemoryDreamingService {
     const found = await this.options.compactions.compactions();
     const next = enqueueCompactions(this.state.pendingCompactions, found, this.state.compactionCursor);
     let changed = next.cursor !== this.state.compactionCursor || next.pending.length !== this.state.pendingCompactions.length;
+    if (next.dropped.length > 0) {
+      this.logger("memory dreaming compactions dropped", { dropped: next.dropped.length });
+      this.countDropped(next.dropped);
+    }
     this.state.pendingCompactions = next.pending;
     this.state.compactionCursor = next.cursor;
     if (this.options.archives) {
@@ -316,15 +382,31 @@ export class MemoryDreamingService {
         archiveCursors: this.state.archiveCursors, pendingArchives: this.state.pendingArchives,
       });
       try {
-        if (await scanArchives(archiveState, { sources: this.options.archives, locate: (cwd) => this.locate(cwd), now: this.now(), logger: this.logger })) {
+        const scan = await scanArchives(archiveState, { sources: this.options.archives, locate: (cwd) => this.locate(cwd), now: this.now(), logger: this.logger });
+        if (scan.changed) {
           Object.assign(this.state, archiveState);
+          this.countDropped(scan.dropped);
           changed = true;
         }
       } catch (error) {
         this.logger("memory dreaming archive scan failed", { error: messageOf(error) });
       }
     }
+    if (this.state.firstQueuedAt === null && this.queued().length > 0) {
+      this.state.firstQueuedAt = this.now().toISOString();
+      changed = true;
+    }
     if (changed) await this.persist();
+  }
+
+  /** Counts summaries pushed out of a full queue. One the running cleanup is reading counts only if that run fails to read it. */
+  private countDropped(records: readonly CompactionRecord[]): void {
+    const dropped = { ...this.state.droppedSinceLastRun };
+    for (const record of records) {
+      if (this.running?.reading.has(record.id)) this.running.displaced.push(record);
+      else dropped[record.kind === "archive" ? "archives" : "compactions"] += 1;
+    }
+    this.state.droppedSinceLastRun = dropped;
   }
 
   /** Everything the next run reads: compactions and archived Pickles. */
@@ -344,17 +426,18 @@ export class MemoryDreamingService {
   /**
    * One cleanup: a model call per scope group, in order, then one batch of verified changes and one proposal. A group
    * that fails keeps its compactions queued and does not stop the others. With nothing queued (manual only) it
-   * reviews every scope without summaries.
+   * reviews every scope without summaries. A proposal still waiting for review stays, and the new one is added to it.
    */
-  private async run(trigger: "automatic" | "manual"): Promise<void> {
+  private async run(trigger: DreamRunTrigger): Promise<void> {
     if (this.running) return;
     const abort = new AbortController();
     const queued = this.queued();
-    this.running = { startedAt: this.now().toISOString(), sessionCount: queued.length, abort };
+    this.running = { startedAt: this.now().toISOString(), sessionCount: queued.length, abort, reading: new Set(queued.map((record) => record.id)), displaced: [] };
     await this.emit();
     let memoriesReviewed = 0;
     let lockedOut = 0;
     let redactions: LocalChange[] = [];
+    const done = new Set<string>();
     const sessionsReviewed = new Set(queued.map((record) => record.id.split(":")[0])).size;
     try {
       const snapshot = await this.options.memory.list();
@@ -362,7 +445,6 @@ export class MemoryDreamingService {
       redactions = secretRedactions(snapshot.entries);
       const groups = queued.length > 0 ? await planGroups(queued, this.options.projectIdOf) : everyScope(snapshot);
       const changesByGroup: CandidateChange[][] = [];
-      const done = new Set<string>();
       const failures: string[] = [];
       for (const group of groups) {
         if (abort.signal.aborted) throw new CancelledRun();
@@ -381,14 +463,12 @@ export class MemoryDreamingService {
       const { automatic, review } = splitByVerification(candidates, redactions, snapshot.entries.length);
 
       await this.serial(async () => {
-        const applied = automatic.length > 0 ? await this.applyBatch(automatic.map(toDreamChange), "auto") : { applied: 0, skipped: 0, failed: 0 };
-        this.state.proposal = review.length > 0
-          ? { id: randomUUID(), createdAt: this.now().toISOString(), sessionsReviewed, memoriesReviewed, changes: review.map(toDreamChange) }
-          : null;
+        const applied = automatic.length > 0 ? await this.applyBatch(automatic.map(toDreamChange), "auto") : NOTHING_APPLIED;
+        this.addToProposal(review.map(toDreamChange), applied.changes, { sessionsReviewed, memoriesReviewed });
         this.state.pendingCompactions = this.state.pendingCompactions.filter((record) => !done.has(record.id));
         this.state.pendingArchives = this.state.pendingArchives.filter((record) => !done.has(record.id));
         this.state.consecutiveFailures = 0;
-        this.state.lastRun = {
+        this.recordRun(trigger, done, {
           finishedAt: this.now().toISOString(),
           outcome: review.length > 0 ? "proposed" : applied.applied > 0 ? "autoApplied" : "noChanges",
           sessionsReviewed, memoriesReviewed,
@@ -396,7 +476,7 @@ export class MemoryDreamingService {
           proposedCount: review.length,
           lockedOutCount: lockedOut,
           errorMessage: failures.length > 0 ? failures.join(" ") : null,
-        };
+        });
         await this.persist();
       });
       this.logger("memory dreaming finished", { trigger, groups: groups.length, failedGroups: failures.length, compactions: done.size, memories: memoriesReviewed, automatic: automatic.length, proposed: review.length, lockedOut, rules: this.state.rules.length });
@@ -404,10 +484,10 @@ export class MemoryDreamingService {
       const cancelled = error instanceof CancelledRun || abort.signal.aborted;
       await this.serial(async () => {
         // Secrets are removed even when the model failed: they were found locally and need no model.
-        const applied = !cancelled && redactions.length > 0 ? await this.applyBatch(redactions.map(toDreamChange), "auto") : { applied: 0, skipped: 0, failed: 0 };
+        const applied = !cancelled && redactions.length > 0 ? await this.applyBatch(redactions.map(toDreamChange), "auto") : NOTHING_APPLIED;
         // A failed manual run does not count toward pausing automatic cleanup; a cancel counts for nothing.
-        if (!cancelled && trigger === "automatic") this.state.consecutiveFailures += 1;
-        this.state.lastRun = {
+        if (!cancelled && trigger !== "manual") this.state.consecutiveFailures += 1;
+        this.recordRun(trigger, new Set(), {
           finishedAt: this.now().toISOString(),
           outcome: cancelled ? "cancelled" : "failed",
           sessionsReviewed, memoriesReviewed,
@@ -415,7 +495,7 @@ export class MemoryDreamingService {
           proposedCount: 0,
           lockedOutCount: 0,
           errorMessage: cancelled ? null : messageOf(error),
-        };
+        });
         await this.persist();
       }).catch((persistError) => { this.logger("memory dreaming state not saved", { error: messageOf(persistError) }); });
       this.logger(cancelled ? "memory dreaming cancelled" : "memory dreaming failed", { trigger, error: cancelled ? undefined : messageOf(error) });
@@ -423,6 +503,17 @@ export class MemoryDreamingService {
       this.running = undefined;
       await this.emit();
     }
+  }
+
+  /** Makes a finished run the last one and closes its count of dropped summaries. `read`: the summaries it got through. */
+  private recordRun(trigger: DreamRunTrigger, read: ReadonlySet<string>, run: Omit<DreamRunRecord, "trigger" | "dropped">): void {
+    const displaced = this.running?.displaced.filter((record) => !read.has(record.id)) ?? [];
+    if (this.running) this.running.reading = new Set();
+    this.countDropped(displaced);
+    const dropped: DreamDropped = this.state.droppedSinceLastRun;
+    this.state.lastRun = run;
+    this.state.runs = [{ ...run, trigger, dropped }, ...this.state.runs].slice(0, MAX_RUN_RECORDS);
+    this.state.droppedSinceLastRun = { compactions: 0, archives: 0 };
   }
 
   /**
@@ -472,8 +563,7 @@ export class MemoryDreamingService {
     const present = new Set(before.map((entry) => entry.memoryId));
     const removed: MemoryEntry[] = [];
     const added: MemoryEntry[] = [];
-    const result: ApplyResult = { applied: 0, skipped: 0, failed: 0 };
-    const appliedChanges: DreamChange[] = [];
+    const result: ApplyResult = { applied: 0, skipped: 0, failed: 0, changes: [] };
     for (const change of changes) {
       if (change.removes.some((entry) => !present.has(entry.memoryId))) { result.skipped += 1; continue; }
       try {
@@ -492,7 +582,7 @@ export class MemoryDreamingService {
         for (const entry of change.removes) present.delete(entry.memoryId);
         removed.push(...change.removes);
         added.push(...written);
-        appliedChanges.push(change.kind === "redact" ? withoutSecrets(change) : change);
+        result.changes.push(change.kind === "redact" ? withoutSecrets(change) : change);
         result.applied += 1;
       } catch (error) {
         result.failed += 1;
@@ -503,7 +593,7 @@ export class MemoryDreamingService {
       const createdAt = this.now().toISOString();
       const backupId = `${createdAt.replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}`;
       await this.options.store.writeBackup({ id: backupId, createdAt, source, changeCount: result.applied, removed, added, before });
-      this.state.undo = { backupId, appliedAt: createdAt, changeCount: result.applied, source, changes: appliedChanges };
+      this.state.undo = { backupId, appliedAt: createdAt, changeCount: result.applied, source, changes: result.changes };
       this.state.lastUndo = null;
     }
     return result;
@@ -521,6 +611,13 @@ export class MemoryDreamingService {
   }
 
   // MARK: Helpers
+
+  /** With no saved choice, on. */
+  private get enabled(): boolean { return this.state.enabledPreference ?? true; }
+
+  private scheduleKey(): string {
+    return JSON.stringify([scheduleOf(this.state, this.now().getTime()), this.queued().length, this.state.droppedSinceLastRun]);
+  }
 
   private ensureLoaded(): Promise<void> {
     this.loaded ??= this.options.store.load().then(async (state) => {
@@ -563,6 +660,7 @@ export class MemoryDreamingService {
 
   private async emit(): Promise<void> {
     if (this.listeners.size === 0) return;
+    this.announced = this.scheduleKey();
     const state = await this.snapshot().catch(() => undefined);
     if (!state) return;
     for (const listener of this.listeners) listener(state);

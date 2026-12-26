@@ -5,7 +5,8 @@ import { MEMORY_LOCK_KINDS } from "../memory/types.js";
 import { DREAM_CHANGE_KINDS, DREAM_PRINCIPLES, MAX_CLEANUP_RULE_CHARS } from "./principles.js";
 
 /**
- * Memory cleanup ("dreaming"): while Picky is quiet, the primary daemon reads
+ * Memory cleanup ("dreaming"): while Picky is quiet, and at least once a day when
+ * there is something to read, the primary daemon reads
  * recent conversations next to the memories, applies the changes it can verify
  * (secrets, exact duplicates), and keeps the rest as a proposal the user reviews
  * in the Hub. See docs/memory-dreaming.md.
@@ -61,6 +62,34 @@ export const DreamLastRunSchema = z.object({
   errorMessage: z.string().nullable(),
 });
 
+/** Why a run started: Picky was quiet, a day had passed since the last run, a queue was full, or the user asked. */
+export const DREAM_RUN_TRIGGERS = ["quiet", "deadline", "queueFull", "manual"] as const;
+
+/** Conversation summaries that left a full queue before any cleanup read them. */
+export const DreamDroppedSchema = z.object({
+  compactions: z.number().int().nonnegative(),
+  archives: z.number().int().nonnegative(),
+});
+
+/** One finished run in the history. */
+export const DreamRunRecordSchema = DreamLastRunSchema.extend({
+  trigger: z.enum(DREAM_RUN_TRIGGERS),
+  /** Dropped between the end of the run before this one and the end of this one. */
+  dropped: DreamDroppedSchema,
+});
+
+/**
+ * What automatic cleanup is waiting for. `quiet`: no working Pickle and 30 quiet minutes; `interval`: the shortest
+ * time between runs, until `notBefore`; `review`: the waiting proposal; `retry`: the daily attempt after repeated
+ * failures; `conversations`: nothing is queued; `nextCheck`: nothing, it starts at the next check.
+ */
+export const DreamScheduleSchema = z.object({
+  waitingFor: z.enum(["quiet", "interval", "review", "retry", "conversations", "nextCheck"]),
+  notBefore: isoTimestamp.nullable(),
+  /** The next run starts by this time, whatever it is waiting for. Null with nothing queued. */
+  runBy: isoTimestamp.nullable(),
+});
+
 export const DreamUndoSchema = z.object({
   backupId: z.string().min(1),
   appliedAt: isoTimestamp,
@@ -84,15 +113,25 @@ export const MemoryDreamingStateSchema = z.object({
   /** Result of the last undo, until the next run or apply. */
   /** Conversations waiting for the next cleanup: compactions and archived Pickles. The name predates archives. */
   pendingCompactions: z.number().int().nonnegative().default(0),
-  /** Automatic cleanup stopped after repeated failures; a manual run resumes it. */
+  /** Automatic cleanup failed repeatedly and tries again only once a day, until a run succeeds. */
   paused: z.boolean().default(false),
   lastUndo: z.object({ at: isoTimestamp, restored: z.number().int().nonnegative(), skipped: z.number().int().nonnegative() }).nullable(),
   /** The user's cleanup rules, oldest first. */
   rules: z.array(DreamRuleSchema).default([]),
+  /** Finished runs, newest first. */
+  runs: z.array(DreamRunRecordSchema).default([]),
+  /** Dropped since the last run ended. */
+  droppedSinceLastRun: DreamDroppedSchema.default({ compactions: 0, archives: 0 }),
+  /** Null while cleanup is off or running. */
+  schedule: DreamScheduleSchema.nullable().default(null),
 });
 
 export type DreamChange = z.infer<typeof DreamChangeSchema>;
 export type DreamProposal = z.infer<typeof DreamProposalSchema>;
+export type DreamRunTrigger = (typeof DREAM_RUN_TRIGGERS)[number];
+export type DreamDropped = z.infer<typeof DreamDroppedSchema>;
+export type DreamRunRecord = z.infer<typeof DreamRunRecordSchema>;
+export type DreamSchedule = z.infer<typeof DreamScheduleSchema>;
 export type DreamRule = z.infer<typeof DreamRuleSchema>;
 export type MemoryDreamingState = z.infer<typeof MemoryDreamingStateSchema>;
 

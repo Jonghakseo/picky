@@ -212,7 +212,8 @@ export function secretRedactions(entries: readonly MemoryEntry[]): LocalChange[]
 
 // MARK: Duplicates
 
-function normalized(text: string): string {
+/** Text compared without case, spacing, and punctuation. */
+export function normalized(text: string): string {
   return text.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, " ").trim();
 }
 

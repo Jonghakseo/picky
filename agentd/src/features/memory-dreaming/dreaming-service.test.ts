@@ -388,18 +388,21 @@ describe("MemoryDreamingService", () => {
     expect(state.pendingCompactions).toBe(1);
   });
 
-  it("stops automatic cleanup after repeated failures until a manual run", async () => {
+  it("pauses automatic cleanup after repeated failures until a manual run succeeds", async () => {
     await memory.save(draft("규칙", "내용"));
     compactions = [compaction("a", "2026-10-18T01:00:00.000Z")];
     let failing = true;
     const model = new FakeModel(() => { if (failing) throw new Error("offline"); return "{\"changes\": []}"; });
     const dreaming = service(model);
 
-    for (let attempt = 0; attempt < MAX_CONSECUTIVE_FAILURES + 1; attempt += 1) {
+    for (let attempt = 0; attempt < MAX_CONSECUTIVE_FAILURES; attempt += 1) {
       now = new Date(NOW.getTime() + attempt * 2 * 24 * 60 * 60_000);
       activity = idle();
       await dreaming.tick();
     }
+    now = new Date(now.getTime() + 23 * 60 * 60_000); // the daily retry is in dreaming-deadline.test.ts
+    activity = idle();
+    await dreaming.tick();
     expect(model.prompts).toHaveLength(MAX_CONSECUTIVE_FAILURES);
     expect(await dreaming.snapshot()).toMatchObject({ paused: true, pendingCompactions: 1 });
 
@@ -446,7 +449,10 @@ describe("MemoryDreamingService", () => {
 
     await dreaming.tick();
 
-    expect((await dreaming.snapshot()).pendingCompactions).toBe(MAX_PENDING_COMPACTIONS);
+    // A full queue is read at once, although a conversation was active just now.
+    expect(model.prompts).toHaveLength(1);
+    expect(model.prompts[0]).toContain("summary c3\n");
+    expect(model.prompts[0]).not.toContain("summary c2\n");
   });
 });
 

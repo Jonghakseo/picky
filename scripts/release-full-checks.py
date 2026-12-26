@@ -85,9 +85,7 @@ def verdict(runs: list[dict]) -> tuple[str, dict | None]:
 
 
 def jobs_without_runner(repo: str, run: dict) -> list[str]:
-    """Names of the failed run's jobs that GitHub gave no runner, which full-checks-rerun.yml starts again."""
-    if run.get("attempt", 1) >= RERUN_ATTEMPT_LIMIT:
-        return []
+    """The failed run's jobs that GitHub gave no runner, when nothing else failed in it: a run that can still pass."""
     listing = subprocess.run(
         [sys.executable, str(Path(__file__).with_name("rerun-unstarted-jobs.py")), "--repo", repo, "--run-id", str(run["databaseId"]),
          "--attempt", str(run.get("attempt", 1)), "--list"], capture_output=True, text=True)
@@ -134,6 +132,10 @@ def require(repo: str, ref: str, sha: str, start_only: bool, started_file: Path 
             attempt = (run["databaseId"], run.get("attempt", 1))
             if awaited_rerun != attempt:
                 unstarted = jobs_without_runner(repo, run)
+                if unstarted and run.get("attempt", 1) >= RERUN_ATTEMPT_LIMIT:
+                    raise GateError(
+                        f"{run['url']} got no runner in {run.get('attempt', 1)} attempts; the automatic restarts are used up.\n"
+                        f"Start it with 'gh run rerun {run['databaseId']} -R {repo} --failed' and run this again.")
                 if unstarted:
                     say(f"GitHub gave no runner to {', '.join(unstarted)} in {run['url']}; that says nothing about the code. "
                         f"full-checks-rerun.yml starts it again; waiting up to {RERUN_GRACE_SECONDS / 60:g} minutes for that.")

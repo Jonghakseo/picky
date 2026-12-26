@@ -161,7 +161,8 @@ caffeinate -d -i scripts/release-local.sh <X.Y.Z>
   - `failed on <sha>`: 출력의 실행 주소에서 실패한 검사를 본다.
   - 태그 소스의 결함이면 고친 뒤 다음 버전으로 다시 낸다.
   - 러너를 배정받지 못해 시작도 못 한 작업은 `full-checks-rerun.yml`이 한 실행당 두 번까지 자동으로 다시 돌린다. 릴리즈 스크립트는 이 경우를 알아보고(`gave no runner to ...`) 멈추지 않고 최대 10분 동안 다시 시작되기를 기다린 뒤, 그 실행의 결과를 따른다. 직접 `gh run rerun`을 하지 않는다.
-  - 10분 안에 다시 시작되지 않았거나 자동 재실행을 두 번 다 쓴 경우(`got no runner and was not started again`)에만 출력된 `gh run rerun` 명령으로 직접 돌리고, 같은 명령을 다시 실행한다. 빌드가 끝난 뒤였다면 `--publish-only`로 이어 간다.
+  - 같은 실행에 실제로 실패한 작업이 함께 있으면 기다리지 않고 `failed on`으로 바로 멈춘다. 다시 돌려도 결과가 바뀌지 않기 때문이다.
+  - 10분 안에 다시 시작되지 않았거나(`got no runner and was not started again`) 자동 재실행을 두 번 다 쓴 경우(`got no runner in 3 attempts`)에만 출력된 `gh run rerun` 명령으로 직접 돌리고, 같은 명령을 다시 실행한다. 빌드가 끝난 뒤였다면 `--publish-only`로 이어 간다.
   - 그 밖에 코드와 무관한 실패면 `gh run rerun <run-id> --failed`로 실패한 작업만 다시 돌리고 같은 명령을 다시 실행한다. 스크립트가 그 실행을 기다린다. 빌드가 끝난 뒤였다면 `--publish-only`로 이어 간다.
   - 실행이 취소로만 끝났다면 스크립트가 태그에서 한 번 새로 시작한다. 이번 릴리즈가 시작한 실행까지 취소되면 멈춘다(`was cancelled`). 같은 명령을 다시 실행하면 새로 시작한다.
   - `could not ask GitHub`: 검사 결과가 아니라 조회가 실패한 것이다. 기다리는 중의 조회 실패는 다음 주기에 다시 묻고, 10분 내내 실패할 때만 멈춘다. `gh auth status`와 네트워크를 확인하고 `--publish-only`로 이어 간다.

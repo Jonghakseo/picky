@@ -16,8 +16,10 @@ The workflow limits how often a run is started again.
 GitHub accepts one restart per finished run. When every job that did not
 succeed is such a job, they are all started again with one call; next to a job
 that really failed, one is started again and any other waits for the next
-attempt. --list only prints the names of the jobs that got no runner; the
-release gate asks with it whether a failed run is about to be started again
+attempt. --list starts nothing: it prints the names of the jobs that got no
+runner when they are the only reason the run did not succeed, and nothing when
+a job really failed beside them. The release gate asks with it whether a
+failed run can still pass by being started again
 (scripts/release-full-checks.py).
 """
 
@@ -50,18 +52,20 @@ def main() -> int:
     parser.add_argument("--repo", required=True)
     parser.add_argument("--run-id", required=True, type=int)
     parser.add_argument("--attempt", required=True, type=int)
-    parser.add_argument("--list", action="store_true", help="print the jobs that got no runner; start nothing")
+    parser.add_argument("--list", action="store_true",
+                        help="start nothing; print the jobs that got no runner if nothing else kept the run from passing")
     options = parser.parse_args()
 
     jobs = json.loads(gh_api(f"repos/{options.repo}/actions/runs/{options.run_id}/attempts/{options.attempt}/jobs?per_page=100"))["jobs"]
     unstarted = [job for job in jobs if never_started(options.repo, job)]
+    unsuccessful = [job for job in jobs if job.get("conclusion") not in {"success", "skipped"}]
     if options.list:
-        print("".join(f"{job['name']}\n" for job in unstarted), end="")
+        if len(unstarted) == len(unsuccessful):
+            print("".join(f"{job['name']}\n" for job in unstarted), end="")
         return 0
     if not unstarted:
         print("nothing to start again: every job of this run either ran or was cancelled on purpose")
         return 0
-    unsuccessful = [job for job in jobs if job.get("conclusion") not in {"success", "skipped"}]
     if len(unstarted) == len(unsuccessful):
         gh_api("-X", "POST", f"repos/{options.repo}/actions/runs/{options.run_id}/rerun-failed-jobs")
         chosen = unstarted

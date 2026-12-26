@@ -70,10 +70,13 @@ class RerunUnstartedJobsTests(unittest.TestCase):
         self.assertEqual(self.reruns_for(jobs, {"2": [NO_RUNNER], "3": [NO_RUNNER]}), ["repos/owner/name/actions/jobs/2/rerun"])
         self.assertIn("waits for the next attempt: macOS UI", self.output)
 
-    def test_listing_names_the_jobs_and_starts_nothing(self):
-        jobs = [job(1, "Linux", "failure"), job(2, "macOS", "cancelled", steps=0)]
-        self.assertEqual(self.reruns_for(jobs, {"2": [NO_RUNNER]}, "--list"), [])
+    def test_listing_starts_nothing_and_names_the_jobs_only_when_a_restart_can_make_the_run_pass(self):
+        without_runner = job(2, "macOS", "cancelled", steps=0)
+        self.assertEqual(self.reruns_for([job(1, "Linux", "success"), without_runner], {"2": [NO_RUNNER]}, "--list"), [])
         self.assertEqual(self.output, "macOS\n")
+        # Beside a job that really failed, starting macOS again cannot change the run's result.
+        self.assertEqual(self.reruns_for([job(1, "Linux", "failure"), without_runner], {"2": [NO_RUNNER]}, "--list"), [])
+        self.assertEqual(self.output, "")
 
     def test_a_job_that_ran_or_was_cancelled_on_purpose_is_left_alone(self):
         cases = {

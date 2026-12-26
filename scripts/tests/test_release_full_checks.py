@@ -206,14 +206,29 @@ class FullChecksGateTests(FullChecksFixture):
 
     def test_a_run_without_a_runner_that_is_not_started_again_stops_and_says_how_to_start_it(self):
         no_runner = [{"id": 9, "name": "macOS", "conclusion": "cancelled", "steps": []}]
-        cases = {"nobody started it again in time": (FAILED, "0.3"), "it had its automatic attempts": (dict(FAILED, attempt=3), "600")}
-        for name, (failed, grace) in cases.items():
+        cases = {"nobody started it again in time": (FAILED, "0.3", "was not started again within"),
+                 "it had its automatic attempts": (dict(FAILED, attempt=3), "600", "the automatic restarts are used up")}
+        for name, (failed, grace, reason) in cases.items():
             with self.subTest(name):
                 self.scenario([[failed]], jobs=no_runner)
                 self.env["PICKY_FULL_CHECKS_RERUN_GRACE_SECONDS"] = grace
                 result = self.gate()
                 self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("got no runner", result.stdout)
+                self.assertIn(reason, result.stdout)
                 self.assertIn(f"gh run rerun {failed['databaseId']}", result.stdout)
+
+    def test_a_real_failure_beside_a_job_without_a_runner_stops_at_once(self):
+        # Starting macOS again cannot make this run pass: Linux ran and failed.
+        jobs = [{"id": 8, "name": "Linux", "conclusion": "failure", "steps": [{"name": "step"}]},
+                {"id": 9, "name": "macOS", "conclusion": "cancelled", "steps": []}]
+        for arguments in ((), ("--start",)):
+            with self.subTest(arguments=arguments):
+                self.scenario([[FAILED]], jobs=jobs)
+                result = self.gate(*arguments)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("failed on", result.stdout)
+                self.assertEqual([call for call in self.gh_calls() if call.startswith("list")], [f"list {'a' * 40}"])
 
     def test_a_tag_that_cannot_be_checked_stops(self):
         self.scenario([[]], dispatch_error="HTTP 404: workflow not found on ref")

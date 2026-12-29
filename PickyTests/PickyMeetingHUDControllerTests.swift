@@ -74,6 +74,7 @@ struct PickyMeetingHUDControllerTests {
 
     private func makeRig(
         _ meetings: [PickyMeetingSummary], openedPages: OpenedPages = OpenedPages(), problems: Problems = Problems(),
+        cardWindowing: PickyPanelWindowing? = nil,
         commandTimeout: Duration = .milliseconds(50), conversation: (any PickyMeetingConversing)? = nil,
         notesSeenInHub: AnyPublisher<String, Never> = Empty<String, Never>(completeImmediately: false).eraseToAnyPublisher()
     ) -> Rig {
@@ -83,11 +84,15 @@ struct PickyMeetingHUDControllerTests {
         let coordinator = PickyMeetingCoordinator(
             store: store, capture: IdleCapture(), transcriber: NoTranscriber(), groqProgress: progress, conversation: conversation)
         let dockState = PickyHUDDockMeetingState()
+        // A display only with a fake window server: the card's panel must not reach the desktop.
+        let dock = PickyMeetingCardPanelController.Anchor(
+            chrome: CGRect(x: 900, y: 300, width: 60, height: 300), visibleFrame: CGRect(x: 0, y: 0, width: 1000, height: 800), dockSide: .right)
         let cardPanel = PickyMeetingCardPanelController(environment: .init(
-            openingDisplay: { nil },
-            anchor: { _ in .disconnected },
+            openingDisplay: { cardWindowing == nil ? nil : 1 },
+            anchor: { _ in cardWindowing == nil ? .disconnected : .shown(dock) },
             makeHostingView: { _ in NSView() },
-            dockVisibilityChanges: Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
+            dockVisibilityChanges: Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher(),
+            windowing: cardWindowing ?? .withoutFocus
         ))
         let handoffWindow = PickyMeetingHandoffWindowController(environment: .init(makeHostingView: { _ in NSView() }))
         let now = now
@@ -181,6 +186,41 @@ struct PickyMeetingHUDControllerTests {
         #expect(rig.card == nil)
         rig.dockState.presentation?.onOpen()
         #expect(rig.card?.meetingID == "m")
+    }
+
+    @Test func theDockRowShowsAnOpenCardTheUserCannotSeeAgainAndClosesOneTheUserSees() throws {
+        var visible = Set<ObjectIdentifier>()
+        var offActiveSpace = Set<ObjectIdentifier>()
+        let rig = makeRig([meeting("m", startsIn: 300)], cardWindowing: PickyPanelWindowing(
+            orderFront: { visible.insert(ObjectIdentifier($0)) },
+            orderOut: { visible.remove(ObjectIdentifier($0)) },
+            isVisible: { visible.contains(ObjectIdentifier($0)) },
+            isOnActiveSpace: { !offActiveSpace.contains(ObjectIdentifier($0)) },
+            log: { _ in }
+        ))
+        let row = try #require(rig.dockState.presentation)
+        row.onOpen()
+        let first = try #require(rig.cardPanel.panel)
+        #expect(rig.cardPanel.isVisible)
+
+        // The user goes to a full-screen app whose Space the card was left off, and clicks the row there.
+        offActiveSpace.insert(ObjectIdentifier(first))
+        row.onOpen()
+        #expect(rig.card?.meetingID == "m")
+        #expect(rig.cardPanel.isVisible)
+        #expect(rig.cardPanel.panel !== first)
+
+        row.onOpen()
+        #expect(rig.card == nil)
+        #expect(!rig.cardPanel.isVisible)
+
+        // The New menu and a started recording ask for the card, open or not.
+        rig.controller.openCard("m")
+        let reopened = try #require(rig.cardPanel.panel)
+        offActiveSpace.insert(ObjectIdentifier(reopened))
+        rig.controller.openCard("m")
+        #expect(rig.cardPanel.isVisible)
+        #expect(rig.cardPanel.panel !== reopened)
     }
 
     // MARK: - After the recording: rows retire without a dismiss button

@@ -40,7 +40,12 @@ final class QuickInputPanelManager {
     private let appearanceStore: PickyAppearanceStore
     private let fontScaleStore: PickyAppFontScaleStore
     private let mainAgentIdentity: PickyMainAgentIdentityStore
+    private let windowing: PickyPanelWindowing
+    /// False in a unit test that did not replace `windowing`: the panel then never reaches the desktop.
+    private let presentsPanel: Bool
     private var panel: QuickInputKeyablePanel?
+    /// When the send in flight began, for the log line of a presentation it blocked.
+    private var sendingSince: Date?
     /// The original cursor anchor remains fixed while the transcript changes
     /// height, so newly appended messages grow above the pill instead of
     /// moving the composer away from where it was invoked.
@@ -85,8 +90,11 @@ final class QuickInputPanelManager {
     init(
         appearanceStore: PickyAppearanceStore? = nil,
         fontScaleStore: PickyAppFontScaleStore? = nil,
-        mainAgentIdentity: PickyMainAgentIdentityStore? = nil
+        mainAgentIdentity: PickyMainAgentIdentityStore? = nil,
+        windowing: PickyPanelWindowing? = nil
     ) {
+        self.windowing = windowing ?? .takingKeyboard
+        presentsPanel = windowing != nil || PickyRuntimeEnvironment.allowsUserEnvironmentEffects
         self.appearanceStore = appearanceStore ?? PickyAppearanceStore()
         self.fontScaleStore = fontScaleStore ?? PickyAppFontScaleStore()
         // The fallback is read-only and in-memory; it never opens the user's settings.
@@ -123,11 +131,15 @@ final class QuickInputPanelManager {
         near cursorLocation: CGPoint,
         recipient: QuickInputRecipientProjection = .main
     ) {
-        guard !viewModel.isSending else { return }
+        guard !viewModel.isSending else {
+            let seconds = sendingSince.map { String(Int(Date().timeIntervalSince($0))) } ?? "unknown"
+            windowing.log("quick input blocked | reason=sending seconds=\(seconds) \(windowing.describe(panel))")
+            return
+        }
         viewModel.errorMessage = nil
         lastCursorLocation = cursorLocation
 
-        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else {
+        guard presentsPanel else {
             viewModel.beginPresentation(recipient: recipient)
             onVisibilityChange(true)
             return
@@ -138,8 +150,9 @@ final class QuickInputPanelManager {
         }
         updateHistoryCardHeightLimit(near: cursorLocation)
         positionPanelNearCursor(cursorLocation)
-        panel?.makeKeyAndOrderFront(nil)
-        panel?.orderFrontRegardless()
+        let rebuilt = panel.map { windowing.show($0, rebuild: { self.makePanel() }) } ?? false
+        windowing.log("quick input shown | \(windowing.describe(panel)) rebuilt=\(rebuilt)")
+        // After a rebuild too: it asks for the cursor in the window that is on screen now.
         viewModel.beginPresentation(recipient: recipient)
         installScrollWheelMonitorIfNeeded()
         onVisibilityChange(true)
@@ -147,10 +160,12 @@ final class QuickInputPanelManager {
 
     /// Hides the pill and clears any draft text.
     func dismiss() {
+        if isPanelVisible { windowing.log("quick input closed | \(windowing.describe(panel))") }
         viewModel.draftText = ""
         viewModel.replyTo = nil
         viewModel.errorMessage = nil
         viewModel.isSending = false
+        sendingSince = nil
         removeScrollWheelMonitor()
         panel?.orderOut(nil)
         onVisibilityChange(false)
@@ -204,6 +219,7 @@ final class QuickInputPanelManager {
     /// Test-only accessor so unit tests can assert that public manager calls
     /// land on the underlying view model. Not exposed in release builds.
     var viewModelForTesting: QuickInputPanelViewModel { viewModel }
+    var panelForTesting: NSPanel? { panel }
     #endif
 
     /// Called by the host after the submission task finishes. The pill was
@@ -212,6 +228,7 @@ final class QuickInputPanelManager {
     func panelDidFinishSending(success: Bool, errorMessage: String?) {
         let recipient = viewModel.recipient
         viewModel.isSending = false
+        sendingSince = nil
         if success {
             PickyHubActivityLedger.shared.record(.quickInput)
             dismiss()
@@ -222,7 +239,7 @@ final class QuickInputPanelManager {
             // The error line makes the card taller. Place the panel again now, before the reopened
             // panel is drawn: left to the next turn of the run loop, AppKit can grow the panel first,
             // keeping its top edge, and the card's bottom edge drops by the line and comes back.
-            if PickyRuntimeEnvironment.allowsUserEnvironmentEffects {
+            if presentsPanel {
                 positionPanelNearCursor(cursorLocation)
             }
         }
@@ -232,6 +249,7 @@ final class QuickInputPanelManager {
 
     private func handleSubmit(_ text: String, recipient: QuickInputRecipientProjection) {
         viewModel.isSending = true
+        sendingSince = Date()
         viewModel.errorMessage = nil
         // Keep the manager's visibility state (and its ink capture) alive
         // until delivery completes, but remove the pill immediately.
@@ -246,7 +264,11 @@ final class QuickInputPanelManager {
         let rootView = PickyAppFontScaleRoot(store: fontScaleStore) { quickInputView }
         let hostingView = NSHostingView(rootView: LocalizedHostingRoot { rootView })
         hostingView.frame = NSRect(x: 0, y: 0, width: panelWidth, height: estimatedPanelHeight)
+        makePanel().contentView = hostingView
+    }
 
+    /// An empty panel, which becomes the manager's panel.
+    private func makePanel() -> QuickInputKeyablePanel {
         let quickInputPanel = QuickInputKeyablePanel(
             contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: estimatedPanelHeight),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -264,9 +286,8 @@ final class QuickInputPanelManager {
         quickInputPanel.isMovableByWindowBackground = false
         quickInputPanel.titleVisibility = .hidden
         quickInputPanel.titlebarAppearsTransparent = true
-        quickInputPanel.contentView = hostingView
-
         panel = quickInputPanel
+        return quickInputPanel
     }
 
     private func scheduleRepositionForHistoryChangeIfNeeded() {

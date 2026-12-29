@@ -438,8 +438,12 @@ final class PickyMeetingHUDController {
     func openCard(_ meetingID: String) {
         // The card moves to another meeting: the one it showed was seen, as if its card had closed.
         if let shown = openCardMeetingID, shown != meetingID { retireContinuedNotes(of: shown, refreshing: false) }
+        let wasPresented = cardPanel.isPresented
         openCardMeetingID = meetingID
         refresh()
+        // The New menu asks for a card that may be open already, on a Space the user cannot see.
+        if wasPresented { cardPanel.showAgainIfUnseen() }
+        cardPanel.logEvent("open requested")
     }
 
     /// A continued conversation's new notes were seen (on its card, or in the Hub): its "정리됐어요" row retires as first notes' does
@@ -450,10 +454,13 @@ final class PickyMeetingHUDController {
     }
 
     /// The dock row's open button. The card belongs to the display it was opened on, so the row on another display's dock
-    /// brings it there instead of closing it.
+    /// brings it there instead of closing it. A card that is open but not on the Space the user is looking at is shown again, since
+    /// the user asked to see it.
     private func toggleCard(_ meetingID: String) {
         guard openCardMeetingID == meetingID else { return openCard(meetingID) }
-        if !cardPanel.moveToOpeningDisplay() { closeCard() }
+        cardPanel.logEvent("toggled while open")
+        if cardPanel.moveToOpeningDisplay() || cardPanel.showAgainIfUnseen() { return }
+        closeCard()
     }
 
     private func closeCard() {

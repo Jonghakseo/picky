@@ -11,9 +11,11 @@ func tr(_ korean: String, _ english: String) -> String { isKorean ? korean : eng
 /// `accessibility` and `screenRecording` are the two grants Picky can receive by drag.
 /// The others exist to prove what System Settings does with a drop (`--probe-all`).
 enum Permission: String, CaseIterable {
-    case screenRecording, accessibility, microphone, speechRecognition
+    case accessibility, screenRecording, microphone, speechRecognition
 
-    static let supported: [Permission] = [.screenRecording, .accessibility]
+    /// Screen Recording comes last: its grant leaves a sheet on System Settings that blocks the link
+    /// to another page, and macOS 14 also refuses to quit System Settings while the sheet is up.
+    static let supported: [Permission] = [.accessibility, .screenRecording]
 
     private var pane: String {
         switch self {

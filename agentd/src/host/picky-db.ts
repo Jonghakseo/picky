@@ -684,6 +684,29 @@ const MIGRATIONS: readonly Migration[] = [
       add("meeting_notes", "feedback", "TEXT");
     },
   },
+  {
+    // Calendar events kept in Picky itself (`local-calendar-store.ts`). A timed event has its two instants; an all-day one has its first and
+    // last day as dates, so it does not move when the Mac's time zone changes.
+    version: 35,
+    sql: `
+      CREATE TABLE IF NOT EXISTS local_calendar_events (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        all_day INTEGER NOT NULL CHECK (all_day IN (0, 1)),
+        start_at INTEGER,
+        end_at INTEGER,
+        first_day TEXT,
+        last_day TEXT,
+        location TEXT,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        CHECK (CASE all_day
+          WHEN 0 THEN start_at IS NOT NULL AND end_at IS NOT NULL AND end_at > start_at
+          ELSE first_day IS NOT NULL AND last_day IS NOT NULL AND last_day >= first_day END)
+      ) STRICT;
+    `,
+  },
 ];
 
 export class PickyDatabase {

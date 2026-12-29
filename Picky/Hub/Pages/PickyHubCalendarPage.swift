@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The Hub calendar: meetings and Google events beside the scheduled jobs. Cron is part of Picky (the primary daemon installs and sets it
+/// The Hub calendar: meetings, Google events, and the events kept in Picky beside the scheduled jobs. The events kept in Picky are read
+/// on their own, so they show whatever Google says. Cron is part of Picky (the primary daemon installs and sets it
 /// up), so the calendar never waits for it; while its package is still missing only the jobs are absent. The catalog owns installation:
 /// a missing job index is an empty set of jobs, not evidence that the package is missing.
 struct PickyHubCalendarPage: View {
@@ -9,17 +10,12 @@ struct PickyHubCalendarPage: View {
     @ObservedObject private var reloadController: PickyPluginReloadController
     @ObservedObject private var identity: PickyMainAgentIdentityStore
     @ObservedObject private var meetings: PickyMeetingStore
+    @ObservedObject private var localCalendar: PickyLocalCalendarStore
     @State private var result: PickyCronJobReadResult?
     @State private var loadedHistoryInterval: DateInterval?
-    @State private var visibleInterval = Calendar.current.dateInterval(of: .weekOfYear, for: Date())!
+    @StateObject private var events: PickyHubCalendarEvents
     @State private var recoveryStates: [String: PickyCronJobRecoveryState] = [:]
-    @State private var listing: PickyCalendarListing?
-    @State private var listingFailed = false
-    @State private var listedInterval: DateInterval?
-    /// Every read gets a number; an answer older than one already applied is dropped, so a slow read (the 30-second refresh, a
-    /// retry) can never replace a newer answer, including with a failure (tools/meeting-spike/tla/CalendarListing.tla).
-    @State private var listingRequest = 0
-    @State private var appliedListingRequest = 0
+    @State private var reveal: PickyHubCalendarReveal?
     @State private var busyItems: Set<String> = []
     @State private var itemFailures: [String: String] = [:]
 
@@ -29,6 +25,10 @@ struct PickyHubCalendarPage: View {
         _reloadController = ObservedObject(wrappedValue: dependencies.pluginReloadController)
         _identity = ObservedObject(wrappedValue: dependencies.mainAgentIdentity)
         _meetings = ObservedObject(wrappedValue: dependencies.meetings)
+        _localCalendar = ObservedObject(wrappedValue: dependencies.localCalendar)
+        _events = StateObject(wrappedValue: PickyHubCalendarEvents(
+            meetings: dependencies.meetings, localCalendar: dependencies.localCalendar,
+            interval: Calendar.current.dateInterval(of: .weekOfYear, for: Date())!))
     }
 
     private var plugin: PickyHubPluginItem? { catalog.item(id: "cron") }
@@ -38,14 +38,17 @@ struct PickyHubCalendarPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-                HStack(alignment: .top) {
+                HStack(alignment: .top, spacing: PickyHubTheme.Spacing.related) {
                     PickyHubPageHeader(title: "hub.nav.calendar", subtitle: "hub.calendar.subtitle")
                     Button(action: refresh) {
                         Image(systemName: "arrow.clockwise")
                     }
                     .buttonStyle(.borderless)
+                    .frame(minHeight: PickyHubTheme.Control.minimumHeight)
                     .help(L10n.t("extensions.cron.jobs.refresh"))
                     .accessibilityLabel(Text("extensions.cron.jobs.refresh"))
+                    PickyHubButton(title: "hub.calendar.local.add", systemImage: "plus", action: addLocalEvent)
+                        .fixedSize()
                 }
                 if plugin?.isInstalled == true {
                     PickyHubPluginReloadBanner(controller: reloadController) {
@@ -53,25 +56,31 @@ struct PickyHubCalendarPage: View {
                     }
                 }
                 jobsStatus
+                if events.localEventsFailed {
+                    PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.calendar.local.error.read"),
+                                         actionTitle: "hub.calendar.google.retry", action: { Task { await events.loadLocal() } })
+                }
                 PickyHubCronCalendarView(
                     jobs: jobs,
-                    items: items,
+                    items: events.items,
                     itemActions: itemActions,
-                    googleStatus: googleStatus,
+                    googleStatus: events.googleStatus,
                     connectGoogle: { navigator.select(.integrations) },
-                    retryGoogle: { Task { await loadEvents(force: true) } },
+                    retryGoogle: { Task { await events.loadGoogle(force: true) } },
                     readPrompt: { occurrence in
                         PickyCronJobContentReader(cronDirectory: reader.jobsURL.deletingLastPathComponent())
                             .readInstructions(for: occurrence.job, executionDate: occurrence.kind == .actual ? occurrence.date : nil)
                     },
                     loadedHistoryInterval: loadedHistoryInterval,
                     onVisibleIntervalChange: { interval in
-                        guard interval != visibleInterval else { return }
-                        visibleInterval = interval
+                        guard interval != events.interval else { return }
+                        events.interval = interval
                         refreshJobs()
-                        Task { await loadEvents() }
+                        Task { await events.loadGoogle() }
+                        Task { await events.loadLocal() }
                     },
                     recovery: recovery,
+                    reveal: reveal,
                     keyboardSuspended: { dependencies.modalHost.isPresenting }
                 )
                 if jobsAreEmpty {
@@ -86,12 +95,16 @@ struct PickyHubCalendarPage: View {
             catalog.refresh()
             while !Task.isCancelled {
                 refreshJobs()
-                await loadEvents()
+                // Side by side: a slow read of one never holds back the other.
+                async let local: Void = events.loadLocal()
+                await events.loadGoogle()
+                await local
                 do { try await Task.sleep(for: .seconds(30)) }
                 catch { return }
             }
         }
         .onChange(of: plugin?.isInstalled) { _, _ in refreshJobs() }
+        .onChange(of: localCalendar.changeCount) { _, _ in Task { await events.loadLocal() } }
     }
 
     // MARK: Jobs
@@ -162,44 +175,46 @@ struct PickyHubCalendarPage: View {
         }
     }
 
-    // MARK: Meetings and events
+    // MARK: Events kept in Picky
 
-    private var items: [PickyCalendarItem] {
-        PickyCalendarItems.make(meetings: meetings.meetings, events: listing?.events ?? [], interval: visibleInterval)
+    private func addLocalEvent() {
+        let now = Date()
+        let form = PickyLocalCalendarEventForm(newOn: PickyLocalCalendarEventForm.defaultDay(showing: events.interval, now: now), now: now)
+        presentEditor(title: L10n.t("hub.calendar.local.add"), form: form) { [localCalendar] in try await localCalendar.add($0) }
     }
 
-    private var googleStatus: PickyCalendarGoogleStatus {
-        if listingFailed { return .failed }
-        switch listing?.state {
-        case nil: return .loading
-        case .listed: return .listed
-        case .notConnected: return .notConnected
+    private func editLocalEvent(_ event: PickyLocalCalendarEvent) {
+        presentEditor(title: L10n.t("hub.calendar.local.editor.edit"), form: PickyLocalCalendarEventForm(event)) { [localCalendar] in try await localCalendar.update(event.id, to: $0) }
+    }
+
+    /// The calendar goes to the saved event's day when it shows other days, so the event does not seem lost.
+    private func presentEditor(title: String, form: PickyLocalCalendarEventForm, save: @escaping (PickyLocalCalendarDraft) async throws -> Void) {
+        let modalHost = dependencies.modalHost
+        var presentation: UUID?
+        presentation = modalHost.present(width: 480, accessibilityLabel: title) {
+            PickyHubCalendarEventEditor(title: title, form: form, onCancel: { modalHost.dismiss() }, save: save, onSaved: { draft in
+                modalHost.dismiss(ifPresenting: presentation)
+                let day = switch draft.time {
+                case .timed(let start, _): start
+                case .allDay(let firstDay, _): firstDay.start() ?? Date()
+                }
+                reveal = PickyHubCalendarReveal(day: day)
+            })
         }
     }
 
-    /// Reads the Google events of the shown period. The Host answers a range it read in the last minute from memory, so the
-    /// 30-second refresh costs Google one request a minute at most.
-    private func loadEvents(force: Bool = false) async {
-        let interval = visibleInterval
-        if force { listingFailed = false }
-        listingRequest += 1
-        let request = listingRequest
-        func current() -> Bool {
-            guard interval == visibleInterval, request > appliedListingRequest else { return false }
-            appliedListingRequest = request
-            return true
-        }
-        do {
-            let answer = try await meetings.calendarEvents(from: interval.start, to: interval.end)
-            guard current() else { return }
-            listing = answer
-            listedInterval = interval
-            listingFailed = false
-        } catch {
-            guard current() else { return }
-            // Keep what was shown for this period; a first read that fails says so.
-            if listedInterval != interval { listing = nil }
-            listingFailed = true
+    private func confirmDeleteLocalEvent(_ event: PickyLocalCalendarEvent) {
+        let modalHost = dependencies.modalHost
+        let title = L10n.t("hub.calendar.local.delete.confirm.title", event.title)
+        modalHost.present(width: 420, accessibilityLabel: title) {
+            PickyHubConfirmDialog(
+                title: title, message: L10n.t("hub.calendar.local.delete.confirm.message"), confirmTitle: "hub.calendar.local.delete.confirm.action",
+                onCancel: { modalHost.dismiss() },
+                onConfirm: {
+                    modalHost.dismiss()
+                    run("local:\(event.id)") { [localCalendar] in try await localCalendar.remove(event.id) }
+                }
+            )
         }
     }
 
@@ -213,7 +228,7 @@ struct PickyHubCalendarPage: View {
                 case .plannedMeeting(let meeting): run(item.id) { _ = try await store.startRecording(meetingID: meeting.id, switchRecording: switching) }
                 case .event(let event):
                     run(item.id) { _ = try await store.startRecording(event: event.meetingEvent(untitled: L10n.t("hub.calendar.event.untitled")), switchRecording: switching) }
-                case .meeting: break
+                case .meeting, .localEvent: break
                 }
             },
             setAutoRecord: { meeting, on in run("meeting:\(meeting.id)") { _ = try await store.setAutoRecord(meeting.id, on: on) } },
@@ -223,6 +238,8 @@ struct PickyHubCalendarPage: View {
                 navigator.select(.meetings)
             },
             openInboxItem: { navigator.showInbox(itemID: $0) },
+            editLocalEvent: editLocalEvent,
+            deleteLocalEvent: confirmDeleteLocalEvent,
             linkMeeting: { meeting, event in
                 run("meeting:\(meeting.id)") { _ = try await store.link(meeting.id, to: event.meetingEvent(untitled: L10n.t("hub.calendar.event.untitled"))) }
             },
@@ -230,7 +247,7 @@ struct PickyHubCalendarPage: View {
                 PickyHubMeetingSeriesExclusion.confirm(modalHost: dependencies.modalHost, eventTitle: title) {
                     run(item.id) {
                         try await store.setSeriesExcluded(seriesRef, excluded: true, title: title)
-                        await loadEvents(force: true)
+                        await events.loadGoogle(force: true)
                     }
                 }
             },
@@ -238,7 +255,7 @@ struct PickyHubCalendarPage: View {
                 guard let seriesRef = event.seriesRef else { return }
                 run("event:\(event.ref)") {
                     try await store.setSeriesExcluded(seriesRef, excluded: false)
-                    await loadEvents(force: true)
+                    await events.loadGoogle(force: true)
                 }
             },
             recording: store.recordingMeeting,
@@ -252,7 +269,9 @@ struct PickyHubCalendarPage: View {
         busyItems.insert(itemID)
         itemFailures[itemID] = nil
         Task { @MainActor in
-            do { try await work() } catch { itemFailures[itemID] = PickyHubMeetingsPresentation.errorMessage(error) }
+            do { try await work() } catch {
+                itemFailures[itemID] = error is PickyLocalCalendarError ? PickyLocalCalendarError.message(for: error) : PickyHubMeetingsPresentation.errorMessage(error)
+            }
             busyItems.remove(itemID)
         }
     }
@@ -260,7 +279,8 @@ struct PickyHubCalendarPage: View {
     private func refresh() {
         catalog.refresh()
         refreshJobs()
-        Task { await loadEvents(force: true) }
+        Task { await events.loadLocal() }
+        Task { await events.loadGoogle(force: true) }
     }
 
     private var reader: PickyCronJobReader {
@@ -346,7 +366,7 @@ struct PickyHubCalendarPage: View {
 
     private func refreshJobs() {
         guard plugin?.isInstalled == true else { result = nil; return }
-        result = reader.readCalendar(interval: visibleInterval)
-        loadedHistoryInterval = visibleInterval
+        result = reader.readCalendar(interval: events.interval)
+        loadedHistoryInterval = events.interval
     }
 }

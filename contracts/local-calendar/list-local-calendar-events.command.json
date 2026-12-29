@@ -1,0 +1,9 @@
+{
+  "id": "localcal-cmd-list-001",
+  "protocolVersion": "2026-08-25",
+  "type": "listLocalCalendarEvents",
+  "from": "2027-01-03T15:00:00.000Z",
+  "to": "2027-01-10T15:00:00.000Z",
+  "firstDay": "2027-01-04",
+  "lastDay": "2027-01-10"
+}

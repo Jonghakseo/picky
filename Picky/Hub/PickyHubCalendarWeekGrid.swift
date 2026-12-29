@@ -154,7 +154,7 @@ struct PickyHubCalendarWeekGrid: View {
     }
 }
 
-/// A meeting or an event on the time grid. Declined events are struck through and faded, unanswered ones get a dashed edge, and
+/// A meeting or an event on the time grid. An event kept in Picky is filled with a gray bar, a Google one is only outlined. Declined events are struck through and faded, unanswered ones get a dashed edge, and
 /// past ones are quieter than what is still ahead.
 struct PickyHubCalendarTimeBlock: View {
     let item: PickyCalendarItem
@@ -177,7 +177,7 @@ struct PickyHubCalendarTimeBlock: View {
                     Text(verbatim: displayTitle)
                         .pickyFont(size: PickyHubTheme.Typography.caption - 1, weight: .semibold)
                         .strikethrough(response == .declined)
-                        .foregroundColor(item.isMeeting ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+                        .foregroundColor(item.isMeeting || item.isLocal ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
                         .lineLimit(height > 40 * fontScale ? 2 : 1)
                     if height > 32 * fontScale, let meta {
                         Text(verbatim: meta)
@@ -190,7 +190,7 @@ struct PickyHubCalendarTimeBlock: View {
                 .padding(.top, height > 24 * fontScale ? 3 : 1)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .background(isHovering ? PickyHubTheme.Colors.navHighlight : fill)
+            .background(isHovering ? (item.isLocal ? PickyHubTheme.Colors.surface : PickyHubTheme.Colors.navHighlight) : fill)
             .clipShape(shape)
             .overlay {
                 if isSelected {
@@ -198,7 +198,7 @@ struct PickyHubCalendarTimeBlock: View {
                 } else if response?.isUndecided == true {
                     shape.strokeBorder(PickyHubTheme.Colors.textTertiary, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                         .allowsHitTesting(false)
-                } else if !item.isMeeting {
+                } else if case .event = item.kind {
                     shape.strokeBorder(PickyHubTheme.Colors.border, lineWidth: 1)
                 }
             }
@@ -223,6 +223,7 @@ struct PickyHubCalendarTimeBlock: View {
         case .plannedMeeting: PickyHubTheme.Colors.action.opacity(0.45)
         case .meeting: PickyHubTheme.Colors.action
         case .event: nil
+        case .localEvent: PickyHubTheme.Colors.textTertiary
         }
     }
 
@@ -231,6 +232,7 @@ struct PickyHubCalendarTimeBlock: View {
         case .meeting: PickyHubTheme.Colors.actionTint
         case .plannedMeeting: PickyHubTheme.Colors.surface
         case .event: PickyHubTheme.Colors.canvas
+        case .localEvent: PickyHubTheme.Colors.navHighlight
         }
     }
 }

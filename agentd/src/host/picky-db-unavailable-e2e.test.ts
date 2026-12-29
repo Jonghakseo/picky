@@ -33,6 +33,7 @@ describe("a Host whose picky.db cannot be opened", () => {
     expect(await client.requestRaw({ type: "listInboxItems" })).toMatchObject({ type: "error", code: "inboxUnavailable" });
     expect(await client.requestRaw({ type: "listAlarms" })).toMatchObject({ type: "error", code: "alarmsUnavailable" });
     expect(await client.requestRaw({ type: "listMeetings" })).toMatchObject({ type: "error", code: "meetingsUnavailable" });
+    expect(await client.requestRaw({ type: "getLocalCalendarEvent", eventId: "picky:1" })).toMatchObject({ type: "error", code: "localCalendarUnavailable" });
 
     const sessionId = "session-without-picky-db";
     expect((await client.request({ type: "createEmptyPickleSession", sessionId, context: contextPacket("context-1", host.supportDir) }, 120_000)).type).toBe("ack");

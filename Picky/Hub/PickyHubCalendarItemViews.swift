@@ -7,6 +7,9 @@ struct PickyCalendarItemActions {
     var planMeeting: (PickyCalendarEvent) -> Void = { _ in }
     var openMeeting: (PickyMeetingSummary) -> Void = { _ in }
     var openInboxItem: (String) -> Void = { _ in }
+    /// Opens the editor of an event kept in Picky, and asks before deleting one.
+    var editLocalEvent: (PickyLocalCalendarEvent) -> Void = { _ in }
+    var deleteLocalEvent: (PickyLocalCalendarEvent) -> Void = { _ in }
     /// Links a recorded meeting to the Google event it belongs to, after the user picked that event.
     var linkMeeting: (PickyMeetingSummary, PickyCalendarEvent) -> Void = { _, _ in }
     /// Stops planning the item's recurring event as a meeting, after asking: series ref and the event's title.
@@ -42,7 +45,7 @@ struct PickyHubCalendarItemChip: View {
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     Text(verbatim: displayTitle)
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                        .foregroundColor(item.isMeeting ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+                        .foregroundColor(item.isMeeting || item.isLocal ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
                         .lineLimit(nameLines)
                     if let meta = PickyCalendarItems.meta(item) {
                         Text(verbatim: meta)
@@ -67,6 +70,7 @@ struct PickyHubCalendarItemChip: View {
         case .plannedMeeting: PickyHubTheme.Colors.action.opacity(0.45)
         case .meeting: PickyHubTheme.Colors.action
         case .event: nil
+        case .localEvent: PickyHubTheme.Colors.textTertiary
         }
     }
 
@@ -74,6 +78,7 @@ struct PickyHubCalendarItemChip: View {
         switch item.kind {
         case .meeting: PickyHubTheme.Colors.actionTint
         case .event: PickyHubTheme.Colors.canvas
+        case .localEvent: PickyHubTheme.Colors.navHighlight
         case .plannedMeeting: PickyHubTheme.Colors.surface
         }
     }
@@ -83,6 +88,7 @@ struct PickyHubCalendarItemChip: View {
         case .plannedMeeting: L10n.t("hub.calendar.legend.upcoming")
         case .meeting: L10n.t("hub.calendar.legend.recorded")
         case .event: L10n.t("hub.calendar.legend.event")
+        case .localEvent: L10n.t("hub.calendar.legend.localEvent")
         }
         let when = item.allDay
             ? item.start.formatted(Date.FormatStyle(date: .complete, time: .omitted).locale(LocaleManager.nonisolatedEffectiveLocale))
@@ -92,14 +98,15 @@ struct PickyHubCalendarItemChip: View {
     }
 }
 
-/// The small mark before an item's time: a calendar for an upcoming meeting, a waveform for a recorded one, a dot for an event.
+/// The small mark before an item's time: a calendar for an upcoming meeting, a waveform for a recorded one, a dot for a Google event, a
+/// square for one kept in Picky.
 struct PickyHubCalendarItemMark: View {
     let item: PickyCalendarItem
 
     var body: some View {
         let symbol = PickyCalendarItems.symbol(item)
         Image(systemName: symbol)
-            .pickyFont(size: symbol.hasPrefix("circle") ? 6 : PickyHubTheme.Typography.caption - 1, weight: .medium)
+            .pickyFont(size: symbol.hasPrefix("circle") || item.isLocal ? 6 : PickyHubTheme.Typography.caption - 1, weight: .medium)
             .foregroundColor(color)
             .accessibilityHidden(true)
     }
@@ -110,6 +117,7 @@ struct PickyHubCalendarItemMark: View {
         case .meeting(let meeting) where meeting.source == .imported: PickyHubTheme.Colors.success
         case .plannedMeeting, .meeting: PickyHubTheme.Colors.action
         case .event: PickyHubTheme.Colors.textTertiary
+        case .localEvent: PickyHubTheme.Colors.textSecondary
         }
     }
 }
@@ -121,6 +129,8 @@ struct PickyHubCalendarItemLine: View {
     var showsTime = true
     /// Month cells use a size smaller type and tighter spacing so the title still has room beside the time.
     var compact = false
+    /// The day the line is on, when the item may have begun on an earlier one.
+    var day: Date?
     let open: () -> Void
     @Environment(\.pickyAppFontScale) private var fontScale
 
@@ -128,9 +138,9 @@ struct PickyHubCalendarItemLine: View {
         Button(action: open) {
             HStack(spacing: compact ? 3 : DS.Spacing.space1) {
                 PickyHubCalendarItemMark(item: item)
-                if showsTime, !item.allDay {
+                if showsTime, let time = PickyCalendarItems.lineTime(item, on: day ?? item.start, short: compact) {
                     // The time is never cut or wrapped; the title gives way.
-                    Text(verbatim: PickyCalendarItems.clock(item.start, short: compact))
+                    Text(verbatim: time)
                         .monospacedDigit()
                         .lineLimit(1)
                         .fixedSize()
@@ -138,7 +148,7 @@ struct PickyHubCalendarItemLine: View {
                 }
                 Text(verbatim: item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title)
                     .strikethrough(item.response == .declined)
-                    .foregroundColor(item.isMeeting ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+                    .foregroundColor(item.isMeeting || item.isLocal ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -203,7 +213,8 @@ struct PickyHubCalendarItemDetail: View {
                           L10n.t("hub.calendar.response", PickyCalendarResponseText.short(response)),
                           color: response.warrantsCaution ? PickyHubTheme.Colors.warning : PickyHubTheme.Colors.textSecondary)
             }
-            if let location = item.googleEvent?.location, !location.isEmpty { metaRow("mappin", location) }
+            if let source { metaRow(item.isLocal ? "internaldrive" : "calendar", source) }
+            if let location = item.location, !location.isEmpty { metaRow("mappin", location) }
             if let link = conferenceURL {
                 Button { openURL(link) } label: {
                     metaLabel("video", link.host() ?? link.absoluteString, color: PickyHubTheme.Colors.action)
@@ -215,6 +226,7 @@ struct PickyHubCalendarItemDetail: View {
             case .plannedMeeting(let meeting): planned(meeting)
             case .meeting(let meeting): recorded(meeting)
             case .event(let event): plainEvent(event)
+            case .localEvent(let event): localEvent(event)
             }
             linkSuggestions
             if let failure = actions.failures[item.id] {
@@ -386,6 +398,25 @@ struct PickyHubCalendarItemDetail: View {
         }
     }
 
+    /// An event kept in Picky: its note and what the user can do with it. It has nothing to do with meetings.
+    @ViewBuilder private func localEvent(_ event: PickyLocalCalendarEvent) -> some View {
+        if let notes = event.notes, !notes.isEmpty {
+            Text(verbatim: notes)
+                .textSelection(.enabled)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, DS.Spacing.space1)
+        }
+        let isBusy = actions.busy.contains(item.id)
+        buttons {
+            PickyHubButton(title: "hub.calendar.local.edit", role: .secondary, systemImage: "pencil", isEnabled: !isBusy) { actions.editLocalEvent(event) }
+                .fixedSize()
+            PickyHubButton(title: "hub.calendar.local.delete", role: .secondary, systemImage: "trash", isBusy: isBusy) { actions.deleteLocalEvent(event) }
+                .fixedSize()
+        }
+    }
+
     // MARK: Parts
 
     /// The top of the popover when the meeting being recorded overlaps this event: which recording it is.
@@ -496,10 +527,25 @@ struct PickyHubCalendarItemDetail: View {
         return url
     }
 
+    /// Where a plain event is kept. A meeting has its own page and says nothing here.
+    private var source: String? {
+        switch item.kind {
+        case .localEvent: L10n.t("hub.calendar.source.local")
+        case .event(let event): event.ref.hasPrefix("google:") ? L10n.t("hub.calendar.source.google") : nil
+        case .plannedMeeting, .meeting: nil
+        }
+    }
+
     private var whenText: String {
         let locale = LocaleManager.nonisolatedEffectiveLocale
-        let day = item.start.formatted(.dateTime.month().day().weekday(.abbreviated).locale(locale))
-        if item.allDay { return day + " · " + L10n.t("hub.calendar.allDay") }
+        func dayText(_ date: Date) -> String { date.formatted(.dateTime.month().day().weekday(.abbreviated).locale(locale)) }
+        let day = dayText(item.start)
+        // The day the event ends on when it is another one; an all-day event's end is the start of the day after its last.
+        let lastDay = item.end.map { $0 > item.start ? $0.addingTimeInterval(-1) : $0 }.flatMap { Calendar.current.isDate($0, inSameDayAs: item.start) ? nil : $0 }
+        if item.allDay { return ([day] + (lastDay.map { [dayText($0)] } ?? [])).joined(separator: " – ") + " · " + L10n.t("hub.calendar.allDay") }
+        if lastDay != nil, let end = item.end, !item.isMeeting {
+            return day + " " + PickyCalendarItems.clock(item.start) + " – " + dayText(end) + " " + PickyCalendarItems.clock(end)
+        }
         var text = day + " " + PickyCalendarItems.timeText(item, range: true, allDay: "")
         if case .meeting(let meeting) = item.kind, let duration = meeting.durationMs, duration >= 60_000 {
             text += " · " + L10n.t("hub.calendar.item.recordedMinutes", Int64(duration / 60_000))

@@ -183,6 +183,7 @@ enum PickyCalendarRecordChoice: Equatable {
     ///   - candidates: `PickyCalendarTimeline.linkCandidates` for the item.
     static func choose(for item: PickyCalendarItem, recording: PickyMeetingSummary?, candidates: [PickyCalendarItem],
                        canRecordNow: Bool) -> PickyCalendarRecordChoice {
+        if item.isLocal { return .unavailable }
         let other = recording.flatMap { $0.id == item.meeting?.id ? nil : $0 }
         if let other, case .event = item.kind, candidates.contains(where: { $0.meeting?.id == other.id }) { return .linkToRecording(other) }
         guard canRecordNow else { return .unavailable }

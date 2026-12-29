@@ -1219,8 +1219,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Calendar in Hub shows your Google Calendar events, upcoming and recorded meetings, and scheduled jobs together. Switch between Day, Week, and Month at the top; in Week, scheduled jobs gather in the Scheduled jobs line below.",
-          "ko" : "Hub의 ‘캘린더’에 Google 캘린더 일정과 다가오는 회의, 기록한 회의, 예약 작업이 함께 보여요. 위에서 일·주·월을 바꿔 보고, 주 보기에서는 예약 작업이 아래 ‘예약 작업’ 줄에 모여요."
+          "en" : "Calendar in Hub shows your Google Calendar events, upcoming and recorded meetings, and scheduled jobs together. Switch between Day, Week, and Month at the top; in Week, scheduled jobs gather in the Scheduled jobs line below. Without Google connected, Add Event at the top right still adds events that are kept on this Mac only.",
+          "ko" : "Hub의 ‘캘린더’에 Google 캘린더 일정과 다가오는 회의, 기록한 회의, 예약 작업이 함께 보여요. 위에서 일·주·월을 바꿔 보고, 주 보기에서는 예약 작업이 아래 ‘예약 작업’ 줄에 모여요. Google을 연결하지 않아도 오른쪽 위 ‘일정 추가’로 이 Mac에만 저장되는 일정을 넣을 수 있어요."
         },
         "media" : {
           "en" : "guide-hub-calendar-1-en.png",
@@ -1239,8 +1239,8 @@
       },
       {
         "caption" : {
-          "en" : "Events without guests or a call link don't come in as meetings. If one is a meeting, click it and choose Make It a Meeting, so it can record when it starts.",
-          "ko" : "참석자나 화상 회의 링크가 없는 일정은 회의로 가져오지 않아요. 회의라면 일정을 누르고 ‘회의로 만들기’를 눌러요. 그러면 시작할 때 바로 기록하도록 켤 수 있어요."
+          "en" : "Google events without guests or a call link don't come in as meetings. If one is a meeting, click it and choose Make It a Meeting, so it can record when it starts.",
+          "ko" : "참석자나 화상 회의 링크가 없는 Google 일정은 회의로 가져오지 않아요. 회의라면 일정을 누르고 ‘회의로 만들기’를 눌러요. 그러면 시작할 때 바로 기록하도록 켤 수 있어요."
         },
         "media" : {
           "en" : "guide-hub-calendar-3-en.png",

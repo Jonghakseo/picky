@@ -562,7 +562,7 @@ function swiftDecodedEventTypes(source) {
 }
 
 // The messages the Host's session endpoint answers or sends itself (step 2e, 2f, 3a-3): the `type: z.literal(...)` of the dock layout,
-// Pickle folder, repository, inbox, meeting, and GitHub connector protocols, and the session removal event (no command schema: the Host only sends it).
+// Pickle folder, repository, inbox, local calendar, meeting, and GitHub connector protocols, and the session removal event (no command schema: the Host only sends it).
 function hostHandledProtocolMessages() {
   const commands = new Set();
   const events = new Set();
@@ -576,6 +576,8 @@ function hostHandledProtocolMessages() {
     ["agentd/src/host/inbox-protocol.ts", "InboxCommandSchema", "InboxCommandResultEventSchema"],
     ["agentd/src/host/inbox-protocol.ts", undefined, "InboxSnapshotEventSchema"],
     ["agentd/src/host/inbox-protocol.ts", undefined, "InboxItemArrivedEventSchema"],
+    ["agentd/src/host/local-calendar-protocol.ts", "LocalCalendarCommandSchema", "LocalCalendarCommandResultEventSchema"],
+    ["agentd/src/host/local-calendar-protocol.ts", undefined, "LocalCalendarChangedEventSchema"],
     ["agentd/src/host/vault-protocol.ts", "VaultCommandSchema", "VaultCommandResultEventSchema"],
     ["agentd/src/host/vault-protocol.ts", undefined, "VaultSnapshotEventSchema"],
     ["agentd/src/host/vault-protocol.ts", undefined, "VaultValueRequestedEventSchema"],

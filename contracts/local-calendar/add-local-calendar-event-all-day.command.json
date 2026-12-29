@@ -1,0 +1,15 @@
+{
+  "id": "localcal-cmd-add-day-001",
+  "protocolVersion": "2026-08-25",
+  "type": "addLocalCalendarEvent",
+  "draft": {
+    "title": "연차",
+    "time": {
+      "allDay": true,
+      "firstDay": "2027-01-07",
+      "lastDay": "2027-01-08"
+    },
+    "location": "",
+    "notes": ""
+  }
+}

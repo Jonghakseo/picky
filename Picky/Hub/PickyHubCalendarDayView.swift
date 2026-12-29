@@ -63,6 +63,7 @@ struct PickyHubCalendarDayView: View {
             let width = proxy.size.width
             let range = hours
             let span = Double(range.upperBound - range.lowerBound)
+            let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayKey) ?? dayKey
             let origin = calendar.date(byAdding: .hour, value: range.lowerBound, to: dayKey) ?? dayKey
             let x: (Date) -> CGFloat = { CGFloat($0.timeIntervalSince(origin) / 3600 / span) * width }
             let labels = labelRows(width: width, x: x)
@@ -76,7 +77,7 @@ struct PickyHubCalendarDayView: View {
                 }
                 ForEach(timed) { item in
                     let start = x(max(item.start, origin))
-                    let end = x(item.displayEnd(now: now))
+                    let end = x(min(item.displayEnd(now: now), dayEnd))
                     Button { open(item) } label: {
                         RoundedRectangle(cornerRadius: 3)
                             .fill(item.isMeeting ? PickyHubTheme.Colors.action.opacity(0.55) : PickyHubTheme.Colors.muted)
@@ -201,7 +202,9 @@ struct PickyHubCalendarDayView: View {
         .padding(PickyHubTheme.Spacing.field)
     }
 
-    private func detail(_ item: PickyCalendarItem) -> String { PickyCalendarItems.chipMeta(item) ?? "" }
+    private func detail(_ item: PickyCalendarItem) -> String {
+        [item.isLocal ? L10n.t("hub.calendar.legend.localEvent") : nil, PickyCalendarItems.chipMeta(item)].compactMap { $0 }.joined(separator: " · ")
+    }
 
     private func row(title: String, time: String? = nil, detail: String, bar: Color, declined: Bool = false, failed: Bool = false,
                      selected: Bool = false, action: @escaping () -> Void) -> some View {

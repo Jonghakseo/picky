@@ -1,0 +1,15 @@
+{
+  "id": "localcal-cmd-add-001",
+  "protocolVersion": "2026-08-25",
+  "type": "addLocalCalendarEvent",
+  "draft": {
+    "title": "치과",
+    "time": {
+      "allDay": false,
+      "start": "2027-01-05T05:00:00.000Z",
+      "end": "2027-01-05T06:00:00.000Z"
+    },
+    "location": "연세바른치과 3층",
+    "notes": "신분증 챙기기"
+  }
+}

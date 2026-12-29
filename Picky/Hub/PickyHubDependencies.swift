@@ -50,6 +50,8 @@ struct PickyHubDependencies {
     var inbox = PickyInboxStore(environment: .inert)
     /// The Host's meetings for the Hub page and the transcriber setting. The default has no connection (unit tests, renders).
     var meetings = PickyMeetingStore(environment: .inert)
+    /// The calendar events the user keeps in Picky. The default has no connection (unit tests, renders).
+    var localCalendar = PickyLocalCalendarStore(environment: .inert)
     /// The Host's Vault (인증 정보) items and waiting uses for the Hub page. The default has no connection and keeps values in memory.
     var vault = PickyVaultStore(environment: .inert)
     /// The Host's GitHub connector state for the Integrations card. The default has no connection (unit tests, renders).

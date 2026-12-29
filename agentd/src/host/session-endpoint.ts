@@ -1,5 +1,6 @@
 import type { AlarmService } from "../features/alarms/alarm-service.js";
 import type { InboxService } from "./inbox-service.js";
+import type { LocalCalendarService } from "./local-calendar-service.js";
 import type { MeetingService } from "./meeting-service.js";
 import type { VaultService } from "./vault-service.js";
 import type { GithubConnectorService } from "./github/connector-service.js";
@@ -54,6 +55,8 @@ export interface SessionEndpointOptions {
   alarms?: AlarmService;
   /** The Host's meetings (docs/meeting-mode-implementation.md): its commands are answered for any client, its snapshot goes to clients that register `meetings`, and the app that registers `meetingWorker` is sent the capture and transcription work. */
   meetings?: MeetingService;
+  /** The calendar events kept in Picky: its commands are answered for any client, its changes are told to clients that register `localCalendar`. */
+  localCalendar?: LocalCalendarService;
   /** The Host's Vault (docs/vault-implementation.md): its commands are answered for a client that registers `vault`, and the app that registers `vaultValues` is asked for credential values. */
   vault?: VaultService;
   /** The Host's GitHub connector (docs/github-connector-plan.md): its commands are answered for any client, its state goes to clients that register `github`. */
@@ -274,6 +277,7 @@ export class SessionEndpoint {
       ...(this.options.inbox ? { inbox: this.options.inbox } : {}),
       ...(this.options.alarms ? { alarms: this.options.alarms } : {}),
       ...(this.options.meetings ? { meetings: this.options.meetings } : {}),
+      ...(this.options.localCalendar ? { localCalendar: this.options.localCalendar } : {}),
       ...(this.options.vault ? { vault: this.options.vault } : {}),
       ...(this.options.github ? { github: this.options.github } : {}),
       ...(this.options.githubFollow ? { githubFollow: this.options.githubFollow } : {}),

@@ -180,7 +180,8 @@ struct PickyHubCalendarPage: View {
     private func addLocalEvent() {
         let now = Date()
         let form = PickyLocalCalendarEventForm(newOn: PickyLocalCalendarEventForm.defaultDay(showing: events.interval, now: now), now: now)
-        presentEditor(title: L10n.t("hub.calendar.local.add"), form: form) { [localCalendar] in try await localCalendar.add($0) }
+        let id = PickyLocalCalendarEvent.makeID()
+        presentEditor(title: L10n.t("hub.calendar.local.add"), form: form) { [localCalendar] in try await localCalendar.add(id, $0) }
     }
 
     private func editLocalEvent(_ event: PickyLocalCalendarEvent) {
@@ -190,9 +191,10 @@ struct PickyHubCalendarPage: View {
     /// The calendar goes to the saved event's day when it shows other days, so the event does not seem lost.
     private func presentEditor(title: String, form: PickyLocalCalendarEventForm, save: @escaping (PickyLocalCalendarDraft) async throws -> Void) {
         let modalHost = dependencies.modalHost
+        let model = PickyHubCalendarEventEditorModel(form: form, save: save)
         var presentation: UUID?
-        presentation = modalHost.present(width: 480, accessibilityLabel: title) {
-            PickyHubCalendarEventEditor(title: title, form: form, onCancel: { modalHost.dismiss() }, save: save, onSaved: { draft in
+        presentation = modalHost.present(width: 480, accessibilityLabel: title, canDismiss: { model.allowsClose }) {
+            PickyHubCalendarEventEditor(title: title, model: model, onCancel: { modalHost.dismiss() }, onSaved: { draft in
                 modalHost.dismiss(ifPresenting: presentation)
                 let day = switch draft.time {
                 case .timed(let start, _): start

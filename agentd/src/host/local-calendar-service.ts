@@ -55,9 +55,10 @@ export class LocalCalendarService {
     return event;
   }
 
-  add(draft: LocalCalendarDraft): LocalCalendarEvent {
+  /** With the id of an event that is there already, the add was sent before: that event becomes what the draft says now. */
+  add(draft: LocalCalendarDraft, id: string = this.idFactory()): LocalCalendarEvent {
     const now = new Date(this.now()).toISOString();
-    return this.save({ id: this.idFactory(), title: draft.title, time: draft.time, ...texts(draft), createdAt: now, updatedAt: now });
+    return this.save({ id, title: draft.title, time: draft.time, ...texts(draft), createdAt: this.options.store.get(id)?.createdAt ?? now, updatedAt: now });
   }
 
   update(id: string, changes: LocalCalendarChanges): LocalCalendarEvent {

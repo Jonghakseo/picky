@@ -36,8 +36,8 @@ struct PickyLocalCalendarProtocolContractTests {
         moved.location = ""
         let built: [String: PickyCommandEnvelope] = [
             "list-local-calendar-events.command.json": .listLocalCalendarEvents(in: week, calendar: korea, id: "localcal-cmd-list-001"),
-            "add-local-calendar-event.command.json": .addLocalCalendarEvent(visit, id: "localcal-cmd-add-001"),
-            "add-local-calendar-event-all-day.command.json": .addLocalCalendarEvent(vacation, id: "localcal-cmd-add-day-001"),
+            "add-local-calendar-event.command.json": .addLocalCalendarEvent("picky:dentist", visit, id: "localcal-cmd-add-001"),
+            "add-local-calendar-event-all-day.command.json": .addLocalCalendarEvent("picky:off", vacation, id: "localcal-cmd-add-day-001"),
             "update-local-calendar-event.command.json": .updateLocalCalendarEvent("picky:dentist", to: moved, id: "localcal-cmd-update-001"),
             "remove-local-calendar-event.command.json": .removeLocalCalendarEvent("picky:dentist", id: "localcal-cmd-remove-001"),
         ]

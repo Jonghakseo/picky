@@ -120,6 +120,17 @@ describe("calendar events kept in Picky", () => {
     expect(app.request("listLocalCalendarEvents", WEEK).events).toMatchObject([{ id, title: "치과", time: timed("2027-01-05T05:00:00.000Z", "2027-01-05T06:00:00.000Z") }]);
   });
 
+  it("stay one event when an add is sent again under the same id, with what was sent last", () => {
+    const app = connect();
+    const draft = { title: "치과", time: timed("2027-01-05T05:00:00Z", "2027-01-05T06:00:00Z"), location: "3층" };
+    const first = app.request("addLocalCalendarEvent", { eventId: "picky:mine", draft }).event as LocalCalendarEvent;
+    app.request("addLocalCalendarEvent", { eventId: "picky:mine", draft: { ...draft, title: "치과 검진", location: "" } });
+    const events = app.request("listLocalCalendarEvents", WEEK).events as LocalCalendarEvent[];
+    expect(events).toMatchObject([{ id: "picky:mine", title: "치과 검진", createdAt: first.createdAt }]);
+    expect(events[0]).not.toHaveProperty("location");
+    expect(app.request("addLocalCalendarEvent", { eventId: "google:abc", draft })).toMatchObject({ type: "error", code: "localCalendarInvalid" });
+  });
+
   it("tell a client that registered localCalendar about every change made by another one", async () => {
     const app = new FakeClient();
     endpoint.connect(app).receive(JSON.stringify({ id: "r1", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["sessionProjectionV2", "localCalendar"], profile: "desktop" }));

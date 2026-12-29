@@ -170,7 +170,7 @@ struct PickyHubCalendarDayView: View {
             }
             ForEach(allDay + timed) { item in
                 row(title: item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title,
-                    time: PickyCalendarItems.timeText(item, range: true, allDay: L10n.t("hub.calendar.allDay")), detail: detail(item), bar: item.isMeeting ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.muted,
+                    time: PickyCalendarItems.listTime(item, on: day, allDay: L10n.t("hub.calendar.allDay"), calendar: calendar), detail: detail(item), bar: item.isMeeting ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.muted,
                     declined: item.response == .declined, selected: item.id == selectedItemID) { open(item) }
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(PickyHubCalendarItemChip.accessibilityText(item))

@@ -11,5 +11,6 @@
     },
     "location": "연세바른치과 3층",
     "notes": "신분증 챙기기"
-  }
+  },
+  "eventId": "picky:dentist"
 }

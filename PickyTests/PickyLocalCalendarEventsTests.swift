@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Picky
 
@@ -104,6 +105,76 @@ struct PickyLocalCalendarEventsTests {
         // One that ends at midnight does not reach the next day.
         let late = PickyCalendarItem(kind: item.kind, start: at(10, 22, in: calendar), end: at(11, 0, in: calendar), allDay: false, title: "", googleEvent: nil)
         #expect(PickyCalendarItems.days(of: late, in: [at(10, 0, in: calendar), at(11, 0, in: calendar)], calendar: calendar) == [at(10, 0, in: calendar)])
+    }
+
+    /// The day view and the narrow list said the first day's hours on every day an event covers: Tuesday of a Monday 9:00 to Wednesday 18:00
+    /// event read as 9:00 to 18:00.
+    @Test func aListSaysTheTimeOnItsOwnDay() {
+        let calendar = korea
+        func times(_ start: Date, _ end: Date, days: ClosedRange<Int>) -> [String?] {
+            let event = PickyLocalCalendarEvent(id: "picky:x", title: "x", time: .timed(start: start, end: end))
+            let item = PickyCalendarItem(kind: .localEvent(event), start: start, end: end, allDay: false, title: "x", googleEvent: nil)
+            return days.map { PickyCalendarItems.listTime(item, on: at($0, 0, in: calendar), allDay: "", calendar: calendar, locale: Locale(identifier: "ko_KR")) }
+        }
+        let workshop = times(at(4, 9, in: calendar), at(6, 18, in: calendar), days: 4...6)
+        #expect(workshop[0] == "오전 9:00")
+        #expect(workshop[1] == nil)
+        #expect(workshop[2]?.hasSuffix("오후 6:00") == true && workshop[2]?.contains("9:00") == false)
+        let night = times(at(4, 23, in: calendar), at(5, 2, in: calendar), days: 4...5)
+        #expect(night[0] == "오후 11:00–오전 2:00")
+        #expect(night[1]?.hasSuffix("오전 2:00") == true && night[1]?.contains("11:00") == false)
+    }
+
+    // MARK: Saving
+
+    /// Cancel during a save used to close the dialog, and the event was stored all the same.
+    @Test func theEditorCannotCloseWhileItSavesAndKeepsTheFormWhenTheSaveFails() async throws {
+        var answers: [CheckedContinuation<Void, Error>] = []
+        var form = PickyLocalCalendarEventForm(newOn: at(7, 0, in: .current), now: at(5, 10, in: .current))
+        form.title = "치과"
+        let model = PickyHubCalendarEventEditorModel(form: form) { _ in try await withCheckedThrowingContinuation { answers.append($0) } }
+        let modalHost = PickyHubModalHost()
+        modalHost.present(accessibilityLabel: "editor", canDismiss: { model.allowsClose }) { EmptyView() }
+
+        let failing = Task { await model.submit() }
+        while answers.isEmpty { await Task.yield() }
+        modalHost.requestDismiss()
+        #expect(modalHost.isPresenting)
+        #expect(await model.submit() == nil && answers.count == 1, "a second press sends nothing")
+        answers[0].resume(throwing: PickyLocalCalendarError.unreachable)
+        #expect(await failing.value == nil)
+        #expect(model.failure != nil && model.form == form)
+
+        let saving = Task { await model.submit() }
+        while answers.count < 2 { await Task.yield() }
+        answers[1].resume()
+        #expect(await saving.value?.title == "치과")
+        modalHost.dismiss()
+        #expect(!modalHost.isPresenting)
+    }
+
+    /// A save made while the app was reconnecting went out right before the store heard `.connected`, which failed it: the dialog said the
+    /// event was not saved although it was.
+    @Test func aCommandSentWhileReconnectingWaitsForItsAnswer() async throws {
+        let client = FakePickyAgentClient()
+        let store = PickyLocalCalendarStore(client: client)
+        let draft = PickyLocalCalendarDraft(title: "치과", time: .allDay(firstDay: .init(text: "2027-01-07"), lastDay: .init(text: "2027-01-07")), location: "", notes: "")
+        func sent(_ count: Int) async throws -> PickyCommandEnvelope {
+            for _ in 0..<2_000 where client.sentCommands.count < count { try await Task.sleep(for: .milliseconds(1)) }
+            return try #require(client.sentCommands.count == count ? client.sentCommands.last : nil)
+        }
+        let saving = Task { try await store.add("picky:mine", draft) }
+        let command = try await sent(1)
+        #expect(command.eventId == "picky:mine")
+        client.emit(.connected)
+        client.emit(.protocolEvent(.init(id: "evt", protocolVersion: pickyAgentProtocolVersion, timestamp: Date(), event: .localCalendar(.commandResult(.init(commandId: command.id, event: nil, events: nil))))))
+        try await saving.value
+
+        // One that was on its way when the connection ended has no answer to wait for.
+        let lost = Task { try await store.add("picky:mine", draft) }
+        _ = try await sent(2)
+        client.emit(.disconnected)
+        await #expect(throws: PickyLocalCalendarError.unreachable) { try await lost.value }
     }
 
     /// Meeting mode is for Google events only: an event kept in Picky is not offered to a recording made at the same time, nor recorded.

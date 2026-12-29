@@ -47,6 +47,7 @@ final class PickyLocalCalendarStore: ObservableObject {
 
     private let environment: Environment
     private var waiting: [String: Waiting] = [:]
+    private var sendTail: Task<Void, Never> = Task { @MainActor in }
     private var observation: Task<Void, Never>?
 
     init(environment: Environment) { self.environment = environment }
@@ -58,7 +59,9 @@ final class PickyLocalCalendarStore: ObservableObject {
             for await event in events {
                 guard let self else { return }
                 switch event {
-                case .connected, .disconnected: self.failAll()
+                case .disconnected: self.failAll()
+                // A command made while the connection was away goes out just before this event, so it is still to be answered.
+                case .connected: break
                 case .protocolEvent(let envelope):
                     switch envelope.event {
                     case .localCalendar(let message): self.apply(message)
@@ -89,7 +92,9 @@ final class PickyLocalCalendarStore: ObservableObject {
         try await perform(.listLocalCalendarEvents(in: interval)).events ?? []
     }
 
-    func add(_ draft: PickyLocalCalendarDraft) async throws { _ = try await perform(.addLocalCalendarEvent(draft)) }
+    /// `eventID` (`PickyLocalCalendarEvent.makeID`) names the new event. Sending it again after a failure changes that event instead of adding
+    /// another: a command that seemed to fail may still have reached the Host.
+    func add(_ eventID: String, _ draft: PickyLocalCalendarDraft) async throws { _ = try await perform(.addLocalCalendarEvent(eventID, draft)) }
 
     func update(_ eventID: String, to draft: PickyLocalCalendarDraft) async throws { _ = try await perform(.updateLocalCalendarEvent(eventID, to: draft)) }
 
@@ -104,7 +109,10 @@ final class PickyLocalCalendarStore: ObservableObject {
                 self?.resolve(command.id, .failure(PickyLocalCalendarError.unreachable))
             }
             waiting[command.id] = Waiting(continuation: continuation, timeout: timer)
-            Task { @MainActor [weak self, send = environment.send] in
+            // One after the other: of two saves of one event, the later must be the last to arrive.
+            let previous = sendTail
+            sendTail = Task { @MainActor [weak self, send = environment.send] in
+                await previous.value
                 do { try await send(command) } catch { self?.resolve(command.id, .failure(PickyLocalCalendarError.unreachable)) }
             }
         }

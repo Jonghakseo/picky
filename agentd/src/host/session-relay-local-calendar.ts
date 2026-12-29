@@ -50,7 +50,7 @@ export class RelayLocalCalendar {
       case "listLocalCalendarEvents":
         return { events: calendar.list({ from: Date.parse(command.from), to: Date.parse(command.to), firstDay: command.firstDay, lastDay: command.lastDay }) };
       case "getLocalCalendarEvent": return { event: calendar.get(command.eventId) };
-      case "addLocalCalendarEvent": return { event: calendar.add(command.draft) };
+      case "addLocalCalendarEvent": return { event: calendar.add(command.draft, command.eventId) };
       case "updateLocalCalendarEvent": return { event: calendar.update(command.eventId, command.changes) };
       case "removeLocalCalendarEvent":
         calendar.remove(command.eventId);

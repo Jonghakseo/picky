@@ -52,6 +52,7 @@ describe("buildPickyRuntimeContract", () => {
 
     expect(contract).toContain("When the user names a place, use that one. When the user asks to add an event without naming a place, use `google_calendar_create_event` if you have that tool (Google Calendar is connected), otherwise `picky calendar-add");
     expect(contract).toContain("Never add the same event in both places");
+    expect(contract).toContain("when a Google Calendar tool answers that Google is not connected (it was disconnected during this conversation) and the user named no place, add the event with `picky calendar-add`");
     expect(contract).toContain("Pass `--yes` to `calendar-delete` only when the user asked to delete that event");
   });
 

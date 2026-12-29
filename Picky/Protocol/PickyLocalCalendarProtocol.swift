@@ -83,6 +83,9 @@ nonisolated enum PickyLocalCalendarTime: Codable, Equatable, Hashable, Sendable 
 nonisolated struct PickyLocalCalendarEvent: Decodable, Equatable, Hashable, Sendable, Identifiable {
     /// `picky:<id>`.
     let id: String
+
+    static func makeID() -> String { "picky:\(UUID().uuidString.lowercased())" }
+
     let title: String
     let time: PickyLocalCalendarTime
     let location: String?
@@ -145,8 +148,10 @@ extension PickyCommandEnvelope {
         return command
     }
 
-    static func addLocalCalendarEvent(_ draft: PickyLocalCalendarDraft, id: String = PickyLocalCalendarCommandID.make()) -> PickyCommandEnvelope {
+    /// `eventId` stays the same when the same event is sent again, so a save whose answer was lost does not make a second event.
+    static func addLocalCalendarEvent(_ eventId: String, _ draft: PickyLocalCalendarDraft, id: String = PickyLocalCalendarCommandID.make()) -> PickyCommandEnvelope {
         var command = PickyCommandEnvelope(id: id, type: .addLocalCalendarEvent)
+        command.eventId = eventId
         command.draft = draft
         return command
     }

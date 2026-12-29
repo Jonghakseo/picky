@@ -27,7 +27,8 @@ struct PickyCalendarItemActions {
 /// One meeting or event in a week cell or the compact list, in the job chips' shape with a bar for meetings.
 struct PickyHubCalendarItemChip: View {
     let item: PickyCalendarItem
-    var showsRange = false
+    /// The day whose list the chip is in: it then says the item's time on that day.
+    var day: Date?
     var nameLines = 2
     let open: () -> Void
     @Environment(\.pickyAppFontScale) private var fontScale
@@ -37,16 +38,22 @@ struct PickyHubCalendarItemChip: View {
             HStack(spacing: 0) {
                 if let bar { Rectangle().fill(bar).frame(width: 3) }
                 VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-                    HStack(spacing: DS.Spacing.space1) {
-                        PickyHubCalendarItemMark(item: item)
-                        Text(verbatim: PickyCalendarItems.timeText(item, range: showsRange, allDay: L10n.t("hub.calendar.allDay")))
-                            .monospacedDigit().lineLimit(1).fixedSize()
+                    let time = PickyCalendarItems.listTime(item, on: day ?? item.start, allDay: L10n.t("hub.calendar.allDay"))
+                    if let time {
+                        HStack(spacing: DS.Spacing.space1) {
+                            PickyHubCalendarItemMark(item: item)
+                            Text(verbatim: time).monospacedDigit().lineLimit(1).fixedSize()
+                        }
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     }
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                    Text(verbatim: displayTitle)
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                        .foregroundColor(item.isMeeting || item.isLocal ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
-                        .lineLimit(nameLines)
+                    HStack(spacing: DS.Spacing.space1) {
+                        // A day the item fills has no time to say; the mark goes with the title.
+                        if time == nil { PickyHubCalendarItemMark(item: item) }
+                        Text(verbatim: displayTitle)
+                            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                            .foregroundColor(item.isMeeting || item.isLocal ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+                            .lineLimit(nameLines)
+                    }
                     if let meta = PickyCalendarItems.meta(item) {
                         Text(verbatim: meta)
                             .pickyFont(size: PickyHubTheme.Typography.caption - 1, weight: .regular)

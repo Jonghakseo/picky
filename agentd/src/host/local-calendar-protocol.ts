@@ -19,7 +19,11 @@ export const LocalCalendarCommandSchema = z.discriminatedUnion("type", [
    */
   CommandBaseSchema.extend({ type: z.literal("listLocalCalendarEvents"), from: isoTimestamp, to: isoTimestamp, firstDay: CalendarDaySchema, lastDay: CalendarDaySchema }),
   CommandBaseSchema.extend({ type: z.literal("getLocalCalendarEvent"), eventId: LocalCalendarEventIdSchema }),
-  CommandBaseSchema.extend({ type: z.literal("addLocalCalendarEvent"), draft: LocalCalendarDraftSchema }),
+  /**
+   * `eventId` names the event before it is stored, for a client that may send the add again because it did not see the answer: an event that is
+   * there already becomes what the draft says instead of a second one. Without it the Host names the event.
+   */
+  CommandBaseSchema.extend({ type: z.literal("addLocalCalendarEvent"), draft: LocalCalendarDraftSchema, eventId: LocalCalendarEventIdSchema.optional() }),
   CommandBaseSchema.extend({ type: z.literal("updateLocalCalendarEvent"), eventId: LocalCalendarEventIdSchema, changes: LocalCalendarChangesSchema }),
   CommandBaseSchema.extend({ type: z.literal("removeLocalCalendarEvent"), eventId: LocalCalendarEventIdSchema }),
 ]);

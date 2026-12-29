@@ -137,6 +137,16 @@ enum PickyCalendarItems {
         items.first { !$0.allDay && $0.start > now }
     }
 
+    /// The time in a list of `day`: the span on the day the item begins (its start alone when it goes on for a day or more, which would read as
+    /// hours of that one day), and what `lineTime` says on a later day.
+    static func listTime(_ item: PickyCalendarItem, on day: Date, allDay: String, calendar: Calendar = .current,
+                         locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String? {
+        guard !item.allDay, item.start < calendar.startOfDay(for: day) || (item.end ?? item.start).timeIntervalSince(item.start) >= 86_400 else {
+            return timeText(item, range: true, allDay: allDay, calendar: calendar, locale: locale)
+        }
+        return lineTime(item, on: day, calendar: calendar, locale: locale)
+    }
+
     /// The meeting's to-dos in a few words, as the meetings list says them.
     static func actionsText(_ counts: PickyMeetingActionCounts) -> String {
         if counts.total == 0 { return L10n.t("hub.meetings.row.actions.none") }

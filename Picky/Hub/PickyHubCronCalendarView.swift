@@ -755,7 +755,7 @@ struct PickyHubCronCalendarView: View {
                         // One list in time order: a 10:00 job comes before an 11:00 meeting.
                         ForEach(PickyCalendarDayEntry.merge(items: items, jobs: groups, date: \.event.date)) { entry in
                             switch entry {
-                            case .item(let item): PickyHubCalendarItemChip(item: item, showsRange: true) { openItem(item) }
+                            case .item(let item): PickyHubCalendarItemChip(item: item, day: day) { openItem(item) }
                             case .job(let group): eventButton(group)
                             }
                         }

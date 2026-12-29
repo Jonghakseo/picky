@@ -509,6 +509,24 @@ struct PickyMeetingHUDCardTests {
         }
     }
 
+    /// Slack feedback on 0.24.3: an hour of recording listed about twenty promises and the list took most of the card.
+    @Test func manyCandidatesTakeABoundedPartOfTheCardAndAFewTakeOnlyTheirOwnHeight() {
+        func height(_ count: Int) -> CGFloat {
+            var callbacks = PickyMeetingCardCallbacks()
+            callbacks.onSubmitMemo = { _ in }
+            let live = PickyMeetingCardLive(
+                lines: (1...5).map { line($0) }, isPaused: false, health: .listening, strayCandidates: (0..<count).map { "후보 \($0)" })
+            return NSHostingView(rootView: PickyMeetingCardView(presentation: card(.live(live)), callbacks: callbacks)
+                .environment(\.pickyAppFontScale, 1)).fittingSize.height
+        }
+        let none = height(0)
+        // Two 20pt chips 4pt apart, 8pt under the lines: no empty room is kept for more.
+        #expect(height(2) - none == 52)
+        // Twenty would be 484pt taller without a limit.
+        #expect(height(20) - none > 100)
+        #expect(height(20) - none < 150)
+    }
+
     @Test func theHandoffSheetKeepsItsWidthWithEveryKindOfItem() {
         for presentation in [handoff(drafts: 1, pickles: 2, folder: "/work/billing"), handoff(drafts: 0, pickles: 0)] {
             let size = NSHostingView(rootView: PickyMeetingHandoffSheet(presentation: presentation, onConfirm: { _ in }, onCancel: {})).fittingSize

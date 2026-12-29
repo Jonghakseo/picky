@@ -1401,6 +1401,448 @@
         }
       }
     },
+    "hub.calendar.until": {
+      "comment": "Hub calendar: time on the line of an event that began on an earlier day. %@ is when it ends.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "–%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~%@"
+          }
+        }
+      }
+    },
+    "hub.calendar.legend.localEvent": {
+      "comment": "Hub calendar: kind of an event kept in Picky, in the day list and for VoiceOver.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky 일정"
+          }
+        }
+      }
+    },
+    "hub.calendar.source.google": {
+      "comment": "Hub calendar event detail: where the event comes from.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Calendar"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 캘린더"
+          }
+        }
+      }
+    },
+    "hub.calendar.source.local": {
+      "comment": "Hub calendar event detail: the event is kept in Picky on this Mac.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky event · Kept on this Mac only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky 일정 · 이 Mac에만 저장돼요"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.add": {
+      "comment": "Hub calendar: button that adds an event kept in Picky, and the title of its editor.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 추가"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.edit": {
+      "comment": "Hub calendar event detail: button that opens the editor.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.delete": {
+      "comment": "Hub calendar event detail: button that asks before deleting the event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.edit": {
+      "comment": "Title of the editor of an existing event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 수정"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.note": {
+      "comment": "Under the title of the event editor.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept on this Mac only. It isn’t added to Google Calendar."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에만 저장돼요. Google 캘린더에는 추가되지 않아요."
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.title": {
+      "comment": "Event editor: title field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.title.placeholder": {
+      "comment": "Event editor: placeholder of the title field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What’s the event?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무슨 일정인가요?"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.start": {
+      "comment": "Event editor: start row.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.end": {
+      "comment": "Event editor: end row.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ends"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.day": {
+      "comment": "Event editor, VoiceOver: the day button of a row. %@ is Starts or Ends.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, date"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 날짜"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.time": {
+      "comment": "Event editor, VoiceOver: the time button of a row. %@ is Starts or Ends.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 시각"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.location": {
+      "comment": "Event editor: place field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "장소"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.notes": {
+      "comment": "Event editor: note field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.optional": {
+      "comment": "Event editor: placeholder of a field that may stay empty.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택 사항"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.endNotAfterStart": {
+      "comment": "Event editor: the end is at or before the start.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The end must be after the start."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝나는 시각은 시작보다 뒤여야 해요."
+          }
+        }
+      }
+    },
+    "hub.calendar.local.editor.lastDayBeforeFirst": {
+      "comment": "Event editor, all day: the last day is before the first.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last day can’t be before the first day."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝나는 날은 시작하는 날보다 앞설 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.calendar.local.delete.confirm.title": {
+      "comment": "Confirmation before deleting an event kept in Picky. %@ is its title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 일정을 삭제할까요?"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.delete.confirm.message": {
+      "comment": "Confirmation before deleting an event kept in Picky.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can’t undo this."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제한 일정은 되돌릴 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.calendar.local.delete.confirm.action": {
+      "comment": "Confirmation before deleting an event kept in Picky: the button that deletes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 삭제"
+          }
+        }
+      }
+    },
+    "hub.calendar.local.error.save": {
+      "comment": "An event kept in Picky could not be saved or deleted.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the change. Please try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경사항을 저장하지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.calendar.local.error.gone": {
+      "comment": "The event was deleted somewhere else (the CLI or an agent) before this change.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This event was already deleted."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 삭제된 일정이에요."
+          }
+        }
+      }
+    },
+    "hub.calendar.local.error.read": {
+      "comment": "The events kept in Picky could not be read.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read the events kept in Picky."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky에 저장한 일정을 읽지 못했어요."
+          }
+        }
+      }
+    },
     "hub.calendar.event.untitled": {
       "comment": "Hub calendar: a calendar event without a title.",
       "localizations": {
@@ -1560,13 +2002,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connect Google Calendar to see your events here"
+            "value": "Connect Google Calendar to see its events here too"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Google 캘린더를 연결하면 일정도 함께 보여요"
+            "value": "Google 캘린더를 연결하면 그 일정도 함께 보여요"
           }
         }
       }

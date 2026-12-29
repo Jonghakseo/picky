@@ -23,7 +23,7 @@ describe("taskWorkerCliRefusal", () => {
 
   it("lets the worker inspect Picky, read meetings, and handle Pickles that already exist", () => {
     for (const command of [
-      "whoami", "status", "pickle-list", "pickle-show", "model-list", "pickle-group-list", "settings-list", "settings-get", "mcp-list", "alarm-list",
+      "whoami", "status", "pickle-list", "pickle-show", "model-list", "pickle-group-list", "settings-list", "settings-get", "mcp-list", "alarm-list", "calendar-list",
       "pickle-followup", "pickle-steer", "pickle-rename", "pickle-notify", "pickle-archive", "pickle-unarchive",
       "meeting-list", "meeting-show", "meeting-search", "meeting-transcript", "meeting-actions", "meeting-materials",
     ]) {

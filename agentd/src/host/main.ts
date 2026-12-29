@@ -17,6 +17,8 @@ import { VaultStore } from "./vault-store.js";
 import { VaultService } from "./vault-service.js";
 import { createEngineVaultBrowser, prepareVaultTmp, vaultTmpDir } from "./vault-browser.js";
 import { answerAgentVaultRequest } from "./vault-agent-requests.js";
+import { LocalCalendarService } from "./local-calendar-service.js";
+import { LocalCalendarStore } from "./local-calendar-store.js";
 import { MeetingStore } from "./meeting-store.js";
 import { createMeetingReplier } from "./meeting-reply-link.js";
 import { MeetingService } from "./meeting-service.js";
@@ -291,12 +293,14 @@ let pickyDatabase: PickyDatabase | undefined;
 let inbox: InboxService | undefined;
 let alarms: AlarmService | undefined;
 let meetings: MeetingService | undefined;
+let localCalendar: LocalCalendarService | undefined;
 let vault: VaultService | undefined;
 try {
   pickyDatabase = new PickyDatabase(pickyDatabasePath(appSupportDir));
   inbox = new InboxService({ store: new InboxStore(pickyDatabase), attachmentsDir: inboxAttachmentsDir(appSupportDir), log: logHost });
   inbox.start();
   alarms = new AlarmService(new SqliteAlarmStorage(pickyDatabase, legacyAlarmsPath(appSupportDir)));
+  localCalendar = new LocalCalendarService({ store: new LocalCalendarStore(pickyDatabase) });
   // Meetings (docs/meeting-mode-implementation.md): the Host is their one writer. The app records and transcribes for it; the primary writes
   // the summary (`createMeetingSummarizer`), which lands in the mailbox; handed-off actions become Pickles through the creator below.
   meetings = new MeetingService({
@@ -345,7 +349,7 @@ try {
   vault = new VaultService({ store: new VaultStore(pickyDatabase, logHost), browser: createEngineVaultBrowser(), ...(vaultTmp !== undefined ? { tmpDir: vaultTmp } : {}), log: logHost });
   vault.start();
 } catch (error) {
-  logHost("picky.db unavailable, starting without the mailbox, alarms, meetings, and Vault", { error: error instanceof Error ? error.message : String(error) });
+  logHost("picky.db unavailable, starting without the mailbox, alarms, meetings, Picky's own calendar events, and Vault", { error: error instanceof Error ? error.message : String(error) });
   inbox?.stop();
   alarms?.close();
   meetings?.stop();
@@ -355,6 +359,7 @@ try {
   inbox = undefined;
   alarms = undefined;
   meetings = undefined;
+  localCalendar = undefined;
   pickyDatabase = undefined;
 }
 const meetingService = meetings;
@@ -432,7 +437,7 @@ githubFollow.start();
 if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
 // A client's PR badge that finds an open pull request lets the follow service link that Pickle now, not on its next round.
 const clientRepository = observingPullRequestAnswers(repositoryWorker, (cwd, branch, ref) => githubFollow?.pullRequestSeen(cwd, branch, ref));
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), ...(lifetime === "background" && mailbox ? { onSessionRead: (sessionId: string) => void settleKeptCompletions(mailbox, sessionId) } : {}), retiring: () => retirement.retiring, acceptedWork, log: logHost });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(localCalendar ? { localCalendar } : {}), ...(vaultService ? { vault: vaultService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), ...(lifetime === "background" && mailbox ? { onSessionRead: (sessionId: string) => void settleKeptCompletions(mailbox, sessionId) } : {}), retiring: () => retirement.retiring, acceptedWork, log: logHost });
 /** What runs under this Host: `hostStatus.work`, and what a retiring Host waits for. */
 function readWork(options: { strict?: boolean } = {}): ReturnType<typeof collectHostWork> {
   return collectHostWork({

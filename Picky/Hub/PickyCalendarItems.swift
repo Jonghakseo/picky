@@ -11,6 +11,9 @@ struct PickyCalendarItem: Identifiable, Equatable {
         /// A Google event Picky keeps no meeting for. A title or a guest list does not tell whether it is a meeting, so every
         /// event is shown and the user decides (record it, or plan it as a meeting).
         case event(PickyCalendarEvent)
+        /// An event the user keeps in Picky. It can be changed and deleted here, and it is never a meeting: nothing offers to record, plan,
+        /// or link it.
+        case localEvent(PickyLocalCalendarEvent)
     }
 
     let kind: Kind
@@ -25,29 +28,43 @@ struct PickyCalendarItem: Identifiable, Equatable {
         switch kind {
         case .plannedMeeting(let meeting), .meeting(let meeting): "meeting:\(meeting.id)"
         case .event(let event): "event:\(event.ref)"
+        case .localEvent(let event): "local:\(event.id)"
         }
     }
 
     var isMeeting: Bool {
-        if case .event = kind { return false }
-        return true
+        switch kind {
+        case .plannedMeeting, .meeting: true
+        case .event, .localEvent: false
+        }
     }
+
+    var isLocal: Bool { localEvent != nil }
+
+    var localEvent: PickyLocalCalendarEvent? {
+        if case .localEvent(let event) = kind { return event }
+        return nil
+    }
+
+    /// The place of the event the item shows.
+    var location: String? { googleEvent?.location ?? localEvent?.location }
 
     var meeting: PickyMeetingSummary? {
         switch kind {
         case .plannedMeeting(let meeting), .meeting(let meeting): meeting
-        case .event: nil
+        case .event, .localEvent: nil
         }
     }
 }
 
 enum PickyCalendarItems {
-    /// The items that start inside `interval` (an all-day event: that overlaps it), earliest first.
+    /// The items that fall in `interval`, earliest first: one that began before it and runs into it is in it.
     ///
     /// A meeting linked to a Google event (`event.ref`) stands for that event, so the event is not drawn twice. A planned meeting sits at
     /// its event's start; a recorded or imported one at the time it was recorded, falling back to its event. A meeting with neither has no
     /// place on the calendar.
-    static func make(meetings: [PickyMeetingSummary], events: [PickyCalendarEvent], interval: DateInterval) -> [PickyCalendarItem] {
+    static func make(meetings: [PickyMeetingSummary], events: [PickyCalendarEvent], localEvents: [PickyLocalCalendarEvent] = [], interval: DateInterval,
+                     calendar: Calendar = .current) -> [PickyCalendarItem] {
         let eventsByRef = Dictionary(events.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
         var claimed = Set<String>()
         var items: [PickyCalendarItem] = []
@@ -61,6 +78,7 @@ enum PickyCalendarItems {
             let item = PickyCalendarItem(kind: .event(event), start: event.start, end: event.end, allDay: event.allDay, title: event.title, googleEvent: event)
             if contains(interval, item) { items.append(item) }
         }
+        items += localEvents.compactMap { item(for: $0, calendar: calendar) }.filter { contains(interval, $0) }
         return items.sorted { lhs, rhs in
             if lhs.start != rhs.start { return lhs.start < rhs.start }
             if lhs.allDay != rhs.allDay { return lhs.allDay }
@@ -80,15 +98,33 @@ enum PickyCalendarItems {
         return PickyCalendarItem(kind: .meeting(meeting), start: start, end: end, allDay: false, title: meeting.title, googleEvent: linked)
     }
 
-    private static func contains(_ interval: DateInterval, _ item: PickyCalendarItem) -> Bool {
-        guard item.allDay else { return interval.start <= item.start && item.start < interval.end }
+    /// An all-day event covers its days as they are in `calendar`'s time zone, so it stays on them when the Mac travels.
+    private static func item(for event: PickyLocalCalendarEvent, calendar: Calendar) -> PickyCalendarItem? {
+        switch event.time {
+        case .timed(let start, let end):
+            return PickyCalendarItem(kind: .localEvent(event), start: start, end: end, allDay: false, title: event.title, googleEvent: nil)
+        case .allDay(let firstDay, let lastDay):
+            guard let start = firstDay.start(calendar: calendar), let end = lastDay.start(offset: 1, calendar: calendar) else { return nil }
+            return PickyCalendarItem(kind: .localEvent(event), start: start, end: end, allDay: true, title: event.title, googleEvent: nil)
+        }
+    }
+
+    static func contains(_ interval: DateInterval, _ item: PickyCalendarItem) -> Bool {
+        guard item.allDay else {
+            return item.start < interval.end && (item.start >= interval.start || (item.end ?? item.start) > interval.start)
+        }
         let end = item.end ?? item.start.addingTimeInterval(24 * 60 * 60)
         return item.start < interval.end && end > interval.start
     }
 
-    /// The days an all-day item covers inside `days` (Google's end date is exclusive).
+    /// The days an item covers inside `days`: all of an all-day one's (its end is exclusive), and for a timed one that runs past midnight each
+    /// day it reaches into.
     static func days(of item: PickyCalendarItem, in days: [Date], calendar: Calendar) -> [Date] {
-        guard item.allDay else { return days.filter { calendar.isDate($0, inSameDayAs: item.start) } }
+        guard item.allDay else {
+            return days.filter { day in
+                calendar.isDate(day, inSameDayAs: item.start) || (item.start < day && (item.end ?? item.start) > day)
+            }
+        }
         let end = item.end ?? item.start.addingTimeInterval(24 * 60 * 60)
         return days.filter { day in
             let next = calendar.date(byAdding: .day, value: 1, to: day) ?? day
@@ -99,6 +135,16 @@ enum PickyCalendarItems {
     /// The first item that starts after `now`, all-day ones aside.
     static func next(_ items: [PickyCalendarItem], after now: Date) -> PickyCalendarItem? {
         items.first { !$0.allDay && $0.start > now }
+    }
+
+    /// The time in a list of `day`: the span on the day the item begins (its start alone when it goes on for a day or more, which would read as
+    /// hours of that one day), and what `lineTime` says on a later day.
+    static func listTime(_ item: PickyCalendarItem, on day: Date, allDay: String, calendar: Calendar = .current,
+                         locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String? {
+        guard !item.allDay, item.start < calendar.startOfDay(for: day) || (item.end ?? item.start).timeIntervalSince(item.start) >= 86_400 else {
+            return timeText(item, range: true, allDay: allDay, calendar: calendar, locale: locale)
+        }
+        return lineTime(item, on: day, calendar: calendar, locale: locale)
     }
 
     /// The meeting's to-dos in a few words, as the meetings list says them.
@@ -117,9 +163,17 @@ enum PickyCalendarItems {
         case .meeting(let meeting):
             if meeting.status == .recording || meeting.status == .paused { return L10n.t("hub.meetings.status.recording") }
             return actionsText(meeting.actionCounts)
-        case .event:
+        case .event, .localEvent:
             return nil
         }
+    }
+
+    /// The time on an item's line on `day`: its start or, on a later day it runs into, its end (`~오전 3:00`). Nothing on a day it fills.
+    static func lineTime(_ item: PickyCalendarItem, on day: Date, short: Bool = false, calendar: Calendar = .current,
+                         locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String? {
+        guard !item.allDay else { return nil }
+        guard item.start < calendar.startOfDay(for: day), let end = item.end else { return clock(item.start, short: short, calendar: calendar, locale: locale) }
+        return calendar.isDate(end, inSameDayAs: day) ? L10n.t("hub.calendar.until", clock(end, short: short, calendar: calendar, locale: locale)) : nil
     }
 
     /// The second line of a week or day chip. Meeting information comes first (the briefing, the to-dos), then the place. The answer to
@@ -127,7 +181,7 @@ enum PickyCalendarItems {
     /// "maybe" or a decline is, when nothing else is.
     static func chipMeta(_ item: PickyCalendarItem) -> String? {
         if let info = meta(item) { return info }
-        if let location = item.googleEvent?.location, !location.isEmpty { return location }
+        if let location = item.location, !location.isEmpty { return location }
         if let response = item.response, response == .tentative || response == .declined { return PickyCalendarResponseText.short(response) }
         return nil
     }
@@ -140,6 +194,7 @@ enum PickyCalendarItems {
                 : (meeting.source == .imported ? "square.and.arrow.down" : "waveform")
         // An invitation the user has not answered is hollow, as Google Calendar draws it.
         case .event: item.response?.isUndecided == true ? "circle" : "circle.fill"
+        case .localEvent: "square.fill"
         }
     }
 
@@ -150,7 +205,7 @@ enum PickyCalendarItems {
         if item.allDay { return allDay }
         guard range, let end = item.end, end > item.start else { return clock(item.start, short: short, calendar: calendar, locale: locale) }
         guard !uses24Hours(locale) else { return clock(item.start, calendar: calendar, locale: locale) + "–" + clock(end, calendar: calendar, locale: locale) }
-        let sameHalf = (calendar.component(.hour, from: item.start) < 12) == (calendar.component(.hour, from: end) < 12)
+        let sameHalf = calendar.isDate(item.start, inSameDayAs: end) && (calendar.component(.hour, from: item.start) < 12) == (calendar.component(.hour, from: end) < 12)
         let meridiemFirst = meridiemLeads(locale)
         return clock(item.start, calendar: calendar, locale: locale, meridiem: !sameHalf || meridiemFirst)
             + "–" + clock(end, calendar: calendar, locale: locale, meridiem: !sameHalf || !meridiemFirst)

@@ -501,9 +501,9 @@ struct PickyHubMeetingLocationEditor: View {
     }
 }
 
-// MARK: - Shared pieces
+// MARK: - Shared pieces (the calendar's event editor uses them too)
 
-private struct PickyHubMeetingEditorTitle: View {
+struct PickyHubMeetingEditorTitle: View {
     let title: String
     let note: String
 
@@ -521,7 +521,7 @@ private struct PickyHubMeetingEditorTitle: View {
     }
 }
 
-private struct PickyHubMeetingEditorLabel: View {
+struct PickyHubMeetingEditorLabel: View {
     let key: PickyL10nKey
 
     var body: some View {
@@ -534,11 +534,12 @@ private struct PickyHubMeetingEditorLabel: View {
 }
 
 /// The face of the day buttons: a control-height box with the value and a small indicator.
-private struct PickyHubMeetingPickerFace: View {
+struct PickyHubMeetingPickerFace: View {
     let symbol: String?
     let text: String
     let indicator: String
     let isOpen: Bool
+    var isInvalid = false
 
     var body: some View {
         HStack(spacing: 7) {
@@ -561,14 +562,14 @@ private struct PickyHubMeetingPickerFace: View {
         .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
         .frame(minHeight: PickyHubTheme.Control.minimumHeight)
         .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.canvas,
-                      border: isOpen ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border)
+                      border: isInvalid ? PickyHubTheme.Colors.danger : (isOpen ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border))
         .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
         .fixedSize()
     }
 }
 
 /// The list the start button opens: one row per time, the current one checked and scrolled into view. Picking a row answers its id.
-private struct PickyHubMeetingTimeChoiceList: View {
+struct PickyHubMeetingTimeChoiceList: View {
     struct Choice: Identifiable {
         let id: Double
         let title: String

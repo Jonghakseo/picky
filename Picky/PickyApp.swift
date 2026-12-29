@@ -251,6 +251,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// The Host's meetings (docs/meeting-mode-plan.md), read from the agent client from the first launch event on. The Hub page
     /// and the settings draw this one store; the meeting coordinator sets its worker.
     private lazy var meetingStore = PickyMeetingStore(client: hudAgentClientRouter, log: { pickySessionLog($0) })
+    private lazy var localCalendarStore = PickyLocalCalendarStore(client: hudAgentClientRouter) // the calendar events kept in Picky, for the Hub calendar
     /// Records and transcribes for the Host's meetings, and tells it how each step went (docs/meeting-mode-implementation.md, S4).
     /// Created at launch so the Host's capture requests find their worker; the store keeps requests that arrive earlier.
     private lazy var meetingCoordinator = PickyMeetingCoordinator.live(store: meetingStore, log: { pickySessionLog($0) })
@@ -594,7 +595,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onOpenMeetingCard: { [weak self] meetingID in self?.meetingHUDController?.openCard(meetingID) },
             liveElapsed: { [weak self] meetingID in self?.meetingHUDController?.liveElapsed(for: meetingID) },
             inbox: inboxStore,
-            meetings: meetingStore,
+            meetings: meetingStore, localCalendar: localCalendarStore,
             vault: vaultStore,
             github: githubStore,
             githubPullRequests: githubPullRequestStore,

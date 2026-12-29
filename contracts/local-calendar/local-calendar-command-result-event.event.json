@@ -1,0 +1,20 @@
+{
+  "id": "evt-local-calendar-1",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2027-01-05T01:20:00.000Z",
+  "type": "localCalendarCommandResult",
+  "commandId": "localcal-cmd-add-001",
+  "event": {
+    "id": "picky:dentist",
+    "title": "치과",
+    "time": {
+      "allDay": false,
+      "start": "2027-01-05T05:00:00.000Z",
+      "end": "2027-01-05T06:00:00.000Z"
+    },
+    "location": "연세바른치과 3층",
+    "notes": "신분증 챙기기",
+    "createdAt": "2027-01-04T00:00:00.000Z",
+    "updatedAt": "2027-01-05T01:00:00.000Z"
+  }
+}

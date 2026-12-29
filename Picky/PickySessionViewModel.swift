@@ -1628,7 +1628,7 @@ final class PickySessionListViewModel: ObservableObject {
                 break
             }
             // A refused dock command is answered to its caller (a drop returns to the Host's layout, the CLI gets the error).
-            if dockCoordinator.link.rejected(commandID: error.commandId, code: error.code, message: error.message) || PickyInboxCommandID.owns(error.commandId) || PickyGithubCommandID.owns(error.commandId) || PickyVaultCommandID.owns(error.commandId) { break } // the inbox, GitHub, and Vault stores answer their own refusals
+            if dockCoordinator.link.rejected(commandID: error.commandId, code: error.code, message: error.message) || PickyInboxCommandID.owns(error.commandId) || PickyGithubCommandID.owns(error.commandId) || PickyVaultCommandID.owns(error.commandId) || PickyLocalCalendarCommandID.owns(error.commandId) { break } // the inbox, GitHub, Vault, and calendar stores answer their own refusals
             lastError = error.message
             handleSessionProjectionRecoveryFailure(commandID: error.commandId)
             handleArchiveIntentFailure(commandID: error.commandId)
@@ -1654,7 +1654,7 @@ final class PickySessionListViewModel: ObservableObject {
              .pointerOverlayRequested, .annotationOverlayRequested, .pickleCompletionNotice, .externalEntryRequested, .externalEntryAccepted,
              .pushToTalkControlRequested, .feedbackSubmissionRequested, .appControlRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlSignal, .debugAppRequested, .coreSettingsSnapshot, .hello,
              .hubStatisticsResult, .usageLimitsResult, .subagentsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServersChanged, .mcpServerProposalsChanged, .mcpServerOperationCompleted, .connectorList, .connectorAuthUrlRequested, .connectorOperationCompleted, .connectorsChanged, .memoryList, .memoryOperationCompleted, .memoryDreamingState,
-             .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown, .repositoryResult, .repositoryRemoteResult, .inbox, .meeting, .vault, .githubConnectorUpdated, .githubPullRequestsUpdated, .githubPullRequestDetail, .githubActionResult, .githubResponseStylesUpdated, .githubResponsePreview, // the router answers these to the broker; `PickyInboxStore` and `PickyGithubConnectorStore` read theirs from the client itself
+             .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown, .repositoryResult, .repositoryRemoteResult, .inbox, .meeting, .localCalendar, .vault, .githubConnectorUpdated, .githubPullRequestsUpdated, .githubPullRequestDetail, .githubActionResult, .githubResponseStylesUpdated, .githubResponsePreview, // the router answers these to the broker; `PickyInboxStore` and `PickyGithubConnectorStore` read theirs from the client itself
              // Rename replies are consumed at the router; the card updates from the projection.
              .pickleSessionUpdated:
             break

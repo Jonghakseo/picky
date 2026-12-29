@@ -4,6 +4,11 @@ import type { HostProtocol } from "./session-relay.js";
 
 type Frame = Record<string, unknown>;
 
+/** Without a mailbox (a `picky.db` that would not open) the capabilities are still the Host's own: a client that lists them is not turned away by a daemon. */
+export function unservedInboxProtocols(): readonly HostProtocol[] {
+  return [INBOX_CAPABILITY, INBOX_ARRIVALS_CAPABILITY].map((capability) => ({ capability, types: new Set<string>(), notRegisteredCode: "inboxNotRegistered", schema: InboxCommandSchema, served: false, handle: () => undefined }));
+}
+
 /** How long a `picky inbox-add` from inside a session waits for that session's daemon to vouch for the caller. */
 const INBOX_CALLER_CHECK_MS = 10_000;
 

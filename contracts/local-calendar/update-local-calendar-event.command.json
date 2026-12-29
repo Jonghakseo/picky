@@ -1,0 +1,16 @@
+{
+  "id": "localcal-cmd-update-001",
+  "protocolVersion": "2026-08-25",
+  "type": "updateLocalCalendarEvent",
+  "eventId": "picky:dentist",
+  "changes": {
+    "title": "치과 (변경)",
+    "time": {
+      "allDay": false,
+      "start": "2027-01-05T06:00:00.000Z",
+      "end": "2027-01-05T07:00:00.000Z"
+    },
+    "location": "",
+    "notes": "신분증 챙기기"
+  }
+}

@@ -2164,7 +2164,7 @@ final class CompanionManager: ObservableObject {
                 || pendingMainTurnCancellationCommandIDs.contains(commandID)
                 || completedMainTurnCancellationCommandIDs.contains(commandID)
                 || PickyInboxCommandID.owns(commandID)
-                || PickyMeetingCommandID.owns(commandID)
+                || PickyMeetingCommandID.owns(commandID) || PickyLocalCalendarCommandID.owns(commandID)
                 || PickyVaultCommandID.owns(commandID)
                 || PickyGithubCommandID.owns(commandID) {
                 break
@@ -2176,7 +2176,7 @@ final class CompanionManager: ObservableObject {
              .autocompleteCapabilitiesSnapshot, .autocompleteSuggestionsSnapshot, .autocompleteCompletionApplied,
              .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult, .sessionRewound, .sessionRewindUndone, .ack, .commandFanout, .unknown,
              .sessionReplyWritingUpdated, .sessionToolCallPreparingUpdated, .sessionAutoRetryUpdated, .terminalSessionSyncOutcome,
-             .pickleCompletionNotice, .externalEntryRequested, .pushToTalkControlRequested, .feedbackSubmissionRequested, .appControlRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlSignal, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot, .inbox, .meeting, .vault, .githubConnectorUpdated, .githubPullRequestsUpdated, .githubPullRequestDetail, .githubActionResult, .githubResponseStylesUpdated, .githubResponsePreview, .repositoryResult, .repositoryRemoteResult:
+             .pickleCompletionNotice, .externalEntryRequested, .pushToTalkControlRequested, .feedbackSubmissionRequested, .appControlRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlSignal, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot, .inbox, .meeting, .localCalendar, .vault, .githubConnectorUpdated, .githubPullRequestsUpdated, .githubPullRequestDetail, .githubActionResult, .githubResponseStylesUpdated, .githubResponsePreview, .repositoryResult, .repositoryRemoteResult:
             break
         }
     }

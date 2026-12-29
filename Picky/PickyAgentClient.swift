@@ -747,6 +747,10 @@ private extension PickyEventEnvelope {
             case .arrived(let item): return "type=inboxItemArrived id=\(id) item=\(item.id) state=\(item.state.rawValue)"
             case .commandResult(let result): return "type=inboxCommandResult id=\(id) command=\(result.commandId) item=\(result.item?.id ?? "none")"
             }
+        case .localCalendar(.changed):
+            return "type=localCalendarChanged id=\(id)"
+        case .localCalendar(.commandResult(let result)):
+            return "type=localCalendarCommandResult id=\(id) command=\(result.commandId) events=\(result.events?.count ?? 0)"
         case .meeting(let event):
             switch event {
             case .snapshot(let snapshot): return "type=meetingsSnapshot id=\(id) revision=\(snapshot.revision) meetings=\(snapshot.meetings.count)"

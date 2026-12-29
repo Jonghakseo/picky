@@ -3,6 +3,7 @@ import { expect } from "vitest";
 import { CommandEnvelopeSchema, PROTOCOL_VERSION, type EventEnvelope, type PickyAgentSession } from "../../protocol.js";
 import { GithubCommandSchema } from "../../host/github/protocol.js";
 import { InboxCommandSchema } from "../../host/inbox-protocol.js";
+import { LOCAL_CALENDAR_COMMAND_TYPES, LocalCalendarCommandSchema } from "../../host/local-calendar-protocol.js";
 import { MeetingCommandSchema } from "../../host/meeting-protocol.js";
 import type { CliCommandFrame, CliDeps, CliWaitForReplyOptions } from "../cli-deps.js";
 import { PickyCliServerError } from "../ws-client.js";
@@ -33,6 +34,7 @@ const HOST_COMMANDS: Record<string, { safeParse(value: unknown): { success: bool
   githubFollowedPullRequests: GithubCommandSchema,
   githubResponseStyles: GithubCommandSchema,
   githubSetAutoManage: GithubCommandSchema,
+  ...Object.fromEntries([...LOCAL_CALENDAR_COMMAND_TYPES].map((type) => [type, LocalCalendarCommandSchema])),
 };
 
 let nextId = 0;

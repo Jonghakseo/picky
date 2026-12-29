@@ -182,6 +182,12 @@ describe("what reads the file works through the Host", () => {
     expect(await ok("inbox-done", added.item.id)).toContain("Inbox item handled");
     expect(await ok("inbox-remove", added.item.id)).toContain("Inbox item removed");
     expect(await ok("inbox-list")).toContain("(no inbox items)");
+    // So are the calendar events kept in Picky, with no Google calendar connected.
+    const { event } = JSON.parse(await ok("calendar-add", "Dentist", "--at", "2027-01-05 14:00", "--location", "3F", "--json")) as { event: { id: string } };
+    expect(await ok("calendar-edit", event.id, "--at", "2027-01-05 15:00")).toContain("2027-01-05 15:00 - 16:00  Dentist  at 3F");
+    expect(await ok("calendar-list", "--from", "2027-01-05", "--to", "2027-01-05")).toContain(event.id);
+    expect(await ok("calendar-delete", event.id, "--yes")).toContain("Event deleted");
+    expect(await ok("calendar-list", "--from", "2027-01-05")).toContain("No events kept in Picky on these days");
     // The list is the app's keys and the daemon's own, in the order the CLI always printed them.
     expect(await ok("settings-list")).toMatch(/hud\.dockVisible\ttrue[\s\S]*notifications\./);
     expect(await ok("settings-get", "hud.dockVisible")).toContain("hud.dockVisible=true");

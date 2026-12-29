@@ -1,0 +1,7 @@
+{
+  "id": "evt-local-calendar-1",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2027-01-05T01:20:00.000Z",
+  "type": "localCalendarCommandResult",
+  "commandId": "localcal-cmd-remove-001"
+}

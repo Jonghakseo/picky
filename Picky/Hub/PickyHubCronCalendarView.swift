@@ -21,6 +21,12 @@ enum PickyHubCalendarInitialSelection {
     case occurrence(PickyCronCalendarOccurrence)
 }
 
+/// One request to show a day. Each has its own id, so asking for the same day again goes there again.
+struct PickyHubCalendarReveal: Equatable {
+    let id = UUID()
+    let day: Date
+}
+
 struct PickyHubCronCalendarView: View {
     let jobs: [PickyCronJobPresentation]
     let now: Date
@@ -33,6 +39,8 @@ struct PickyHubCronCalendarView: View {
     let loadedHistoryInterval: DateInterval?
     let onVisibleIntervalChange: (DateInterval) -> Void
     let recovery: PickyCronJobRecoveryActions?
+    /// A day to go to, unless it is shown already: the day of an event the user just added.
+    let reveal: PickyHubCalendarReveal?
     /// While a Hub dialog is up, the arrow keys and esc belong to it.
     let keyboardSuspended: () -> Bool
     @StateObject private var data: PickyCronCalendarData
@@ -63,9 +71,11 @@ struct PickyHubCronCalendarView: View {
          loadedHistoryInterval: DateInterval? = nil,
          onVisibleIntervalChange: @escaping (DateInterval) -> Void = { _ in },
          recovery: PickyCronJobRecoveryActions? = nil,
+         reveal: PickyHubCalendarReveal? = nil,
          keyboardSuspended: @escaping () -> Bool = { false },
          initialSelection: PickyHubCalendarInitialSelection? = nil) {
         self.recovery = recovery
+        self.reveal = reveal
         self.keyboardSuspended = keyboardSuspended
         self.jobs = jobs
         self.now = now
@@ -174,6 +184,9 @@ struct PickyHubCronCalendarView: View {
             inactiveJobs
         }
         .onChange(of: input) { _, value in data.update(value) }
+        .onChange(of: reveal) { _, reveal in
+            if let day = reveal?.day, !visibleInterval.contains(day) { anchor = day }
+        }
         .onChange(of: visibleInterval, initial: true) { _, range in
             data.update(input)
             laneChoice = nil
@@ -328,7 +341,7 @@ struct PickyHubCronCalendarView: View {
 
     /// The meetings and events of the period in time order, which ↑ and ↓ step through.
     private var steppableItems: [PickyCalendarItem] {
-        items.filter { visibleInterval.contains($0.start) || $0.allDay }.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
+        items.filter { PickyCalendarItems.contains(visibleInterval, $0) }.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
     }
 
     /// The runs of the selected job in the period, which ↑ and ↓ step through.
@@ -662,7 +675,7 @@ struct PickyHubCronCalendarView: View {
                     .accessibilityLabel(L10n.t("hub.calendar.lane.failures", Int64(failures)))
                 }
             }
-            ForEach(items.prefix(shown)) { item in PickyHubCalendarItemLine(item: item, compact: true) { openItem(item) } }
+            ForEach(items.prefix(shown)) { item in PickyHubCalendarItemLine(item: item, compact: true, day: day) { openItem(item) } }
             if items.count > shown {
                 Button(L10n.t("hub.calendar.moreCount", Int64(items.count - shown))) { openDay(day) }
                     .buttonStyle(.borderless)
@@ -742,7 +755,7 @@ struct PickyHubCronCalendarView: View {
                         // One list in time order: a 10:00 job comes before an 11:00 meeting.
                         ForEach(PickyCalendarDayEntry.merge(items: items, jobs: groups, date: \.event.date)) { entry in
                             switch entry {
-                            case .item(let item): PickyHubCalendarItemChip(item: item, showsRange: true) { openItem(item) }
+                            case .item(let item): PickyHubCalendarItemChip(item: item, day: day) { openItem(item) }
                             case .job(let group): eventButton(group)
                             }
                         }
@@ -770,8 +783,9 @@ struct PickyHubCronCalendarView: View {
                     Button { openItem(item) } label: {
                         HStack {
                             PickyHubCalendarItemMark(item: item)
-                            Text(verbatim: PickyCalendarItems.timeText(item, range: false, allDay: L10n.t("hub.calendar.allDay")))
-                                .monospacedDigit().lineLimit(1).fixedSize()
+                            if let time = item.allDay ? L10n.t("hub.calendar.allDay") : PickyCalendarItems.lineTime(item, on: day) {
+                                Text(verbatim: time).monospacedDigit().lineLimit(1).fixedSize()
+                            }
                             Text(verbatim: item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title).lineLimit(2)
                                 .strikethrough(item.response == .declined)
                         }.frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)

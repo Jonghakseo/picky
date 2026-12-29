@@ -568,7 +568,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
         // `debugControl` carries `picky-debug` app actions and trace publication.
         var capabilities = ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "appControl"]
         if supportsSessionProjectionV2 {
-            capabilities.append(contentsOf: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inbox", "github", "meetings", "meetingWorker", "vault", "vaultValues"]) // the Host sends its dock layout and Pickle folders before the first session frame, to a client that asks; `repository` lets it answer git questions; `inbox` asks for the mailbox list and arrivals; `github` asks for the Hub's GitHub card state; `vault` asks for the Vault list and the waiting uses, and `vaultValues` makes this client the one that answers the Host's token value requests
+            capabilities.append(contentsOf: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inbox", "github", "meetings", "meetingWorker", "vault", "vaultValues", "localCalendar"]) // the Host sends its dock layout and Pickle folders before the first session frame, to a client that asks; `repository` lets it answer git questions; `inbox` asks for the mailbox list and arrivals; `github` asks for the Hub's GitHub card state; `vault` asks for the Vault list and the waiting uses, and `vaultValues` makes this client the one that answers the Host's token value requests; `localCalendar` asks to be told when the events kept in Picky change
         }
         // Declaring the profile explicitly keeps the daemon's macOS-only
         // broadcast gate off capability inference, which exists only for app

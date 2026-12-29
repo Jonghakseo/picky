@@ -304,7 +304,7 @@ struct PickyMeetingCardView: View {
                 .foregroundStyle(DS.Colors.textTertiary)
                 .padding(.top, 2) // design-token-exception: caption sits 2pt under the stack's 8pt spacing
             liveLines(live.lines)
-            strayCandidates(live.strayCandidates)
+            if !live.strayCandidates.isEmpty { PickyMeetingCandidateList(titles: live.strayCandidates) }
             controls(isPaused: live.isPaused)
         }
         .padding(DS.Spacing.space3 + 2)
@@ -360,36 +360,13 @@ struct PickyMeetingCardView: View {
                             .pickyFont(size: 12.5)
                             .foregroundStyle(line.isFinal ? DS.Colors.textBody : DS.Colors.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
-                        ForEach(Array(line.actionCandidates.enumerated()), id: \.offset) { _, candidate in candidateChip(candidate) }
+                        ForEach(Array(line.actionCandidates.enumerated()), id: \.offset) { _, candidate in PickyMeetingCandidateChip(title: candidate) }
                     }
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .combine)
             }
         }
-    }
-
-    /// Promises whose line is no longer on the card: the chips, one under the other, so none is lost with the scrolling.
-    @ViewBuilder private func strayCandidates(_ titles: [String]) -> some View {
-        if !titles.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(titles.enumerated()), id: \.offset) { _, title in candidateChip(title) }
-            }
-            .accessibilityElement(children: .contain)
-        }
-    }
-
-    /// A neutral chip: it is not a button, so it does not wear Action Blue.
-    private func candidateChip(_ title: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: "checklist").font(.system(size: 9, weight: .semibold)) // design-token-exception: glyph beside 10.5pt chip text.
-            Text(verbatim: L10n.t("meeting.card.candidate", title as NSString)).lineLimit(1)
-        }
-        .pickyFont(size: 10.5, weight: .semibold)
-        .foregroundStyle(DS.Colors.textSecondary)
-        .padding(.horizontal, 7) // design-token-exception: 20pt capsule chip inset
-        .frame(height: 20)
-        .background(Capsule().fill(DS.Colors.surface3))
     }
 
     private func speakerLabel(_ speaker: PickyMeetingCardSpeaker?) -> String {

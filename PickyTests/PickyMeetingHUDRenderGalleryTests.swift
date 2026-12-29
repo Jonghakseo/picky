@@ -126,6 +126,13 @@ struct PickyMeetingHUDRenderGalleryTests {
         PickyMeetingCardView(presentation: presentation)
     }
 
+    private static let manyCandidates = [
+        "견적서 다시 보내기", "다음 주 화요일까지 일정 공유", "환불 건수 확인", "온보딩 B안 화면 전달", "재무팀에 할인율 문의",
+        "경쟁사 요금 페이지 모으기", "계약서 초안 검토", "데모 계정 만들기", "고객 인터뷰 일정 잡기", "PRD를 Notion에 올리기",
+        "결제 실패 로그 정리", "출시 공지 초안 쓰기", "번역 요청 보내기", "디자인 리뷰 시간 옮기기", "FAQ 문서 갱신",
+        "지표 대시보드 링크 공유", "지원팀에 변경 내용 안내", "테스트 결과 정리", "다음 회의 안건 모으기", "가격표 최종본 확인",
+    ]
+
     private static let briefingPreview = "지난 회의(10월 22일)에서 정한 것:\n- 연간 요금제 할인은 15%\n- 재무팀 확인이 남은 할 일 1개\n오늘 정할 것: 할인율, 출시 시점."
 
     private static let actions: [PickyMeetingActionRow] = [
@@ -400,6 +407,8 @@ struct PickyMeetingHUDRenderGalleryTests {
             AnyView(preStartCard(PickyMeetingPresentationBuilder.callCard(for: PickyDetectedCall(id: "zoom", appName: "Zoom", bundleID: "us.zoom.xos"))))
         })
         scenes.append(Scene(id: "card-live-stray") { AnyView(card(live(strayCandidates: ["견적서 다시 보내기", "다음 주 화요일까지 일정 공유"]))) })
+        // An hour of promises (the Host keeps twenty): the lines, the buttons, and the memo field stay on the card.
+        scenes.append(Scene(id: "card-live-stray-many") { AnyView(card(live(strayCandidates: Self.manyCandidates))) })
         scenes.append(Scene(id: "card-live-warning") { AnyView(card(live(health: .stalled, paused: false))) })
         scenes.append(Scene(id: "card-live-unavailable") { AnyView(card(.liveUnavailable(isPaused: false, health: .listening))) })
         scenes.append(Scene(id: "card-summarizing") {

@@ -223,6 +223,24 @@ struct PickyPanelSpaceRecoveryTests {
         #expect(rig.desktop.orderedFront.count == 1)
     }
 
+    /// The permission to rebuild ends with the request, used or not (PR #194 review).
+    @Test func aCardShownAgainByThePlacementAloneKeepsItsWindow() throws {
+        let rig = CardRig()
+        let shownDock = rig.dock
+        rig.card.present()
+        let panel = try #require(rig.card.panel)
+
+        // The dock hides and comes back while the window reads as off the active Space.
+        rig.dock = .hidden
+        rig.card.refreshPlacement()
+        rig.desktop.leaveOffActiveSpace(panel)
+        rig.dock = shownDock
+        rig.card.refreshPlacement()
+
+        #expect(rig.card.isVisible)
+        #expect(rig.card.panel === panel)
+    }
+
     @Test func aCardThatStaysOffTheActiveSpaceIsRebuiltOnceForOneRequest() throws {
         let rig = CardRig()
         rig.desktop.nothingIsOnActiveSpace = true

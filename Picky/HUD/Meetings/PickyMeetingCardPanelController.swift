@@ -193,6 +193,8 @@ final class PickyMeetingCardPanelController {
         mayRebuildPanel = true
         lastPlacementLog = nil
         place(ordersFront: true)
+        // Unused when the card was on the active Space or is waiting for a hidden dock: a later placement is not the user asking.
+        mayRebuildPanel = false
     }
 
     /// Logs what the user did with the card and where the card is, without the meeting's id or title.

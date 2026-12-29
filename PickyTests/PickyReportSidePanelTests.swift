@@ -258,8 +258,11 @@ struct PickyReportSidePanelTests {
                 ) },
                 makeHostingView: { _ in NSView() },
                 makeViewerModel: { _ in viewersBuilt += 1; return self.viewer() },
-                orderFront: { orderedFront.append($0) },
-                isOnActiveSpace: { !panelsOffTheActiveSpace.contains(ObjectIdentifier($0)) }
+                windowing: .init(
+                    orderFront: { orderedFront.append($0) },
+                    isOnActiveSpace: { !panelsOffTheActiveSpace.contains(ObjectIdentifier($0)) },
+                    log: { _ in }
+                )
             ),
             state: PickyReportSidePanelState()
         )

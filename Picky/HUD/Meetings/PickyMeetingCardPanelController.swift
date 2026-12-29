@@ -106,13 +106,20 @@ final class PickyMeetingCardPanelController {
         var dockVisibilityChanges: AnyPublisher<Void, Never>
         /// The display whose card is under the pointer, or nil, so that display's dock can stay expanded.
         var hoverChanged: (CGDirectDisplayID?) -> Void = { _ in }
+        /// Never takes the keyboard: the card must not take focus from the meeting app.
+        var windowing = PickyPanelWindowing.withoutFocus
     }
 
     let model = PickyMeetingCardPanelModel()
     /// The user closed the panel with its x or Cmd+W.
     var onClose: (() -> Void)?
     private let environment: Environment
-    private var panel: PickyHUDPanel?
+    private var windowing: PickyPanelWindowing { environment.windowing }
+    private(set) var panel: PickyHUDPanel?
+    /// One rebuild for each time the user asks for the card. Placement also runs every second of a recording and with every dock
+    /// change, and must not replace the window again and again when a new one is off the active Space too.
+    private var mayRebuildPanel = false
+    private var lastPlacementLog: String?
     private var contentSize = CGSize(width: PickyHUDDockLayout.detailWidth + PickyMeetingCardPanelLayout.inset * 2, height: 320)
     private(set) var isPresented = false
     /// The display the card was opened on. Like a Pickle's conversation card it stays there until it closes, is opened
@@ -139,18 +146,18 @@ final class PickyMeetingCardPanelController {
         .store(in: &cancellables)
     }
 
-    var isVisible: Bool { panel?.isVisible == true }
+    var isVisible: Bool { panel.map(windowing.isVisible) ?? false }
 
     /// The card's visible rect (without the panel's transparent inset) and its screen's visible frame; nil while the card is not on
     /// screen. The hand-off sheet opens beside it.
     var screenAnchor: (card: CGRect, visibleFrame: CGRect)? {
-        guard let panel, panel.isVisible, let screen = panel.screen else { return nil }
+        guard let panel, windowing.isVisible(panel), let screen = panel.screen else { return nil }
         return (panel.frame.insetBy(dx: PickyMeetingCardPanelLayout.inset, dy: PickyMeetingCardPanelLayout.inset), screen.visibleFrame)
     }
 
     /// True when `screenPoint` is over the card's visible chrome, for ink capture.
     func contains(_ screenPoint: CGPoint) -> Bool {
-        guard let panel, panel.isVisible else { return false }
+        guard let panel, windowing.isVisible(panel) else { return false }
         return panel.frame.insetBy(dx: PickyMeetingCardPanelLayout.inset - 2, dy: PickyMeetingCardPanelLayout.inset - 2).contains(screenPoint)
     }
 
@@ -158,7 +165,7 @@ final class PickyMeetingCardPanelController {
         isPresented = true
         displayID = environment.openingDisplay()
         _ = ensurePanel()
-        refreshPlacement()
+        showForUser()
     }
 
     /// Moves an open card to the display the user is opening it from. False when it is already there, so the caller
@@ -167,19 +174,58 @@ final class PickyMeetingCardPanelController {
         guard isPresented, let target = environment.openingDisplay(), target != displayID else { return false }
         displayID = target
         reportHover()
-        refreshPlacement()
+        showForUser()
         return true
     }
 
+    /// Shows an open card again when it is not on the Space the user is looking at. False when the user can see it, and when showing
+    /// it again did not bring it there, so that the dock row can always close the card.
+    @discardableResult
+    func showAgainIfUnseen() -> Bool {
+        guard isPresented, !isSeen else { return false }
+        showForUser()
+        return isSeen
+    }
+
+    private var isSeen: Bool { panel.map { windowing.isVisible($0) && windowing.isOnActiveSpace($0) } ?? false }
+
+    private func showForUser() {
+        mayRebuildPanel = true
+        lastPlacementLog = nil
+        place(ordersFront: true)
+    }
+
+    /// Logs what the user did with the card and where the card is, without the meeting's id or title.
+    func logEvent(_ event: String) {
+        let dock = switch displayID.map(environment.anchor) {
+        case .shown?: "shown"
+        case .hidden?: "hidden"
+        case .disconnected?: "disconnected"
+        case nil: "none"
+        }
+        windowing.log("meeting card \(event) | presented=\(isPresented) dock=\(dock) \(windowing.describe(panel))")
+    }
+
+    /// Placement repeats, so a line equal to the last one is dropped.
+    private func logPlacement(_ event: String) {
+        guard event != lastPlacementLog else { return }
+        lastPlacementLog = event
+        logEvent(event)
+    }
+
     func dismiss() {
+        if isPresented { logEvent("closing") }
         isPresented = false
         displayID = nil
-        panel?.orderOut(nil)
+        if let panel { windowing.orderOut(panel) }
         setHovered(false)
     }
 
     /// Re-anchors after the dock moved, resized, hid, or the card's own height changed.
-    func refreshPlacement() {
+    func refreshPlacement() { place(ordersFront: false) }
+
+    /// `ordersFront` orders in a panel that already counts as visible, for a card the user asked to see.
+    private func place(ordersFront: Bool) {
         guard isPresented else { return }
         let panel = ensurePanel()
         var lookup = displayID.map(environment.anchor) ?? .disconnected
@@ -189,8 +235,9 @@ final class PickyMeetingCardPanelController {
             lookup = environment.anchor(next)
         }
         guard model.presentation != nil, case let .shown(anchor) = lookup else {
-            if panel.isVisible { panel.orderOut(nil) }
+            if windowing.isVisible(panel) { windowing.orderOut(panel) }
             setHovered(false)
+            logPlacement("waiting hidden")
             return
         }
         let frame = PickyMeetingCardPanelLayout.frame(
@@ -200,12 +247,40 @@ final class PickyMeetingCardPanelController {
             panel.setFrame(frame, display: true)
             PickyHUDNoticePanelsController.claimOnlyVisibleChrome(of: panel, inset: 4)
         }
-        // Never `makeKey`: the card must not take focus from the meeting app.
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        guard ordersFront || !windowing.isVisible(panel) else { return }
+        let rebuilt = windowing.show(panel, rebuild: mayRebuildPanel ? { self.rebuildPanel() } : nil)
+        logPlacement("shown rebuilt=\(rebuilt)")
+    }
+
+    private func rebuildPanel() -> PickyHUDPanel {
+        mayRebuildPanel = false
+        let panel = makePanel()
+        PickyHUDNoticePanelsController.claimOnlyVisibleChrome(of: panel, inset: 4)
+        return panel
     }
 
     private func ensurePanel() -> PickyHUDPanel {
         if let panel { return panel }
+        let panel = makePanel()
+        let root = PickyMeetingCardPanelRoot(
+            model: model,
+            onSize: { [weak self] size in
+                guard let self, size.width > 0, size.height > 0, size != contentSize else { return }
+                contentSize = size
+                refreshPlacement()
+            },
+            onHover: { [weak self] hovering in self?.setHovered(hovering) },
+            onClose: { [weak self] in self?.onClose?() }
+        )
+        let hostingView = environment.makeHostingView(AnyView(root))
+        hostingView.frame = NSRect(origin: .zero, size: contentSize)
+        hostingView.autoresizingMask = [.width, .height]
+        panel.contentView = hostingView
+        return panel
+    }
+
+    /// An empty panel, which becomes the controller's panel.
+    private func makePanel() -> PickyHUDPanel {
         let panel = PickyHUDPanel(
             contentRect: NSRect(origin: .zero, size: contentSize),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -221,20 +296,6 @@ final class PickyMeetingCardPanelController {
         panel.isExcludedFromWindowsMenu = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.onCloseRequested = { [weak self] in self?.onClose?() }
-        let root = PickyMeetingCardPanelRoot(
-            model: model,
-            onSize: { [weak self] size in
-                guard let self, size.width > 0, size.height > 0, size != contentSize else { return }
-                contentSize = size
-                refreshPlacement()
-            },
-            onHover: { [weak self] hovering in self?.setHovered(hovering) },
-            onClose: { [weak self] in self?.onClose?() }
-        )
-        let hostingView = environment.makeHostingView(AnyView(root))
-        hostingView.frame = NSRect(origin: .zero, size: contentSize)
-        hostingView.autoresizingMask = [.width, .height]
-        panel.contentView = hostingView
         self.panel = panel
         return panel
     }

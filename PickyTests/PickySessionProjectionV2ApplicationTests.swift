@@ -104,7 +104,7 @@ struct PickySessionProjectionV2ApplicationTests {
                                          visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), dockSide: .right) },
                 makeHostingView: { _ in NSView() },
                 makeViewerModel: { PickyReportViewerModel(title: $0.title, fileURL: $0.fileURL, markdown: $0.markdown) },
-                orderFront: { _ in }
+                windowing: .init(orderFront: { _ in })
             ),
             state: PickyReportSidePanelState()
         )

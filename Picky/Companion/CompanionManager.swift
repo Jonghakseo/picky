@@ -1089,8 +1089,8 @@ final class CompanionManager: ObservableObject {
         // floating focus stealer mid-utterance.
         guard activeShortcutCaptureCount == 0,
               !isPushToTalkShortcutHeld,
-              !buddyDictationManager.isDictationInProgress else { return }
-        guard requestReadinessGate?() != false else { return }
+              !buddyDictationManager.isDictationInProgress else { return PickyPanelWindowing.note("quick input blocked | reason=voice-or-shortcut-capture") }
+        guard requestReadinessGate?() != false else { return PickyPanelWindowing.note("quick input blocked | reason=not-ready") }
         if !quickInputPanelManager.isPanelVisible {
             resetScreenContextDisplayOverrides()
             beginInkCapture(source: .text)

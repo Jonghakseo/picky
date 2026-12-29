@@ -120,6 +120,7 @@ final class PickyMainQuestionPanelManager {
     private let appearanceStore: PickyAppearanceStore
     private let fontScaleStore: PickyAppFontScaleStore
     private let mainAgentIdentity: PickyMainAgentIdentityStore
+    private let windowing: PickyPanelWindowing
     private var panel: PickyMainQuestionKeyablePanel?
     /// Set once the user drags the panel, so a later answer-failure reopen keeps
     /// their chosen spot instead of snapping back to the cursor. Reset per request.
@@ -153,8 +154,10 @@ final class PickyMainQuestionPanelManager {
     init(
         appearanceStore: PickyAppearanceStore? = nil,
         fontScaleStore: PickyAppFontScaleStore? = nil,
-        mainAgentIdentity: PickyMainAgentIdentityStore? = nil
+        mainAgentIdentity: PickyMainAgentIdentityStore? = nil,
+        windowing: PickyPanelWindowing? = nil
     ) {
+        self.windowing = windowing ?? .takingKeyboard
         self.appearanceStore = appearanceStore ?? PickyAppearanceStore()
         self.fontScaleStore = fontScaleStore ?? PickyAppFontScaleStore()
         // The fallback is read-only and in-memory; it never opens the user's settings.
@@ -205,8 +208,6 @@ final class PickyMainQuestionPanelManager {
         let isNewRequest = viewModel.request?.id != request.id
         let replacesPanel = PickyOverlayScreenRecordingPolicy.shouldReplaceHiddenPanel(panel)
         if replacesPanel {
-            if let panelMoveObserver { NotificationCenter.default.removeObserver(panelMoveObserver) }
-            panelMoveObserver = nil
             panel?.contentView = nil
             panel = nil
         }
@@ -216,9 +217,17 @@ final class PickyMainQuestionPanelManager {
             hasUserMovedPanel = false
             positionPanelCentered(on: NSEvent.mouseLocation)
         }
-        panel?.makeKeyAndOrderFront(nil)
-        panel?.orderFrontRegardless()
+        orderPanelFront()
         reportPresentedScreen()
+    }
+
+    private func orderPanelFront() {
+        guard let panel else { return }
+        // A rebuilt panel is moved to where the old one was, which is not the user dragging it.
+        isProgrammaticMove = true
+        let rebuilt = windowing.show(panel, rebuild: { self.makePanel() })
+        isProgrammaticMove = false
+        windowing.log("question panel shown | \(windowing.describe(self.panel)) rebuilt=\(rebuilt)")
     }
 
     func dismiss() {
@@ -266,8 +275,7 @@ final class PickyMainQuestionPanelManager {
             if !self.hasUserMovedPanel {
                 self.positionPanelCentered(on: NSEvent.mouseLocation)
             }
-            self.panel?.makeKeyAndOrderFront(nil)
-            self.panel?.orderFrontRegardless()
+            self.orderPanelFront()
         }
     }
 
@@ -283,9 +291,18 @@ final class PickyMainQuestionPanelManager {
             width: PickyMainQuestionPanelLayout.panelWidth,
             height: PickyMainQuestionPanelLayout.estimatedPanelHeight
         )
+        makePanel().contentView = hostingView
+    }
 
+    /// An empty panel, which becomes the manager's panel.
+    private func makePanel() -> PickyMainQuestionKeyablePanel {
         let questionPanel = PickyMainQuestionKeyablePanel(
-            contentRect: hostingView.frame,
+            contentRect: NSRect(
+                x: 0,
+                y: 0,
+                width: PickyMainQuestionPanelLayout.panelWidth,
+                height: PickyMainQuestionPanelLayout.estimatedPanelHeight
+            ),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -302,10 +319,10 @@ final class PickyMainQuestionPanelManager {
         questionPanel.titleVisibility = .hidden
         questionPanel.titlebarAppearsTransparent = true
         questionPanel.sharingType = PickyOverlayScreenRecordingPolicy.currentSharingType
-        questionPanel.contentView = hostingView
         questionPanel.onEscape = { [weak viewModel] in viewModel?.cancel() }
         questionPanel.onOptionNumber = { [weak viewModel] number in viewModel?.applyNumberKey(number) }
         questionPanel.onReturn = { [weak viewModel] in viewModel?.performPrimary() }
+        if let panelMoveObserver { NotificationCenter.default.removeObserver(panelMoveObserver) }
         panelMoveObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didMoveNotification,
             object: questionPanel,
@@ -320,7 +337,13 @@ final class PickyMainQuestionPanelManager {
             }
         }
         panel = questionPanel
+        return questionPanel
     }
+
+    #if DEBUG
+    var viewModelForTesting: PickyMainQuestionPanelViewModel { viewModel }
+    var panelForTesting: NSPanel? { panel }
+    #endif
 
     /// SwiftUI measures the form after `configure`, so the first placement uses
     /// the last known height and this call corrects it. The panel stays centered

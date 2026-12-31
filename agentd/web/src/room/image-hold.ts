@@ -8,8 +8,9 @@
  *
  * - At the end of the conversation, the end stays. The message the room opened on is still never pushed above the place
  *   opening gives it.
- * - Elsewhere, the topmost row on screen without images stays: that is what is being read. Rows of images stand in only
- *   when nothing else is on screen, those that have their size first.
+ * - Elsewhere, the row without images that fills the most of the screen stays: a question or the end of an older reply
+ *   above an image is not what is being read. Rows of images stand in only when nothing else is on screen, those that
+ *   have their size first.
  * - While a finger in the room or a scroll is moving the room, changes wait: writing `scrollTop` then would fight the reader.
  */
 import { useLayoutEffect, useRef } from "preact/hooks";
@@ -55,7 +56,7 @@ export function holdReadingPosition(scroll: HTMLElement, onHeld: () => void): ()
   };
   const onScroll = (): void => {
     // A reply being written keeps the room at its very end with a scroll per update; images need not wait for its last word.
-    if (timer === undefined && Math.abs(distanceFromEnd(scroll)) <= 1) return;
+    if (Math.abs(distanceFromEnd(scroll)) <= 1) return;
     moved();
   };
   // A touch ends at the element it began on, even when a redraw has taken that element out of the room.
@@ -111,11 +112,13 @@ function measure(scroll: HTMLElement, image: Element): () => void {
   const shown = Array.from(scroll.querySelectorAll(".msgs > *"), (row) => ({ row, top: topOf(row), bottom: topOf(row) + row.clientHeight })).filter(
     ({ top, bottom }) => bottom > 0 && top < scroll.clientHeight,
   );
+  const onScreen = ({ top, bottom }: { top: number; bottom: number }): number => Math.min(bottom, scroll.clientHeight) - Math.max(top, 0);
   const resizes = (row: Element): boolean => row.contains(image) || row.querySelector(".is-loading, .is-unsized") !== null;
   // A row can go with the change (a screenshot no longer on the Mac), so the next best one stands behind it.
   const images = shown.filter(({ row }) => row.contains(image) || row.matches(".screen-context") || row.querySelector(".tool-image, .screen-context") !== null);
   const anchors = [
-    ...shown.filter((row) => !images.includes(row)),
+    // The sort is stable: of two that fill as much, the upper one.
+    ...shown.filter((row) => !images.includes(row)).sort((left, right) => onScreen(right) - onScreen(left)),
     ...images.filter(({ row }) => !resizes(row)),
     ...images.filter(({ row, top }) => resizes(row) && top >= 0),
   ];

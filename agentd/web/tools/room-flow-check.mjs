@@ -1809,6 +1809,39 @@ async function main() {
       const outsideDown = await place("중간 1번째");
       expect(`late images, a finger left on the composer (${mode}): sizes wait only for the one in the room`, bothDown.thumbs.every((size) => size === "280x175") && settled(outsideDown), { bothDown, outsideDown });
 
+      // A short question above the image stays on screen too: the reply being read is what holds, not the question.
+      for (const [shape, name] of [["tall", `${TALL}-short`], ["wide", "1200x300-short"]]) {
+        await start();
+        await opened("s-archive", text("먼저", 20), text("질문", 1, "user_text"), image("short", name), text("중간", 30));
+        await scrollTo("중간 1번째", 270);
+        await sleep(300);
+        const questionTop = (await place("질문 1번째")).top;
+        const before = await place("중간 1번째");
+        await release();
+        const after = await place("중간 1번째");
+        expect(`late ${shape} image between a short question and the reply (${mode}): the reply does not move`, questionTop > 0 && before.top === 270 && held(before, after), { questionTop, before, after });
+      }
+
+      // A reply being written keeps scrolling the room to its end; the images do not wait for it to finish.
+      await start();
+      await opened("s-archive", text("먼저", 20), ...images("g"), text("끝", 3));
+      await run(`(() => {
+        const scroll = document.querySelector(".room-scroll");
+        scroll.scrollTop -= 40;
+        const room = globalThis.__pickyDemo.store.runtime("s-archive");
+        let line = 0;
+        globalThis.__writing = setInterval(() => {
+          const { session } = room.value;
+          line += 1;
+          room.value = { ...room.value, session: { ...session, revision: session.revision + 1, messages: session.messages.map((message) => (message.id === "끝" ? { ...message, text: message.text + "\\n\\n더 " + line } : message)) } };
+        }, 80);
+      })()`);
+      await sleep(300);
+      await release();
+      const writing = await place("끝 1번째");
+      await run(`clearInterval(globalThis.__writing)`);
+      expect(`late images while a reply is written at the end (${mode}): sized before it ends, still at the end`, settled(writing) && Math.abs(writing.fromBottom) <= 80, writing);
+
       // The Picky room has no reading position: it opens at its end, and holds its place when scrolled up.
       const openMain = async () => {
         await start();

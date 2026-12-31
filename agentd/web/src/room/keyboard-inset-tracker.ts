@@ -12,6 +12,8 @@ export type KeyboardWindow = Pick<Window, "innerHeight" | "addEventListener" | "
 
 /** Reads again after a focus change or a return: iOS animates the keyboard and may not report where it ended. */
 const SETTLE_MS = [100, 350, 700, 1200];
+/** Between a return and the keyboard it reopens, iOS may show the full height for some 100ms only, without an event. */
+const DOUBT_POLL_MS = 16;
 
 /**
  * Calls `onInset` with the room's keyboard inset now and whenever it may have changed; returns the cleanup.
@@ -30,26 +32,31 @@ export function trackKeyboardInset(view: KeyboardWindow, onInset: (inset: number
   /** The page came back and nothing has shown yet that a short height is its own keyboard. */
   let doubtful = false;
   let timers: ReturnType<typeof setTimeout>[] = [];
+  let poll: ReturnType<typeof setInterval> | undefined;
 
   const read = (): number => keyboardInset({ innerHeight: view.innerHeight, height: viewport.height, offsetTop: viewport.offsetTop, scale: viewport.scale });
   const apply = (): void => {
     // Times the scale, since a pinch shortens the height too; 1px for its rounding.
     if (viewport.height * viewport.scale >= document.documentElement.clientHeight - 1) doubtful = false;
+    if (!doubtful) clearInterval(poll);
     onInset(!doubtful && isTextEntry(document.activeElement) ? read() : 0);
   };
   const stopSettling = (): void => {
     timers.forEach(clearTimeout);
     timers = [];
+    clearInterval(poll);
   };
   const settle = (): void => {
     stopSettling();
     timers = SETTLE_MS.map((delay) => setTimeout(apply, delay));
   };
   const onReturn = (): void => {
-    if (document.visibilityState !== "visible") return;
+    if (document.visibilityState !== "visible") return stopSettling();
     doubtful = true;
-    apply();
     settle();
+    poll = setInterval(apply, DOUBT_POLL_MS);
+    timers.push(setTimeout(() => clearInterval(poll), SETTLE_MS.at(-1)));
+    apply();
   };
   const onFieldUsed = (event: Event): void => {
     if (!isTextEntry(event.target as Element | null)) return;

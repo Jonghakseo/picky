@@ -130,6 +130,17 @@ describe("trackKeyboardInset", () => {
     expect(page.inset()).toBe(328);
   });
 
+  it("lifts the composer again when the full height showed only briefly, without an event", () => {
+    const page = typing();
+    page.leave();
+    page.comeBack();
+    vi.advanceTimersByTime(30);
+    page.report(full);
+    vi.advanceTimersByTime(50);
+    page.report(withKeyboard, "resize");
+    expect(page.inset()).toBe(328);
+  });
+
   it("lifts the composer again on typing, if its keyboard stayed up all along", () => {
     const page = typing();
     page.leave();
@@ -179,5 +190,14 @@ describe("trackKeyboardInset", () => {
     page.report(full, "resize");
     page.comeBack();
     expect(page.inset()).toBe(328);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("stops checking a height that never recovers", () => {
+    const page = typing();
+    page.leave();
+    page.comeBack();
+    vi.advanceTimersByTime(1300);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -83,7 +83,7 @@ export class ChildSessionLease {
    * The session's child process is gone. Takes the write lease back first, so no early return leaves a stale entry, then
    * reloads the session from its file (the child's last state), runs the load pipeline, and publishes one snapshot.
    * - A session that is not lent and that this process already holds has nothing to reload: a cheap success.
-   * - A file that is gone (the child deleted the session) is forgotten, with the folder its child left behind.
+   * - A file that is gone (the child deleted the session, or never stored one) is forgotten, with any folder left without it.
    * - A file that cannot be read stays as startup leaves it: the folder and the quarantined copy are kept, the session is
    *   forgotten in memory, and the failure is logged. Only "gone" ever deletes anything.
    * Idempotent.

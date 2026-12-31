@@ -551,12 +551,12 @@ describe("returnSessionLease", () => {
     expect(supervisor.get("released-1")?.asyncWorkSummary).toEqual(before.asyncWorkSummary);
   });
 
-  it("forgets a session whose child deleted it, and removes the folder the child left behind", async () => {
+  it("forgets a session whose file is gone, and removes the folder left without it", async () => {
     const root = await tmpRoot();
     await childWrites(root, makeSession({ archived: true, archivedAt: "2026-05-01T00:00:05.000Z" }));
     const { supervisor } = await startPrimary(root);
     await supervisor.lendSessionLease(ID);
-    // The child's deletion removes its file and leaves its folder.
+    // A deletion cut short after the file, or one by a child of an earlier build, which left its folder.
     await rm(join(root, "sessions", ID, `${ID}.json`));
     expect(existsSync(join(root, "sessions", ID))).toBe(true);
 

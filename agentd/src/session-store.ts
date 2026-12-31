@@ -167,7 +167,7 @@ export class SessionStore {
    * comes back blocked with the orphan marker. Nothing is written except what `loadAll` writes for an unreadable file
    * (it is moved aside, never deleted). The answer tells "gone" from "unreadable", because only a session its child
    * deleted may have its folder cleaned up:
-   * - `missing`: no file and no quarantined copy of one (a child that deleted the session leaves its folder without either).
+   * - `missing`: no file and no quarantined copy of one (the child deleted the session, or never stored one in the home it made).
    * - `unreadable`: the file failed to parse or validate (now quarantined next to its folder's other files), or only a
    *   quarantined copy is left, or the file names another session. Nothing of it may be deleted.
    */
@@ -230,10 +230,11 @@ export class SessionStore {
       throw new Error(`Invalid sessionId for deleteSession: ${JSON.stringify(sessionId)}`);
     }
     this.assertNotLent(sessionId);
-    const jsonPath = join(this.sessionsDir, `${safe}.json`);
-    const nestedDir = join(this.sessionsDir, safe);
-    await rm(jsonPath, { force: true });
-    await rm(nestedDir, { recursive: true, force: true });
+    // The shared root, also for a scoped store: its own `sessionsDir` is the session's home, which has to go as well. A child that
+    // left it would depend on the primary to remove it after the child's exit, which never happens when the Host stops first.
+    const sessionsRoot = join(this.appSupportDir, "sessions");
+    await rm(join(sessionsRoot, `${safe}.json`), { force: true });
+    await rm(join(sessionsRoot, safe), { recursive: true, force: true });
     await this.removeFromBackups(safe);
     this.adoptedScopedSessions.delete(sessionId);
     this.lentSessions.delete(sessionId);

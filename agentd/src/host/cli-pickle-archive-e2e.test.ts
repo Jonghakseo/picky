@@ -175,10 +175,9 @@ describe("rename racing another client", () => {
     await app.waitFor((frame) => frame.type === "sessionProjectionRemoved" && frame.sessionId === "s1", 0, 30_000);
     const deadline = Date.now() + 30_000;
     while (Date.now() < deadline && (await children(control)).length > 0) await new Promise((done) => setTimeout(done, 100));
-    // The rename does not resurrect the session: no session file is left and no list shows it. The rename really runs here (the requester
-    // is a plain client, and `renameSession` needs no app capability), and under load an empty `sessions/s1` folder can remain after the
-    // delete; that leftover is older than step 2g (step 2g found it by making this rename real) and holds no data.
-    expect(existsSync(`${host!.supportDir}/sessions/s1/s1.json`)).toBe(false);
+    // The rename does not resurrect the session: neither its folder nor a file is left and no list shows it. The rename really runs here
+    // (the requester is a plain client, and `renameSession` needs no app capability).
+    expect(existsSync(`${host!.supportDir}/sessions/s1`)).toBe(false);
     expect(existsSync(`${host!.supportDir}/sessions/s1.json`)).toBe(false);
     expect(((await cli.request({ type: "listPickles" })).sessions as unknown[])).toEqual([]);
   }, 300_000);

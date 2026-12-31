@@ -145,6 +145,25 @@ describe("MemoryFileStore", () => {
     expect((await fs.readdir(path.join(root, "user"))).filter((name) => name.endsWith(".md")).sort()).toEqual(["MEMORY.md", "Tooling.md", "my_topic.md"]);
   });
 
+  // A case-sensitive volume keeps `Tooling.md` and `tooling.md` apart; what is promised holds on both.
+  it.each([["Tooling", "tooling"], ["도구".normalize("NFD"), "도구"]])("returns a listed ID and keeps the locks when a memory goes to a topic whose file is named %s", async (fileName, topic) => {
+    await writeFiles({ ...EXTENSION_FILES, [`user/${fileName}.md`]: `# Topic\n\n<!-- @entry: ${Buffer.from("원래").toString("base64")} -->\n본문\n` });
+    const locks = { move: false, edit: false, delete: true };
+    await store.setLocks(EXTENSION_IDS.rule, locks);
+    const draft = { scope: "user", topic, content: "본문", tier: "log" } as const;
+    const listed = async (memoryId: string) => (await store.list()).entries.find((entry) => entry.memoryId === memoryId);
+
+    const moved = await store.save({ ...draft, title: "옮긴 것" }, EXTENSION_IDS.rule);
+    expect(await listed(moved.memoryId)).toMatchObject({ title: "옮긴 것", tier: "log", locks });
+    const again = await store.save({ ...draft, title: "옮긴 것", tier: "note" }, moved.memoryId);
+    expect(await listed(again.memoryId)).toMatchObject({ title: "옮긴 것", tier: "note", locks });
+    const created = await store.save({ ...draft, title: "새 것" });
+    expect(await listed(created.memoryId)).toMatchObject({ title: "새 것" });
+    const remembered = await store.remember({ ...draft, title: "기억한 것" });
+    expect(await listed(remembered.memoryId)).toMatchObject({ title: "기억한 것" });
+    expect((await store.list()).entries.filter((entry) => entry.scope === "user").map((entry) => entry.title).sort()).toEqual(["기록 둘", "기억한 것", "새 것", "옮긴 것", "원래"].sort());
+  });
+
   it("keeps the ID and importance of a log memory edited with CRLF line endings", async () => {
     await writeFiles(EXTENSION_FILES);
     const saved = await store.save({ scope: "user", topic: "general", title: "기록 둘", content: "첫 줄\r\n둘째 줄\r\r\n셋째 줄\r\n", tier: "log" }, EXTENSION_IDS.log);

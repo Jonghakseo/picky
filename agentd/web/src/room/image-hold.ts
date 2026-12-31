@@ -13,7 +13,7 @@
  *   have their size first.
  * - While a finger in the room or a scroll is moving the room, changes wait: writing `scrollTop` then would fight the reader.
  */
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { READING_ANCHOR_LEAD_PX } from "./policy/read-position";
 
@@ -131,11 +131,12 @@ function measure(scroll: HTMLElement, image: Element): () => void {
 }
 
 /**
- * For a bubble whose image changes its height: `resize(image, change)`, where `change` sets state that redraws the
- * bubble. Outside a held room (a gallery) the change applies at once.
+ * For a bubble whose image changes its height: `resize(image, change)` makes the change and redraws the bubble, always:
+ * a measurement left over from a change that drew nothing would move the room at some later redraw. Outside a held room (a gallery) the change applies at once.
  */
 export function useImageResize(): (image: Element, change: () => void) => void {
   const restore = useRef<(() => void) | undefined>(undefined);
+  const [, redraw] = useState(0);
   // Every render: the one that follows `change` carries the new size.
   useLayoutEffect(() => {
     const put = restore.current;
@@ -145,10 +146,14 @@ export function useImageResize(): (image: Element, change: () => void) => void {
   return (image, change) => {
     const scroll = image.closest(".room-scroll");
     const holder = scroll ? holders.get(scroll) : undefined;
-    if (!holder) return change();
+    const apply = (): void => {
+      change();
+      redraw((count) => count + 1);
+    };
+    if (!holder) return apply();
     holder.whenStill(() => {
       if (image.isConnected) restore.current = holder.hold(image);
-      change();
+      apply();
     });
   };
 }

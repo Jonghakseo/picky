@@ -1822,6 +1822,24 @@ async function main() {
         expect(`late ${shape} image between a short question and the reply (${mode}): the reply does not move`, questionTop > 0 && before.top === 270 && held(before, after), { questionTop, before, after });
       }
 
+      // An image without a size of its own changes nothing: what was measured for it must not move the room at a later redraw.
+      await start();
+      await run(`(() => {
+        const main = globalThis.__pickyDemo.store.transport.main;
+        const words = (id, lines) => ({ id, role: "assistant", createdAt: new Date().toISOString(), text: Array.from({ length: lines }, (_, line) => id + " " + (line + 1) + "번째 줄").join("\\n\\n") });
+        main.busy = false;
+        main.messages = [words("먼저", 20), { ...words("none", 0), image: { path: "/late/0x0-none.svg", toolName: "read" } }, words("끝", 40)];
+      })()`);
+      await openRow("main");
+      await release();
+      const natural = await run(`(({ complete, naturalWidth }) => ({ complete, naturalWidth }))(document.querySelector(".tool-image-thumb img") ?? {})`);
+      await scrollTo("끝 1번째", 90);
+      await sleep(300);
+      await run(`globalThis.__pickyDemo.control.showMainActivity({ kind: "thinking", updatedAt: new Date().toISOString() })`);
+      await sleep(300);
+      const sizeless = await place("끝 1번째");
+      expect(`late image without a size (${mode}): a later redraw leaves the room where it was scrolled`, natural.complete && natural.naturalWidth === 0 && sizeless.top === 90, { natural, sizeless });
+
       // A reply being written keeps scrolling the room to its end; the images do not wait for it to finish.
       await start();
       await opened("s-archive", text("먼저", 20), ...images("g"), text("끝", 3));

@@ -185,7 +185,6 @@ export interface ScreenContextThumbnailsProps {
 export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: ScreenContextThumbnailsProps): JSX.Element | null {
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
   const [showsDetails, setShowsDetails] = useState(false);
-  const [, redraw] = useState(0);
   const resize = useImageResize();
   const shots = screenContext.screenshots.filter((shot) => !missing.has(shot.path));
   if (shots.length === 0) return null;
@@ -212,10 +211,7 @@ export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: Scre
                   onLoad={(event) => {
                     if (box) return;
                     const image = event.currentTarget;
-                    resize(image, () => {
-                      rememberImageBox(src, image);
-                      redraw((count) => count + 1);
-                    });
+                    resize(image, () => rememberImageBox(src, image));
                   }}
                   onError={(event) => resize(event.currentTarget, () => setMissing((held) => new Set([...held, shot.path])))}
                 />

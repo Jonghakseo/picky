@@ -32,6 +32,8 @@ export interface PickleInputRouterPort {
   turnTakesQueuedInput(sessionId: string): boolean;
   /** Stops the turn and hands back the steers that were still queued. `undefined`: nothing was stopped. */
   interruptForInput(sessionId: string, requireQueuedItemId?: string): Promise<QueuedInputResend[] | undefined>;
+  /** The messages the turn was stopped for were sent, or could not be. */
+  interruptSettled(sessionId: string): void;
 }
 
 /** The session supervisor, as far as auto delivery uses it. */
@@ -43,6 +45,7 @@ export interface PickleInputRoutingSupervisor {
   queueCommands: {
     turnTakesQueuedInput(sessionId: string): boolean;
     takeQueuedSteers(sessionId: string, requireItemId?: string): Promise<QueuedInputResend[] | undefined>;
+    releaseYieldingFollowUps(sessionId: string): void;
   };
 }
 
@@ -58,6 +61,7 @@ export function pickleInputRouterPort(supervisor: PickleInputRoutingSupervisor):
       if (taken) await supervisor.abortResponse(sessionId, "input");
       return taken;
     },
+    interruptSettled: (sessionId) => supervisor.queueCommands.releaseYieldingFollowUps(sessionId),
   };
 }
 
@@ -278,6 +282,14 @@ export class PickleInputRouter {
     const deadlineIds = new Set([...routing.armed.map((entry) => entry.itemId), ...(overdue ? [overdue.itemId] : [])]);
     routing.armed = [];
     this.endBatch(routing);
+    try {
+      return await this.resend(sessionId, routing, taken, input, deadlineIds, overdue !== undefined);
+    } finally {
+      this.port.interruptSettled(sessionId);
+    }
+  }
+
+  private async resend(sessionId: string, routing: SessionRouting, taken: QueuedInputResend[], input: QueuedInputResend | undefined, deadlineIds: ReadonlySet<string>, overdue: boolean): Promise<PickyAgentSession> {
     let session = this.mustSession(sessionId);
     for (const steer of taken) {
       try {

@@ -212,6 +212,7 @@ struct PickyScheduledMessageCommandTests {
         // The composer cleared on Return, then got the typed text back.
         #expect(drafts.values == ["inspect this", "original draft", "fixed text"])
         #expect(model.actionErrorRowID == "q-1")
+        #expect(model.actionError == L10n.t("hud.scheduled.alreadyHandled"))
     }
 
     /// Return must clear the composer at once, even when the projection drops

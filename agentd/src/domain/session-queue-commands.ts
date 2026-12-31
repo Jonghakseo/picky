@@ -2,11 +2,12 @@ import type { PickyQueueItem, PickyScheduledMessage } from "../protocol.js";
 import { visibleQueueEntryIndices, type MaterializedQueueDeliveryIdentity } from "./queue-policy.js";
 
 /**
- * Failures the app can act on: a lost race against the agent draining the queue, a
+ * Failures the app can act on: a lost race against the agent draining the queue, a message
+ * an input hook keeps on its way to the agent, a
  * missing delayed-action extension, and a held message whose screen images are gone.
  * Anything else stays a generic command error.
  */
-export type SessionQueueCommandErrorCode = "queueItemNotFound" | "delayedActionUnavailable" | "heldInputImagesMissing";
+export type SessionQueueCommandErrorCode = "queueItemNotFound" | "queueItemBeingSent" | "delayedActionUnavailable" | "heldInputImagesMissing";
 
 export class SessionQueueCommandError extends Error {
   constructor(readonly code: SessionQueueCommandErrorCode, message: string) {

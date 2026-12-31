@@ -8,7 +8,6 @@ import {
 type AgentSession,
 type AgentSessionRuntime
 } from "@earendil-works/pi-coding-agent";
-import type { AssistantMessage,UserMessage } from "@earendil-works/pi-ai";
 import type { BuiltPrompt } from "../prompt-builder.js";
 import { ExtensionUiBridge,type DialogMethod } from "../runtime/extension-ui-bridge.js";
 import { runtimeEventFromPiEvent } from "../domain/pi-event-normalizer.js";
@@ -73,8 +72,10 @@ textFromPiMessageContent,
 import { createBaseAutocompleteProvider,listSessionSlashCommands } from "./pi-autocomplete-provider.js";
 import { isRegisteredExtensionCommand,PiPromptQueue,type PiQueueSnapshot } from "./pi-prompt-queue.js";
 import { selectModelAfterSignIn } from "./pi-session-model-after-sign-in.js";
-import { movePiFollowUpToSteering,removePiQueuedMessage,replacePiQueuedFollowUpText } from "./pi-queue-mutation.js";
-import { dropExpectedInputs, retargetExpectedInput, syncedQueueEdit, type ExpectedInputDelivery } from "./pi-expected-input-sync.js";
+import { PiQueueEditor } from "./pi-queue-editor.js";
+import { isPiSettling } from "./pi-queue-mutation.js";
+import { appendSyntheticMessages } from "./pi-synthetic-messages.js";
+import { dropExpectedInputs, type ExpectedInputDelivery } from "./pi-expected-input-sync.js";
 import { PiExtensionInvoker } from "./pi-extension-invocation.js";
 import { WriteFileMetadataTracker } from "./write-file-path.js";
 import { ReadImageTracker } from "./read-image-tracker.js";
@@ -101,13 +102,17 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   private readonly transcriptRepairLogLine?: string;
   private queuedSteeringCount = 0;
   private queuedFollowUpCount = 0;
+  /** How the last turn ended, when queued input kept it from being reported. Reported after all if that input goes away unsent. */
+  private heldBackTurnEnd?: RuntimeEvent;
+  private heldFollowUpsYield = false; // The turn was stopped for a newer message that is still to come: held follow-ups let it go first.
   private readonly promptQueue: PiPromptQueue;
+  private readonly queueEditor: PiQueueEditor;
   private pendingExtensionUiRequestIds = new Set<string>();
   private hostPendingExtensionUiPresent?: () => boolean;
   private pendingTerminalError?: Extract<RuntimeEvent, { type: "status" }>;
   private pendingTerminalErrorTimer?: ReturnType<typeof setTimeout>;
   private initialPromptTimer?: ReturnType<typeof setTimeout>;
-  private expectedInputDeliveries: ExpectedInputDelivery[] = [];
+  private readonly expectedInputDeliveries: ExpectedInputDelivery[] = [];
   private pendingPromptPreflightDeliveryIds = new Set<string>();
   private readonly skillEchoSuppressions = new SkillEchoSuppressionTracker(SLASH_EXPANSION_MAP_CAP);
   // After an explicit abort() we synthesize a `status: cancelled` event right away. Pi will
@@ -148,6 +153,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     private readonly configuredModelPattern: () => string | undefined = () => undefined, // taken by a model-less session after sign-in
   ) {
     this.promptQueue = new PiPromptQueue(id, SLASH_EXPANSION_MAP_CAP);
+    this.queueEditor = new PiQueueEditor({ sessionId: id, session: () => this.runtime.session, expectedInputs: this.expectedInputDeliveries, held: this.promptQueue, piQueues: () => this.piQueueSnapshot(), onChanged: () => this.emitCombinedQueueUpdate(), deliverHeldSteering: () => this.deliverHeldSteering() });
     this.resourceReload = this.createResourceReloadScheduler();
     this.uiBridge = this.createBridge();
     this.transcriptRepairLogLine = repairDanglingToolCalls(runtime.session);
@@ -275,7 +281,9 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     }
     if (hadActiveTurn) this.pendingAbortAcknowledgements += 1;
     // A full abort also cancels input held for a plugin reload or compaction (main agent PTT abort).
-    if (this.promptQueue.discardCompactionPrompts()) this.emitCombinedQueueUpdate();
+    this.heldFollowUpsYield = reason === "input" && this.promptQueue.holds("followUp"); // They stay, behind the newer message.
+    if (reason !== "input" && this.promptQueue.discardCompactionPrompts()) this.emitCombinedQueueUpdate();
+    this.heldBackTurnEnd = undefined;
     this.uiBridge.cancelAll();
     if (hadActiveTurn) this.asyncFence?.holdOwedCompletionsAfterUserStop(); // Only a stopped response is work the user interrupted.
     this.runtime.session.abortCompaction();
@@ -300,7 +308,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     this.autocompleteQueryController = undefined;
     this.cancelDeferredTerminalError();
     this.pendingExtensionUiRequestIds.clear();
-    this.expectedInputDeliveries = [];
+    this.expectedInputDeliveries.length = 0;
     this.pendingPromptPreflightDeliveryIds.clear();
     this.skillEchoSuppressions.clear();
     this.uiBridge.cancelAll();
@@ -622,12 +630,10 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   runExtensionCommandSilently(name: string, args: string): Promise<RuntimeExtensionCommandResult> { return this.extensionInvoker.runCommand(name, args); }
   runExtensionToolSilently(name: string, params: Record<string, unknown>): Promise<RuntimeExtensionToolResult> { return this.extensionInvoker.runTool(name, params); }
 
-  // Per-item edits address Pi's own queue positions, so an entry Picky is still holding for a
-  // compaction flush is out of range and reports as "already gone" rather than editing a neighbour.
-  private readonly onQueueMutated = (): void => this.emitCombinedQueueUpdate();
-  removeQueuedMessage(kind: "steering" | "followUp", index: number): boolean { return syncedQueueEdit(this.expectedInputDeliveries, this.piQueueSnapshot()[kind][index], () => removePiQueuedMessage(this.runtime.session, kind, index, this.onQueueMutated), (list, text) => dropExpectedInputs(list, [text], kind)); }
-  replaceQueuedFollowUpText(index: number, text: string): boolean { return syncedQueueEdit(this.expectedInputDeliveries, this.piQueueSnapshot().followUp[index], () => replacePiQueuedFollowUpText(this.runtime.session, index, text, this.onQueueMutated), (list, previous) => retargetExpectedInput(list, previous, "followUp", { text })); }
-  moveFollowUpToSteering(index: number): boolean { return syncedQueueEdit(this.expectedInputDeliveries, this.piQueueSnapshot().followUp[index], () => movePiFollowUpToSteering(this.runtime.session, index, this.onQueueMutated), (list, moved) => retargetExpectedInput(list, moved, "followUp", { queueKind: "steering" })); }
+  removeQueuedMessage(kind: "steering" | "followUp", index: number): boolean { return this.queueEditor.remove(kind, index); }
+  replaceQueuedFollowUpText(index: number, text: string): boolean { return this.queueEditor.replaceFollowUp(index, text); }
+  moveFollowUpToSteering(index: number): boolean { return this.queueEditor.promoteFollowUp(index); }
+  queuedMessageHandoff(kind: "steering" | "followUp", index: number): Promise<void> | undefined { return this.queueEditor.handoff(kind, index); }
 
   private piQueueSnapshot(): PiQueueSnapshot {
     return {
@@ -673,61 +679,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
       logAgentd("pi inject bootstrap skipped", { sessionId: this.id, reason: "non-empty session", existingCount: existing.length });
       return;
     }
-    await this.appendSyntheticMessages(messages);
-  }
-
-  private async appendSyntheticMessages(messages: { user: string; assistant: string }): Promise<void> {
-    const session = this.runtime.session;
-    const modelMetadata = piReadModelMetadata(session);
-    if (!modelMetadata?.api || !modelMetadata.provider || !modelMetadata.modelId) {
-      logAgentd("pi inject bootstrap skipped", { sessionId: this.id, reason: "model metadata missing" });
-      return;
-    }
-    const { api, provider, modelId } = modelMetadata;
-
-    const now = Date.now();
-    const userMessage: UserMessage = {
-      role: "user",
-      content: messages.user,
-      timestamp: now,
-    };
-    const assistantMessage: AssistantMessage = {
-      role: "assistant",
-      content: [{ type: "text", text: messages.assistant }],
-      api,
-      provider,
-      model: modelId,
-      usage: {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: 0,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-      },
-      stopReason: "stop",
-      timestamp: now,
-    };
-
-    try {
-      session.sessionManager.appendMessage(userMessage);
-      session.sessionManager.appendMessage(assistantMessage);
-      // Pi 0.87+ treats SessionManager as the canonical source for provider context; the
-      // appendMessage calls above record raw history and refreshContext() rebuilds agent.state
-      // from the session projection. Manually assigning session.state.messages would be ignored
-      // for future provider requests on this version.
-      session.refreshContext();
-      logAgentd("pi inject bootstrap", {
-        sessionId: this.id,
-        userChars: messages.user.length,
-        assistantChars: messages.assistant.length,
-        provider,
-        model: modelId,
-      });
-    } catch (error) {
-      logAgentd("pi inject bootstrap failed", { sessionId: this.id, error: messageOf(error) });
-      throw error;
-    }
+    appendSyntheticMessages(this.runtime.session, this.id, messages);
   }
 
   async bindCurrentSession(): Promise<void> {
@@ -736,6 +688,8 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     // boundary does. Adapter-owned compaction input belongs to the prior session and must not
     // survive into the replacement session or be replayed by a later compaction_end event.
     if (this.promptQueue.discardCompactionPrompts()) this.emitCombinedQueueUpdate();
+    this.heldBackTurnEnd = undefined;
+    this.heldFollowUpsYield = false;
     this.skillEchoSuppressions.clear();
     this.unsubscribe?.();
     // Mark "no current subscription" before the await so a concurrent re-entrant caller can
@@ -773,6 +727,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
         }).catch((error) => this.emit({ type: "log", line: `Async task idle persistence blocked: ${messageOf(error)}` }));
       }
       if (record.type === "agent_settled" || record.type === "compaction_end") this.resourceReload.schedule();
+      if (record.type === "agent_settled") setTimeout(() => this.reportHeldBackTurnEnd(), 0);
       // General pi's footer recomputes context usage on every render. It therefore advances at
       // intermediate transcript boundaries (assistant/tool-result message_end), not only when the
       // whole agent run becomes terminal. Mirror those stable boundaries here so Picky's HUD keeps
@@ -867,6 +822,8 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   // eslint-disable-next-line complexity -- Queue translation, recovery interception, and terminal de-duplication must run in one ordered adapter pipeline.
   private runtimeEventFromPiEvent(event: unknown): RuntimeEvent | undefined {
     const record = asRecord(event);
+    // Before any event is dropped below: a stop still has to learn that Pi queued a prompt it cleared.
+    if (record.type === "queue_update") this.promptQueue.claimHandedOverPrompt(this.piQueueSnapshot());
     const eventType = stringValue(record.type);
     if (eventType && ["agent_start", "agent_end", "agent_settled", "compaction_start", "compaction_end"].includes(eventType)) {
       logLifecycleEvent("piRuntimeEvent", { sessionId: this.id, piEvent: eventType, ...this.lifecycleFields() });
@@ -875,6 +832,8 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     // real cancellation of the freshly-started turn still surfaces as `cancelled`.
     if (record.type === "agent_start") {
       this.agentStartCount += 1;
+      this.heldFollowUpsYield = false;
+      this.heldBackTurnEnd = undefined;
       this.pendingAbortAcknowledgements = 0;
     }
     // `abort()` emits a synthetic cancellation immediately. Pi may still flush arbitrary
@@ -942,7 +901,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     const recoveryEvent = this.runtimeEventFromRecoveryPiEvent(record);
     if (recoveryEvent) return recoveryEvent;
 
-    let runtimeEvent = runtimeEventFromPiEvent(event, {
+    const statusContext = {
       hasQueuedSteering: this.queuedSteeringCount > 0,
       // Extension follow-ups sent mid-run (a background bash completion at turn_end) skip queue_update; ask the agent.
       hasQueuedFollowUp: this.queuedFollowUpCount > 0 || (this.runtime.session as { agent?: { hasQueuedMessages?: () => boolean } }).agent?.hasQueuedMessages?.() === true,
@@ -954,7 +913,13 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
       hostHasPendingExtensionUiRequest: this.hostPendingExtensionUiPresent?.() ?? true,
       currentModel: currentModelId(this.runtime.session),
       currentThinkingLevel: currentThinkingLevel(this.runtime.session) ?? this.configuredThinkingLevel,
-    });
+    };
+    let runtimeEvent = runtimeEventFromPiEvent(event, statusContext);
+    if (record.type === "agent_end" && (statusContext.hasQueuedSteering || statusContext.hasQueuedFollowUp)) {
+      const ended = runtimeEventFromPiEvent(event, { ...statusContext, hasQueuedSteering: false, hasQueuedFollowUp: false });
+      const cycleId = this.asyncFence?.currentCycleId;
+      if (ended?.type === "status" && ended.status === "completed") this.heldBackTurnEnd = { ...ended, ...(cycleId ? { cycleId } : {}) };
+    }
 
     if (runtimeEvent?.type === "tool") {
       const writeFileMetadata = this.writeFileMetadata.forToolEvent(record, runtimeEvent, this.runtime.cwd);
@@ -1180,11 +1145,12 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     this.pendingTerminalErrorTimer = undefined;
   }
 
-  private async promptWithOptions(prompt: BuiltPrompt, streamingBehavior?: "steer" | "followUp", options: { fromHeldQueue?: boolean } = {}): Promise<RuntimeSteerResult> {
+  private async promptWithOptions(prompt: BuiltPrompt, streamingBehavior?: "steer" | "followUp", options: { fromHeldQueue?: boolean; isCancelled?: () => boolean } = {}): Promise<RuntimeSteerResult & { stillHeld?: boolean }> {
     if (await this.handleBuiltinSlashCommand(prompt.text)) return { handledSynchronously: true };
-    if (!options.fromHeldQueue && await this.holdWhileReloading(prompt)) return { handledSynchronously: false };
+    if (!options.fromHeldQueue && await this.holdWhileReloading(prompt, streamingBehavior)) return { handledSynchronously: false };
     const extensionCommands = this.runtime.session.extensionRunner.getRegisteredCommands();
     if (streamingBehavior && piIsCompacting(this.runtime.session) && !isRegisteredExtensionCommand(prompt.text, extensionCommands)) {
+      if (options.fromHeldQueue) return { handledSynchronously: false, stillHeld: true };
       this.promptQueue.enqueueDuringCompaction(prompt, streamingBehavior);
       this.emitCombinedQueueUpdate();
       return { handledSynchronously: false };
@@ -1192,19 +1158,22 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     if (!options.fromHeldQueue && this.shouldHoldForResourceReload(prompt, streamingBehavior, extensionCommands)) {
       return { handledSynchronously: !this.holdForReload(prompt, "before") }; // Pi expands /skill: at enqueue and drains its queue in-turn.
     }
+    const images = await imageOptions(prompt.imagePaths);
+    if (options.isCancelled?.()) return { handledSynchronously: true };
     return this.promptUntilAccepted(prompt.text, {
-      images: await imageOptions(prompt.imagePaths),
+      images,
       source: "rpc",
       streamingBehavior,
     });
   }
 
-  private async queuePromptForActiveTurn(prompt: BuiltPrompt, streamingBehavior: "steer" | "followUp"): Promise<void> {
+  private async queuePromptForActiveTurn(prompt: BuiltPrompt, streamingBehavior: "steer" | "followUp", isCancelled: () => boolean): Promise<void> {
+    const images = await imageOptions(prompt.imagePaths);
+    if (isCancelled()) return;
     const expected = this.expectInputDelivery(prompt.text, "internal", true, queueKindFromStreamingBehavior(streamingBehavior));
     const pendingSlashSubmission = this.promptQueue.beginSlashSubmission(prompt.text, this.piQueueSnapshot());
     const skillEchoSuppression = this.skillEchoSuppressions.register(prompt.text);
     try {
-      const images = await imageOptions(prompt.imagePaths);
       await this.inputRewriteObserver.runWithDelivery(expected.id, () => streamingBehavior === "steer"
         ? this.runtime.session.steer(prompt.text, images)
         : this.runtime.session.followUp(prompt.text, images));
@@ -1228,15 +1197,49 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   }
 
   private async flushHeldPromptQueue(willRetry: boolean, retain?: (behavior: "steer" | "followUp") => boolean): Promise<void> {
+    const heldSteering = this.promptQueue.holds("steer");
     await this.promptQueue.flushCompactionQueue({
       willRetry,
-      isCompacting: () => piIsCompacting(this.runtime.session),
-      startPrompt: async (prompt, behavior) => { await this.promptWithOptions(prompt, behavior, { fromHeldQueue: true }); },
-      queuePrompt: (prompt, behavior) => this.queuePromptForActiveTurn(prompt, behavior),
+      // Pi defers a prompt submitted from its settled hooks without saying so; agent_settled schedules the next flush.
+      isBlocked: () => piIsCompacting(this.runtime.session) || isPiSettling(this.runtime.session),
+      isStreaming: () => this.runtime.session.isStreaming,
+      canQueue: (prompt) => !isRegisteredExtensionCommand(prompt.text, this.runtime.session.extensionRunner.getRegisteredCommands()),
+      startPrompt: async (prompt, behavior, isCancelled) => (await this.promptWithOptions(prompt, behavior, { fromHeldQueue: true, isCancelled })).stillHeld !== true,
+      queuePrompt: (prompt, behavior, isCancelled) => this.queuePromptForActiveTurn(prompt, behavior, isCancelled),
+      withdraw: (kind, piText, rawText) => this.queueEditor.withdraw(kind, piText, rawText),
       onQueueChanged: () => this.emitCombinedQueueUpdate(),
       onError: (error) => this.emitPromptFailureStatus(error),
+      followUpsYield: () => this.heldFollowUpsYield,
       ...(retain ? { retain } : {}),
     });
+    if (heldSteering) this.releaseYieldingFollowUps();
+    this.reportHeldBackTurnEnd();
+  }
+
+  releaseYieldingFollowUps(): void {
+    if (!this.heldFollowUpsYield || this.runtime.session.isStreaming || this.promptQueue.holds("steer")) return;
+    this.heldFollowUpsYield = false;
+    this.resourceReload.schedule();
+  }
+
+  private reportHeldBackTurnEnd(): void { if (this.heldBackTurnEnd) this.completeIfNothingLeft(); }
+
+  completeIfNothingLeft(): void {
+    const session = this.runtime.session;
+    const { steering, followUp } = this.combinedQueueSnapshot();
+    const working = session.isStreaming || piIsCompacting(session) || this.initialPromptTimer !== undefined || this.pendingPromptPreflightDeliveryIds.size > 0 || this.promptQueue.isFlushing;
+    if (this.disposed || working || steering.length + followUp.length > 0) return;
+    const turnEnd = this.heldBackTurnEnd;
+    this.heldBackTurnEnd = undefined;
+    this.emit(turnEnd ?? { type: "status", status: "completed", summary: "Queued input removed", noTurnRan: true });
+  }
+
+  /** Steering belongs to the running turn, so a promoted follow-up does not wait for the reload. Without a turn it waits for the next safe point. */
+  private deliverHeldSteering(): void {
+    const turnTakesInput = this.runtime.session.isStreaming && !piIsCompacting(this.runtime.session) && !this.resourceReload.reloading;
+    const delivered = turnTakesInput ? this.flushHeldPromptQueue(false, (behavior) => behavior === "followUp") : Promise.resolve();
+    // The flush keeps a reload from starting, so one that came due meanwhile is picked up again.
+    void delivered.finally(() => this.resourceReload.schedule());
   }
 
   get hasPendingResourceReload(): boolean { return this.resourceReload.pending; }
@@ -1265,18 +1268,19 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   }
 
   // Reload before idle input (async hosts do it before reopening admission); hold input mid-reload.
-  private async holdWhileReloading(prompt: BuiltPrompt): Promise<boolean> {
+  private async holdWhileReloading(prompt: BuiltPrompt, behavior: "steer" | "followUp" = "followUp"): Promise<boolean> {
     if (!this.asyncTasks) await this.resourceReload.finishBeforeInput();
     // Keep submission order: idle input queues behind held prompts or a drain delivering them.
     const idle = !this.runtime.session.isStreaming && !piIsCompacting(this.runtime.session);
-    if (!this.resourceReload.reloading && !(idle && (this.resourceReload.draining || this.promptQueue.hasCompactionPrompts))) return false;
-    this.holdForReload(prompt, "during");
+    if (!this.resourceReload.reloading && !(idle && (this.resourceReload.draining || (this.promptQueue.hasCompactionPrompts && !this.heldFollowUpsYield)))) return false;
+    if (behavior === "followUp") this.heldFollowUpsYield = false; // It is held in order with them.
+    this.holdForReload(prompt, "during", behavior);
     this.resourceReload.schedule();
     return true;
   }
 
-  private holdForReload(prompt: BuiltPrompt, phase: "before" | "during"): true {
-    this.promptQueue.enqueueDuringCompaction(prompt, "followUp");
+  private holdForReload(prompt: BuiltPrompt, phase: "before" | "during", behavior: "steer" | "followUp" = "followUp"): true {
+    this.promptQueue.enqueueDuringCompaction(prompt, behavior);
     this.emitCombinedQueueUpdate();
     logAgentd("pi input held for plugin reload", { sessionId: this.id, phase, promptChars: prompt.text.length });
     return true;

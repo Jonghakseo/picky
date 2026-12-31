@@ -26,6 +26,7 @@ import type { ReloadPluginsSummary, SessionSupervisorOptions } from "./applicati
 import { migrateFlatPickles } from "./application/flat-pickle-migration.js";
 import { reloadPiAuthenticationOnHandles } from "./application/pi-authentication-reload.js";
 import { reloadPluginsWithoutInterruption } from "./application/plugin-reload.js";
+import { QueueDeliveryEchoes } from "./application/queue-delivery-echoes.js";
 import { RuntimeEventHandler } from "./application/runtime-event-handler.js";
 import { emitTerminalV1Compatibility, finalizeTerminalOperation, commitSessionProjection, publishSessionProjectionCommit, type SessionCommit, type TerminalDurableCommitDependencies } from "./application/terminal-durable-commit.js";
 import { SessionRenameCoordinator } from "./application/session-rename.js";
@@ -57,7 +58,7 @@ import { hasActivity, zeroActivitySummary } from "./domain/activity-summary.js";
 import { githubActivityReference, inboxItemReference, replyReference } from "./domain/inbox-item-reference.js";
 import type { PickyInboxItemReference } from "./protocol-inbox-item.js";
 import { screenContextAttachment } from "./domain/screen-context-attachment.js";
-import { deliveryReferences, diffQueueRemovedItems, dropAlreadyMaterializedQueueEntries, extractPickyPromptUserInstruction, queueItems, queueSubmissionSummary, queueTextMatchesUserText, resendInputs, sameQueueItems, type PendingQueueDelivery } from "./domain/queue-policy.js";
+import { deliveryReferences, diffQueueRemovedItems, dropAlreadyMaterializedQueueEntries, extractPickyPromptUserInstruction, queueItems, queueSubmissionSummary, queueTextMatchesUserText, withoutDelivery, resendInputs, sameQueueItems, type PendingQueueDelivery } from "./domain/queue-policy.js";
 import { sameScheduledMessages } from "./domain/delayed-action-store.js";
 import { ScheduledMessageProjector } from "./application/scheduled-message-projector.js";
 import { ScheduledMessageRuntime } from "./application/scheduled-message-runtime.js";
@@ -198,11 +199,12 @@ export class SessionSupervisor extends EventEmitter {
   // user_text journal write until Pi actually dequeues the prompt, so the HUD can render queued
   // items as pending bubbles instead of (incorrectly) hiding them behind a duplicate user bubble.
   private pendingQueueDeliveries = new Map<string, PendingQueueDelivery[]>();
+  private readonly queueReads = new Map<string, number>(); // Times a session's queue was read from its runtime; a queue event older than the last read is stale.
   private materializedQueueDeliveries = new Map<string, PendingQueueDelivery[]>();
   // Per-item queue edit Picky itself is performing, held only for that command. The queue update
   // it triggers is reconciled against this instead of by text, so a rewritten or promoted message
   // is never mistaken for one the agent consumed.
-  private selfQueueMutations = new Map<string, SelfQueueMutation>();
+  private selfQueueMutations = new Map<string, SelfQueueMutation>(); private readonly queueDeliveryEchoes = new QueueDeliveryEchoes();
   private readonly pendingPickleVisualDslLeases = new Map<string, PickleVisualDslLease>();
   private readonly pickleVisualDslCoordinator: PickleVisualDslCoordinator;
   // Serialize all session-state writes per session id. Without this, concurrent patch/sync calls
@@ -870,7 +872,7 @@ export class SessionSupervisor extends EventEmitter {
     this.sessions.delete(sessionId); this.messageBuilder.onSessionRemoved(sessionId); this.rewind.forget(sessionId); this.pickleSessionIds.delete(sessionId); this.childSessionIds.delete(sessionId);
     this.sessionContexts.delete(sessionId); this.sessionSeq.delete(sessionId); this.workingDirectoryRecovery.forget(sessionId); this.clearPendingQueueDeliveries(sessionId); this.queueCommands.held.forget(sessionId);
     this.pickleVisualDslCoordinator.deactivate(sessionId, "session deleted");
-    this.materializedQueueDeliveries.delete(sessionId); this.turnActivity.delete(sessionId); this.noTurnRestores.forget(sessionId); this.pendingResourceReloadSessionIDs.delete(sessionId);
+    this.materializedQueueDeliveries.delete(sessionId); this.queueReads.delete(sessionId); this.turnActivity.delete(sessionId); this.noTurnRestores.forget(sessionId); this.pendingResourceReloadSessionIDs.delete(sessionId);
     this.lastEmittedSteeringMode.delete(sessionId); this.lastEmittedFollowUpMode.delete(sessionId); this.mainAgent.clearLocalPickleTracking(sessionId);
   }
 
@@ -1108,7 +1110,7 @@ export class SessionSupervisor extends EventEmitter {
 
   private clearPendingQueueDeliveries(sessionId: string): void {
     this.followUpLifecycleDiagnostics.clearFollowUpStalls(sessionId);
-    this.selfQueueMutations.delete(sessionId);
+    this.selfQueueMutations.delete(sessionId); this.queueDeliveryEchoes.clear(sessionId);
     const pending = this.pendingQueueDeliveries.get(sessionId) ?? [];
     for (const delivery of pending) {
       if (delivery.visualDslLeaseId) this.pendingPickleVisualDslLeases.delete(delivery.visualDslLeaseId);
@@ -1117,6 +1119,11 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   async clearQueue(sessionId: string, _kind: "steering" | "followUp" | "all"): Promise<void> {
+    await this.discardQueue(sessionId);
+    this.queueCommands.completeIfNothingWaits(sessionId);
+  }
+
+  private async discardQueue(sessionId: string): Promise<void> {
     this.refuseChildRuntime(sessionId, "queue clear");
     this.asyncControls.assertReleaseNotCommitted(sessionId);
     const handle = this.runtimeHandles.get(sessionId);
@@ -1149,7 +1156,7 @@ export class SessionSupervisor extends EventEmitter {
       waitForQueuedStateToSettle: (id) => this.waitForQueuedStateToSettle(id),
       applyQueueUpdate: (id, steering, followUp) => this.applyQueueUpdate(id, steering, followUp), liveHandle: (id) => this.runtimeHandles.get(id), drainRuntimeEvents: (id) => this.waitForRuntimeEvents(id),
       scheduledMessages: this.scheduledMessages,
-      send: (id, text) => this.steer(id, text), clearQueue: (id) => this.clearQueue(id, "all"), patchHeldInputs: (id, heldInputs) => this.patch(id, { heldInputs }), steerHeldInput: async (id, text, context, visualDslEnabled) => { if (!(await this.runtimeHandleForUserInput(this.mustGet(id), "send held input"))) throw new Error("This Pickle cannot take messages right now, so the held message was not sent."); return this.steer(id, text, context, visualDslEnabled); },
+      send: (id, text) => this.steer(id, text), clearQueue: (id) => this.discardQueue(id), patchHeldInputs: (id, heldInputs) => this.patch(id, { heldInputs }), steerHeldInput: async (id, text, context, visualDslEnabled) => { if (!(await this.runtimeHandleForUserInput(this.mustGet(id), "send held input"))) throw new Error("This Pickle cannot take messages right now, so the held message was not sent."); return this.steer(id, text, context, visualDslEnabled); },
     };
   }
 
@@ -1213,22 +1220,12 @@ export class SessionSupervisor extends EventEmitter {
     const current = this.sessions.get(sessionId);
     if (!current) return false;
 
-    const removeOne = (items: readonly PickyQueueItem[]): { items: PickyQueueItem[]; changed: boolean } => {
-      const indexById = items.findIndex((item) => item.id === delivery.id);
-      const index = indexById >= 0 ? indexById : items.findIndex((item) => queueTextMatchesUserText(item.text, delivery.text));
-      if (index < 0) return { items: [...items], changed: false };
-      const next = [...items];
-      next.splice(index, 1);
-      return { items: next, changed: true };
-    };
-
     const steers = current.queuedSteers ?? [];
     const followUps = current.queuedFollowUps ?? [];
-    const removed = delivery.kind === "steering" ? removeOne(steers) : removeOne(followUps);
-    if (!removed.changed) return false;
-
-    const queuedSteers = delivery.kind === "steering" ? removed.items : steers;
-    const queuedFollowUps = delivery.kind === "followUp" ? removed.items : followUps;
+    const removed = withoutDelivery(delivery.kind === "steering" ? steers : followUps, delivery);
+    if (!removed) return false;
+    const queuedSteers = delivery.kind === "steering" ? removed : steers;
+    const queuedFollowUps = delivery.kind === "followUp" ? removed : followUps;
     await this.patch(sessionId, { queuedSteers, queuedFollowUps });
     const seq = this.nextSeq(sessionId);
     await this.chainEmit(sessionId, async () => {
@@ -1332,6 +1329,7 @@ export class SessionSupervisor extends EventEmitter {
       if (!entry) continue;
       this.followUpLifecycleDiagnostics.clearFollowUpStall(entry.id);
       this.activatePickleVisualDslDelivery(sessionId, entry);
+      this.queueDeliveryEchoes.recordedAsSent(sessionId, entry);
       await this.messageBuilder.recordUserText(sessionId, entry.text, entry.originatedBy, deliveryReferences(entry));
     }
     if (pending.length === 0) this.pendingQueueDeliveries.delete(sessionId);
@@ -1340,6 +1338,7 @@ export class SessionSupervisor extends EventEmitter {
   async applyQueueUpdate(sessionId: string, steering: readonly string[], followUp: readonly string[]): Promise<void> {
     const handle = this.runtimeHandles.get(sessionId);
     if (!handle || !this.sessions.has(sessionId)) return;
+    this.queueReads.set(sessionId, (this.queueReads.get(sessionId) ?? 0) + 1);
     await this.applyQueueUpdateWithModes(sessionId, steering, followUp, handle.steeringMode, handle.followUpMode);
   }
 
@@ -1413,10 +1412,8 @@ export class SessionSupervisor extends EventEmitter {
       originatedBy: event.originatedBy,
       textChars: deliveredText.length,
     });
-    const exactMatch = await this.drainPendingQueueDeliveryOnce(sessionId, (entry) => {
-      if (event.queueKind && entry.kind !== event.queueKind) return false;
-      return entry.text === deliveredText || entry.text === event.text;
-    }, { activateVisualDsl: true });
+    if (this.queueDeliveryEchoes.consume(sessionId, event.queueKind, [deliveredText, event.text])) return;
+    const exactMatch = await this.drainPendingQueueDeliveryOnce(sessionId, (entry) => (!event.queueKind || entry.kind === event.queueKind) && [deliveredText, event.text].includes(entry.text), { activateVisualDsl: true });
     if (exactMatch || !event.queueKind) return;
 
     // Some Pi SDK paths can surface the built prompt as the message_start text while Picky tracks
@@ -1794,6 +1791,7 @@ export class SessionSupervisor extends EventEmitter {
     const queueModes = event.type === "queue_update"
       ? { steeringMode: this.runtimeHandles.get(sessionId)?.steeringMode ?? "one-at-a-time", followUpMode: this.runtimeHandles.get(sessionId)?.followUpMode ?? "one-at-a-time" }
       : undefined;
+    const queueReadsBefore = this.queueReads.get(sessionId);
     const previous = this.runtimeEventChains.get(sessionId) ?? Promise.resolve();
     const next = previous.catch(() => undefined).then(async () => {
       if (event.type === "session_replaced") {
@@ -1802,6 +1800,8 @@ export class SessionSupervisor extends EventEmitter {
       }
       if (event.type === "queue_update") {
         if (!this.sessions.has(sessionId) || (isTerminalStatus(this.mustGet(sessionId).status) && !this.mustGet(sessionId).asyncWorkSummary)) return;
+        // It waited behind other events while an edit applied a newer queue; applied now, it would bring deleted rows back.
+        if (this.queueReads.get(sessionId) !== queueReadsBefore) return;
         await this.applyQueueUpdateWithModes(sessionId, event.steering, event.followUp, queueModes!.steeringMode, queueModes!.followUpMode);
         return;
       }
@@ -1822,7 +1822,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   private async applyRuntimeStatusSideEffects(sessionId: string, event: Extract<RuntimeEvent, { type: "status" }>): Promise<void> {
-    if (["failed", "cancelled"].includes(event.status)) this.followUpLifecycleDiagnostics.clearFollowUpStalls(sessionId);
+    if (["failed", "cancelled"].includes(event.status)) this.followUpLifecycleDiagnostics.clearFollowUpStalls(sessionId); if (isTerminalStatus(event.status)) this.queueDeliveryEchoes.clear(sessionId);
     // `agent_start` normalizes to this status event; once Pi starts a new agent cycle the
     // queued follow-up is no longer the stalled state this detector tracks.
     if (event.status === "running" && event.summary === "Agent started") this.followUpLifecycleDiagnostics.clearFollowUpStalls(sessionId);

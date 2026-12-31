@@ -490,6 +490,21 @@ describe("SessionStore primary writes each session in place", () => {
     expect(JSON.parse(readFileSync(join(root, "sessions", "mine.json"), "utf8")).title).toBe("Two");
   });
 
+  it("a child that deletes its session leaves nothing of it for the primary to clean up, and touches no other session", async () => {
+    const root = tmpRoot();
+    // An old flat copy the startup cleanup left in place, and a quarantined copy next to the session file.
+    await new SessionStore(root).save(makeSession({ id: "child", status: "completed" }));
+    const child = new SessionStore(root, { scopeSessionId: "child" });
+    await child.save(makeSession({ id: "child", status: "completed" }));
+    writeFileSync(join(root, "sessions", "child", "child.json.corrupt-1761102000000"), "{");
+    await new SessionStore(root, { scopeSessionId: "other" }).save(makeSession({ id: "other", status: "completed" }));
+
+    await child.deleteSession("child");
+
+    expect(readdirSync(join(root, "sessions"))).toEqual(["other"]);
+    expect(existsSync(join(root, "sessions", "other", "other.json"))).toBe(true);
+  });
+
   it("deleting a child session through the primary removes its one home", async () => {
     const root = tmpRoot();
     await new SessionStore(root, { scopeSessionId: "child" }).save(makeSession({ id: "child", status: "completed" }));

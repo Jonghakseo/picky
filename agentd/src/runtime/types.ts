@@ -425,6 +425,13 @@ export interface RuntimeSessionHandle {
   /** Promotes one queued follow-up into the steering queue, attachments included. */
   moveFollowUpToSteering?(index: number): boolean;
   /**
+   * Set while the runtime gives the entry at this position to the agent. The edits above return false for it until the
+   * promise resolves; then the entry is either editable again or gone.
+   */
+  queuedMessageHandoff?(kind: "steering" | "followUp", index: number): Promise<void> | undefined;
+  /** Reports the session as completed when no turn runs and nothing is queued any more: the input it was waiting to send was removed. */
+  completeIfNothingLeft?(): void;
+  /**
    * Pi's own session identifier. Extensions that persist per-session state key on this,
    * so Picky needs it to read their stores. Undefined for runtimes without Pi sessions.
    */

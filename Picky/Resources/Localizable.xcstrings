@@ -36852,6 +36852,38 @@
         }
       }
     },
+    "hud.scheduled.alreadyHandled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message was already sent or deleted"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 보냈거나 삭제한 메시지예요"
+          }
+        }
+      }
+    },
+    "hud.scheduled.beingSent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message is being sent, so it can't be changed now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 보내는 중이라 바꿀 수 없는 메시지예요"
+          }
+        }
+      }
+    },
     "hud.scheduled.collapse.help": {
       "localizations": {
         "en": {

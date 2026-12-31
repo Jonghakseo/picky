@@ -185,7 +185,7 @@ final class PickyComposerScheduledModel: ObservableObject {
                     commands.updateComposerDraft(text, sessionID: sessionID)
                 }
                 self.actionErrorRowID = editing.id
-                self.actionError = error.localizedDescription
+                self.actionError = Self.message(for: error)
             }
         }
     }
@@ -294,12 +294,19 @@ final class PickyComposerScheduledModel: ObservableObject {
         commands.updateComposerDraft(row.text, sessionID: sessionID)
     }
 
-    /// A held message whose screen images are gone is refused by agentd rather than sent as words alone.
+    /// agentd's own error text is English with a message id in it, so the refusals a user can meet get their own words.
     static func message(for error: Error) -> String {
-        if (error as? PickyCommandRejection)?.event.code == "heldInputImagesMissing" {
+        switch (error as? PickyCommandRejection)?.event.code {
+        case "heldInputImagesMissing":
+            // Refused rather than sent as words alone.
             return L10n.t("hud.scheduled.held.imagesMissing")
+        case "queueItemNotFound":
+            return L10n.t("hud.scheduled.alreadyHandled")
+        case "queueItemBeingSent":
+            return L10n.t("hud.scheduled.beingSent")
+        default:
+            return error.localizedDescription
         }
-        return error.localizedDescription
     }
 
     private func run(rowID: String, _ operation: @escaping () async throws -> Void) {

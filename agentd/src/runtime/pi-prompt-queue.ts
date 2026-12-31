@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { BuiltPrompt } from "../prompt-builder.js";
 import { logAgentd } from "../local-log.js";
 
@@ -8,9 +9,21 @@ export interface PiQueueSnapshot {
   followUp: readonly string[];
 }
 
-interface CompactionQueuedPrompt {
+type QueueKind = keyof PiQueueSnapshot;
+
+interface HeldPrompt {
   prompt: BuiltPrompt;
   streamingBehavior: PiPromptStreamingBehavior;
+  /** Set while the flush gives this prompt to Pi. It cannot be edited until that ends. */
+  handoff?: Handoff;
+}
+
+interface Handoff {
+  ended: Promise<void>;
+  /** What Pi queued for it, once it did. */
+  piText?: string;
+  /** The held queue was cleared while this prompt was still listed: Pi must not keep it. */
+  cancelled: boolean;
 }
 
 interface PendingSlashSubmission {
@@ -20,9 +33,16 @@ interface PendingSlashSubmission {
 
 interface FlushCompactionQueueOptions {
   willRetry: boolean;
-  isCompacting: () => boolean;
-  startPrompt: (prompt: BuiltPrompt, streamingBehavior: PiPromptStreamingBehavior) => Promise<void>;
-  queuePrompt: (prompt: BuiltPrompt, streamingBehavior: PiPromptStreamingBehavior) => Promise<void>;
+  /** Pi cannot take input now: it compacts, or runs its end-of-turn hooks. The caller flushes again when that ends. */
+  isBlocked: () => boolean;
+  isStreaming: () => boolean;
+  /** Pi refuses to queue an extension command; only `startPrompt` runs one. */
+  canQueue: (prompt: BuiltPrompt) => boolean;
+  /** Submits as user input: starts a turn, or queues when one runs. `false`: a compaction began first, so it stays held. */
+  startPrompt: (prompt: BuiltPrompt, streamingBehavior: PiPromptStreamingBehavior, isCancelled: () => boolean) => Promise<boolean>;
+  queuePrompt: (prompt: BuiltPrompt, streamingBehavior: PiPromptStreamingBehavior, isCancelled: () => boolean) => Promise<void>;
+  /** Takes a prompt back out of Pi's queue. False when Pi no longer has it there. */
+  withdraw: (kind: QueueKind, piText: string, rawText: string) => boolean;
   onQueueChanged: () => void;
   onError: (error: unknown) => void;
   /**
@@ -38,10 +58,12 @@ interface FlushCompactionQueueOptions {
  * expands before enqueueing.
  */
 export class PiPromptQueue {
-  private compactionPrompts: CompactionQueuedPrompt[] = [];
+  private compactionPrompts: HeldPrompt[] = [];
   private isFlushingCompactionQueue = false;
-  // Bumped when held prompts are discarded (abort, /new) so an in-flight flush stops delivering.
+  // Bumped when held prompts are discarded (abort, /new) so a failed hand-over does not bring one back.
   private heldEpoch = 0;
+  // The held prompt whose hand-over the running code belongs to; tells Pi's queue update for it from any other.
+  private readonly handoffContext = new AsyncLocalStorage<HeldPrompt>();
   private slashExpansions = new Map<string, { raw: string; count: number }>();
   private pendingSlashSubmissions: PendingSlashSubmission[] = [];
 
@@ -55,7 +77,7 @@ export class PiPromptQueue {
   }
 
   get hasCompactionPrompts(): boolean {
-    return this.compactionPrompts.length > 0;
+    return this.compactionPrompts.some((entry) => !entry.handoff);
   }
 
   enqueueDuringCompaction(prompt: BuiltPrompt, streamingBehavior: PiPromptStreamingBehavior): void {
@@ -63,10 +85,70 @@ export class PiPromptQueue {
   }
 
   discardCompactionPrompts(): boolean {
-    this.heldEpoch += 1;
-    if (this.compactionPrompts.length === 0) return false;
+    return this.takeAllHeld().length > 0;
+  }
+
+  private takeAllHeld(): HeldPrompt[] {
+    const taken = this.compactionPrompts;
     this.compactionPrompts = [];
+    this.heldEpoch += 1;
+    for (const entry of taken) if (entry.handoff) entry.handoff.cancelled = true;
+    return taken;
+  }
+
+  /** Resolves when the held prompt at this position is no longer being given to Pi; undefined when it is not. */
+  heldHandoff(kind: QueueKind, index: number): Promise<void> | undefined {
+    return this.heldOfKind(kind)[index]?.handoff?.ended;
+  }
+
+  removeHeld(kind: QueueKind, index: number): boolean {
+    const entry = this.editableHeld(kind, index);
+    if (entry) this.dropHeld(entry);
+    return entry !== undefined;
+  }
+
+  /** Drops the images too, like the edit of an entry in Pi's queue. */
+  replaceHeldFollowUp(index: number, text: string): boolean {
+    const entry = this.editableHeld("followUp", index);
+    if (entry) entry.prompt = { text, imagePaths: [] };
+    return entry !== undefined;
+  }
+
+  /** Goes behind the steering already held and ahead of every held follow-up. */
+  promoteHeldFollowUp(index: number): boolean {
+    const entry = this.editableHeld("followUp", index);
+    if (!entry) return false;
+    this.dropHeld(entry);
+    entry.streamingBehavior = "steer";
+    const lastSteer = this.compactionPrompts.map((held) => held.streamingBehavior).lastIndexOf("steer");
+    this.compactionPrompts.splice(lastSteer + 1, 0, entry);
     return true;
+  }
+
+  /**
+   * Call with each Pi queue update before reading `combinedSnapshot`. When Pi just queued the prompt being handed over, the
+   * held copy leaves in the same update, so the prompt is listed exactly once throughout and keeps its place.
+   */
+  claimHandedOverPrompt(piQueues: PiQueueSnapshot): void {
+    const entry = this.handoffContext.getStore();
+    if (!entry?.handoff || entry.handoff.piText !== undefined) return;
+    entry.handoff.piText = piQueues[queueKind(entry)].at(-1);
+    this.dropHeld(entry);
+  }
+
+  private heldOfKind(kind: QueueKind): HeldPrompt[] {
+    return this.compactionPrompts.filter((entry) => queueKind(entry) === kind);
+  }
+
+  private editableHeld(kind: QueueKind, index: number): HeldPrompt | undefined {
+    const entry = this.heldOfKind(kind)[index];
+    return entry?.handoff ? undefined : entry;
+  }
+
+  private dropHeld(entry: HeldPrompt): boolean {
+    const index = this.compactionPrompts.indexOf(entry);
+    if (index >= 0) this.compactionPrompts.splice(index, 1);
+    return index >= 0;
   }
 
   combinedSnapshot(piQueues: PiQueueSnapshot): { steering: string[]; followUp: string[] } {
@@ -83,9 +165,7 @@ export class PiPromptQueue {
   }
 
   clear(clearedPiQueues: PiQueueSnapshot): { steering: string[]; followUp: string[] } {
-    const queuedDuringCompaction = this.compactionPrompts;
-    this.compactionPrompts = [];
-    this.heldEpoch += 1;
+    const queuedDuringCompaction = this.takeAllHeld();
     for (const entry of [...clearedPiQueues.steering, ...clearedPiQueues.followUp]) {
       this.slashExpansions.delete(this.normalizedExpansionKey(entry));
     }
@@ -165,51 +245,83 @@ export class PiPromptQueue {
     }
   }
 
+  /**
+   * Gives the held prompts to Pi one by one. Each stays listed and editable until its turn, so a prompt deleted meanwhile is
+   * never sent and one still waiting is not mistaken for a delivered one.
+   */
   async flushCompactionQueue(options: FlushCompactionQueueOptions): Promise<void> {
-    if (this.isFlushingCompactionQueue || this.compactionPrompts.length === 0) return;
+    if (this.isFlushingCompactionQueue || !this.hasCompactionPrompts) return;
     this.isFlushingCompactionQueue = true;
-    let restoredAfterPreflightFailure = false;
-    const retained = options.retain
-      ? this.compactionPrompts.filter((entry) => options.retain!(entry.streamingBehavior))
-      : [];
-    const queuedPrompts = options.retain
-      ? this.compactionPrompts.filter((entry) => !options.retain!(entry.streamingBehavior))
-      : this.compactionPrompts;
-    this.compactionPrompts = retained;
-    if (queuedPrompts.length === 0) {
-      this.isFlushingCompactionQueue = false;
-      return;
-    }
-    options.onQueueChanged();
-    const epoch = this.heldEpoch;
-
+    let failed = false;
     try {
-      for (let index = 0; index < queuedPrompts.length; index += 1) {
-        // The user cleared the queue mid-flush; the rest was cancelled with it.
-        if (this.heldEpoch !== epoch) return;
-        const queued = queuedPrompts[index]!;
-        try {
-          if (options.willRetry || index > 0) {
-            await options.queuePrompt(queued.prompt, queued.streamingBehavior);
-          } else {
-            await options.startPrompt(queued.prompt, queued.streamingBehavior);
-          }
-        } catch (error) {
-          if (this.heldEpoch !== epoch) return;
-          // Undelivered entries were submitted before anything held later, so they go first.
-          this.compactionPrompts = [...queuedPrompts.slice(index), ...this.compactionPrompts];
-          restoredAfterPreflightFailure = true;
-          options.onQueueChanged();
-          options.onError(error);
-          return;
-        }
+      for (;;) {
+        const next = this.compactionPrompts.find((entry) => !options.retain?.(entry.streamingBehavior));
+        if (!next || (!options.willRetry && options.isBlocked())) return;
+        const outcome = await this.handOver(next, options);
+        if (outcome === "failed") failed = true;
+        if (outcome !== "done") return;
       }
     } finally {
       this.isFlushingCompactionQueue = false;
       // Retained entries wait for their owner (the reload drain); re-flushing them here would spin.
-      if (!options.retain && !restoredAfterPreflightFailure && !options.isCompacting() && this.compactionPrompts.length > 0) {
+      if (!options.retain && !failed && !options.isBlocked() && this.hasCompactionPrompts) {
         queueMicrotask(() => void this.flushCompactionQueue(options));
       }
+    }
+  }
+
+  private async handOver(entry: HeldPrompt, options: FlushCompactionQueueOptions): Promise<"done" | "held" | "failed"> {
+    const epoch = this.heldEpoch;
+    let end!: () => void;
+    const handoff: Handoff = { ended: new Promise<void>((resolve) => { end = resolve; }), cancelled: false };
+    entry.handoff = handoff;
+    const isCancelled = () => handoff.cancelled;
+    // Queued into a running turn, a prompt can still be taken back when the user stops; one that was submitted cannot.
+    const queue = options.willRetry || (options.isStreaming() && options.canQueue(entry.prompt));
+    if (!queue && !options.isStreaming()) {
+      // It starts a turn, which nothing can take back: it counts as sent from here.
+      this.dropHeld(entry);
+      options.onQueueChanged();
+    }
+    const keepHeld = () => {
+      // Undelivered entries were submitted before anything held later, so they go first.
+      if (this.heldEpoch !== epoch || this.compactionPrompts.includes(entry)) return;
+      this.compactionPrompts.unshift(entry);
+      options.onQueueChanged();
+    };
+    try {
+      const { prompt, streamingBehavior } = entry;
+      let taken = true;
+      if (queue) {
+        await this.handoffContext.run(entry, () => options.queuePrompt(prompt, streamingBehavior, isCancelled));
+        // The turn can end while an input hook runs. Pi then keeps the prompt queued with nothing left to take it.
+        const stranded = !options.willRetry && !options.isStreaming();
+        if ((handoff.cancelled || stranded) && handoff.piText !== undefined) {
+          // Held again before Pi lets go of it, so its row never leaves; the next round starts a turn with it.
+          if (!handoff.cancelled) this.compactionPrompts.unshift(entry);
+          if (options.withdraw(queueKind(entry), handoff.piText, prompt.text)) return handoff.cancelled ? "done" : "held";
+          this.dropHeld(entry);
+          return "done";
+        }
+      } else {
+        taken = await this.handoffContext.run(entry, () => options.startPrompt(prompt, streamingBehavior, isCancelled));
+      }
+      if (handoff.cancelled) return "done";
+      if (!taken) {
+        keepHeld();
+        return "held";
+      }
+      // Taken without entering Pi's queue: an input hook handled it, or the running turn had just ended.
+      if (this.dropHeld(entry)) options.onQueueChanged();
+      return "done";
+    } catch (error) {
+      if (this.heldEpoch !== epoch) return "done";
+      keepHeld();
+      options.onError(error);
+      return "failed";
+    } finally {
+      entry.handoff = undefined;
+      end();
     }
   }
 
@@ -244,6 +356,10 @@ export class PiPromptQueue {
     const index = this.pendingSlashSubmissions.indexOf(pending);
     if (index >= 0) this.pendingSlashSubmissions.splice(index, 1);
   }
+}
+
+function queueKind(entry: { streamingBehavior: PiPromptStreamingBehavior }): QueueKind {
+  return entry.streamingBehavior === "steer" ? "steering" : "followUp";
 }
 
 export function isRegisteredExtensionCommand(text: string, registeredCommands: readonly { invocationName: string }[]): boolean {

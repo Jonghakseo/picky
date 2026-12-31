@@ -118,3 +118,8 @@ export function movePiFollowUpToSteering(session: unknown, index: number, onChan
   onChanged();
   return true;
 }
+
+/** Pi runs its `agent_settled` hooks: it is no longer streaming, yet defers a prompt submitted now without reporting that. */
+export function isPiSettling(session: unknown): boolean {
+  return typeof session === "object" && session !== null && "_isEmittingAgentSettled" in session && session._isEmittingAgentSettled === true;
+}

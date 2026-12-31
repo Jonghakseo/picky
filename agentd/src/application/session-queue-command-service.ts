@@ -10,6 +10,7 @@ import {
   locateRuntimeQueueItem,
   remainingDelayMs,
   SessionQueueCommandError,
+  type QueueItemLocation,
   type SelfQueueMutation,
 } from "../domain/session-queue-commands.js";
 import { HeldInputCoordinator } from "./held-input-coordinator.js";
@@ -26,6 +27,9 @@ const DELAYED_ACTION_CANCEL_COMMAND = "delay-cancel";
  */
 const STORE_SETTLE_TIMEOUT_MS = 1_000;
 const STORE_SETTLE_POLL_MS = 25;
+
+/** An input hook can keep a message on its way to the agent for long; a queue edit does not wait for it longer than this. */
+const HANDOFF_WAIT_MS = 5_000;
 
 export interface SessionQueueCommandDeps {
   session(sessionId: string): PickyAgentSession;
@@ -56,6 +60,16 @@ export interface SessionQueueCommandDeps {
 
 function queueItemGone(itemId: string): SessionQueueCommandError {
   return new SessionQueueCommandError("queueItemNotFound", `Queued message is no longer pending: ${itemId}`);
+}
+
+/** False when `work` did not settle in time. */
+async function settlesWithin(work: Promise<void>, timeoutMs: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work.then(() => true), new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), timeoutMs); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function errorText(error: unknown): string {
@@ -97,12 +111,16 @@ export class SessionQueueCommandService {
 
   async removeQueuedInput(sessionId: string, itemId: string): Promise<void> {
     if (this.held.has(sessionId, itemId)) return this.held.remove(sessionId, itemId);
-    const { handle, location } = await this.locate(sessionId, itemId, "remove queued input");
-    await this.asSelfMutation(sessionId, { action: "remove", itemId }, async () => {
+    await this.editRuntimeQueue(sessionId, "remove queued input", { action: "remove", itemId }, (handle, location) => {
       if (!handle.removeQueuedMessage?.(location.kind, location.index)) throw queueItemGone(itemId);
       this.deps.dropPendingDelivery(sessionId, itemId);
-      await this.republishQueue(sessionId, handle);
     });
+    this.completeIfNothingWaits(sessionId);
+  }
+
+  /** After the user removed queued input: a session kept running only for it has no turn that would end that. */
+  completeIfNothingWaits(sessionId: string): void {
+    if (this.deps.session(sessionId).status === "running" && !this.deps.pendingDeliveries(sessionId)?.length) this.deps.liveHandle(sessionId)?.completeIfNothingLeft?.();
   }
 
   /** A model turn is running and takes queued input: not compacting, and no question waiting for the user. */
@@ -131,6 +149,12 @@ export class SessionQueueCommandService {
       const steering = handle.getSteeringMessages();
       const taken = queuedSteersToResend(steering, this.deps.pendingDeliveries(sessionId) ?? [], this.deps.materializedDeliveries(sessionId) ?? []);
       if (requireItemId && !taken.some((entry) => entry.id === requireItemId)) return undefined;
+      // One of them is on its way to the model; what became of it decides whether it is handed back.
+      const handoff = steering.map((_, index) => handle.queuedMessageHandoff?.("steering", index)).find((pending) => pending !== undefined);
+      if (handoff) {
+        if (!(await settlesWithin(handoff, HANDOFF_WAIT_MS))) return undefined;
+        continue;
+      }
       try {
         for (let index = steering.length - 1; index >= 0; index -= 1) handle.removeQueuedMessage("steering", index);
       } catch (error) {
@@ -155,9 +179,8 @@ export class SessionQueueCommandService {
    */
   async editQueuedFollowUp(sessionId: string, itemId: string, text: string): Promise<void> {
     if (this.held.has(sessionId, itemId)) return this.held.edit(sessionId, itemId, text);
-    const { handle, location } = await this.locate(sessionId, itemId, "edit queued follow-up");
-    if (location.kind !== "followUp") throw queueItemGone(itemId);
-    await this.asSelfMutation(sessionId, { action: "rewrite", itemId, text }, async () => {
+    await this.editRuntimeQueue(sessionId, "edit queued follow-up", { action: "rewrite", itemId, text }, (handle, location) => {
+      if (location.kind !== "followUp") throw queueItemGone(itemId);
       const pending = this.pending(sessionId, itemId);
       const queueText = editedFollowUpQueueText(text, pending);
       if (!handle.replaceQueuedFollowUpText?.(location.index, queueText)) throw queueItemGone(itemId);
@@ -167,20 +190,16 @@ export class SessionQueueCommandService {
         else pending.queueText = queueText;
         delete pending.attachedImagesCount;
       }
-      await this.republishQueue(sessionId, handle);
     });
   }
 
   /** Promotes one queued follow-up into the steering queue so the agent takes it at the next tool boundary. */
   async sendQueuedFollowUpNow(sessionId: string, itemId: string): Promise<void> {
     if (this.held.has(sessionId, itemId)) return this.held.send(sessionId, itemId);
-    const { handle, location } = await this.locate(sessionId, itemId, "send queued follow-up now");
-    if (location.kind !== "followUp") throw queueItemGone(itemId);
-    await this.asSelfMutation(sessionId, { action: "promote", itemId }, async () => {
-      if (!handle.moveFollowUpToSteering?.(location.index)) throw queueItemGone(itemId);
+    await this.editRuntimeQueue(sessionId, "send queued follow-up now", { action: "promote", itemId }, (handle, location) => {
+      if (location.kind !== "followUp" || !handle.moveFollowUpToSteering?.(location.index)) throw queueItemGone(itemId);
       const pending = this.pending(sessionId, itemId);
       if (pending) pending.kind = "steering";
-      await this.republishQueue(sessionId, handle);
     });
   }
 
@@ -278,6 +297,39 @@ export class SessionQueueCommandService {
   }
 
   /**
+   * Finds the item in the runtime queue and edits it there, with no await in between: the agent can take a message at any
+   * await, which would leave the position pointing at another one. A message on its way to the agent is waited for, so the
+   * edit either applies or reports that the message was sent, or that it still is being sent.
+   */
+  private async editRuntimeQueue(
+    sessionId: string,
+    action: string,
+    mutation: SelfQueueMutation,
+    edit: (handle: RuntimeSessionHandle, location: QueueItemLocation) => void,
+  ): Promise<void> {
+    const handle = await this.deps.handle(sessionId, action);
+    if (!handle.removeQueuedMessage || !handle.replaceQueuedFollowUpText || !handle.moveFollowUpToSteering) {
+      throw new Error("Runtime does not support per-item queue edits");
+    }
+    const deadline = Date.now() + HANDOFF_WAIT_MS;
+    for (;;) {
+      await this.deps.waitForQueuedStateToSettle(sessionId);
+      const location = this.locate(sessionId, mutation.itemId, handle);
+      const handoff = handle.queuedMessageHandoff?.(location.kind, location.index);
+      if (!handoff) {
+        return this.asSelfMutation(sessionId, mutation, async () => {
+          edit(handle, location);
+          await this.republishQueue(sessionId, handle);
+        });
+      }
+      if (!(await settlesWithin(handoff, Math.max(0, deadline - Date.now())))) {
+        throw new SessionQueueCommandError("queueItemBeingSent", `Queued message is being sent: ${mutation.itemId}`);
+      }
+      await this.deps.drainRuntimeEvents(sessionId);
+    }
+  }
+
+  /**
    * Runs a queue edit with the mutation announced to the supervisor. It has to be announced
    * before the runtime call, because Pi publishes its queue update synchronously from inside
    * that call, and withdrawn once the republished queue has settled.
@@ -319,12 +371,7 @@ export class SessionQueueCommandService {
     await this.deps.applyQueueUpdate(sessionId, handle.getSteeringMessages(), handle.getFollowUpMessages());
   }
 
-  private async locate(sessionId: string, itemId: string, action: string): Promise<{ handle: RuntimeSessionHandle; location: NonNullable<ReturnType<typeof locateRuntimeQueueItem>> }> {
-    const handle = await this.deps.handle(sessionId, action);
-    if (!handle.removeQueuedMessage || !handle.replaceQueuedFollowUpText || !handle.moveFollowUpToSteering) {
-      throw new Error("Runtime does not support per-item queue edits");
-    }
-    await this.deps.waitForQueuedStateToSettle(sessionId);
+  private locate(sessionId: string, itemId: string, handle: RuntimeSessionHandle): QueueItemLocation {
     const session = this.deps.session(sessionId);
     const location = locateRuntimeQueueItem(
       { steering: session.queuedSteers ?? [], followUp: session.queuedFollowUps ?? [] },
@@ -336,7 +383,7 @@ export class SessionQueueCommandService {
       },
     );
     if (!location) throw queueItemGone(itemId);
-    return { handle, location };
+    return location;
   }
 
   private async delayedActionHandle(sessionId: string, action: string): Promise<RuntimeSessionHandle> {

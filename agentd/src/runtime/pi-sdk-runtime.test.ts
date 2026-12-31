@@ -295,8 +295,11 @@ class CompactionFlushSession extends FakeSession {
     (options as PromptOptions | undefined)?.preflightResult?.("started");
   }
 
-  override async followUp(text: string): Promise<void> {
+  followUpImages: unknown[] = [];
+
+  override async followUp(text: string, images?: unknown): Promise<void> {
     this.followUps.push(text);
+    this.followUpImages.push(images);
     this.followUpQueue.push(text);
     this.emit("event", { type: "queue_update", steering: [...this.steeringQueue], followUp: [...this.followUpQueue] });
     this.flushResolved?.();
@@ -1492,6 +1495,42 @@ describe("PiSdkRuntime", () => {
       expect(fakeSession.followUps).toEqual(["follow up after compaction"]);
       expect(handle.getSteeringMessages()).toEqual([]);
       expect(handle.getFollowUpMessages()).toEqual(["follow up after compaction"]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("deletes, rewrites, and promotes input held for a compaction, and sends only what is left", async () => {
+    const fakeSession = new CompactionFlushSession();
+    const runtime = makeRuntime(fakeSession);
+    const handle = await runtime.prewarm({ cwd: "/tmp/project", sessionId: "session-compaction-edits" });
+    const directory = await mkdtemp(join(tmpdir(), "picky-compaction-edits-"));
+    const imagePath = join(directory, "context.png");
+    await writeFile(imagePath, "queued image");
+    try {
+      fakeSession.isCompacting = true;
+      await handle.followUp({ text: "delete me", imagePaths: [] });
+      await handle.steer({ text: "steer first", imagePaths: [] });
+      await handle.followUp({ text: "rewrite me", imagePaths: [imagePath] });
+      await handle.followUp({ text: "send me now", imagePaths: [] });
+
+      expect(handle.removeQueuedMessage!("followUp", 0)).toBe(true);
+      expect(handle.replaceQueuedFollowUpText!(0, "rewritten")).toBe(true);
+      expect(handle.moveFollowUpToSteering!(1)).toBe(true);
+      expect(handle.getSteeringMessages()).toEqual(["steer first", "send me now"]);
+      expect(handle.getFollowUpMessages()).toEqual(["rewritten"]);
+      // Pi cannot take input during a compaction, so "now" waits for its end, ahead of the follow-ups.
+      expect(fakeSession.prompts).toEqual([]);
+
+      const flushed = fakeSession.waitForFlush();
+      fakeSession.isCompacting = false;
+      fakeSession.emit("event", { type: "compaction_end", reason: "threshold", willRetry: false, aborted: false, result: { summary: "요약" } });
+      await flushed;
+
+      expect(fakeSession.prompts).toEqual(["steer first"]);
+      expect(fakeSession.steers).toEqual(["send me now"]);
+      expect(fakeSession.followUps).toEqual(["rewritten"]);
+      expect(fakeSession.followUpImages).toEqual([undefined]);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

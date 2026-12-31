@@ -249,6 +249,13 @@ export function diffQueueRemovedItems(
   ];
 }
 
+/** The rows left once this delivery reached the agent; undefined when it has none. */
+export function withoutDelivery(items: readonly PickyQueueItem[], delivery: PendingQueueDeliveryIdentity): PickyQueueItem[] | undefined {
+  const indexById = items.findIndex((item) => item.id === delivery.id);
+  const index = indexById >= 0 ? indexById : items.findIndex((item) => queueTextMatchesUserText(item.text, delivery.text));
+  return index < 0 ? undefined : items.filter((_, position) => position !== index);
+}
+
 export function queueTextMatchesUserText(queueText: string, userText: string): boolean {
   return queueText === userText || extractPickyPromptUserInstruction(queueText) === userText;
 }

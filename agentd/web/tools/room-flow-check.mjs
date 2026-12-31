@@ -50,6 +50,10 @@
  * - Questions (room/bubbles/QuestionBubble.tsx): inline markdown only, a chip for a step left empty, one retry at a time, a
  *   taken answer locks the form until the Mac closes the question, typing survives leaving at once, an answered one opened
  *   again says what was asked. Day dividers (room/MessageList.tsx) are headings and stand between turns.
+ * - Images that load late (room/image-hold.ts): tall screenshots, one of them gone from the Mac, arrive after the room is on
+ *   screen. What was being read stays where it was (opened at the new reply, scrolled up, the Picky room), the end stays
+ *   the end, and nothing changes size while a finger or a scroll is moving the room. Each with and without the browser's
+ *   own scroll anchoring, which iOS has only from Safari 27.
  * - Dictation (room/composer/Composer.tsx `VoiceRow`): the recording timer counts in a room that is not working.
  *
  * Exits 1 and lists every failed expectation. Chrome runs with a throwaway profile and is killed by pid.
@@ -100,9 +104,32 @@ function releaseMarkdown() {
   for (const answer of waiting) answer();
 }
 
+/** While set, `/late/<width>x<height>-<name>.svg` waits here until `releaseImages` answers; a name with "gone" is a 404. */
+let heldImages;
+function holdImages() {
+  heldImages = [];
+}
+function releaseImages() {
+  const waiting = heldImages ?? [];
+  heldImages = undefined;
+  for (const answer of waiting) answer();
+  return waiting.length;
+}
+function answerImage(path, response) {
+  const [, width, height] = /(\d+)x(\d+)/.exec(path);
+  if (path.includes("gone")) return void response.writeHead(404).end();
+  response.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "no-store" });
+  response.end(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#4a6fa5"/></svg>`);
+}
+
 function serve() {
   const server = createServer((request, response) => {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
+    if (path.startsWith("/late/")) {
+      if (heldImages) heldImages.push(() => answerImage(path, response));
+      else answerImage(path, response);
+      return;
+    }
     if (heldMarkdown && path.includes("/markdown-render-")) {
       heldMarkdown.push(() => server.emit("request", request, response));
       return;
@@ -1609,6 +1636,142 @@ async function main() {
       expect("days: a turn that ran past midnight is not divided", order === "| 하나 자정 뒤 둘 | 셋", order);
       const headings = await run(`[...document.querySelectorAll(".msgs .date-divider")].every((node) => node.getAttribute("role") === "heading" && node.getAttribute("aria-level") !== null)`);
       expect("days: a divider is a heading", headings, headings);
+    }
+
+    // Images that arrive after the room is on screen (room/image-hold.ts). The demo Mac's own journal gets them, so the room
+    // opens through its normal path; the bytes come from this server, late.
+    for (const anchoring of [true, false]) {
+      const mode = anchoring ? "scroll anchoring on" : "scroll anchoring off";
+      const TALL = "1206x2622";
+      const image = (id, name) => ({ id, kind: "system", text: "", toolImage: { toolCallId: id, toolName: "read", path: `/late/${name}.svg` } });
+      const text = (id, lines, kind = "agent_text") => ({ id, kind, text: Array.from({ length: lines }, (_, line) => `${id} ${line + 1}번째 줄`).join("\n\n") });
+      const images = (id) => [image(`${id}-1`, `${TALL}-${id}-1`), image(`${id}-2`, `1200x300-${id}-2`), image(`${id}-3`, `${TALL}-${id}-gone`), image(`${id}-4`, `${TALL}-${id}-4`)];
+      const start = async () => {
+        await reset();
+        await go("/?demo=1");
+        await run(`globalThis.__pickyDemo.store.transport.fileUrl = (_room, path) => path`);
+        if (!anchoring) await run(`document.head.append(Object.assign(document.createElement("style"), { textContent: ".room-scroll { overflow-anchor: none }" }))`);
+        holdImages();
+      };
+      const journal = (roomId, messages, replace = false) => run(`(() => {
+        const transport = globalThis.__pickyDemo.store.transport;
+        const held = transport.sessions.get(${JSON.stringify(roomId)});
+        const added = ${JSON.stringify(messages)}.map((message) => ({ createdAt: new Date().toISOString(), ...message }));
+        held.messages = ${replace} ? added : [...held.messages, ...added];
+        held.status = "completed";
+        transport.revisions.set(${JSON.stringify(roomId)}, (transport.revisions.get(${JSON.stringify(roomId)}) ?? held.revision ?? 1) + 1);
+      })()`);
+      /** Where the row showing `needle` is, measured from the top of the room, and what the images take up. */
+      const place = (needle) => run(`(() => {
+        const scroll = document.querySelector(".room-scroll");
+        const row = [...document.querySelectorAll(".msgs > *")].find((node) => node.textContent.includes(${JSON.stringify(needle)}));
+        return {
+          top: Math.round(row.getBoundingClientRect().top - scroll.getBoundingClientRect().top),
+          fromBottom: Math.round(scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight),
+          thumbs: [...document.querySelectorAll(".tool-image-thumb")].map((node) => \`\${node.offsetWidth}x\${node.offsetHeight}\`),
+          newMessages: document.querySelector(".new-messages") !== null,
+        };
+      })()`);
+      const settled = (state) => state.thumbs.length > 0 && !state.thumbs.includes("280x175");
+      const held = (before, after) => settled(after) && Math.abs(after.top - before.top) <= 1;
+      const release = async () => {
+        const count = releaseImages();
+        await sleep(600);
+        return count;
+      };
+      const opened = async (roomId, ...messages) => {
+        await journal(roomId, messages, true);
+        await openRow(roomId);
+      };
+
+      // The report: images read while the user was away, then the reply the notification is about.
+      await start();
+      await opened("s-archive", text("먼저", 20));
+      await run(`document.querySelector(".hdr-back").click()`);
+      await sleep(300);
+      await journal("s-archive", [...images("a"), text("결과", 40)]);
+      await openRow("s-archive");
+      const readBefore = await place("결과 1번째");
+      const count = await release();
+      const readAfter = await place("결과 1번째");
+      expect(`late images, opened at the new reply (${mode}): the reply does not move`, count > 0 && Math.abs(readBefore.top - LEAD) <= 4 && held(readBefore, readAfter), { count, readBefore, readAfter });
+      expect(`late images (${mode}): fitted into 280 x 220, as on the Mac`, readAfter.thumbs.join(" ") === "101x220 280x70 101x220", readAfter);
+
+      // Reading at the end: it stays the end, and a new message still comes into view.
+      await start();
+      await opened("s-archive", text("먼저", 20), ...images("b"), text("끝", 3));
+      const endBefore = await place("끝 1번째");
+      await release();
+      const endAfter = await place("끝 1번째");
+      expect(`late images, at the end (${mode}): still at the end`, endBefore.fromBottom <= 1 && settled(endAfter) && Math.abs(endAfter.fromBottom) <= 1, { endBefore, endAfter });
+
+      // Screenshots sent with a message: no size in the journal, and gone from the Mac's temporary folder.
+      const shots = (id) => ({ ...text(id, 1, "user_text"), screenContext: { source: "text", screenshots: [
+        { path: `/late/1512x982-${id}-gone.svg`, label: "screen1" }, { path: `/late/1512x982-${id}.svg`, label: "screen2" } ] } });
+      const allGone = (id) => ({ ...text(id, 1, "user_text"), screenContext: { source: "text", screenshots: [{ path: `/late/1512x982-${id}-gone.svg`, label: "screen1", widthInPixels: 1512, heightInPixels: 982 }] } });
+
+      // Scrolled up to older text with an image cut by the top edge, others above and below.
+      await start();
+      await opened("s-archive", text("먼저", 20), ...images("c"), shots("화면"), allGone("없음"), text("중간", 12), ...images("d"), text("나중", 30));
+      await run(`(() => { const scroll = document.querySelector(".room-scroll"); const row = [...document.querySelectorAll(".msgs > *")].find((node) => node.textContent.includes("중간 1번째")); scroll.scrollTop += row.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 90; })()`);
+      await sleep(300);
+      const upBefore = await place("중간 1번째");
+      await release();
+      const upAfter = await place("중간 1번째");
+      expect(`late images, scrolled up (${mode}): the text being read does not move`, upBefore.top === 90 && held(upBefore, upAfter), { upBefore, upAfter });
+      const shotRows = await run(`[...document.querySelectorAll(".screen-context")].map((row) => [...row.querySelectorAll("img")].map((image) => image.offsetHeight))`);
+      expect(`late screenshots (${mode}): the one that came shows at its size, the gone ones leave`, JSON.stringify(shotRows) === "[[86]]", shotRows);
+      const append = (id) => run(`(() => { const room = globalThis.__pickyDemo.store.runtime("s-archive"); const { session } = room.value; room.value = { ...room.value, session: { ...session, revision: session.revision + 1, messages: [...session.messages, { id: "${id}", kind: "agent_text", text: "${id}", createdAt: new Date().toISOString() }] } }; })()`);
+      await append("later");
+      await sleep(200);
+      const upLater = await place("중간 1번째");
+      expect(`late images, then a new message while scrolled up (${mode}): not pulled down, offered as new`, upLater.newMessages && Math.abs(upLater.top - upBefore.top) <= 1, upLater);
+
+      // A room being scrolled keeps its sizes until the scroll ends, so nothing fights the finger.
+      await start();
+      await opened("s-archive", text("먼저", 20), ...images("e"), text("중간", 30), text("나중", 30));
+      await run(`(() => { const scroll = document.querySelector(".room-scroll"); const row = [...document.querySelectorAll(".msgs > *")].find((node) => node.textContent.includes("중간 1번째")); scroll.scrollTop += row.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 90; })()`);
+      await sleep(300);
+      await run(`(() => { globalThis.__steps = 0; globalThis.__scrolling = setInterval(() => { document.querySelector(".room-scroll").scrollTop += 1; globalThis.__steps += 1; }, 16); })()`);
+      await sleep(100);
+      const movingBefore = await run(`document.querySelector(".room-scroll").scrollHeight`);
+      await release();
+      const moving = await run(`(() => { clearInterval(globalThis.__scrolling); return { height: document.querySelector(".room-scroll").scrollHeight, steps: globalThis.__steps }; })()`);
+      const stopBefore = await place("중간 1번째");
+      await sleep(500);
+      const stopAfter = await place("중간 1번째");
+      expect(`late images while scrolling (${mode}): no size changes until it stops, then the text holds`, moving.steps > 10 && moving.height === movingBefore && held(stopBefore, stopAfter), { movingBefore, moving, stopBefore, stopAfter });
+
+      // A finger resting on the room holds it too, even when the row under it is redrawn away before it lifts.
+      await start();
+      await opened("s-archive", text("먼저", 20), ...images("f"), text("중간", 30));
+      await run(`(() => {
+        const row = [...document.querySelectorAll(".msgs > *")].find((node) => node.textContent.includes("중간 1번째"));
+        globalThis.__finger = new Touch({ identifier: 1, target: row });
+        row.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [__finger], changedTouches: [__finger] }));
+      })()`);
+      await release();
+      const resting = await place("중간 1번째");
+      await run(`__finger.target.dispatchEvent(new TouchEvent("touchend", { bubbles: false, touches: [], changedTouches: [__finger] }))`);
+      await sleep(400);
+      const lifted = await place("중간 1번째");
+      expect(`late images under a resting finger (${mode}): sizes wait for it to lift`, resting.thumbs.every((size) => size === "280x175") && settled(lifted), { resting, lifted });
+
+      // The Picky room has no reading position: it opens at its end, and holds its place when scrolled up.
+      await start();
+      await run(`(() => {
+        const main = globalThis.__pickyDemo.store.transport.main;
+        const at = new Date().toISOString();
+        const image = (name) => ({ id: name, role: "assistant", text: "", createdAt: at, image: { path: "/late/" + name + ".svg", toolName: "read" } });
+        const words = (id, lines) => ({ id, role: "assistant", createdAt: at, text: Array.from({ length: lines }, (_, line) => id + " " + (line + 1) + "번째 줄").join("\\n\\n") });
+        main.busy = false;
+        main.messages = [words("먼저", 20), image("${TALL}-m1"), image("${TALL}-m2"), words("중간", 30), image("${TALL}-m3"), words("끝", 3)];
+      })()`);
+      await openRow("main");
+      const mainEnd = await place("끝 1번째");
+      await release();
+      const mainEndAfter = await place("끝 1번째");
+      expect(`late images, Picky room at its end (${mode}): still at the end`, mainEnd.fromBottom <= 80 && settled(mainEndAfter) && Math.abs(mainEndAfter.fromBottom - mainEnd.fromBottom) <= 1, { mainEnd, mainEndAfter });
     }
 
     // Both the settings action and the launch answer must work without a socket revoke event.

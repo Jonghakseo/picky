@@ -927,7 +927,7 @@
  * the Mac-local path, so on the phone the gateway serves the thumbnail and, on tap,
  * the full image for paths recorded in this session's messages only. */
 :root {
-  /* missing DS token: PickyToolImageLayout.maxWidth / maxHeight (280 x 220) */
+  /* missing DS token: PickyToolImageLayout.maxWidth */
   --tool-image-max-width: 280px;
   /* The exclamation mark inside the badge is cut out of the badge circle. */
   --tool-image-badge-mark: var(--ds-color-surface1);
@@ -960,11 +960,12 @@
   white-space: nowrap;
 }
 
-/* PickyToolImageLayout.displaySize: a 2x image is shown at point size, aspect-fit
- * into 280 x 220 without upscaling, at least 48pt per side. The 1120 x 700 sample
- * becomes 280 x 175. */
+/* The size comes from the image (`toolImageDisplaySize`, web/src/room/image-box.ts): at most 280 x 220. The picture
+ * fills the box without taking part in the layout, so bytes arriving never resize the row on their own. */
 .tool-image-thumb {
+  position: relative;
   display: block;
+  max-width: 100%;
   padding: 0;
   overflow: hidden;
   border-radius: var(--ds-radius-extra-large) var(--ds-radius-extra-large) var(--ds-radius-extra-large) 4px;
@@ -973,17 +974,17 @@
 }
 
 .tool-image-thumb img {
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
 
-/* A tool image this page has not seen load yet: the 280 x 175 sample box holds its place, so the lazily loaded image
- * does not push the transcript when it arrives. Its size is remembered after that (web/src/room/image-box.ts). */
+/* A tool image this page has not seen load yet: the 280 x 175 sample box holds its place. Its size is remembered after
+ * that (web/src/room/image-box.ts). */
 .tool-image-thumb.is-loading {
   width: var(--tool-image-max-width);
-  max-width: 100%;
   aspect-ratio: 16 / 10;
 }
 
@@ -1052,9 +1053,9 @@
   object-fit: cover;
 }
 
-/* A screenshot whose journal entry has no pixel size: some height to hold its place until it loads. */
+/* A screenshot whose journal entry has no pixel size: a fixed height holds its place until its own size is applied. */
 .screen-context-thumb img.is-unsized {
-  min-height: 64px;
+  height: 64px;
 }
 
 .screen-context-info {

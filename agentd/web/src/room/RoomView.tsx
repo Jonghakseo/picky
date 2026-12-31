@@ -6,7 +6,7 @@
  * from those two alone, so the gallery can drive the same view from fixtures.
  */
 import type { JSX, RefObject, TargetedEvent } from "preact";
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PickyExtensionUiRequest, PickyQueueItem, PickySessionMessage } from "../../../src/protocol";
 import type { PickyReplyReference } from "../../../src/protocol-reply-reference";
@@ -33,6 +33,7 @@ import { todoProgress } from "./policy/todo-progress";
 import { keyboardInset } from "./policy/keyboard-inset";
 import type { RoomViewProps } from "./contract";
 import { Header } from "./Header";
+import { NEAR_BOTTOM, distanceFromEnd, holdReadingPosition } from "./image-hold";
 import { ArrowDown, QuestionCircle } from "./icons";
 import { setLocale, t } from "./i18n";
 import type { QueueEdit } from "./MessageList";
@@ -62,9 +63,6 @@ const ENDS_REWIND_UNDO: ReadonlySet<RemoteCommand["type"]> = new Set([
   "session.queue.sendNow",
   "session.scheduled.sendNow",
 ]);
-
-/** Below this many pixels from the bottom, new messages scroll into view. */
-const NEAR_BOTTOM = 80;
 
 /** The end counts as read within this distance (`PickyConversationScrollPolicy.bottomPinThreshold`). */
 const READ_END_SLACK = 28;
@@ -447,6 +445,20 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   }, [actions]);
   useEffect(recordIfEndInView, [recordIfEndInView, lastDurableId, signature, atBottom]);
 
+  const measureEnd = (node: HTMLDivElement): void => {
+    const bottom = distanceFromEnd(node) <= NEAR_BOTTOM;
+    setAtBottom(bottom);
+    if (bottom) setHasNew(false);
+    recordIfEndInView();
+  };
+  // An image that took its size can move the end without a scroll event. Before the opening position is applied the room
+  // only waits at its end, so nothing is concluded from it.
+  const onImageHeld = useRef<() => void>(() => {});
+  onImageHeld.current = () => {
+    if (scroll.current && opening.current.applied) measureEnd(scroll.current);
+  };
+  useLayoutEffect(() => (scroll.current ? holdReadingPosition(scroll.current, () => onImageHeld.current()) : undefined), []);
+
   function toBottom(): void {
     const node = scroll.current;
     if (!node) return;
@@ -651,13 +663,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         onTouchMove={readerMoves}
         onPointerDown={readerMoves}
         onKeyDown={readerMoves}
-        onScroll={(event: TargetedEvent<HTMLDivElement>) => {
-          const node = event.currentTarget;
-          const bottom = node.scrollHeight - node.scrollTop - node.clientHeight <= NEAR_BOTTOM;
-          setAtBottom(bottom);
-          if (bottom) setHasNew(false);
-          recordIfEndInView();
-        }}
+        onScroll={(event: TargetedEvent<HTMLDivElement>) => measureEnd(event.currentTarget)}
       >
         {vm.loading ? (
           <div class="room-state">{t("remote.room.loading")}</div>

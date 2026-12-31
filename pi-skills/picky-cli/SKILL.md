@@ -152,7 +152,7 @@ The examples below are for ordinary Pi terminals and Pickles, which never pass `
 
 - `picky memory-list`, `picky memory-search <query>`, and `picky memory-show <id>` read the memories Picky keeps across conversations, for agents and scripts outside Picky. Inside a Picky session, use the `memory_*` tools instead: they know the session's project and record what was read.
 
-  - `memory-list` and `memory-search` take `--scope user|project`, `--project <project id>`, `--tier profile|log|note`, and `--topic <topic>`. Add `--json` to read results; it includes each memory's content. `readErrors` (`# could not read:` in text) names memory files that are missing from the result.
+  - `memory-list` and `memory-search` take `--scope user|project`, `--project <project id>`, `--tier profile|log|note`, and `--topic <topic>`. Without filters they cover every project, unlike your own `memory_recall`; pass `--project` for one project's memories. Add `--json` to read results; it includes each memory's content. `readErrors` (`# could not read:` in text) names memory files that are missing from the result.
   - `picky memory-edit <id> [--title <title>] [--content <text> | --content-file <path|->] [--topic <topic>] [--tier <tier>] --yes` changes only what you pass. Changing the topic, title, or content gives the memory a new id: use `memoryId` from the result, not the old one. `picky memory-remove <id> --yes` deletes one for good.
   - Without `--yes` both change nothing and show what they would do. Pass `--yes` only when the user asked for that edit or deletion.
   - A refusal exits with 1 and, with `--json`, an `errorCode`: `notFound` (the memory changed or is gone; look it up again), `duplicateTitle`, `invalid`, or `busy` (try again shortly).

@@ -90,6 +90,13 @@ describe("picky memory-edit", () => {
     expect((await run(["memory-edit", "m-picky", "--content", "develop"])).out).toContain("content, now:\nmain\ncontent, after:\ndevelop\nRun again with --yes");
     expect(JSON.parse((await run(["memory-edit", "m-picky", "--tier", "log", "--json"])).out)).toMatchObject({ needsConfirmation: false, changes: {} });
 
+    // The store leaves a memory in its file when the topic is not passed or names that file, so no topic change is shown.
+    for (const [topic, options] of [["my_topic", []], ["Tooling", []], ["Tooling", ["--topic", "tooling"]]] as const) {
+      const handlers = { listMemories: () => ({ type: "memoryList", ok: true, errorMessage: null, snapshot: { baseDir: "/memory", entries: [memory("m-file", { topic })], projects: [], readErrors: [] } }) };
+      const same = await run(["memory-edit", "m-file", "--tier", "note", ...options, "--json"], handlers);
+      expect((JSON.parse(same.out) as { changes: unknown }).changes, `${topic} ${options.join(" ")}`).toEqual({ tier: { from: "profile", to: "note" } });
+    }
+
     const invalid = await run(["memory-edit", "m-picky", "--title", "", "--json"]);
     expect(invalid.failure?.code).toBe(1);
     expect(JSON.parse(invalid.out)).toMatchObject({ edited: false, errorCode: "invalid" });

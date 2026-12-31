@@ -473,10 +473,14 @@ interface Location {
 /** Enough of an entry to find its access record. */
 export type MemoryRef = Pick<MemoryEntry, "scope" | "projectId" | "topic" | "title">;
 
-/** A draft as the store writes it (trimmed, with its topic as a slug), or the `invalid` error it is refused with. */
-export function validateMemoryDraft(draft: MemoryDraft): { location: Location; topic: string; entry: TopicEntry } {
+/**
+ * A draft as the store writes it (trimmed, with its topic as a slug), or the `invalid` error it is refused with.
+ * `replacing` is the memory the draft edits: it stays in its topic file, whatever that is called, unless the draft names another.
+ */
+export function validateMemoryDraft(draft: MemoryDraft, replacing?: Location & { topic: string }): { location: Location; topic: string; entry: TopicEntry } {
   const title = draft.title.trim();
-  const content = draft.content.trim();
+  // Topic files are read with LF line endings, and the ID and tier are keyed by what is read.
+  const content = draft.content.replace(/\r\n/g, "\n").trim();
   if (!title) throw new MemoryStoreError("invalid", "A memory needs a title.");
   if (/[\r\n]/.test(title)) throw new MemoryStoreError("invalid", "A memory title must be a single line.");
   if (title.length > MAX_TITLE_LENGTH) throw new MemoryStoreError("invalid", `A memory title can be at most ${MAX_TITLE_LENGTH} characters.`);
@@ -489,10 +493,18 @@ export function validateMemoryDraft(draft: MemoryDraft): { location: Location; t
   } else if (draft.scope !== "user") {
     throw new MemoryStoreError("invalid", `Unknown memory scope: ${String(draft.scope)}`);
   }
-  const topic = sanitizeTopic(draft.topic.trim().replace(/\.md$/i, "").trim() || "general");
+  const location: Location = { scope: draft.scope, projectId };
+  const topic = topicOf(draft.topic, replacing && sameLocation(replacing, location) ? replacing.topic : undefined);
   // `memory.md` is `MEMORY.md` on case-insensitive volumes: saving it would overwrite the index.
   if (topic.toLowerCase() === "memory") throw new MemoryStoreError("invalid", "A topic can't be named memory: that file is the index.");
-  return { location: { scope: draft.scope, projectId }, topic, entry: { title, content, tier: draft.tier } };
+  return { location, topic, entry: { title, content, tier: draft.tier } };
+}
+
+function topicOf(typed: string, current: string | undefined): string {
+  if (typed === current) return typed;
+  const slug = sanitizeTopic(typed.trim().replace(/\.md$/i, "").trim() || "general");
+  // Topic files are matched case-insensitively: on default macOS volumes `Tooling.md` and `tooling.md` are one file.
+  return current?.toLowerCase() === slug ? current : slug;
 }
 
 type ReadErrorRecorder = (target: string, error: unknown) => void;
@@ -562,7 +574,8 @@ export class MemoryFileStore {
 
   /** Creates a memory, or replaces `replacingMemoryId` with the draft (possibly in another scope or topic). */
   async save(draft: MemoryDraft, replacingMemoryId?: string): Promise<MemoryEntry> {
-    const target = validateMemoryDraft(draft);
+    const source = replacingMemoryId ? await this.lookUp(replacingMemoryId) : undefined;
+    const target = validateMemoryDraft(draft, source);
     const stamp = () => new Map([[tierKey(target.entry), { savedAt: this.now() }]]);
     if (!replacingMemoryId) {
       await this.withLocks([target.location], async () => {
@@ -576,15 +589,13 @@ export class MemoryFileStore {
       return this.toEntry(target.location, target.topic, target.entry);
     }
 
-    const source = await this.find(replacingMemoryId);
+    if (!source) throw notFoundError();
     await this.withLocks([source, target.location], async () => {
       const sourceFile = await this.readTopic(source, source.topic);
       const index = this.indexOf(sourceFile.entries, source, source.topic, replacingMemoryId);
       const original = sourceFile.entries[index]!;
       const rewritten = original.title !== target.entry.title || original.content !== target.entry.content;
-      // Topic files are matched case-insensitively: on default macOS volumes `Tooling.md` and `tooling.md` are one file.
-      const sameFile = sameLocation(source, target.location) && source.topic.toLowerCase() === target.topic;
-      if (sameFile) {
+      if (sameLocation(source, target.location) && source.topic === target.topic) {
         this.ensureUniqueTitle(sourceFile.entries, target.entry.title, index);
         sourceFile.entries[index] = target.entry;
         // A change of importance alone keeps the time the memory was saved.
@@ -638,7 +649,8 @@ export class MemoryFileStore {
   }
 
   async delete(memoryId: string): Promise<void> {
-    const source = await this.find(memoryId);
+    const source = await this.lookUp(memoryId);
+    if (!source) throw notFoundError();
     await this.withLocks([source], async () => {
       const file = await this.readTopic(source, source.topic);
       const index = this.indexOf(file.entries, source, source.topic, memoryId);
@@ -710,7 +722,7 @@ export class MemoryFileStore {
    */
   async setLocks(memoryId: string, locks: MemoryLocks): Promise<MemoryEntry> {
     const target = (await this.list()).entries.find((entry) => entry.memoryId === memoryId);
-    if (!target) throw new MemoryStoreError("notFound", "This memory was changed or removed elsewhere. Refresh and try again.");
+    if (!target) throw notFoundError();
     const next = parseLocks(locks);
     await this.withLocks([target], () => this.editAccess(target, (access) => {
       const record = recordFor(access, target);
@@ -757,15 +769,14 @@ export class MemoryFileStore {
 
   // ── internals ──
 
-  private async find(memoryId: string): Promise<Location & { topic: string }> {
+  private async lookUp(memoryId: string): Promise<(Location & { topic: string }) | undefined> {
     const entry = (await this.list()).entries.find((candidate) => candidate.memoryId === memoryId);
-    if (!entry) throw new MemoryStoreError("notFound", "This memory was changed or removed elsewhere. Refresh and try again.");
-    return { scope: entry.scope, projectId: entry.projectId, topic: entry.topic };
+    return entry && { scope: entry.scope, projectId: entry.projectId, topic: entry.topic };
   }
 
   private indexOf(entries: TopicEntry[], location: Location, topic: string, memoryId: string): number {
     const index = entries.findIndex((entry) => memoryEntryId(location.scope, location.projectId, topic, entry.title, entry.content) === memoryId);
-    if (index === -1) throw new MemoryStoreError("notFound", "This memory was changed or removed elsewhere. Refresh and try again.");
+    if (index === -1) throw notFoundError();
     return index;
   }
 
@@ -864,7 +875,8 @@ export class MemoryFileStore {
       .map((name) => name.slice(0, -3));
     const sections: Array<{ topic: string; titles: string[] }> = [];
     for (const topic of topics) {
-      const { entries } = await this.readTopic(location, topic);
+      // The memory is already written here, so another topic that cannot be read must not fail the operation.
+      const entries = await this.readTopic(location, topic).then((file) => file.entries, () => []);
       if (entries.length) sections.push({ topic, titles: entries.map((entry) => entry.title) });
     }
     await atomicWrite(path.join(dir, INDEX_FILE), buildIndex(sections));
@@ -884,6 +896,10 @@ export class MemoryFileStore {
       for (const release of releases.reverse()) await release();
     }
   }
+}
+
+function notFoundError(): MemoryStoreError {
+  return new MemoryStoreError("notFound", "This memory was changed or removed elsewhere. Refresh and try again.");
 }
 
 function sameLocation(a: Location, b: Location): boolean {

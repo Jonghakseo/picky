@@ -132,6 +132,25 @@ describe("MemoryFileStore", () => {
     expect(entries.map(({ topic, title, tier }) => ({ topic, title, tier }))).toEqual([{ topic: "Tooling", title: "새 제목", tier: "log" }]);
   });
 
+  it("changes only the importance of a memory whose topic file is not named as a slug, leaving it in that file", async () => {
+    const file = (title: string) => `# Topic\n\n<!-- @entry: ${Buffer.from(title).toString("base64")} -->\n본문\n`;
+    await writeFiles({ "user/Tooling.md": file("도구"), "user/my_topic.md": file("주제") });
+    for (const [title, topic, typed] of [["도구", "Tooling", "Tooling"], ["도구", "Tooling", "tooling"], ["주제", "my_topic", "my_topic"]] as const) {
+      const original = (await store.list()).entries.find((entry) => entry.title === title)!;
+      const tier = original.tier === "note" ? "log" : "note";
+      const saved = await store.save({ scope: "user", topic: typed, title, content: original.content, tier }, original.memoryId);
+      expect(saved, typed).toMatchObject({ memoryId: original.memoryId, topic, tier });
+      expect((await store.list()).entries.find((entry) => entry.memoryId === saved.memoryId), typed).toMatchObject({ topic, title, tier });
+    }
+    expect((await fs.readdir(path.join(root, "user"))).filter((name) => name.endsWith(".md")).sort()).toEqual(["MEMORY.md", "Tooling.md", "my_topic.md"]);
+  });
+
+  it("keeps the ID and importance of a log memory edited with CRLF line endings", async () => {
+    await writeFiles(EXTENSION_FILES);
+    const saved = await store.save({ scope: "user", topic: "general", title: "기록 둘", content: "첫 줄\r\n둘째 줄\r\n", tier: "log" }, EXTENSION_IDS.log);
+    expect((await store.list()).entries.find((entry) => entry.memoryId === saved.memoryId)).toMatchObject({ title: "기록 둘", content: "첫 줄\n둘째 줄", tier: "log" });
+  });
+
   it("refuses a title already used in the target topic instead of overwriting it", async () => {
     await writeFiles(EXTENSION_FILES);
     await expectStoreError(store.save({ scope: "user", topic: "general", title: "기록 둘", content: "다른 본문", tier: "profile" }), "duplicateTitle");
@@ -190,6 +209,23 @@ describe("MemoryFileStore", () => {
     } finally {
       await fs.chmod(path.join(root, "user/broken.md"), 0o600);
     }
+  });
+
+  it.each<[string, () => Promise<unknown>, string[]]>([
+    ["edits", () => store.save({ scope: "user", topic: "general", title: "고친 규칙", content: "본문", tier: "profile" }, EXTENSION_IDS.rule), ["고친 규칙", "기록 둘"]],
+    ["deletes", () => store.delete(EXTENSION_IDS.rule), ["기록 둘"]],
+    ["creates", () => store.save({ scope: "user", topic: "general", title: "새 규칙", content: "본문", tier: "note" }), ["규칙 하나", "기록 둘", "새 규칙"]],
+  ])("%s a memory next to a topic it cannot read", async (_operation, change, titles) => {
+    await writeFiles(EXTENSION_FILES);
+    await fs.mkdir(path.join(root, "user/broken.md"));
+    await change();
+    expect((await store.list()).entries.filter((entry) => entry.scope === "user").map((entry) => entry.title)).toEqual(titles);
+    expect((await readFiles())["user/MEMORY.md"]).toBe(`# Memory Index\n\n## general.md\n${titles.map((title) => `- ${title}\n`).join("")}`);
+  });
+
+  it("fails to save into a topic it cannot read", async () => {
+    await fs.mkdir(path.join(root, "user/broken.md"), { recursive: true });
+    await expect(store.save({ scope: "user", topic: "broken", title: "제목", content: "본문", tier: "note" })).rejects.toMatchObject({ code: "EISDIR" });
   });
 
   it("replaces the memory with the same title when an agent remembers it again, and refuses ambiguous titles", async () => {

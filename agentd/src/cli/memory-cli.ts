@@ -64,7 +64,7 @@ function memoryDetailLines(memory: MemoryEntry): string[] {
 }
 
 function changesBetween(memory: MemoryEntry, draft: MemoryDraft): MemoryChanges {
-  const { topic, entry } = validateMemoryDraft(draft);
+  const { topic, entry } = validateMemoryDraft(draft, memory);
   const next = { topic, ...entry };
   const changes: MemoryChanges = {};
   for (const field of ["topic", "title", "tier", "content"] as const) {
@@ -194,7 +194,10 @@ function registerChangeCommands(program: Command, deps: CliDeps): void {
     }
   };
 
-  /** The store's own rules decide what a saved draft would look like, so the preview shows the topic slug and refuses what it would. */
+  /**
+   * The store's own rules decide what a saved draft would look like, so the preview shows the topic it would be filed under and
+   * refuses an invalid draft. A title already used in the topic is only refused on save.
+   */
   const preview = (memory: MemoryEntry, draft: MemoryDraft, json: boolean | undefined): MemoryChanges => {
     try {
       return changesBetween(memory, draft);

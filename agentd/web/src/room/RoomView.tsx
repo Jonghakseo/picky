@@ -30,7 +30,7 @@ import { roomMenuAvailability } from "./policy/room-menu";
 import { sendFailureKey } from "./policy/send-failure";
 import { stopChoiceForSession, type AbortScope, type StopChoice } from "./policy/stop";
 import { todoProgress } from "./policy/todo-progress";
-import { keyboardInset } from "./policy/keyboard-inset";
+import { trackKeyboardInset } from "./keyboard-inset-tracker";
 import type { RoomViewProps } from "./contract";
 import { Header } from "./Header";
 import { ArrowDown, QuestionCircle } from "./icons";
@@ -344,19 +344,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   // composer stays above the keyboard instead of hiding behind it.
   const root = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) return;
-    const apply = (): void => {
-      const inset = keyboardInset({ innerHeight: window.innerHeight, height: viewport.height, offsetTop: viewport.offsetTop, scale: viewport.scale });
-      root.current?.style.setProperty("--keyboard-inset", `${inset}px`);
-    };
-    apply();
-    viewport.addEventListener("resize", apply);
-    viewport.addEventListener("scroll", apply);
-    return () => {
-      viewport.removeEventListener("resize", apply);
-      viewport.removeEventListener("scroll", apply);
-    };
+    return trackKeyboardInset(window, (inset) => root.current?.style.setProperty("--keyboard-inset", `${inset}px`));
   }, []);
 
   // Where a Pickle's room opens (policy/read-position.ts): decided once per opening, from the Mac's current snapshot (what

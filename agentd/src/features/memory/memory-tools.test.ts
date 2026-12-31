@@ -59,6 +59,16 @@ describe("memory tools", () => {
     await expect(toolbox.remember({ content: "  ", scope: "user" }, ctx)).rejects.toThrow("content is empty");
   });
 
+  it("names the topic a memory was saved in as the index lists it, when its file was named by hand", async () => {
+    await fs.mkdir(path.join(root, "user"));
+    await fs.writeFile(path.join(root, "user/Tooling.md"), "# Tooling\n");
+    const saved = await toolbox.remember({ content: "본문", title: "도구", scope: "user", topic: "tooling" }, context());
+    // `Tooling` on a volume that ignores case, a topic of its own on one that does not.
+    const { topic } = (await store.list()).entries.find((entry) => entry.title === "도구")!;
+    expect(saved.text).toContain(`Topic: ${topic}.md`);
+    expect(saved.details).toMatchObject({ topic });
+  });
+
   it("lists every reachable title in the turn's index, profile first, and leaves other projects out", async () => {
     const agent = agentSession();
     const ctx = context(agent);

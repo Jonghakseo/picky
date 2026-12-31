@@ -583,46 +583,48 @@ export class MemoryFileStore {
     const target = validateMemoryDraft(draft, source);
     const stamp = () => new Map([[tierKey(target.entry), { savedAt: this.now() }]]);
     if (!replacingMemoryId) {
-      await this.withLocks([target.location], async () => {
-        const file = await this.readTopic(target.location, target.topic);
+      return this.withLocks([target.location], async () => {
+        const topic = await this.existingTopic(target.location, target.topic);
+        const file = await this.readTopic(target.location, topic);
         this.ensureUniqueTitle(file.entries, target.entry.title, null);
         file.entries.push(target.entry);
-        await this.writeTopic(target.location, target.topic, file, stamp());
-        await this.forgetAccess(target.location, target.topic, target.entry.title);
+        await this.writeTopic(target.location, topic, file, stamp());
+        await this.forgetAccess(target.location, topic, target.entry.title);
         await this.rebuildIndex(target.location);
+        return this.toEntry(target.location, topic, target.entry);
       });
-      return this.toEntry(target.location, target.topic, target.entry);
     }
 
     if (!source) throw notFoundError();
-    await this.withLocks([source, target.location], async () => {
+    return this.withLocks([source, target.location], async () => {
+      const topic = await this.existingTopic(target.location, target.topic);
       const sourceFile = await this.readTopic(source, source.topic);
       const index = this.indexOf(sourceFile.entries, source, source.topic, replacingMemoryId);
       const original = sourceFile.entries[index]!;
       const rewritten = original.title !== target.entry.title || original.content !== target.entry.content;
-      if (sameLocation(source, target.location) && source.topic === target.topic) {
+      if (sameLocation(source, target.location) && source.topic === topic) {
         this.ensureUniqueTitle(sourceFile.entries, target.entry.title, index);
         sourceFile.entries[index] = target.entry;
         // A change of importance alone keeps the time the memory was saved.
         await this.writeTopic(source, source.topic, sourceFile, rewritten ? stamp() : undefined);
         await this.moveAccess({ ...source, title: original.title }, { ...source, title: target.entry.title }, rewritten);
         await this.rebuildIndex(source);
-        return;
+        return this.toEntry(source, topic, target.entry);
       }
       // Write the new copy before removing the old one, so a failure never loses the memory.
-      const targetFile = await this.readTopic(target.location, target.topic);
+      const targetFile = await this.readTopic(target.location, topic);
       this.ensureUniqueTitle(targetFile.entries, target.entry.title, null);
       targetFile.entries.push(target.entry);
       // A plain move keeps the time it was saved; a rewrite is a new save.
       const carried = rewritten ? undefined : await this.saveTimeOf(this.toEntry(source, source.topic, original));
-      await this.writeTopic(target.location, target.topic, targetFile, carried ? new Map([[tierKey(target.entry), carried]]) : stamp());
+      await this.writeTopic(target.location, topic, targetFile, carried ? new Map([[tierKey(target.entry), carried]]) : stamp());
       sourceFile.entries.splice(index, 1);
       await this.writeTopic(source, source.topic, sourceFile);
-      await this.moveAccess({ ...source, title: original.title }, { ...target.location, topic: target.topic, title: target.entry.title }, rewritten);
+      await this.moveAccess({ ...source, title: original.title }, { ...target.location, topic, title: target.entry.title }, rewritten);
       await this.rebuildIndex(target.location);
       if (!sameLocation(source, target.location)) await this.rebuildIndex(source);
+      return this.toEntry(target.location, topic, target.entry);
     });
-    return this.toEntry(target.location, target.topic, target.entry);
   }
 
   /**
@@ -631,26 +633,27 @@ export class MemoryFileStore {
    */
   async remember(draft: MemoryDraft): Promise<MemoryEntry> {
     const target = validateMemoryDraft(draft);
-    await this.withLocks([target.location], async () => {
-      const file = await this.readTopic(target.location, target.topic);
+    return this.withLocks([target.location], async () => {
+      const topic = await this.existingTopic(target.location, target.topic);
+      const file = await this.readTopic(target.location, topic);
       const matches = file.entries.flatMap((entry, index) => (entry.title === target.entry.title ? [index] : []));
       if (matches.length > 1) {
-        throw new MemoryStoreError("duplicateTitle", `Duplicate memory title in ${draft.scope}/${target.topic}: "${target.entry.title}". Resolve by ID before updating.`);
+        throw new MemoryStoreError("duplicateTitle", `Duplicate memory title in ${draft.scope}/${topic}: "${target.entry.title}". Resolve by ID before updating.`);
       }
       const replaced = matches.length === 1 ? file.entries[matches[0]!] : undefined;
       if (replaced) file.entries[matches[0]!] = target.entry;
       else file.entries.push(target.entry);
       const unchanged = replaced?.content === target.entry.content;
-      await this.writeTopic(target.location, target.topic, file, unchanged ? undefined : new Map([[tierKey(target.entry), { savedAt: this.now() }]]));
+      await this.writeTopic(target.location, topic, file, unchanged ? undefined : new Map([[tierKey(target.entry), { savedAt: this.now() }]]));
       if (!replaced) {
-        await this.forgetAccess(target.location, target.topic, target.entry.title);
+        await this.forgetAccess(target.location, topic, target.entry.title);
       } else if (!unchanged) {
-        const ref = { ...target.location, topic: target.topic, title: target.entry.title };
+        const ref = { ...target.location, topic, title: target.entry.title };
         await this.moveAccess(ref, ref, true);
       }
       await this.rebuildIndex(target.location);
+      return this.toEntry(target.location, topic, target.entry);
     });
-    return this.toEntry(target.location, target.topic, target.entry);
   }
 
   async delete(memoryId: string): Promise<void> {
@@ -799,6 +802,22 @@ export class MemoryFileStore {
       topic,
       ...entry,
     };
+  }
+
+  /**
+   * The name of the topic file a write to `topic` lands in. A default macOS volume ignores case and Unicode form in file names, so
+   * a hand-named `Tooling.md` is the file `tooling` opens; IDs and access records must use the name the folder lists.
+   * Call inside the scope's lock.
+   */
+  private async existingTopic(location: Location, topic: string): Promise<string> {
+    const dir = this.scopeDir(location);
+    const wanted = `${topic}.md`;
+    const names = await fs.readdir(dir);
+    if (names.includes(wanted)) return topic;
+    const listed = names.find((name) => name.endsWith(".md") && name.normalize("NFC").toLowerCase() === wanted);
+    // On a case-sensitive volume the wanted name opens nothing: the two are different topics.
+    if (!listed || (await fileModifiedAt(path.join(dir, wanted))) === undefined) return topic;
+    return listed.slice(0, -3);
   }
 
   private scopeDir(location: Location): string {

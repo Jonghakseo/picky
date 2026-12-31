@@ -115,6 +115,10 @@ function decodeEntryMetadata(encoded: string): { title: string; tier: MemoryTier
   }
 }
 
+function isEntryMarker(line: string): boolean {
+  return (line.startsWith(ENTRY_V2_MARKER_PREFIX) || line.startsWith(ENTRY_MARKER_PREFIX)) && line.endsWith(ENTRY_MARKER_SUFFIX);
+}
+
 function parseMarkerFormat(raw: string): TopicFile {
   let heading = "";
   const entries: TopicEntry[] = [];
@@ -129,9 +133,8 @@ function parseMarkerFormat(raw: string): TopicFile {
         continue;
       }
     }
-    const isV2 = line.startsWith(ENTRY_V2_MARKER_PREFIX) && line.endsWith(ENTRY_MARKER_SUFFIX);
-    const isLegacy = line.startsWith(ENTRY_MARKER_PREFIX) && line.endsWith(ENTRY_MARKER_SUFFIX);
-    if (isV2 || isLegacy) {
+    if (isEntryMarker(line)) {
+      const isV2 = line.startsWith(ENTRY_V2_MARKER_PREFIX);
       if (title !== null) entries.push({ title, content: body.join("\n").trim(), tier });
       const encoded = line.slice((isV2 ? ENTRY_V2_MARKER_PREFIX : ENTRY_MARKER_PREFIX).length, -ENTRY_MARKER_SUFFIX.length).trim();
       const metadata = isV2 ? decodeEntryMetadata(encoded) : null;
@@ -480,11 +483,13 @@ export type MemoryRef = Pick<MemoryEntry, "scope" | "projectId" | "topic" | "tit
 export function validateMemoryDraft(draft: MemoryDraft, replacing?: Location & { topic: string }): { location: Location; topic: string; entry: TopicEntry } {
   const title = draft.title.trim();
   // Topic files are read with LF line endings, and the ID and tier are keyed by what is read.
-  const content = draft.content.replace(/\r\n/g, "\n").trim();
+  const content = draft.content.replace(/\r+\n/g, "\n").trim();
   if (!title) throw new MemoryStoreError("invalid", "A memory needs a title.");
   if (/[\r\n]/.test(title)) throw new MemoryStoreError("invalid", "A memory title must be a single line.");
   if (title.length > MAX_TITLE_LENGTH) throw new MemoryStoreError("invalid", `A memory title can be at most ${MAX_TITLE_LENGTH} characters.`);
   if (!content) throw new MemoryStoreError("invalid", "A memory needs content.");
+  // Read back, the line would start another memory.
+  if (content.split("\n").some(isEntryMarker)) throw new MemoryStoreError("invalid", "A memory's content can't contain a topic file's entry marker line (<!-- @entry: ... -->). Pass one memory's text, not a topic file.");
   if (!MEMORY_TIERS.includes(draft.tier)) throw new MemoryStoreError("invalid", `Unknown memory tier: ${String(draft.tier)}`);
   let projectId: string | null = null;
   if (draft.scope === "project") {

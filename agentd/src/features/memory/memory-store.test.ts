@@ -147,8 +147,17 @@ describe("MemoryFileStore", () => {
 
   it("keeps the ID and importance of a log memory edited with CRLF line endings", async () => {
     await writeFiles(EXTENSION_FILES);
-    const saved = await store.save({ scope: "user", topic: "general", title: "기록 둘", content: "첫 줄\r\n둘째 줄\r\n", tier: "log" }, EXTENSION_IDS.log);
-    expect((await store.list()).entries.find((entry) => entry.memoryId === saved.memoryId)).toMatchObject({ title: "기록 둘", content: "첫 줄\n둘째 줄", tier: "log" });
+    const saved = await store.save({ scope: "user", topic: "general", title: "기록 둘", content: "첫 줄\r\n둘째 줄\r\r\n셋째 줄\r\n", tier: "log" }, EXTENSION_IDS.log);
+    expect((await store.list()).entries.find((entry) => entry.memoryId === saved.memoryId)).toMatchObject({ title: "기록 둘", content: "첫 줄\n둘째 줄\n셋째 줄", tier: "log" });
+  });
+
+  it("refuses content with an entry marker line, which would split into two memories when read back", async () => {
+    await writeFiles(EXTENSION_FILES);
+    const before = await readFiles();
+    for (const marker of ["<!-- @entry: 7KCc66qp -->", "<!-- memory-layer-entry:v2: e30= -->"]) {
+      await expectStoreError(store.save({ scope: "user", topic: "general", title: "규칙 하나", content: `본문\n${marker}\n다른 본문`, tier: "profile" }, EXTENSION_IDS.rule), "invalid");
+    }
+    expect(await readFiles()).toEqual(before);
   });
 
   it("refuses a title already used in the target topic instead of overwriting it", async () => {

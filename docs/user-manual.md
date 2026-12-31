@@ -193,7 +193,9 @@ Search titles and content, and filter by scope (shared across projects or one pr
 
 A memory's details show when it was saved and how often a conversation has read it, or, if none has, since when it has gone unread. For a memory saved before save dates were recorded, the date reads as "or earlier".
 
-Picky records which memories each conversation was shown and which it read. Automatic memory cleanup uses that record to recommend deleting memories nobody reads; see below.
+Picky records which memories each conversation was shown and which it read. Automatic memory cleanup uses that record to recommend deleting memories nobody reads; see below. Reading a memory with the `picky` command does not count, so one that only outside agents or scripts read can still be recommended for deletion.
+
+Other agents and scripts can read, edit, and delete these memories with `picky memory-*` in the terminal ([13.10](#1310-picky-shell-command)).
 
 #### Automatic memory cleanup
 
@@ -1591,6 +1593,12 @@ picky feedback "The dock stopped updating after a Pickle finished" --attach ~/De
 picky mcp-list
 picky mcp-disable sentry
 picky mcp-remove sentry --yes
+picky memory-list --scope user --tier profile
+picky memory-search "release steps" --project github-com-owner-repo --json
+picky memory-show <memory-id>
+picky memory-edit <memory-id> --tier note --yes
+picky memory-edit <memory-id> --content-file - --yes < memory.md
+picky memory-remove <memory-id> --yes
 ```
 
 Commands exit with 0 on success, 1 when Picky answered with an error or the outcome is negative (a Pickle that failed, nothing to answer), 2 when Picky is not running, and 3 when it did not answer in time, so a script can tell a closed app from a failed command. When the command rejects a request before sending it to Picky, such as an invalid option value, a missing folder, or a branch that already exists, it exits with 64 or higher. `picky <command> --help` lists each command's options.
@@ -1608,6 +1616,8 @@ Commands exit with 0 on success, 1 when Picky answered with an error or the outc
 `picky feedback "<message>"` sends a report the same way as the feedback dialog ([2.8](#28-sidebar-controls)): `--category bug|idea|other` (default `bug`), `--diagnostics off|logs|full` (default `logs`), `--attach <path>` up to 5 times, and `--stdin` to read the text from standard input. Picky stores it and sends it in the background; its status and text show in the dialog's **Sent feedback** tab.
 
 `picky mcp-add <name> '<config-json>'` adds an MCP server ([2.5](#25-integrations)); `--scope main` limits it to the main agent, and the default `all` includes Pickles. `picky mcp-list` lists your MCP servers with their connection state, scope, and tool count. `picky mcp-disable <name>` and `picky mcp-enable <name>` turn a server off or on, `picky mcp-scope <name> all|main` changes who may use it, `picky mcp-login <name>` opens the server's sign-in page in the browser and waits up to 5 minutes for you to finish (`picky mcp-logout <name>` signs out), and `picky mcp-remove <name> --yes` removes it; without `--yes` it removes nothing and says what it would remove, or that there is no server by that name. These edit the shared `mcp.json`, the same as the Hub's switches and menus.
+
+`picky memory-list`, `memory-search <query>`, and `memory-show <id>` read the memories on the Hub's Memory page ([2.6](#26-memory)), so other agents and scripts can use them too. The list and the search take `--scope user|project`, `--project <id>` (the project id the list prints, such as `github-com-owner-repo`), `--tier profile|log|note` (**Core**, **Log**, **Note** on the page), and `--topic <topic>`; the search ranks results the way Picky's agents see them. Without filters, both cover the shared memories and those of every project, while an agent's own recall sees only the shared ones and its own project's; pass `--project` for one project's memories. A memory file that could not be read is named in the output (`readErrors` in JSON). `picky memory-edit <id>` changes only what you pass: `--title`, `--content` or `--content-file <path>` (`-` for standard input), `--topic`, `--tier`. A memory's id is made from its topic, title, and content, so an edit usually gives it a new id; the command prints the previous and the new one. `picky memory-remove <id>` deletes one and cannot be undone. Without `--yes`, both change nothing and show what they would do; agents should pass `--yes` only when you asked for the edit or deletion. `--json` returns `{ schemaVersion: 1, memories, ... }` for the list and the search, `memory` for one, and for a change `memoryId` with `edited` or `removed`, plus `previousMemoryId` after an edit. A refused change exits with code 1 and `errorCode` `notFound`, `duplicateTitle`, `invalid`, or `busy`. These commands do not count as a conversation reading the memory, and memories saved for a single conversation are not included. There is no command to add a memory.
 
 `picky pickle-create --wait` keeps the terminal connection open until the Pickle completes, fails, or is cancelled, then prints its final answer. A `blocked` or `waiting_for_input` state does not finish the wait; answer the Pickle in Picky or with `picky pickle-answer` so it can continue. `--wait` has no time limit, for `picky submit --wait` as well; if Picky's background work stops first, the command exits with code 2. Quitting Picky stops it only when **Keep running after quitting** (Settings → General, on by default in installed release builds) is off. While Picky is quit and its work keeps running, `picky submit` and `picky pickle-create` work too and attach no screen context, since there is no screen to describe; `picky open`, `picky ptt`, `picky device`, `picky feedback`, app settings, and starting a meeting recording answer at once that they need Picky to be open.
 

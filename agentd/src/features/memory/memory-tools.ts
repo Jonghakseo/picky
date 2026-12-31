@@ -335,7 +335,7 @@ export function scoreMemorySearchMatch(query: string, target: Pick<ToolMemory, "
 }
 
 /** Matches only, profile before log before note, then by score. */
-export function searchMemoryEntries(entries: ToolMemory[], query: string, filters: MemoryFilters = {}): ToolMemory[] {
+export function searchMemoryEntries<T extends ToolMemory>(entries: readonly T[], query: string, filters: MemoryFilters = {}): T[] {
   return entries
     .filter(matching(filters))
     .map((entry) => ({ entry, score: scoreMemorySearchMatch(query, entry) }))

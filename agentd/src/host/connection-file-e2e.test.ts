@@ -5,11 +5,12 @@
  */
 import { execFile, spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { buildTopicFile } from "../features/memory/memory-store.js";
 import { isPidAlive } from "./process.js";
 import { startRealHost, type Peer, type RealHost } from "./__tests__/real-host.js";
 
@@ -194,6 +195,42 @@ describe("what reads the file works through the Host", () => {
     expect(await ok("settings-get", "notifications.newPicklesNotifyMainOnCompletion")).toContain("notifications.newPicklesNotifyMainOnCompletion");
     expect(await ok("mcp-list")).toBeDefined();
     answering.stop();
+  }, 600_000);
+
+  it("reads, edits, and deletes a memory with `picky memory-*`, changing the files only with --yes", async () => {
+    const memoryFile = (dir: string, topic: string) => join(dir, "pi-agent", "memory", "user", `${topic}.md`);
+    host = await startRealHost({
+      seed: async (dir) => {
+        await mkdir(dirname(memoryFile(dir, "release")), { recursive: true });
+        await writeFile(memoryFile(dir, "release"), buildTopicFile("Release", [{ title: "Steps", content: "Tag, then upload", tier: "profile" }, { title: "Owner", content: "Me", tier: "profile" }]));
+      },
+    });
+    const real = host;
+    const json = async (code: number, ...args: string[]): Promise<Record<string, unknown>> => {
+      const result = await picky(real, ...args, "--json");
+      expect(result, `picky ${args.join(" ")}: ${result.stderr}`).toMatchObject({ code });
+      return JSON.parse(result.stdout) as Record<string, unknown>;
+    };
+    const release = () => readFile(memoryFile(real.supportDir, "release"), "utf8");
+
+    const before = await release();
+    const found = (await json(0, "memory-search", "upload")).memories as Array<{ memoryId: string; title: string }>;
+    expect(found.map((memory) => memory.title)).toEqual(["Steps"]);
+    const id = found[0]!.memoryId;
+    expect(await json(0, "memory-edit", id, "--content", "Upload, then tag")).toMatchObject({ edited: false, needsConfirmation: true });
+    expect(await json(0, "memory-remove", id)).toMatchObject({ removed: false, needsConfirmation: true });
+    expect(await release()).toBe(before);
+    expect(await json(1, "memory-edit", id, "--title", "Owner", "--yes")).toMatchObject({ edited: false, errorCode: "duplicateTitle" });
+    expect(await release()).toBe(before);
+
+    const edited = await json(0, "memory-edit", id, "--content", "Upload, then tag", "--yes");
+    expect(edited).toMatchObject({ edited: true, previousMemoryId: id });
+    const newId = edited.memoryId as string;
+    expect(newId).not.toBe(id);
+    expect(await json(0, "memory-show", newId)).toMatchObject({ memory: { title: "Steps", content: "Upload, then tag", tier: "profile", usage: { recallCount: 0 } } });
+    expect(await json(1, "memory-remove", id, "--yes")).toMatchObject({ removed: false, errorCode: "notFound" });
+    expect(await json(0, "memory-remove", newId, "--yes")).toMatchObject({ removed: true });
+    expect(((await json(0, "memory-list")).memories as Array<{ title: string }>).map((memory) => memory.title)).toEqual(["Owner"]);
   }, 600_000);
 
   it("runs every documented `picky-debug` command, including the one that streams, through the Host", async () => {

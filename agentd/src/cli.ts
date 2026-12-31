@@ -21,6 +21,7 @@ import { registerMainCommands } from "./cli/main-cli.js";
 import { registerMessengerCommands } from "./cli/messenger-cli.js";
 import { registerStatusCommand } from "./cli/status-cli.js";
 import { registerMcpCommands } from "./cli/mcp-cli.js";
+import { registerMemoryCommands } from "./cli/memory-cli.js";
 import { registerAlarmCommands } from "./cli/alarm-cli.js";
 import { registerPrAutoManageCommand } from "./cli/pr-auto-manage-cli.js";
 import { sliceUtf16Safe } from "./domain/safe-truncate.js";
@@ -147,7 +148,7 @@ const cliDeps: CliDeps = {
 const program = new Command();
 program
   .name("picky")
-  .description("Programmatic interface to a running Picky.app: Pickles and dock groups, the main conversation, meetings, calendar events, the inbox, alarms, the Vault, settings and themes, MCP servers, accounts, app and Chrome control, and push-to-talk.")
+  .description("Programmatic interface to a running Picky.app: Pickles and dock groups, the main conversation, meetings, calendar events, the inbox, alarms, the Vault, settings and themes, MCP servers, memories, accounts, app and Chrome control, and push-to-talk.")
   .version(VERSION, "-v, --version", "Print the picky CLI version and exit")
   .option("--from-main", "Live Picky main agent only, never ordinary Pi/Pickles: marks inspect and manage commands as the main agent's. The main agent creates Pickles with its pickle_delegation tool, so pickle-create rejects it")
   .addHelpText("after", `
@@ -184,6 +185,7 @@ Examples:
   $ picky settings-set cursor.visible off
   $ picky mcp-list
   $ picky mcp-add sentry '{"url":"https://mcp.sentry.dev/mcp"}'
+  $ picky memory-search "release steps" --json
   $ picky status
   $ picky pickle-show latest --messages
   $ picky pickle-answer pickle-abc --request req-1 yes
@@ -818,6 +820,8 @@ Examples:
   });
 
 registerMcpCommands(program, cliDeps);
+
+registerMemoryCommands(program, cliDeps);
 
 const device = program
   .command("device")

@@ -104,8 +104,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   private queuedFollowUpCount = 0;
   /** How the last turn ended, when queued input kept it from being reported. Reported after all if that input goes away unsent. */
   private heldBackTurnEnd?: RuntimeEvent;
-  /** The turn was stopped for a newer message that is still to come: held follow-ups let it go first. */
-  private heldFollowUpsYield = false;
+  private heldFollowUpsYield = false; // The turn was stopped for a newer message that is still to come: held follow-ups let it go first.
   private readonly promptQueue: PiPromptQueue;
   private readonly queueEditor: PiQueueEditor;
   private pendingExtensionUiRequestIds = new Set<string>();
@@ -282,8 +281,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     }
     if (hadActiveTurn) this.pendingAbortAcknowledgements += 1;
     // A full abort also cancels input held for a plugin reload or compaction (main agent PTT abort).
-    // A stop that only makes room for a newer message keeps the waiting follow-ups, behind that message.
-    this.heldFollowUpsYield = reason === "input" && this.promptQueue.hasCompactionPrompts;
+    this.heldFollowUpsYield = reason === "input" && this.promptQueue.holds("followUp"); // They stay, behind the newer message.
     if (reason !== "input" && this.promptQueue.discardCompactionPrompts()) this.emitCombinedQueueUpdate();
     this.heldBackTurnEnd = undefined;
     this.uiBridge.cancelAll();
@@ -1199,8 +1197,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   }
 
   private async flushHeldPromptQueue(willRetry: boolean, retain?: (behavior: "steer" | "followUp") => boolean): Promise<void> {
-    const retainFollowUps = this.heldFollowUpsYield ? (behavior: "steer" | "followUp") => this.heldFollowUpsYield && behavior === "followUp" : undefined;
-    const retained = retain ?? retainFollowUps;
+    const heldSteering = this.promptQueue.holds("steer");
     await this.promptQueue.flushCompactionQueue({
       willRetry,
       // Pi defers a prompt submitted from its settled hooks without saying so; agent_settled schedules the next flush.
@@ -1212,9 +1209,17 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
       withdraw: (kind, piText, rawText) => this.queueEditor.withdraw(kind, piText, rawText),
       onQueueChanged: () => this.emitCombinedQueueUpdate(),
       onError: (error) => this.emitPromptFailureStatus(error),
-      ...(retained ? { retain: retained } : {}),
+      followUpsYield: () => this.heldFollowUpsYield,
+      ...(retain ? { retain } : {}),
     });
+    if (heldSteering) this.releaseYieldingFollowUps();
     this.reportHeldBackTurnEnd();
+  }
+
+  releaseYieldingFollowUps(): void {
+    if (!this.heldFollowUpsYield || this.runtime.session.isStreaming || this.promptQueue.holds("steer")) return;
+    this.heldFollowUpsYield = false;
+    this.resourceReload.schedule();
   }
 
   private reportHeldBackTurnEnd(): void { if (this.heldBackTurnEnd) this.completeIfNothingLeft(); }

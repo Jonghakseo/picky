@@ -118,6 +118,11 @@ export class SessionQueueCommandService {
     this.completeIfNothingWaits(sessionId);
   }
 
+  /** The message a turn was stopped for was sent or failed (`releaseYieldingFollowUps`). */
+  releaseYieldingFollowUps(sessionId: string): void {
+    this.deps.liveHandle(sessionId)?.releaseYieldingFollowUps?.();
+  }
+
   /** After the user removed queued input: a session kept running only for it has no turn that would end that. */
   completeIfNothingWaits(sessionId: string): void {
     if (this.deps.session(sessionId).status === "running" && !this.deps.pendingDeliveries(sessionId)?.length) this.deps.liveHandle(sessionId)?.completeIfNothingLeft?.();

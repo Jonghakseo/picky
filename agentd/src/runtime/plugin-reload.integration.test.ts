@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createAssistantMessageEventStream, type AssistantMessage } from "@earendil-works/pi-ai";
 import { createAgentSessionFromServices, createAgentSessionServices, SettingsManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
+import { PickleInputRouter, pickleInputRouterPort } from "../application/pickle-input-router.js";
 import { SessionStore } from "../session-store.js";
 import { SessionSupervisor } from "../session-supervisor.js";
 import { PiSdkRuntime } from "./pi-sdk-runtime.js";
@@ -539,6 +540,52 @@ it.each([false, true])("delivers the message a turn was stopped for first, then 
   expect(s.requests[2]).toContain("ALPHA");
   expect(s.bubbles().slice(-2)).toEqual(["BRAVO", "ALPHA"]);
 }, 15_000);
+
+const interrupting = (supervisor: SessionSupervisor) => new PickleInputRouter(pickleInputRouterPort(supervisor), { suggest: async () => ({ route: "interrupt" }) });
+
+it("sends the waiting follow-ups when the message a turn was stopped for starts no turn", async () => {
+  const s = await supervisedHeldQueue({ extraExtension: (pi) => {
+    pi.on("input", async (event) => (event.text.includes("BRAVO") ? { action: "handled" } : { action: "continue" }));
+  } }, ["ALPHA"]);
+  const sent = interrupting(s.supervisor).submit(s.id, "BRAVO");
+  s.release();
+  await sent;
+  await vi.waitFor(() => expect(s.requests).toHaveLength(2));
+  expect(s.requests[1]).toContain("ALPHA");
+  await completed(s);
+  expect(s.rows()).toEqual([]);
+});
+
+it("delivers the message a turn was stopped for first when the stop lands during a hand-over", async () => {
+  // Only the first hand-over is slow, so a second one would start its turn at once.
+  let openGate: (() => void) | undefined;
+  const s = await supervisedHeldQueue({ extraExtension: (pi) => {
+    pi.on("input", async (event) => {
+      if (event.text.includes("BRAVO") && !openGate) await new Promise<void>((resolve) => { openGate = resolve; });
+      return { action: "continue" };
+    });
+  } }, ["ALPHA", "BRAVO"]);
+  const releaseAlpha = s.holdNextResponse();
+  s.release();
+  await vi.waitFor(() => expect(openGate).toBeDefined());
+  const stopped = s.supervisor.abortResponse(s.id, "input");
+  releaseAlpha();
+  await stopped;
+  openGate!();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  // Back in the queue under its own row, not started ahead of the newer message.
+  expect(s.requests).toHaveLength(2);
+  expect(s.rows()).toEqual([s.ids[1]]);
+
+  const releaseCharlie = s.holdNextResponse();
+  await s.supervisor.steer(s.id, "CHARLIE");
+  await vi.waitFor(() => expect(s.requests).toHaveLength(3));
+  expect(s.requests[2]).toContain("CHARLIE");
+  releaseCharlie();
+  await vi.waitFor(() => expect(s.requests).toHaveLength(4));
+  expect(s.requests[3]).toContain("BRAVO");
+  await completed(s);
+});
 
 it("completes the Pickle when the whole waiting queue is cleared after the response", async () => {
   const reload = gatedReload();

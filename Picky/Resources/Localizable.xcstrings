@@ -36873,13 +36873,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This message is being sent, so it can't be changed now"
+            "value": "This message is already being sent"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "지금 보내는 중이라 바꿀 수 없는 메시지예요"
+            "value": "이미 보내는 중인 메시지예요"
           }
         }
       }

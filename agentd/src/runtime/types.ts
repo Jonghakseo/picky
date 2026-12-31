@@ -432,6 +432,11 @@ export interface RuntimeSessionHandle {
   /** Reports the session as completed when no turn runs and nothing is queued any more: the input it was waiting to send was removed. */
   completeIfNothingLeft?(): void;
   /**
+   * After `abort("input")`, once the message the turn was stopped for was sent or failed: follow-ups that waited for the turn
+   * it starts are delivered now if it started none.
+   */
+  releaseYieldingFollowUps?(): void;
+  /**
    * Pi's own session identifier. Extensions that persist per-session state key on this,
    * so Picky needs it to read their stores. Undefined for runtimes without Pi sessions.
    */

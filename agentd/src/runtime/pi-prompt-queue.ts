@@ -36,6 +36,8 @@ interface FlushCompactionQueueOptions {
   /** Pi cannot take input now: it compacts, or runs its end-of-turn hooks. The caller flushes again when that ends. */
   isBlocked: () => boolean;
   isStreaming: () => boolean;
+  /** Held follow-ups let a newer message go first. Asked before each one, because a stop can change it during a flush. */
+  followUpsYield: () => boolean;
   /** Pi refuses to queue an extension command; only `startPrompt` runs one. */
   canQueue: (prompt: BuiltPrompt) => boolean;
   /** Submits as user input: starts a turn, or queues when one runs. `false`: a compaction began first, so it stays held. */
@@ -78,6 +80,11 @@ export class PiPromptQueue {
 
   get hasCompactionPrompts(): boolean {
     return this.compactionPrompts.some((entry) => !entry.handoff);
+  }
+
+  /** Including one that is being given to Pi, which can still come back. */
+  holds(streamingBehavior: PiPromptStreamingBehavior): boolean {
+    return this.compactionPrompts.some((entry) => entry.streamingBehavior === streamingBehavior);
   }
 
   enqueueDuringCompaction(prompt: BuiltPrompt, streamingBehavior: PiPromptStreamingBehavior): void {
@@ -255,7 +262,7 @@ export class PiPromptQueue {
     let failed = false;
     try {
       for (;;) {
-        const next = this.compactionPrompts.find((entry) => !options.retain?.(entry.streamingBehavior));
+        const next = this.nextToHandOver(options);
         if (!next || (!options.willRetry && options.isBlocked())) return;
         const outcome = await this.handOver(next, options);
         if (outcome === "failed") failed = true;
@@ -264,32 +271,36 @@ export class PiPromptQueue {
     } finally {
       this.isFlushingCompactionQueue = false;
       // Retained entries wait for their owner (the reload drain); re-flushing them here would spin.
-      if (!options.retain && !failed && !options.isBlocked() && this.hasCompactionPrompts) {
+      if (!options.retain && !failed && !options.isBlocked() && this.nextToHandOver(options)) {
         queueMicrotask(() => void this.flushCompactionQueue(options));
       }
     }
+  }
+
+  private nextToHandOver(options: FlushCompactionQueueOptions): HeldPrompt | undefined {
+    return this.compactionPrompts.find((entry) => !options.retain?.(entry.streamingBehavior) && !(entry.streamingBehavior === "followUp" && options.followUpsYield()));
   }
 
   private async handOver(entry: HeldPrompt, options: FlushCompactionQueueOptions): Promise<"done" | "held" | "failed"> {
     const epoch = this.heldEpoch;
     let end!: () => void;
     const handoff: Handoff = { ended: new Promise<void>((resolve) => { end = resolve; }), cancelled: false };
-    entry.handoff = handoff;
     const isCancelled = () => handoff.cancelled;
-    // Queued into a running turn, a prompt can still be taken back when the user stops; one that was submitted cannot.
-    const queue = options.willRetry || (options.isStreaming() && options.canQueue(entry.prompt));
-    if (!queue && !options.isStreaming()) {
-      // It starts a turn, which nothing can take back: it counts as sent from here.
-      this.dropHeld(entry);
-      options.onQueueChanged();
-    }
     const keepHeld = () => {
       // Undelivered entries were submitted before anything held later, so they go first.
       if (this.heldEpoch !== epoch || this.compactionPrompts.includes(entry)) return;
       this.compactionPrompts.unshift(entry);
       options.onQueueChanged();
     };
+    entry.handoff = handoff;
     try {
+      // Queued into a running turn, a prompt can still be taken back when the user stops; one that was submitted cannot.
+      const queue = options.willRetry || (options.isStreaming() && options.canQueue(entry.prompt));
+      if (!queue && !options.isStreaming()) {
+        // It starts a turn, which nothing can take back: it counts as sent from here.
+        this.dropHeld(entry);
+        options.onQueueChanged();
+      }
       const { prompt, streamingBehavior } = entry;
       let taken = true;
       if (queue) {

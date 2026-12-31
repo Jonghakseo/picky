@@ -20,6 +20,9 @@ const WORKER_ALLOWED_COMMANDS: ReadonlySet<string> = new Set([
   "mcp-list",
   "alarm-list",
   "calendar-list",
+  "memory-list",
+  "memory-search",
+  "memory-show",
   // Meetings, read only: a Task that gathers for a briefing looks up earlier meetings. Nothing here records, edits, or hands off.
   "meeting-list",
   "meeting-show",

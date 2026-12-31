@@ -473,6 +473,28 @@ interface Location {
 /** Enough of an entry to find its access record. */
 export type MemoryRef = Pick<MemoryEntry, "scope" | "projectId" | "topic" | "title">;
 
+/** A draft as the store writes it (trimmed, with its topic as a slug), or the `invalid` error it is refused with. */
+export function validateMemoryDraft(draft: MemoryDraft): { location: Location; topic: string; entry: TopicEntry } {
+  const title = draft.title.trim();
+  const content = draft.content.trim();
+  if (!title) throw new MemoryStoreError("invalid", "A memory needs a title.");
+  if (/[\r\n]/.test(title)) throw new MemoryStoreError("invalid", "A memory title must be a single line.");
+  if (title.length > MAX_TITLE_LENGTH) throw new MemoryStoreError("invalid", `A memory title can be at most ${MAX_TITLE_LENGTH} characters.`);
+  if (!content) throw new MemoryStoreError("invalid", "A memory needs content.");
+  if (!MEMORY_TIERS.includes(draft.tier)) throw new MemoryStoreError("invalid", `Unknown memory tier: ${String(draft.tier)}`);
+  let projectId: string | null = null;
+  if (draft.scope === "project") {
+    projectId = draft.projectId?.trim() ?? "";
+    if (!PROJECT_ID_PATTERN.test(projectId)) throw new MemoryStoreError("invalid", "A project memory needs a valid project ID.");
+  } else if (draft.scope !== "user") {
+    throw new MemoryStoreError("invalid", `Unknown memory scope: ${String(draft.scope)}`);
+  }
+  const topic = sanitizeTopic(draft.topic.trim().replace(/\.md$/i, "").trim() || "general");
+  // `memory.md` is `MEMORY.md` on case-insensitive volumes: saving it would overwrite the index.
+  if (topic.toLowerCase() === "memory") throw new MemoryStoreError("invalid", "A topic can't be named memory: that file is the index.");
+  return { location: { scope: draft.scope, projectId }, topic, entry: { title, content, tier: draft.tier } };
+}
+
 type ReadErrorRecorder = (target: string, error: unknown) => void;
 
 const ignoreReadErrors: ReadErrorRecorder = () => {};
@@ -540,7 +562,7 @@ export class MemoryFileStore {
 
   /** Creates a memory, or replaces `replacingMemoryId` with the draft (possibly in another scope or topic). */
   async save(draft: MemoryDraft, replacingMemoryId?: string): Promise<MemoryEntry> {
-    const target = this.validate(draft);
+    const target = validateMemoryDraft(draft);
     const stamp = () => new Map([[tierKey(target.entry), { savedAt: this.now() }]]);
     if (!replacingMemoryId) {
       await this.withLocks([target.location], async () => {
@@ -592,7 +614,7 @@ export class MemoryFileStore {
    * Several entries already sharing the title (legacy files) are refused, as the extension refuses them.
    */
   async remember(draft: MemoryDraft): Promise<MemoryEntry> {
-    const target = this.validate(draft);
+    const target = validateMemoryDraft(draft);
     await this.withLocks([target.location], async () => {
       const file = await this.readTopic(target.location, target.topic);
       const matches = file.entries.flatMap((entry, index) => (entry.title === target.entry.title ? [index] : []));
@@ -734,27 +756,6 @@ export class MemoryFileStore {
   }
 
   // ── internals ──
-
-  private validate(draft: MemoryDraft): { location: Location; topic: string; entry: TopicEntry } {
-    const title = draft.title.trim();
-    const content = draft.content.trim();
-    if (!title) throw new MemoryStoreError("invalid", "A memory needs a title.");
-    if (/[\r\n]/.test(title)) throw new MemoryStoreError("invalid", "A memory title must be a single line.");
-    if (title.length > MAX_TITLE_LENGTH) throw new MemoryStoreError("invalid", `A memory title can be at most ${MAX_TITLE_LENGTH} characters.`);
-    if (!content) throw new MemoryStoreError("invalid", "A memory needs content.");
-    if (!MEMORY_TIERS.includes(draft.tier)) throw new MemoryStoreError("invalid", `Unknown memory tier: ${String(draft.tier)}`);
-    let projectId: string | null = null;
-    if (draft.scope === "project") {
-      projectId = draft.projectId?.trim() ?? "";
-      if (!PROJECT_ID_PATTERN.test(projectId)) throw new MemoryStoreError("invalid", "A project memory needs a valid project ID.");
-    } else if (draft.scope !== "user") {
-      throw new MemoryStoreError("invalid", `Unknown memory scope: ${String(draft.scope)}`);
-    }
-    const topic = sanitizeTopic(draft.topic.trim().replace(/\.md$/i, "").trim() || "general");
-    // `memory.md` is `MEMORY.md` on case-insensitive volumes: saving it would overwrite the index.
-    if (topic.toLowerCase() === "memory") throw new MemoryStoreError("invalid", "A topic can't be named memory: that file is the index.");
-    return { location: { scope: draft.scope, projectId }, topic, entry: { title, content, tier: draft.tier } };
-  }
 
   private async find(memoryId: string): Promise<Location & { topic: string }> {
     const entry = (await this.list()).entries.find((candidate) => candidate.memoryId === memoryId);

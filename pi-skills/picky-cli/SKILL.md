@@ -1,13 +1,13 @@
 ---
 name: picky-cli
-description: Use the Picky CLI only when the user explicitly asks to control Picky.app, create or steer Pickles, turn a Pickle's pull request auto-management on or off, submit to the main Picky session, start or manage a meeting or a virtual meeting (a spoken 1:1 with a persona), operate Picky push-to-talk, or connect Telegram to Picky ("Telegram 연결해 줘", "connect Telegram to Picky", talk to Picky from Telegram).
+description: Use the Picky CLI only when the user explicitly asks to control Picky.app, create or steer Pickles, turn a Pickle's pull request auto-management on or off, submit to the main Picky session, start or manage a meeting or a virtual meeting (a spoken 1:1 with a persona), operate Picky push-to-talk, read or change Picky's saved memories from outside Picky, or connect Telegram to Picky ("Telegram 연결해 줘", "connect Telegram to Picky", talk to Picky from Telegram).
 ---
 
 # Picky CLI
 
 Use this skill only when the user explicitly asks to control Picky.app from Pi or asks for a Picky CLI workflow.
 
-The `picky` CLI is Picky.app's local programmatic interface. It can submit text to the main Picky session, create, read, answer, and manage Pickle sessions in the Picky dock, show what waits for the user, open Picky's windows, record and read meetings, start a virtual meeting, control Picky push-to-talk, and connect a Telegram bot so the user can talk to Picky from Telegram.
+The `picky` CLI is Picky.app's local programmatic interface. It can submit text to the main Picky session, create, read, answer, and manage Pickle sessions in the Picky dock, show what waits for the user, open Picky's windows, record and read meetings, start a virtual meeting, control Picky push-to-talk, read and change Picky's memories, and connect a Telegram bot so the user can talk to Picky from Telegram.
 
 ## First checks
 
@@ -150,6 +150,13 @@ The examples below are for ordinary Pi terminals and Pickles, which never pass `
 
 - `picky mcp-list` lists MCP servers; `picky mcp-add <name> '<entry-json>'` adds one; `picky mcp-enable|mcp-disable <name>`, `picky mcp-scope <name> all|main`, `picky mcp-login|mcp-logout <name>`, and `picky mcp-remove <name> --yes` manage one. Pass `--yes` only when the user asked to remove that server.
 
+- `picky memory-list`, `picky memory-search <query>`, and `picky memory-show <id>` read the memories Picky keeps across conversations, for agents and scripts outside Picky. Inside a Picky session, use the `memory_*` tools instead: they know the session's project and record what was read.
+
+  - `memory-list` and `memory-search` take `--scope user|project`, `--project <project id>`, `--tier profile|log|note`, and `--topic <topic>`. Add `--json` to read results; it includes each memory's content. `readErrors` (`# could not read:` in text) names memory files that are missing from the result.
+  - `picky memory-edit <id> [--title <title>] [--content <text> | --content-file <path|->] [--topic <topic>] [--tier <tier>] --yes` changes only what you pass. Changing the topic, title, or content gives the memory a new id: use `memoryId` from the result, not the old one. `picky memory-remove <id> --yes` deletes one for good.
+  - Without `--yes` both change nothing and show what they would do. Pass `--yes` only when the user asked for that edit or deletion.
+  - A refusal exits with 1 and, with `--json`, an `errorCode`: `notFound` (the memory changed or is gone; look it up again), `duplicateTitle`, `invalid`, or `busy` (try again shortly).
+
 - `picky ptt press` starts Picky push-to-talk.
 
 - `picky ptt release` ends Picky push-to-talk.
@@ -181,4 +188,4 @@ What the owner gets in Telegram: Vault approvals offer only Allow once and Allow
 - Push-to-talk is stateful. Every `picky ptt press` must be paired with a `picky ptt release` unless the user explicitly asks to keep PTT held.
 - Prefer explicit text and explicit session IDs. Do not guess which Pickle to control when multiple sessions match; ask the user or show the candidates.
 - Do not use this CLI for ordinary shell/file tasks. Use it only for Picky.app control or Picky session orchestration.
-- The main Picky agent runs multi-step work as its own background Tasks and creates a Pickle only when the user asks for one or chooses it. Inside a Picky Task worker (`PICKY_TASK_WORKER=1`), only inspection commands (`whoami`, `status`, `pickle-list`, `pickle-show`, `model-list`, `pickle-group-list`, `settings-list`, `settings-get`, `mcp-list`, `alarm-list`, `calendar-list`, and the read-only `meeting-list`, `meeting-show`, `meeting-search`, `meeting-transcript`, `meeting-actions`, `meeting-materials`) and input to or tidying of existing Pickles (`pickle-followup`, `pickle-steer`, `pickle-rename`, `pickle-notify`, `pickle-archive`, `pickle-unarchive`) run. Everything else, such as creating or stopping a Pickle, changing dock groups, or controlling the app, is refused with exit code 77; do the work in the Task or report what you need.
+- The main Picky agent runs multi-step work as its own background Tasks and creates a Pickle only when the user asks for one or chooses it. Inside a Picky Task worker (`PICKY_TASK_WORKER=1`), only inspection commands (`whoami`, `status`, `pickle-list`, `pickle-show`, `model-list`, `pickle-group-list`, `settings-list`, `settings-get`, `mcp-list`, `alarm-list`, `calendar-list`, `memory-list`, `memory-search`, `memory-show`, and the read-only `meeting-list`, `meeting-show`, `meeting-search`, `meeting-transcript`, `meeting-actions`, `meeting-materials`) and input to or tidying of existing Pickles (`pickle-followup`, `pickle-steer`, `pickle-rename`, `pickle-notify`, `pickle-archive`, `pickle-unarchive`) run. Everything else, such as creating or stopping a Pickle, changing dock groups, or controlling the app, is refused with exit code 77; do the work in the Task or report what you need.

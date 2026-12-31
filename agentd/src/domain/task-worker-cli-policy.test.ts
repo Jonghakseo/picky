@@ -14,6 +14,7 @@ describe("taskWorkerCliRefusal", () => {
       "pickle-wait", "pickle-answer", "pickle-queue", "pickle-model", "usage", "account-list", "account-switch",
       "stop", "main-new", "main-log", "open",
       "mcp-remove", "mcp-enable", "mcp-disable", "mcp-scope", "mcp-login", "mcp-logout",
+      "memory-edit", "memory-remove",
       // Meetings can be read, never recorded, edited, briefed, handed off, or deleted from a worker.
       "meeting-record-start", "meeting-memo", "meeting-memo-set", "meeting-context", "meeting-brief", "meeting-settings", "meeting-handoff", "meeting-delete", "meeting-material-add", "meeting-material-text", "meeting-material-reread", "meeting-material-remove",
     ]) {
@@ -24,6 +25,7 @@ describe("taskWorkerCliRefusal", () => {
   it("lets the worker inspect Picky, read meetings, and handle Pickles that already exist", () => {
     for (const command of [
       "whoami", "status", "pickle-list", "pickle-show", "model-list", "pickle-group-list", "settings-list", "settings-get", "mcp-list", "alarm-list", "calendar-list",
+      "memory-list", "memory-search", "memory-show",
       "pickle-followup", "pickle-steer", "pickle-rename", "pickle-notify", "pickle-archive", "pickle-unarchive",
       "meeting-list", "meeting-show", "meeting-search", "meeting-transcript", "meeting-actions", "meeting-materials",
     ]) {

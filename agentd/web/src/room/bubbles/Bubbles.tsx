@@ -15,7 +15,8 @@ import type { PickyInboxItemReference } from "../../../../src/protocol-inbox-ite
 import type { PickyMeetingReference } from "../../../../src/protocol-meeting-reference";
 import { Markdown } from "../markdown/Markdown";
 import { fileName } from "../format";
-import { knownImageBox, rememberImageBox } from "../image-box";
+import { knownImageBox, rememberImageBox, toolImageDisplaySize } from "../image-box";
+import { useImageResize } from "../image-hold";
 import { locale, t } from "../i18n";
 import type { ActivityCategory } from "../policy/message";
 import { isTruncated, truncatedMarkdown } from "../policy/message";
@@ -184,6 +185,7 @@ export interface ScreenContextThumbnailsProps {
 export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: ScreenContextThumbnailsProps): JSX.Element | null {
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
   const [showsDetails, setShowsDetails] = useState(false);
+  const resize = useImageResize();
   const shots = screenContext.screenshots.filter((shot) => !missing.has(shot.path));
   if (shots.length === 0) return null;
   const multi = shots.length > 1;
@@ -206,8 +208,12 @@ export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: Scre
                   width={box?.width}
                   height={box?.height}
                   class={box ? undefined : "is-unsized"}
-                  onLoad={(event) => rememberImageBox(src, event.currentTarget)}
-                  onError={() => setMissing((held) => new Set([...held, shot.path]))}
+                  onLoad={(event) => {
+                    if (box) return;
+                    const image = event.currentTarget;
+                    resize(image, () => rememberImageBox(src, image));
+                  }}
+                  onError={(event) => resize(event.currentTarget, () => setMissing((held) => new Set([...held, shot.path])))}
                 />
                 <span class="sr-only">{t("hud.screenContext.thumbnail.accessibilityLabel", screenName(shot))}</span>
               </button>
@@ -608,6 +614,8 @@ export function ToolImageBubble({ toolImage, src, onOpen }: ToolImageBubbleProps
   const [missing, setMissing] = useState(false);
   // An image this page has not seen yet holds a placeholder until it loads (`image-box.ts`).
   const [box, setBox] = useState(() => knownImageBox(src));
+  const size = box ? toolImageDisplaySize(box) : undefined;
+  const resize = useImageResize();
   const name = fileName(toolImage.path);
   return (
     <div class="row row--agent">
@@ -622,19 +630,25 @@ export function ToolImageBubble({ toolImage, src, onOpen }: ToolImageBubbleProps
             <span>{t("hud.toolImage.missing")}</span>
           </div>
         ) : (
-          <button class={`tool-image-thumb${box ? "" : " is-loading"}`} type="button" onClick={onOpen}>
+          <button
+            class={`tool-image-thumb${size ? "" : " is-loading"}`}
+            type="button"
+            style={size ? { width: `${size.width}px`, aspectRatio: `${size.width} / ${size.height}` } : undefined}
+            onClick={onOpen}
+          >
             <img
               src={src}
               alt=""
               loading="lazy"
               decoding="async"
-              width={box?.width}
-              height={box?.height}
               onLoad={(event) => {
-                rememberImageBox(src, event.currentTarget);
-                setBox(knownImageBox(src));
+                const image = event.currentTarget;
+                rememberImageBox(src, image);
+                // The file at a path can be written again with another size.
+                if (box?.width === image.naturalWidth && box.height === image.naturalHeight) return;
+                resize(image, () => setBox(knownImageBox(src)));
               }}
-              onError={() => setMissing(true)}
+              onError={(event) => resize(event.currentTarget, () => setMissing(true))}
             />
             <span class="sr-only">{t("hud.toolImage.accessibilityLabel", name)}</span>
           </button>

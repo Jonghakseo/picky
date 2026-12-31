@@ -51,8 +51,8 @@
  *   taken answer locks the form until the Mac closes the question, typing survives leaving at once, an answered one opened
  *   again says what was asked. Day dividers (room/MessageList.tsx) are headings and stand between turns.
  * - Images that load late (room/image-hold.ts): tall screenshots, one of them gone from the Mac, arrive after the room is on
- *   screen. What was being read stays where it was (opened at the new reply, scrolled up, the Picky room), the end stays
- *   the end, and nothing changes size while a finger or a scroll is moving the room. Each with and without the browser's
+ *   screen, together or one by one. What was being read stays where it was (opened at the new reply, scrolled up, the
+ *   Picky room), the end stays the end, and nothing changes size while a finger or a scroll is moving the room. Each with and without the browser's
  *   own scroll anchoring, which iOS has only from Safari 27.
  * - Dictation (room/composer/Composer.tsx `VoiceRow`): the recording timer counts in a room that is not working.
  *
@@ -104,7 +104,7 @@ function releaseMarkdown() {
   for (const answer of waiting) answer();
 }
 
-/** While set, `/late/<width>x<height>-<name>.svg` waits here until `releaseImages` answers; a name with "gone" is a 404. */
+/** While set, `/late/<width>x<height>-<name>.svg` waits here until `releaseImages` or `releaseImage` answers; a name with "gone" is a 404. */
 let heldImages;
 function holdImages() {
   heldImages = [];
@@ -112,8 +112,15 @@ function holdImages() {
 function releaseImages() {
   const waiting = heldImages ?? [];
   heldImages = undefined;
-  for (const answer of waiting) answer();
+  for (const { answer } of waiting) answer();
   return waiting.length;
+}
+/** Answers one held image and keeps the others waiting; false when the page has not asked for it. */
+function releaseImage(name) {
+  const index = heldImages.findIndex(({ path }) => path === `/late/${name}.svg`);
+  if (index < 0) return false;
+  heldImages.splice(index, 1)[0].answer();
+  return true;
 }
 function answerImage(path, response) {
   const [, width, height] = /(\d+)x(\d+)/.exec(path);
@@ -126,7 +133,7 @@ function serve() {
   const server = createServer((request, response) => {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
     if (path.startsWith("/late/")) {
-      if (heldImages) heldImages.push(() => answerImage(path, response));
+      if (heldImages) heldImages.push({ path, answer: () => answerImage(path, response) });
       else answerImage(path, response);
       return;
     }
@@ -1727,6 +1734,32 @@ async function main() {
       const upLater = await place("중간 1번째");
       expect(`late images, then a new message while scrolled up (${mode}): not pulled down, offered as new`, upLater.newMessages && Math.abs(upLater.top - upBefore.top) <= 1, upLater);
 
+      // Images on screen above the text being read, arriving one by one: the text stays, not an image that has settled.
+      const scrollTo = async (needle, top) => {
+        await run(`(() => { const scroll = document.querySelector(".room-scroll"); const row = [...document.querySelectorAll(".msgs > *")].find((node) => node.textContent.includes(${JSON.stringify(needle)})); scroll.scrollTop += row.getBoundingClientRect().top - scroll.getBoundingClientRect().top - ${top}; })()`);
+        await sleep(300);
+      };
+      for (const order of ["top first", "bottom first"]) {
+        await start();
+        const id = order === "top first" ? "g" : "h";
+        const names = [`${TALL}-${id}-1`, `1200x300-${id}-2`, `${TALL}-${id}-3`, `1200x300-${id}-4`];
+        await opened("s-archive", text("먼저", 20), ...names.map((name) => image(name, name)), text("중간", 30), text("나중", 30));
+        await scrollTo("중간 1번째", 300);
+        const before = await place("중간 1번째");
+        const steps = [];
+        for (const name of order === "top first" ? names : names.toReversed()) {
+          const answered = releaseImage(name);
+          await sleep(250);
+          steps.push({ name, answered, top: (await place("중간 1번째")).top });
+        }
+        const after = await place("중간 1번째");
+        expect(
+          `late images one by one above the text being read, ${order} (${mode}): the text does not move`,
+          before.top === 300 && steps.every(({ answered, top }) => answered && Math.abs(top - before.top) <= 1) && held(before, after),
+          { before, steps, after },
+        );
+      }
+
       // A room being scrolled keeps its sizes until the scroll ends, so nothing fights the finger.
       await start();
       await opened("s-archive", text("먼저", 20), ...images("e"), text("중간", 30), text("나중", 30));
@@ -1757,21 +1790,49 @@ async function main() {
       const lifted = await place("중간 1번째");
       expect(`late images under a resting finger (${mode}): sizes wait for it to lift`, resting.thumbs.every((size) => size === "280x175") && settled(lifted), { resting, lifted });
 
-      // The Picky room has no reading position: it opens at its end, and holds its place when scrolled up.
+      // Two fingers, one of them on the composer: only the one in the room holds it.
       await start();
+      await opened("s-archive", text("먼저", 20), ...images("i"), text("중간", 30));
       await run(`(() => {
-        const main = globalThis.__pickyDemo.store.transport.main;
-        const at = new Date().toISOString();
-        const image = (name) => ({ id: name, role: "assistant", text: "", createdAt: at, image: { path: "/late/" + name + ".svg", toolName: "read" } });
-        const words = (id, lines) => ({ id, role: "assistant", createdAt: at, text: Array.from({ length: lines }, (_, line) => id + " " + (line + 1) + "번째 줄").join("\\n\\n") });
-        main.busy = false;
-        main.messages = [words("먼저", 20), image("${TALL}-m1"), image("${TALL}-m2"), words("중간", 30), image("${TALL}-m3"), words("끝", 3)];
+        const row = [...document.querySelectorAll(".msgs > *")].find((node) => node.textContent.includes("중간 1번째"));
+        const composer = document.querySelector(".composer-editor");
+        const inRoom = new Touch({ identifier: 1, target: row });
+        const outside = new Touch({ identifier: 2, target: composer });
+        row.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [inRoom], changedTouches: [inRoom] }));
+        composer.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [inRoom, outside], changedTouches: [outside] }));
+        globalThis.__liftFromRoom = () => row.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [outside], changedTouches: [inRoom] }));
       })()`);
-      await openRow("main");
+      await release();
+      const bothDown = await place("중간 1번째");
+      await run(`__liftFromRoom()`);
+      await sleep(400);
+      const outsideDown = await place("중간 1번째");
+      expect(`late images, a finger left on the composer (${mode}): sizes wait only for the one in the room`, bothDown.thumbs.every((size) => size === "280x175") && settled(outsideDown), { bothDown, outsideDown });
+
+      // The Picky room has no reading position: it opens at its end, and holds its place when scrolled up.
+      const openMain = async () => {
+        await start();
+        await run(`(() => {
+          const main = globalThis.__pickyDemo.store.transport.main;
+          const at = new Date().toISOString();
+          const image = (name) => ({ id: name, role: "assistant", text: "", createdAt: at, image: { path: "/late/" + name + ".svg", toolName: "read" } });
+          const words = (id, lines) => ({ id, role: "assistant", createdAt: at, text: Array.from({ length: lines }, (_, line) => id + " " + (line + 1) + "번째 줄").join("\\n\\n") });
+          main.busy = false;
+          main.messages = [words("먼저", 20), image("${TALL}-m1"), image("${TALL}-m2"), words("중간", 30), image("${TALL}-m3"), words("끝", 3)];
+        })()`);
+        await openRow("main");
+      };
+      await openMain();
       const mainEnd = await place("끝 1번째");
       await release();
       const mainEndAfter = await place("끝 1번째");
       expect(`late images, Picky room at its end (${mode}): still at the end`, mainEnd.fromBottom <= 80 && settled(mainEndAfter) && Math.abs(mainEndAfter.fromBottom - mainEnd.fromBottom) <= 1, { mainEnd, mainEndAfter });
+      await openMain();
+      await scrollTo("중간 1번째", 90);
+      const mainUp = await place("중간 1번째");
+      await release();
+      const mainUpAfter = await place("중간 1번째");
+      expect(`late images, Picky room scrolled up (${mode}): the text being read does not move`, mainUp.top === 90 && held(mainUp, mainUpAfter), { mainUp, mainUpAfter });
     }
 
     // Both the settings action and the launch answer must work without a socket revoke event.

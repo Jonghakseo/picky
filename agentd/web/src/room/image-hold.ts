@@ -8,8 +8,9 @@
  *
  * - At the end of the conversation, the end stays. The message the room opened on is still never pushed above the place
  *   opening gives it.
- * - Elsewhere, the topmost row on screen stays, passing over rows of images that are still to resize.
- * - While a finger or a scroll is moving the room, changes wait: writing `scrollTop` then would fight the reader.
+ * - Elsewhere, the topmost row on screen without images stays: that is what is being read. Rows of images stand in only
+ *   when nothing else is on screen, those that have their size first.
+ * - While a finger in the room or a scroll is moving the room, changes wait: writing `scrollTop` then would fight the reader.
  */
 import { useLayoutEffect, useRef } from "preact/hooks";
 
@@ -39,6 +40,7 @@ export function holdReadingPosition(scroll: HTMLElement, onHeld: () => void): ()
   let waiting: Array<() => void> = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let touching = false;
+  const touched = new WeakSet<EventTarget>();
 
   const flush = (): void => {
     timer = undefined;
@@ -58,14 +60,16 @@ export function holdReadingPosition(scroll: HTMLElement, onHeld: () => void): ()
   };
   // A touch ends at the element it began on, even when a redraw has taken that element out of the room.
   const onTouchEnd = (event: TouchEvent): void => {
-    if (event.touches.length > 0) return;
-    touching = false;
-    moved();
+    // `touches` also lists fingers outside the room, whose end is not heard here.
+    touching = Array.from(event.touches).some(({ target }) => touched.has(target));
+    if (!touching) moved();
   };
   const onTouchStart = (event: TouchEvent): void => {
+    if (!event.target) return;
     touching = true;
-    event.target?.addEventListener("touchend", onTouchEnd as EventListener);
-    event.target?.addEventListener("touchcancel", onTouchEnd as EventListener);
+    touched.add(event.target);
+    event.target.addEventListener("touchend", onTouchEnd as EventListener);
+    event.target.addEventListener("touchcancel", onTouchEnd as EventListener);
   };
   scroll.addEventListener("scroll", onScroll, { passive: true });
   scroll.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -109,7 +113,12 @@ function measure(scroll: HTMLElement, image: Element): () => void {
   );
   const resizes = (row: Element): boolean => row.contains(image) || row.querySelector(".is-loading, .is-unsized") !== null;
   // A row can go with the change (a screenshot no longer on the Mac), so the next best one stands behind it.
-  const anchors = [...shown.filter(({ row }) => !resizes(row)), ...shown.filter(({ row, top }) => resizes(row) && top >= 0)];
+  const images = shown.filter(({ row }) => row.contains(image) || row.matches(".screen-context") || row.querySelector(".tool-image, .screen-context") !== null);
+  const anchors = [
+    ...shown.filter((row) => !images.includes(row)),
+    ...images.filter(({ row }) => !resizes(row)),
+    ...images.filter(({ row, top }) => resizes(row) && top >= 0),
+  ];
   return () => {
     const anchor = anchors.find(({ row }) => row.isConnected);
     const shift = anchor ? topOf(anchor.row) - anchor.top : 0;

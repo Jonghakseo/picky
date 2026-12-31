@@ -4,7 +4,10 @@ import { keyboardInset } from "./policy/keyboard-inset";
 /** The parts of `window` the tracker reads and listens to; tests pass a stand-in. */
 export type KeyboardWindow = Pick<Window, "innerHeight" | "addEventListener" | "removeEventListener"> & {
   readonly visualViewport: Pick<VisualViewport, "height" | "offsetTop" | "scale" | "addEventListener" | "removeEventListener"> | null;
-  readonly document: Pick<Document, "activeElement" | "visibilityState" | "addEventListener" | "removeEventListener">;
+  readonly document: Pick<Document, "activeElement" | "visibilityState" | "addEventListener" | "removeEventListener"> & {
+    /** Its `clientHeight` is the page without the keyboard, also while iOS shrinks `innerHeight` for one. */
+    readonly documentElement: Pick<Element, "clientHeight">;
+  };
 };
 
 /** Reads again after a focus change or a return: iOS animates the keyboard and may not report where it ended. */
@@ -17,21 +20,22 @@ const SETTLE_MS = [100, 350, 700, 1200];
  * - Its height changes without an event while the page is in the background.
  * - It also shrinks for a keyboard that is not the page's (the share sheet's name field), and stays that short when the
  *   keyboard closes behind another app. So there is an inset only while a text field here has focus.
- * - A field keeps its focus across the switch even when its keyboard does not come back. A keyboard that does come back
- *   changes the height again, so a height that was already short on return counts only once it changes, a field takes
- *   focus or the person taps one.
+ * - A field keeps its focus across the switch even when its keyboard does not come back. iOS reports the full height before
+ *   a keyboard that does come back, so a height still short on return counts only after the full one, or once a field here
+ *   takes focus, a tap or text.
  */
 export function trackKeyboardInset(view: KeyboardWindow, onInset: (inset: number) => void): () => void {
   const { document, visualViewport: viewport } = view;
   if (!viewport) return () => {};
-  /** The height left from before the page came back, until something shows it is current. */
-  let leftover: number | null = null;
+  /** The page came back and nothing has shown yet that a short height is its own keyboard. */
+  let doubtful = false;
   let timers: ReturnType<typeof setTimeout>[] = [];
 
   const read = (): number => keyboardInset({ innerHeight: view.innerHeight, height: viewport.height, offsetTop: viewport.offsetTop, scale: viewport.scale });
   const apply = (): void => {
-    if (leftover !== null && viewport.height !== leftover) leftover = null;
-    onInset(leftover === null && isTextEntry(document.activeElement) ? read() : 0);
+    // Times the scale, since a pinch shortens the height too; 1px for its rounding.
+    if (viewport.height * viewport.scale >= document.documentElement.clientHeight - 1) doubtful = false;
+    onInset(!doubtful && isTextEntry(document.activeElement) ? read() : 0);
   };
   const stopSettling = (): void => {
     timers.forEach(clearTimeout);
@@ -43,15 +47,18 @@ export function trackKeyboardInset(view: KeyboardWindow, onInset: (inset: number
   };
   const onReturn = (): void => {
     if (document.visibilityState !== "visible") return;
-    leftover = read() > 0 ? viewport.height : null;
+    doubtful = true;
     apply();
     settle();
   };
   const onFieldUsed = (event: Event): void => {
     if (!isTextEntry(event.target as Element | null)) return;
-    leftover = null;
+    doubtful = false;
     apply();
     settle();
+  };
+  const onInput = (event: Event): void => {
+    if (doubtful) onFieldUsed(event);
   };
 
   apply();
@@ -63,6 +70,7 @@ export function trackKeyboardInset(view: KeyboardWindow, onInset: (inset: number
     [document, "visibilitychange", onReturn],
     [document, "focusin", onFieldUsed],
     [document, "click", onFieldUsed],
+    [document, "input", onInput],
     [document, "focusout", settle],
   ];
   for (const [target, type, listener] of listeners) target.addEventListener(type, listener);

@@ -9,7 +9,7 @@ const button = { tagName: "BUTTON" };
 
 function phone() {
   const viewport = Object.assign(new EventTarget(), { height: full, offsetTop: 0, scale: 1 });
-  const document = Object.assign(new EventTarget(), { activeElement: null as object | null, visibilityState: "visible" });
+  const document = Object.assign(new EventTarget(), { activeElement: null as object | null, visibilityState: "visible", documentElement: { clientHeight: full } });
   const view = Object.assign(new EventTarget(), { innerHeight: full, visualViewport: viewport, document });
   let inset = -1;
   const stop = trackKeyboardInset(view as unknown as KeyboardWindow, (next) => (inset = next));
@@ -36,6 +36,17 @@ function phone() {
       fire("focusout", left);
     },
     tap: (target: object) => fire("click", target),
+    type: (field: object) => fire("input", field),
+    /** The Home Screen app while its keyboard is up: iOS shrinks `innerHeight` too and scrolls the page. */
+    scrolled(innerHeight: number, offsetTop: number): void {
+      view.innerHeight = innerHeight;
+      viewport.offsetTop = offsetTop;
+    },
+    zoom(scale: number): void {
+      viewport.height = (viewport.height * viewport.scale) / scale;
+      viewport.scale = scale;
+      viewport.dispatchEvent(new Event("resize"));
+    },
     leave(): void {
       document.visibilityState = "hidden";
       fire("visibilitychange", document);
@@ -87,6 +98,28 @@ describe("trackKeyboardInset", () => {
     expect(page.inset()).toBe(0);
   });
 
+  it("ignores the old height when innerHeight recovers only after the return", () => {
+    const page = phone();
+    page.focus(composer);
+    page.scrolled(416, 396);
+    page.report(392, "resize");
+    page.leave();
+    page.comeBack();
+    page.scrolled(full, 0);
+    page.report(392, "resize");
+    expect(page.inset()).toBe(0);
+  });
+
+  it("keeps ignoring an old height that only wavers or is pinched", () => {
+    const page = typing();
+    page.leave();
+    page.comeBack();
+    page.report(withKeyboard - 24, "resize");
+    expect(page.inset()).toBe(0);
+    page.zoom(1.2);
+    expect(page.inset()).toBe(0);
+  });
+
   it("lifts the composer again when the keyboard comes back by itself", () => {
     const page = typing();
     page.leave();
@@ -94,6 +127,14 @@ describe("trackKeyboardInset", () => {
     page.report(full, "resize");
     expect(page.inset()).toBe(0);
     page.report(withKeyboard, "resize");
+    expect(page.inset()).toBe(328);
+  });
+
+  it("lifts the composer again on typing, if its keyboard stayed up all along", () => {
+    const page = typing();
+    page.leave();
+    page.comeBack();
+    page.type(composer);
     expect(page.inset()).toBe(328);
   });
 

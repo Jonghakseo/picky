@@ -159,7 +159,8 @@ export class MemoryToolbox {
       ctx.agent.save({ topic, title, content: params.content, tier });
     } else {
       const projectId = params.scope === "project" ? await this.projectId(ctx.cwd) : null;
-      await this.options.store.remember({ scope: params.scope, projectId, topic, title, content: params.content, tier });
+      // A hand-named topic file keeps its own name, which the index and later lookups show.
+      topic = (await this.options.store.remember({ scope: params.scope, projectId, topic, title, content: params.content, tier })).topic;
     }
     return {
       text: `Memory saved.\nScope: ${params.scope}\nTier: ${tier}\nTopic: ${topic}.md\nTitle: ${title}`,

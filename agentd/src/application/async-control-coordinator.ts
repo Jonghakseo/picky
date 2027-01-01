@@ -34,6 +34,8 @@ interface Dependencies {
   /** Recreates the session's deleted working folder for an explicit restore. False when the folder is there. */
   recreateWorkingDirectory(id: string): Promise<RestoreRecreation | undefined>;
 }
+/** How often `adoptArchive` asks again when a running Pickle moved on while it was being archived. */
+const STALE_ADOPTION_ATTEMPTS = 3;
 function hasUnsettledAttachedAsyncWork(handle: RuntimeSessionHandle, session: PickyAgentSession): boolean {
   const unsettled = (task: NonNullable<PickyAgentSession["asyncTasks"]>[number]) =>
     task.presence !== "settled" || ["queued", "running", "cancelling"].includes(task.execution);
@@ -89,6 +91,8 @@ export class AsyncControlCoordinator {
   private readonly committedReleases = new Set<string>();
   /** Startup reopens not decided yet, per session: a prompt a Pi extension sends meanwhile waits for the decision (`admissionDecision`). */
   private readonly undecidedReopens = new Map<string, Promise<void>>();
+  /** Archive intents of the adoptions under way (`adoptArchive`). */
+  private readonly adoptions = new Set<string>();
   constructor(private readonly deps: Dependencies) {}
 
   /** Marks the session's admission as undecided until the returned function runs (`SessionSupervisor.load()`: restore, then idle reopen). */
@@ -408,7 +412,7 @@ export class AsyncControlCoordinator {
     }
     if (!archived) return this.unarchive(sessionId, requestId);
     await this.attachSettledOwner(sessionId);
-    if (await this.hasNoRuntimeOwner(sessionId)) return this.archiveWithoutOwner(sessionId);
+    if (await this.hasNoRuntimeOwner(sessionId)) return this.archiveWithoutOwner(sessionId, requestId);
     if (await this.replayArchiveExecution(sessionId, requestId)) return this.deps.read(sessionId);
     if (!mode && this.requiresArchiveChoice(sessionId)) throw new ControlFailure("rejected", "Archive choice required: set archiveMode to continue or stopThenArchive");
     const preparedRecord = session.asyncControlJournal?.find((entry) => entry.result.requestId === `${requestId}:prepare`);
@@ -418,6 +422,33 @@ export class AsyncControlCoordinator {
     const result = await this.execute({ ...this.commandContext(sessionId, `${requestId}:execute`), workRevision: prepared.workRevision, controlGeneration: prepared.controlGeneration, type: "executeSessionArchive", archiveIntentId: requestId, preparationId: prepared.preparationId!, mode: mode ?? "continue", requireQuiescence: preparedCommand.requireQuiescence });
     if (result.outcome !== "settled") throw new ControlFailure(result.outcome, result.reason ?? result.outcome);
     return this.deps.read(sessionId);
+  }
+
+  /**
+   * Takes over an archive only the app remembers, while the session has no archive record of its own: `archived: false` is an
+   * explicit restore and stays, and a standing archive keeps its time. `archivedAt` is now, so the retention period starts here.
+   * Work that runs goes on (`continue`), and no runtime is attached for it.
+   */
+  async adoptArchive(sessionId: string, requestId: string): Promise<PickyAgentSession> {
+    this.assertReleaseNotCommitted(sessionId);
+    const undecided = () => this.deps.read(sessionId).archived === undefined;
+    for (let attempt = 1; undecided(); attempt += 1) {
+      const intentId = `${requestId}:adopt${attempt}`;
+      this.adoptions.add(intentId);
+      try {
+        if (!isAsyncTracked(this.deps.read(sessionId)) || await this.hasNoRuntimeOwner(sessionId)) return await this.archiveWithoutOwner(sessionId, intentId);
+        return await this.archive(sessionId, true, "continue", intentId);
+      } catch (error) {
+        // A restore that was written meanwhile stands. Otherwise a running Pickle advanced its work revision: read the current one.
+        if (undecided() && !(error instanceof ControlFailure && error.outcome === "stale" && attempt < STALE_ADOPTION_ATTEMPTS)) throw error;
+      } finally { this.adoptions.delete(intentId); }
+    }
+    return this.deps.read(sessionId);
+  }
+
+  /** Asked inside the write that archives, after every earlier write: a restore is not a control operation, so no revision or generation shows it. */
+  private adoptionOvertaken(intentId: string, session: PickyAgentSession): boolean {
+    return this.adoptions.has(intentId) && session.archived !== undefined;
   }
 
   /** Retrying an archive whose execute step was already journaled repeats exactly that command. */
@@ -445,11 +476,12 @@ export class AsyncControlCoordinator {
   }
 
   /** Archiving only hides the Pickle; unarchive restores it through the ordinary path. */
-  private async archiveWithoutOwner(sessionId: string): Promise<PickyAgentSession> {
-    await this.deps.commit(sessionId, (session) => session.archived === true ? session
+  private async archiveWithoutOwner(sessionId: string, intentId: string): Promise<PickyAgentSession> {
+    await this.deps.commit(sessionId, (session) => session.archived === true || this.adoptionOvertaken(intentId, session) ? session
       : { ...session, archived: true, archivedAt: new Date().toISOString(), asyncArchiveIntentId: undefined });
+    if (this.deps.read(sessionId).archived !== true) return this.deps.read(sessionId);
     this.deps.archived(sessionId, true);
-    logAgentd("async session archived without a runtime owner", { sessionId });
+    logAgentd("session archived without a runtime owner", { sessionId });
     return this.deps.read(sessionId);
   }
 
@@ -604,6 +636,7 @@ export class AsyncControlCoordinator {
     if (["stopAsyncTasks", "reconcileAsyncControl", "prepareAsyncReplacement"].includes(command.type)) this.assertQuiescent(command, handle);
     this.assertArchiveQuiescence(command, handle, session);
     if (command.type === "executeSessionArchive") {
+      if (this.adoptionOvertaken(command.archiveIntentId, session)) throw new ControlFailure("stale", "The session was restored or archived meanwhile");
       if (command.mode === "continue") {
         const accepted = session.asyncControlJournal?.find((entry) => entry.result.requestId === command.requestId)?.result;
         if (session.asyncWorkSummary?.workRevision !== accepted?.workRevision) throw new ControlFailure("stale", "Async work changed during archive confirmation");

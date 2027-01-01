@@ -72,11 +72,13 @@ extension PickySessionListViewModel {
             return
         }
         let previous = sessionProjectionStorage.session(id: snapshot.sessionId)
+        archiveCoordinator.noteDaemonArchiveRecord(sessionID: snapshot.sessionId, archived: snapshot.projection.archived)
         applyArchiveIntentUpdate(
             PickySessionProjectionArchiveIntentPolicy.snapshotUpdate(
                 archived: snapshot.projection.archived,
                 origin: origin,
-                pendingLocalIntent: pendingArchiveIntentBySessionID[snapshot.sessionId]
+                pendingLocalIntent: pendingArchiveIntentBySessionID[snapshot.sessionId],
+                locallyArchived: archiveStore.manuallyArchivedSessionIDs.contains(snapshot.sessionId)
             ),
             sessionID: snapshot.sessionId
         )
@@ -259,6 +261,7 @@ extension PickySessionListViewModel {
             guard case .metaPatch(let patch) = mutation,
                   case .set(let archived) = patch.archived
             else { continue }
+            archiveCoordinator.noteDaemonArchiveRecord(sessionID: transaction.sessionId, archived: archived)
             applyArchiveIntentUpdate(
                 PickySessionProjectionArchiveIntentPolicy.transactionUpdate(
                     archived: archived,

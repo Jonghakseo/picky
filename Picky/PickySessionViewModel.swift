@@ -1499,8 +1499,8 @@ final class PickySessionListViewModel: ObservableObject {
         guard completesBootstrap else { return }
         // Membership is authoritative only here, so this is the point where the app can say which sessions its layout
         // copy lacks and hand the copy to a Host that does not hold one yet.
-        dockCoordinator.seedIfNeeded()
-        foldersCoordinator.seedIfNeeded()
+        dockCoordinator.seedIfNeeded(); foldersCoordinator.seedIfNeeded()
+        archiveCoordinator.handOverUnrecordedArchives(store: archiveStore, client: client)
         disarmInitialSnapshotWatchdog()
         isLoadingInitialSessionSnapshot = false
     }
@@ -1628,7 +1628,7 @@ final class PickySessionListViewModel: ObservableObject {
                 break
             }
             // A refused dock command is answered to its caller (a drop returns to the Host's layout, the CLI gets the error).
-            if dockCoordinator.link.rejected(commandID: error.commandId, code: error.code, message: error.message) || PickyInboxCommandID.owns(error.commandId) || PickyGithubCommandID.owns(error.commandId) || PickyVaultCommandID.owns(error.commandId) || PickyLocalCalendarCommandID.owns(error.commandId) { break } // the inbox, GitHub, Vault, and calendar stores answer their own refusals
+            if dockCoordinator.link.rejected(commandID: error.commandId, code: error.code, message: error.message) || PickyArchiveHandoverCommandID.owns(error.commandId) || PickyInboxCommandID.owns(error.commandId) || PickyGithubCommandID.owns(error.commandId) || PickyVaultCommandID.owns(error.commandId) || PickyLocalCalendarCommandID.owns(error.commandId) { break } // the inbox, GitHub, Vault, and calendar stores answer their own refusals
             lastError = error.message
             handleSessionProjectionRecoveryFailure(commandID: error.commandId)
             handleArchiveIntentFailure(commandID: error.commandId)

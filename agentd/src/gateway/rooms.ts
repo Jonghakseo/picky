@@ -38,7 +38,7 @@ export interface RoomListInput {
   main: MainRoomInput;
   /**
    * The Host's dock layout. Once the app has seeded it, it is the one source of the order and the groups, whether the app is
-   * connected or not; archive state then comes from the projections, as the dock's does.
+   * connected or not; archive state is then `pickleArchivedState`'s.
    */
   hostLayout?: HostDockLayout;
   /** The Host's folder lists. Once seeded they are the New Pickle sheet's folders. */
@@ -79,10 +79,11 @@ function groupIndexOf(groups: DockView["groups"]): Map<string, string[]> {
 function dockView(sessions: ReadonlyMap<string, PickyAgentSession>, overlay: HubOverlay | undefined, hostLayout: HostDockLayout | undefined): DockView {
   if (hostLayout?.seeded) {
     const byCreation = [...sessions.values()].sort(compareCreation);
-    const active = byCreation.filter((session) => session.archived !== true).map((session) => session.id);
-    const archived = byCreation.filter((session) => session.archived === true).map((session) => session.id);
+    const archivedIds = new Set(byCreation.filter((session) => pickleArchivedState(session.id, session, overlay)).map((session) => session.id));
+    const active = byCreation.filter((session) => !archivedIds.has(session.id)).map((session) => session.id);
     return {
-      visible: [...cycleSessionIds(hostLayout.layout, active), ...archived],
+      visible: [...cycleSessionIds(hostLayout.layout, active), ...archivedIds],
+      archived: archivedIds,
       groups: remoteDockGroups(hostLayout.layout, new Set(sessions.keys())),
     };
   }
@@ -107,16 +108,18 @@ function folderLists(overlay: HubOverlay | undefined, hostFolders: HostPickleFol
 }
 
 /**
- * Whether a Pickle is archived, for callers that must not wake an archived one. Any evidence of archive wins
- * (the app overlay or the daemon's own flag), so a stale half of the pair cannot hide it. `undefined` means
- * neither source knows the Pickle yet, for example before its first snapshot.
+ * Whether a Pickle is archived, for the room list and for callers that must not wake an archived one. The daemon's record
+ * decides, and `archived: false` is one: an explicit restore, which an older overlay must not hide. With no record the app's
+ * list does, because an archive only the app remembers has not reached the daemon yet (`adoptSessionArchive`). `undefined`
+ * means neither source knows the Pickle yet, for example before its first snapshot.
  */
 export function pickleArchivedState(
   sessionId: string,
   session: PickyAgentSession | undefined,
   overlay: HubOverlay | undefined,
 ): boolean | undefined {
-  if (overlay?.archivedSessionIds.includes(sessionId) || session?.archived === true) return true;
+  if (session?.archived !== undefined) return session.archived;
+  if (overlay?.archivedSessionIds.includes(sessionId)) return true;
   if (session || overlay?.activeSessionIds.includes(sessionId)) return false;
   return undefined;
 }

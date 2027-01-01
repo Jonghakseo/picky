@@ -62,6 +62,13 @@ describe("pickle-archive as the daemon that holds the Pickle answers it", () => 
     expect(visibleAlready.archive).not.toHaveBeenCalled();
   });
 
+  it("writes down a restore of a Pickle that has no archive record, so an archive only the app remembers ends", async () => {
+    const unrecorded = owner({ session: session() });
+
+    await expect(archivePickleForCli(unrecorded, "s1", false, undefined, "r1")).resolves.toMatchObject({ archived: false });
+    expect(unrecorded.archive).toHaveBeenCalledWith("s1", false, undefined, "r1");
+  });
+
   it("tries a stale archive again with the same choice under a new request id, three attempts in all, and never without a choice", async () => {
     let calls = 0;
     const flaky = owner({ session: tracked(), setSessionArchived: async (id, archived) => {

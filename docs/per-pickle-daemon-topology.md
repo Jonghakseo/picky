@@ -251,7 +251,7 @@ Mac app sends it from `Picky/Sessions/PickySessionWarmHintController.swift`, at 
 composer gains focus or receives its first keystroke, when push-to-talk goes down with a Pickle as its target, and when Quick Input
 opens for a Pickle. Opening a card already wakes the child through the composer's `onAppear`. The gateway sends it when a phone opens a
 Pickle's room (not the main room), at most once per room per 30 s, not while the Mac hub is disconnected, and only when it knows the
-Pickle is not archived (the overlay or the daemon's own flag says archived, and a Pickle whose state is not known yet gets no hint).
+Pickle is not archived (the daemon's record decides, the overlay only without one, and a Pickle whose state is not known yet gets no hint).
 No hint path in the app can reach an archived Pickle: the archived list has restore and delete rows and no composer. After a plugin
 reload the app asks for slash commands only for composers that are open, not for every session it ever requested.
 

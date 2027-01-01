@@ -7,7 +7,7 @@ import type { PickyAgentSession } from "../protocol.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
 import type { HostDockLayout, HostPickleFolders } from "./daemon-pool.js";
 import type { HubOverlay } from "./hub-link.js";
-import { buildRoomList, diffRoomList, MAIN_ROOM_TITLE, truncatePreview, type MainRoomInput } from "./rooms.js";
+import { buildRoomList, diffRoomList, MAIN_ROOM_TITLE, pickleArchivedState, truncatePreview, type MainRoomInput } from "./rooms.js";
 
 const IDLE_MAIN: MainRoomInput = {
   busy: false,
@@ -379,5 +379,43 @@ describe("room order, groups and folders from the Host", () => {
     expect(result.folders).toEqual({ pinned: ["/p"], recent: ["/r", "/repo"], frequent: ["/f"], pinnable: true, repositories: ["/p", "/repo"] });
     const unseeded = buildRoomList({ sessions: new Map(), main: IDLE_MAIN, hostFolders: { ...hostFolders, seeded: false }, overlay: overlay({ folders: { pinned: ["/app"], recent: [] } }) });
     expect(unseeded.folders).toEqual({ pinned: ["/app"], recent: [] });
+  });
+});
+
+describe("archives only the app remembers", () => {
+  const list = (sessions: PickyAgentSession[], dock?: HubOverlay) => buildRoomList({
+    sessions: new Map(sessions.map((item) => [item.id, item])),
+    main: IDLE_MAIN,
+    hostLayout: { seeded: true, layout: { entries: [{ kind: "session", id: "filed" }, { kind: "session", id: "a" }] } },
+    ...(dock ? { overlay: dock } : {}),
+  }).rooms.filter((room) => room.id !== MAIN_ROOM_ID);
+  const ids = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
+
+  it("lists the six Pickles the Mac dock shows, not the ten whose archive the daemon never recorded (reported on 0.24.4)", () => {
+    const [active, appOnly, both] = [ids("active", 6), ids("app-only", 10), ids("both", 61)];
+    const rooms = list(
+      [...active.map((id) => session(id)), ...appOnly.map((id) => session(id)), ...both.map((id) => session(id, { archived: true }))],
+      overlay({ activeSessionIds: active, archivedSessionIds: [...appOnly, ...both] }),
+    );
+    expect(rooms.filter((room) => !room.archived).map((room) => room.id)).toEqual(active);
+    expect(rooms).toHaveLength(77);
+  });
+
+  it("keeps a Pickle the daemon restored in the active list, whatever an older app list says", () => {
+    const rooms = list([session("a"), session("filed", { archived: false })], overlay({ activeSessionIds: ["a"], archivedSessionIds: ["filed"] }));
+    expect(rooms.map((room) => [room.id, room.archived])).toEqual([["filed", false], ["a", false]]);
+  });
+
+  it("goes by the daemon's record alone without the app", () => {
+    const rooms = list([session("a"), session("filed", { archived: true })]);
+    expect(rooms.map((room) => [room.id, room.archived])).toEqual([["a", false], ["filed", true]]);
+  });
+
+  it("answers callers that must not wake an archived Pickle by the same rule", () => {
+    const stale = overlay({ archivedSessionIds: ["s"] });
+    expect(pickleArchivedState("s", session("s"), stale)).toBe(true);
+    expect(pickleArchivedState("s", session("s", { archived: false }), stale)).toBe(false);
+    expect(pickleArchivedState("s", undefined, stale)).toBe(true);
+    expect(pickleArchivedState("s", undefined, undefined)).toBeUndefined();
   });
 });

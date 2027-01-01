@@ -42,6 +42,7 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   markSessionRead: owner,
   warmSession: owner,
   setSessionArchived: owner,
+  adoptSessionArchive: owner,
   deleteSession: owner,
   cycleSessionThinkingLevel: owner,
   listSessionRuntimeOptions: owner,

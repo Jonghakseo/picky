@@ -983,6 +983,7 @@ export class AgentdServer {
       warmSession: () => undefined,
       notifyMainOfPickleCompletion: (cmd) => deliverPickleCompletion(this.options.supervisor, cmd),
       setSessionArchived: (cmd) => this.options.supervisor.setSessionArchived(cmd.sessionId, cmd.archived, cmd.archiveMode, cmd.id),
+      adoptSessionArchive: async (cmd) => { await this.options.supervisor.asyncControls.adoptArchive(cmd.sessionId, cmd.id); },
       deleteSession: (cmd) => this.options.supervisor.deleteSession(cmd.sessionId),
       cycleSessionThinkingLevel: (cmd) => this.options.supervisor.runtimeControls.cycleThinkingLevel(cmd.sessionId),
       listSessionRuntimeOptions: async (cmd) => {

@@ -37,6 +37,7 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   setMuteCompletionUnread: "record",
   markSessionRead: "record",
   setSessionArchived: "record", // `archived: false` is a restore and is `runtime` (see `commandClass`)
+  adoptSessionArchive: "record", // the app's own archive record handed over: many may come at once, and none may start a child
   deleteSession: "record",
   getPickle: "record", // `picky pickle-show`: the owner describes its Pickle
   setPickleNotifications: "record",

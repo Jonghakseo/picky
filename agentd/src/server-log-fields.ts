@@ -99,7 +99,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, textChars: command.text.length, contextId: command.context?.id, screenshots: command.context?.screenshots.length };
     case "setNotifyMainOnCompletion": case "setNotifyMacOSOnCompletion": case "setMuteCompletionUnread":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, enabled: command.enabled ? 1 : 0 };
-    case "lendSessionLease": case "returnSessionLease":
+    case "lendSessionLease": case "returnSessionLease": case "adoptSessionArchive":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId };
     case "listLentSessionLeases":
       return { commandId: command.id, type: command.type };

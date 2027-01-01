@@ -720,7 +720,9 @@ struct PickyConversationListView: View {
             PickyErrorBubbleView(
                 message: message,
                 onRetry: retryAction(for: message),
-                onConnectAccount: connectAccountAction(for: message)
+                onConnectAccount: connectAccountAction(for: message),
+                signInTarget: orderedMessages.isRecoverableError(message, status: session.status) ? message.presentation?.signInTarget : nil,
+                onCopyDetails: { viewModel.copyMessageText($0) }
             )
         case .activitySummary, .hiddenActivity:
             // A turn's activity renders as one chip summed by the group; the stored
@@ -809,8 +811,7 @@ struct PickyConversationListView: View {
     /// existing transcript with a short localized prompt instead of duplicating
     /// the original request.
     private func retryAction(for message: PickySessionMessage) -> (() -> Void)? {
-        guard session.status == .failed else { return nil }
-        guard message.id == orderedMessages.last(where: { $0.kind == .agentError })?.id else { return nil }
+        guard orderedMessages.isRecoverableError(message, status: session.status) else { return nil }
 
         let sessionID = session.id
         if PickyErrorBubbleView.resendsOriginalRequest(message) {
@@ -829,8 +830,7 @@ struct PickyConversationListView: View {
     /// same latest error that offers Retry, so the user can connect before trying again.
     private func connectAccountAction(for message: PickySessionMessage) -> (() -> Void)? {
         guard let code = message.presentation?.code, code.isFixedByConnectingAnAccount,
-              session.status == .failed,
-              message.id == orderedMessages.last(where: { $0.kind == .agentError })?.id
+              orderedMessages.isRecoverableError(message, status: session.status)
         else { return nil }
         return { PickyDeepLinkDispatcher.shared.handle(PickyDeepLink.connectedAccountsURL) }
     }

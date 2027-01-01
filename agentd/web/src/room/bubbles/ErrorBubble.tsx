@@ -5,8 +5,8 @@
  * The chip resends the request Pi never accepted (a runtime race or a refused
  * sign-in), or steers a short continuation prompt when the failure was reported
  * for a request that did arrive. Only the newest error of a failed Pickle offers
- * it. A sentence Picky itself worded comes from the catalog; a runtime or shell
- * message the daemon quoted stays exactly as it arrived.
+ * it. The bubble shows the sentence for the failure's code; the raw error is
+ * never drawn here. Only an entry saved before failures had codes still shows its own text.
  */
 import type { JSX } from "preact";
 

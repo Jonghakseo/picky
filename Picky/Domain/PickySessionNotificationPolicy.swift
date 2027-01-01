@@ -20,7 +20,10 @@ struct PickySessionNotificationPolicy {
         var sessionID: String
         var title: String
         var status: PickySessionStatus
+        /// Ready to show (`PickySessionCard.displayedSummary`).
         var lastSummary: String = ""
+        /// The failure is an expired sign-in, which every Pickle on that account meets at once.
+        var expiredSignIn: PickySignInTarget? = nil
         var pendingRequest: PendingRequest?
         var pinned: Bool = false
     }
@@ -29,6 +32,8 @@ struct PickySessionNotificationPolicy {
         var key: String
         var title: String
         var body: String
+        /// Set when other Pickles fail for the same reason at once: one alert speaks for all of them.
+        var sharedCause: PickySignInTarget? = nil
     }
 
     static func notification(
@@ -48,7 +53,8 @@ struct PickySessionNotificationPolicy {
             return Notification(
                 key: "\(input.sessionID):failed",
                 title: localizer("notif.session.failed.title"),
-                body: Self.hasSpecificFailureSummary(input.lastSummary) ? input.lastSummary : localizer("notif.session.failed.fallbackBody")
+                body: Self.hasSpecificFailureSummary(input.lastSummary) ? input.lastSummary : localizer("notif.session.failed.fallbackBody"),
+                sharedCause: input.expiredSignIn
             )
         case .waiting_for_input:
             guard preferences.notifyOnWaitingForInput else { return nil }

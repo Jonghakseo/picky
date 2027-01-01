@@ -14,12 +14,9 @@
  * Pure rules only. The file work is in `runtime/provider-account-store.ts`.
  */
 
-export const ACCOUNT_PROVIDER_IDS = ["anthropic", "openai-codex", "google-ai-ultra"] as const;
-export type AccountProviderId = (typeof ACCOUNT_PROVIDER_IDS)[number];
+import type { AccountProviderId } from "./provider-names.js";
 
-export function isAccountProviderId(value: string): value is AccountProviderId {
-  return (ACCOUNT_PROVIDER_IDS as readonly string[]).includes(value);
-}
+export { ACCOUNT_PROVIDER_IDS, isAccountProviderId, type AccountProviderId } from "./provider-names.js";
 
 /** One stored sign-in, as kept in `accounts.json`. */
 export interface ProviderAccountRecord {

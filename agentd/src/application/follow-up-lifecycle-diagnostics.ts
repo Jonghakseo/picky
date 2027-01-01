@@ -1,6 +1,8 @@
 import { isAsyncTracked } from "../domain/async-work-aggregate.js";
 import { debugInputModality, recordDaemonTrace } from "../domain/debug-trace-ring.js";
 import { isTerminalStatus } from "../domain/session-status.js";
+import { failedTurnPresentation } from "../domain/failed-turn-presentation.js";
+import type { PickyMessagePresentation } from "../protocol.js";
 import { isTransientAgentBusyError } from "../domain/transient-runtime-error.js";
 import { logAgentd, logLifecycleEvent, type LogField } from "../local-log.js";
 import type { BuiltPrompt } from "../prompt-builder.js";
@@ -20,7 +22,7 @@ export interface FollowUpLifecycleDiagnosticsDeps {
   markCommandReceiptFailed(sessionId: string, commandReceiptId: string | undefined, message: string): Promise<void>;
   appendLog(sessionId: string, line: string): Promise<void>;
   patchSession(sessionId: string, patch: Partial<PickyAgentSession>): Promise<void>;
-  recordError?(sessionId: string, message: string): Promise<void>;
+  recordError?(sessionId: string, message: string, options?: { presentation?: PickyMessagePresentation }): Promise<void>;
   lifecycleEventLogger?: (event: string, fields: Record<string, LogField>) => void;
   followUpStallDelayMs?: number;
   scheduleFollowUpStall?: (callback: () => void, delayMs: number) => unknown;
@@ -202,7 +204,7 @@ export class FollowUpLifecycleDiagnostics {
     // status patch below cannot carry it either; record a visible error instead of dropping it.
     const asyncTracked = isAsyncTracked(current);
     if (current.status === "completed" && !asyncTracked) return;
-    if (asyncTracked) await this.deps.recordError?.(sessionId, `Follow-up failed: ${message}`);
+    if (asyncTracked) await this.deps.recordError?.(sessionId, `Follow-up failed: ${message}`, { presentation: failedTurnPresentation(message) });
     await this.deps.patchSession(sessionId, { status: "failed", lastSummary: `Follow-up failed: ${message}` });
   }
 

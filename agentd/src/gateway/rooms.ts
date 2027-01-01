@@ -26,6 +26,7 @@ export interface MainRoomInput {
   pendingDecision: boolean;
   questionPrompt?: string;
   lastAssistantText?: string;
+  lastAssistantFailure?: RemoteRoom["failure"];
   updatedAt?: string;
   unread: boolean;
   /** Tasks of the main conversation that still occupy a worker. */
@@ -228,6 +229,7 @@ function mainRoom(main: MainRoomInput): RemoteRoom {
     title: main.title ?? MAIN_ROOM_TITLE,
     status,
     ...(preview ? { preview } : {}),
+    ...(main.lastAssistantFailure && !main.questionPrompt ? { failure: main.lastAssistantFailure } : {}),
     ...(main.updatedAt ? { updatedAt: main.updatedAt } : {}),
     unread: main.unread,
     pinned: false,

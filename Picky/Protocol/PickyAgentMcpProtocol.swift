@@ -97,7 +97,7 @@ nonisolated struct PickyMcpServerListEvent: Decodable, Equatable {
     let configPath: String?
     let servers: [PickyMcpServer]
     let configErrors: [String]
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     /// Open proposals, from the primary daemon. Older daemons omit it.
     var proposals: [PickyMcpServerProposal]? = nil
 }
@@ -128,7 +128,7 @@ nonisolated struct PickyMcpServerOperationCompletedEvent: Decodable, Equatable {
     let ok: Bool
     /// Raw string so a newer daemon's unknown code decodes as a generic failure.
     let errorCode: String?
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     /// `applyProposal`: the server's state after connecting, and its tool count.
     var state: PickyMcpServer.State? = nil
     var toolCount: Int? = nil

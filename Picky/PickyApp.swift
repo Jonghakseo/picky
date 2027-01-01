@@ -690,8 +690,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         cronScheduleStore.start()
     }
 
-    /// Polls plan limits and keeps the pinned menu bar items in sync. Clicking
-    /// a usage item or "View all limits" in the HUD opens Statistics > AI usage.
+    /// Polls plan limits for the pinned menu bar items; those and the HUD's "View all limits" open Statistics > AI usage.
     private func startUsageLimits(hubWindowController: PickyHubWindowController) {
         let openUsage: () -> Void = { [weak self, weak hubWindowController] in
             self?.hubNavigator.showStatistics(tab: .usage, anchor: .planLimits)
@@ -704,6 +703,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             didChangeItemSet: { [weak self] in self?.statusItemController?.moveToLeadingEdge() }
         )
         usageLimitsStore.start()
+        PickySignInRecovery.shared.start(companion: companionManager, usageLimits: usageLimitsStore)
     }
 
     /// Every "install the downloaded update" entry point lands here so the

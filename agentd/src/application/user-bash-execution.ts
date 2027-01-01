@@ -1,3 +1,4 @@
+import { withoutStackTrace } from "../domain/error-text.js";
 import { randomUUID } from "node:crypto";
 
 import {
@@ -99,7 +100,7 @@ export async function executeUserBash(
     await publishLiveMessage(formatUserBashFailureSystemMessage(input, message, liveOutput));
     await livePublishChain;
     await deps.appendLog(sessionId, `bash failed: ${message}`);
-    await deps.recordError(sessionId, `Bash failed: ${message}`, { presentation: { code: "userBashFailed", params: { detail: message } } });
+    await deps.recordError(sessionId, `Bash failed: ${message}`, { presentation: { code: "userBashFailed", params: { detail: withoutStackTrace(message) } } });
     await deps.patch(sessionId, wasRunning ? { lastSummary: `Bash failed: ${message}`, thinkingPreview: undefined } : { status: "failed", lastSummary: `Bash failed: ${message}`, thinkingPreview: undefined });
     throw error;
   }

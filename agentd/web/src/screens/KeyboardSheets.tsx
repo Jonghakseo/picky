@@ -5,6 +5,7 @@
  * The switcher searches with the room list's own rules (app/room-filter.ts `quickSwitchRooms`): nothing goes to the
  * Mac, archived matches come last and say so, and a Korean syllable still being built is left out until it is settled.
  */
+import { roomPreviewText } from "../room/policy/presentation-copy";
 import { useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { t } from "../app/i18n";
@@ -125,9 +126,9 @@ function QuickSwitcher({ store, onClose }: { store: AppStore; onClose: () => voi
                     </span>
                   )}
                 </span>
-                {room.preview ? (
+                {roomPreviewText(room) ? (
                   <span class="row-bottom">
-                    <span class="row-summary">{room.preview}</span>
+                    <span class="row-summary">{roomPreviewText(room)}</span>
                   </span>
                 ) : null}
               </span>

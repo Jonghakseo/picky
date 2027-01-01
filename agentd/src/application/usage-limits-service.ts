@@ -1,3 +1,4 @@
+import { isRejectedRefresh } from "../domain/failed-turn-presentation.js";
 import { claudeAccountIdentity, type AccountIdentity } from "../domain/provider-accounts.js";
 import {
   chatgptAccountId,
@@ -267,17 +268,11 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * The provider refused to renew the stored sign-in (`invalid_grant`, a 400 or 401 from the token
- * endpoint), as opposed to a refresh that could not reach the provider. Read from the error text
- * and its cause because the SDK wraps every refresh failure in the same error.
- */
+/** A refused refresh (`isRejectedRefresh`), read from the error and its causes: a wrapper may leave the provider's answer in the cause. */
 export function isRejectedSignIn(error: unknown): boolean {
   const texts: string[] = [];
   for (let current: unknown = error, depth = 0; current instanceof Error && depth < 4; current = current.cause, depth += 1) {
     texts.push(current.message);
   }
-  const text = texts.join(" ");
-  if (!/refresh/i.test(text)) return false;
-  return /invalid_grant|invalid_request|unauthorized|revoked|\b40[01]\b/i.test(text);
+  return texts.some((text) => /refresh/i.test(text)) && texts.some(isRejectedRefresh);
 }

@@ -12,6 +12,7 @@
  * draft silently: when the room (or the quick capture sheet) already holds one, the screen asks whether to add it after the
  * draft or cancel and leave the draft alone (plan decision 20).
  */
+import { roomPreviewText } from "../room/policy/presentation-copy";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
@@ -279,9 +280,9 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
                           <span class="row-top">
                             <span class="row-title">{room.title}</span>
                           </span>
-                          {room.preview ? (
+                          {roomPreviewText(room) ? (
                             <span class="row-bottom">
-                              <span class="row-summary">{room.preview}</span>
+                              <span class="row-summary">{roomPreviewText(room)}</span>
                             </span>
                           ) : null}
                         </span>

@@ -90,6 +90,11 @@ nonisolated enum PickyMessagePresentationCode: String, Codable, Equatable {
     case userBashFailed
     /// Pi refused the prompt before delivery because no AI account could authenticate.
     case providerAuthRequired
+    /// A delivered request failed because this stored sign-in expired, was revoked, or is gone.
+    /// Params: `provider`, `cause`, and the account that was in use (`accountId`, `accountLabel`).
+    case providerSignInRequired
+    /// Any other failed request. Params: `reason`, and `explanation` when the provider's own line helps.
+    case requestFailed
     /// A request on the Google AI Ultra plan failed. `detail` quotes Pi's text (Google's message, a reset time).
     /// The account has no AI Ultra plan (a Pro plan, or none).
     case googleAiUltraNotEligible
@@ -136,6 +141,14 @@ nonisolated struct PickyMessagePresentationParams: Codable, Equatable {
     var rebase: Bool? = nil
     /// `githubPullRequestReviewRequested`: the GitHub login that was asked.
     var login: String? = nil
+    /// `providerSignInRequired`: Pi's provider id, and "expired" or "signedOut".
+    var provider: String? = nil
+    var cause: String? = nil
+    var accountId: String? = nil
+    var accountLabel: String? = nil
+    /// `requestFailed`.
+    var reason: PickyRequestFailureReason? = nil
+    var explanation: String? = nil
 }
 
 nonisolated struct PickyMessagePresentation: Codable, Equatable {
@@ -170,6 +183,10 @@ nonisolated struct PickyMessagePresentation: Codable, Equatable {
             return params?.number != nil && params?.rebase != nil
         case .githubPullRequestReviewRequested:
             return params?.number != nil && !(params?.login ?? "").isEmpty
+        case .providerSignInRequired:
+            return !(params?.provider ?? "").isEmpty
+        case .requestFailed:
+            return params?.reason != nil
         case .sessionCancelledByUser, .turnStoppedForMessage, .agentFailedWithoutDetail, .sessionCompacted,
              .sessionCompactedAfterOverflow, .sessionPinnedFromIdlePi, .providerAuthRequired,
              .sessionInterruptedByRestart:

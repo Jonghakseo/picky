@@ -115,7 +115,7 @@ nonisolated struct PickyPackageOperationCompletedEvent: Decodable, Equatable {
     let operation: PickyPackageOperation
     let source: String
     let ok: Bool
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     /// Raw string so a newer daemon's unknown code decodes as a generic failure.
     let errorCode: String?
     let packageChanged: Bool?

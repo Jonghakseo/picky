@@ -158,6 +158,7 @@ final class PickyPiOAuthLoginController: ObservableObject {
     @Published private(set) var inFlightMethods: [PickyPiOAuthLoginProvider: PickyPiOAuthLoginMethod] = [:]
 
     private let runner: PickyPiOAuthLoginRunning
+    private let recovery: PickySignInRecovery
     /// Runs after a sign-in or sign-out finished and every daemon reloaded its
     /// credentials, so the model list can be read again. Without it a screen
     /// keeps the list from before the change: setup would report "no usable
@@ -166,8 +167,9 @@ final class PickyPiOAuthLoginController: ObservableObject {
     private var tasks: [PickyPiOAuthLoginProvider: Task<Void, Never>] = [:]
     private var signInAttemptIDs: [PickyPiOAuthLoginProvider: UUID] = [:]
 
-    init(runner: PickyPiOAuthLoginRunning, onAccountsChanged: @escaping @MainActor () -> Void = {}) {
+    init(runner: PickyPiOAuthLoginRunning, recovery: PickySignInRecovery = .shared, onAccountsChanged: @escaping @MainActor () -> Void = {}) {
         self.runner = runner
+        self.recovery = recovery
         self.onAccountsChanged = onAccountsChanged
         self.statuses = Dictionary(uniqueKeysWithValues: PickyPiOAuthLoginProvider.allCases.map { ($0, .unknown) })
     }
@@ -219,6 +221,9 @@ final class PickyPiOAuthLoginController: ObservableObject {
     /// Adds an account, or with `accountID` signs that stored account in again.
     func signIn(provider: PickyPiOAuthLoginProvider, method: PickyPiOAuthLoginMethod = .browser, accountID: String? = nil) {
         guard !isBusy(provider), provider.supportedLoginMethods.contains(method) else { return }
+        recovery.yield(provider) { [weak self] in
+            if self?.status(for: provider) == .signingIn { self?.cancel(provider: provider) }
+        }
         let hadAccounts = !accounts(for: provider).isEmpty
         notices[provider] = nil
         statuses[provider] = .signingIn
@@ -261,6 +266,7 @@ final class PickyPiOAuthLoginController: ObservableObject {
     func switchAccount(provider: PickyPiOAuthLoginProvider, accountID: String) {
         guard !isBusy(provider), switchingAccountIDs[provider] == nil,
               let account = accounts(for: provider).first(where: { $0.id == accountID }), !account.active else { return }
+        recovery.yield(provider)
         notices[provider] = nil
         switchingAccountIDs[provider] = accountID
         Task { [weak self] in
@@ -302,6 +308,7 @@ final class PickyPiOAuthLoginController: ObservableObject {
     func confirmSignOut(provider: PickyPiOAuthLoginProvider) {
         guard let target = pendingSignOut, target.provider == provider, !isBusy(provider) else { return }
         pendingSignOut = nil
+        recovery.yield(provider)
         let hadOtherAccounts = accounts(for: provider).contains { $0.id != target.accountID }
         notices[provider] = nil
         statuses[provider] = .signingOut
@@ -452,7 +459,11 @@ final class PickyPiOAuthLoginAgentRunner: PickyPiOAuthLoginRunning {
             cancelRequest(provider: provider, requestId: command.id)
             throw error
         }
-        try await reloadAuthenticationAcrossDaemons()
+        do {
+            try await reloadAuthenticationAcrossDaemons()
+        } catch {
+            throw PickyPiOAuthReloadError(status: status, underlying: error)
+        }
         return status
     }
 
@@ -664,6 +675,13 @@ final class PickyPiOAuthLoginAgentRunner: PickyPiOAuthLoginRunning {
             try? await client.send(PickyCommandEnvelope(type: .cancelPiOAuth, requestId: requestId))
         }
     }
+}
+
+/// The sign-in succeeded and is stored, but a daemon did not confirm that it read the credentials again.
+struct PickyPiOAuthReloadError: LocalizedError {
+    let status: PickyPiOAuthLoginAuthStatus
+    let underlying: Error
+    var errorDescription: String? { underlying.localizedDescription }
 }
 
 enum PickyPiOAuthLoginError: LocalizedError, Equatable {

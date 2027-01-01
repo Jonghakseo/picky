@@ -1964,8 +1964,116 @@ describe("SessionSupervisor", () => {
     mainRuntime.handle?.emit({ type: "status", status: "failed", summary: "Model refused the request" });
     await waitUntil(() => replies.length === 2);
     expect(replies[1].metadata).toMatchObject({ replyKind: "error" });
-    expect(replies[1].metadata.presentation).toBeUndefined();
-    expect((await store.loadMainAgentState()).messages.at(-1)?.presentation).toBeUndefined();
+    const unnamed = { code: "requestFailed", params: { reason: "unknown", explanation: "Model refused the request" } };
+    expect(replies[1].metadata.presentation).toEqual(unnamed);
+    expect((await store.loadMainAgentState()).messages.at(-1)?.presentation).toEqual(unnamed);
+  });
+
+  // Pi reports the refusal before the delivery call throws, so the failure used to land above the message it is about.
+  it("keeps a refused message above its failure, and lets a voice user hear why a narrated answer stopped", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-refused-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    await supervisor.route(context("first"));
+    const handle = mainRuntime.handle!;
+    handle.emit({ type: "status", status: "completed", finalAnswer: "ok" });
+    const refuse = async (): Promise<never> => {
+      handle.emit({ type: "status", status: "failed", summary: "No API key found for anthropic." });
+      throw new Error("No API key found for anthropic.");
+    };
+    vi.spyOn(handle, "followUp").mockImplementation(refuse);
+    vi.spyOn(handle, "interrupt").mockImplementation(refuse);
+
+    await supervisor.route(context("second")).catch(() => {});
+
+    await waitUntil(() => supervisor.listMainMessages().some((message) => message.presentation));
+    expect(supervisor.listMainMessages().slice(-2)).toMatchObject([
+      { role: "user", text: "second" }, { role: "assistant", presentation: { code: "providerAuthRequired" } },
+    ]);
+    expect(supervisor.listMainMessages().filter((message) => message.text === "second")).toHaveLength(1);
+  });
+
+  it("keeps each of two messages sent while the session starts above its own failure", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-overlap-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    const create = mainRuntime.create.bind(mainRuntime);
+    let start!: () => void;
+    const started = new Promise<void>((resolve) => { start = resolve; });
+    vi.spyOn(mainRuntime, "create").mockImplementation(async (prompt, options) => {
+      await started;
+      const handle = await create(prompt, options) as ManualHandle;
+      const refuse = (): void => handle.emit({ type: "status", status: "failed", summary: "No API key found for anthropic." });
+      // Pi refuses the first prompt while the rest of the session is still being set up.
+      vi.spyOn(handle, "injectInitialBootstrap").mockImplementation(async () => { refuse(); });
+      const refuseDelivery = async (): Promise<never> => { refuse(); throw new Error("refused"); };
+      vi.spyOn(handle, "followUp").mockImplementation(refuseDelivery);
+      vi.spyOn(handle, "interrupt").mockImplementation(refuseDelivery);
+      return handle;
+    });
+
+    const routes = [supervisor.route(context("first")), supervisor.route({ ...context("second"), id: "context-second" })];
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    start();
+    await Promise.allSettled(routes);
+
+    await waitUntil(() => supervisor.listMainMessages().filter((message) => message.presentation).length === 2);
+    expect(supervisor.listMainMessages().map((message) => message.presentation?.code ?? message.text)).toEqual([
+      "first", "providerAuthRequired", "second", "providerAuthRequired",
+    ]);
+  });
+
+  it("keeps a half-written answer and reports the failure when the error has no words", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-wordless-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    await supervisor.route(context("tell me"));
+    mainRuntime.handle?.emit({ type: "assistant_delta", delta: "Half an answer" });
+    mainRuntime.handle?.emit({ type: "status", status: "failed", summary: "" });
+    await waitUntil(() => supervisor.listMainMessages().length === 3);
+    expect(supervisor.listMainMessages().slice(1)).toMatchObject([
+      { role: "assistant", text: "Half an answer" }, { role: "assistant", presentation: { code: "agentFailedWithoutDetail" } },
+    ]);
+  });
+
+  it("does not mark a failure as already spoken when the answer before it was", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-narrated-failure-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    const replies: Array<{ text: string; metadata: { didStreamNarration?: boolean; isFinal?: boolean } }> = [];
+    supervisor.on("quickReply", (_contextId, text, metadata) => replies.push({ text, metadata }));
+    await supervisor.route(context("tell me"));
+    mainRuntime.handle?.emit({ type: "assistant_delta", delta: "This is the first full sentence of it. This is the second one. " });
+    mainRuntime.handle?.emit({ type: "status", status: "failed", summary: "fetch failed" });
+    await waitUntil(() => replies.length === 2);
+    expect(replies[0].metadata).toMatchObject({ isFinal: false, didStreamNarration: true });
+    expect(replies[1]).toMatchObject({ text: "fetch failed", metadata: { isFinal: true } });
+    expect(replies[1].metadata.didStreamNarration).not.toBe(true);
+  });
+
+  it("gives an expired sign-in to the app as a code, for the main agent and a Pickle alike", async () => {
+    const { summary } = JSON.parse(await readFile(new URL("../../contracts/errors/expired-sign-in.json", import.meta.url), "utf8")) as { summary: string };
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-expired-"));
+    const store = new SessionStore(dir);
+    const mainRuntime = new ManualRuntime();
+    const pickleRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(pickleRuntime, store, { mainRuntime });
+    const replies: Array<{ metadata: { presentation?: unknown; isError?: boolean } }> = [];
+    supervisor.on("quickReply", (_contextId, _text, metadata) => replies.push({ metadata }));
+    const failure = { type: "status", status: "failed", summary, failedProvider: "anthropic", failedAccount: { id: "acc-1", label: "me@example.com" } } as const;
+    const presentation = { code: "providerSignInRequired", params: { provider: "anthropic", cause: "expired", accountId: "acc-1", accountLabel: "me@example.com" } };
+
+    await supervisor.route(context("hi"));
+    mainRuntime.handle?.emit(failure);
+    await waitUntil(() => replies.length === 1);
+    expect(replies[0].metadata).toMatchObject({ isError: true, presentation });
+    // The user's message stays in the conversation, so nothing has to be typed again.
+    expect((await store.loadMainAgentState()).messages).toMatchObject([{ role: "user", text: "hi" }, { role: "assistant", presentation }]);
+
+    const session = await supervisor.create(context("fix it"));
+    pickleRuntime.handle?.emit(failure);
+    await waitUntil(() => supervisor.get(session.id)?.status === "failed");
+    expect((await store.loadAll()).find((entry) => entry.id === session.id)?.messages?.find((message) => message.kind === "agent_error")?.presentation).toEqual(presentation);
   });
 
   it("emits DSL-clean narration sentences before the final quick reply", async () => {
@@ -6709,14 +6817,17 @@ describe("SessionSupervisor", () => {
       mainRuntime.handle?.emit({ type: "assistant_delta", inputId: "main-turn-3", delta: "빠른 대체 응답" });
       mainRuntime.handle?.emit({ type: "status", inputId: "main-turn-3", status: replacementTerminalStatus, summary: "Replacement ended" });
       mainRuntime.handle?.emit({ type: "status", inputId: "main-turn-2", status: "cancelled", summary: "Old turn aborted late" });
-      await waitUntil(() => replies.some((reply) => reply.contextId === "context-새 입력" && reply.text === "빠른 대체 응답"));
+      // A failed turn keeps what it wrote and then says that it failed.
+      const texts = replacementTerminalStatus === "failed" ? ["빠른 대체 응답", "Replacement ended"] : ["빠른 대체 응답"];
+      await waitUntil(() => replies.length === texts.length);
 
-      expect(replies).toEqual([{ contextId: "context-새 입력", text: "빠른 대체 응답" }]);
+      expect(replies).toEqual(texts.map((text) => ({ contextId: "context-새 입력", text })));
       expect(supervisor.listMainMessages().map((message) => ({ role: message.role, text: message.text }))).toEqual([
         { role: "user", text: "이전 입력" },
         { role: "user", text: "새 입력" },
-        { role: "assistant", text: "빠른 대체 응답" },
+        ...texts.map((text) => ({ role: "assistant", text })),
       ]);
+      expect(supervisor.listMainMessages().at(-1)?.presentation?.code).toBe(replacementTerminalStatus === "failed" ? "requestFailed" : undefined);
     });
   }
 

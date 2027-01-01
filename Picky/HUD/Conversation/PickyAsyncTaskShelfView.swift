@@ -365,14 +365,14 @@ struct PickyAsyncTaskShelfRowView: View {
                 EmptyView()
             }
             if let failedTicket = tickets.first(where: { $0.state == .failed }) {
-                failureLine("hud.asyncTasks.deliveryFailedShort", reason: failedTicket.failureReason)
+                failureLine("hud.asyncTasks.deliveryFailedShort", reason: failedTicket.failureReason.map(PickyErrorText.display))
             } else if let unverified = tickets.first(where: { $0.state == .unknown }) {
                 // Delivery state could not be confirmed, which is not the same as a failure.
                 Label(L10n.t("hud.asyncTasks.deliveryUnknownShort"), systemImage: "questionmark.circle")
                     .foregroundStyle(DS.Colors.warningText)
                     .lineLimit(1)
-                    .help(unverified.failureReason ?? L10n.t("hud.asyncTasks.deliveryUnknownShort"))
-                    .accessibilityLabel(unverified.failureReason
+                    .help(unverified.failureReason.map(PickyErrorText.display) ?? L10n.t("hud.asyncTasks.deliveryUnknownShort"))
+                    .accessibilityLabel(unverified.failureReason.map(PickyErrorText.display)
                         .map { "\(L10n.t("hud.asyncTasks.deliveryUnknownShort")) \($0)" }
                         ?? L10n.t("hud.asyncTasks.deliveryUnknownShort"))
             }
@@ -420,7 +420,7 @@ struct PickyAsyncTaskShelfRowView: View {
                 if ticket.state == .failed || ticket.state == .unknown, let reason = ticket.failureReason {
                     // An unverified delivery reason explains uncertainty, not a confirmed failure,
                     // so it keeps the same warning tone as its short label.
-                    fullReason(reason, color: ticket.state == .unknown
+                    fullReason(PickyErrorText.display(reason), color: ticket.state == .unknown
                         ? DS.Colors.warningText : DS.Colors.destructiveText)
                 }
             }

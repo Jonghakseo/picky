@@ -4,6 +4,7 @@
  * move because a Pickle replied; only the dock order places them. Ported from the reviewed prototype
  * (docs/prototypes/picky-remote-pwa/room-list.html).
  */
+import { roomPreviewText } from "../room/policy/presentation-copy";
 import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
@@ -438,7 +439,7 @@ const RoomRow = memo(function RoomRow({
               <span>{scheduleText}</span>
             </span>
           )}
-          {room.preview && <span class="row-summary">{room.preview}</span>}
+          {roomPreviewText(room) && <span class="row-summary">{roomPreviewText(room)}</span>}
         </span>
       </span>
     </a>

@@ -218,9 +218,11 @@ struct PickyProviderAccountsTests {
         #expect(PickyPiOAuthLoginProvider.googleAIUltra.usageProvider == nil)
     }
 
-    @Test func connectedAccountsFixAnEndedUltraSignInOrAnAccountWithoutThePlan() {
+    @Test func connectedAccountsFixAnAccountWithoutThePlanAndAnEndedSignInIsRenewedInPlace() {
         #expect(PickyMessagePresentationCode.providerAuthRequired.isFixedByConnectingAnAccount)
-        #expect(PickyMessagePresentationCode.googleAiUltraSignInRequired.isFixedByConnectingAnAccount)
+        let ended = PickyMessagePresentation(code: .googleAiUltraSignInRequired, params: .init(detail: "ended", accountId: "acct-a"))
+        #expect(ended.signInTarget == PickySignInTarget(provider: .googleAIUltra, accountID: "acct-a"))
+        #expect(!PickyMessagePresentationCode.googleAiUltraSignInRequired.isFixedByConnectingAnAccount)
         #expect(PickyMessagePresentationCode.googleAiUltraNotEligible.isFixedByConnectingAnAccount)
         #expect(!PickyMessagePresentationCode.googleAiUltraAllowanceReached.isFixedByConnectingAnAccount)
         #expect(!PickyMessagePresentationCode.googleAiUltraUnavailable.isFixedByConnectingAnAccount)

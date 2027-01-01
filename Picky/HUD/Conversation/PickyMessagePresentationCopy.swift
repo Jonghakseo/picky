@@ -29,8 +29,9 @@ extension PickySessionMessage {
         case .providerAuthRequired:
             // Pi's own text asks for `/login`, which Picky does not offer.
             return L10n.t("hud.message.providerAuthRequired")
-        case .googleAiUltraNotEligible, .googleAiUltraUnavailable, .googleAiUltraSignInRequired, .googleAiUltraAllowanceReached:
-            return presentation?.localizedGoogleAiUltraText
+        case .providerSignInRequired, .requestFailed,
+             .googleAiUltraNotEligible, .googleAiUltraUnavailable, .googleAiUltraSignInRequired, .googleAiUltraAllowanceReached:
+            return [presentation?.failureSentence, presentation?.failureExplanation].compactMap { $0 }.joined(separator: "\n\n")
         case .sessionInterruptedByRestart:
             let sentence = L10n.t("hud.message.interruptedByRestart")
             let unsent = presentation?.params?.detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -128,25 +129,15 @@ extension PickyMessagePresentationCode {
     /// Failures the user fixes under Connected accounts, so the error offers to open it.
     nonisolated var isFixedByConnectingAnAccount: Bool {
         switch self {
-        case .providerAuthRequired, .googleAiUltraSignInRequired, .googleAiUltraNotEligible: true
+        case .providerAuthRequired, .googleAiUltraNotEligible: true
         default: false
         }
     }
 }
 
 extension PickyMessagePresentation {
-    /// Picky's sentence for a main-agent reply it authored. Nil keeps the reply
-    /// text: only codes the main agent can produce have a reply sentence.
-    nonisolated var localizedMainReplyText: String? {
-        switch code {
-        case .providerAuthRequired:
-            return L10n.t("main.reply.providerAuthRequired")
-        case .googleAiUltraNotEligible, .googleAiUltraUnavailable, .googleAiUltraSignInRequired, .googleAiUltraAllowanceReached:
-            return localizedGoogleAiUltraText
-        default:
-            return nil
-        }
-    }
+    /// Picky's sentence for a main-agent reply it authored. Nil keeps the reply text.
+    nonisolated var localizedMainReplyText: String? { failureSentence }
 
     /// Picky's sentence for a failed request on the Google AI Ultra plan. Pi's text ends in hints for its terminal
     /// (`/login`, a Gemini API key), so only the reset time Google sent is taken from it.

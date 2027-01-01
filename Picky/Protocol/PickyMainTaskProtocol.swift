@@ -118,6 +118,8 @@ struct PickyMainTask: Codable, nonisolated Equatable, Identifiable {
     var selection: PickyMainTaskModelSelection? = nil
     let report: PickyMainTaskReport?
     let error: String?
+    /// What to show instead of `error`, the raw text the main agent reads.
+    var failure: PickyMessagePresentation? = nil
     let cleanup: PickyMainTaskCleanup?
     /// The delegation decision this Task runs for, when the user chose Task over Pickle.
     let decisionId: String?

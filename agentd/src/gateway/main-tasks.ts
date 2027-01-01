@@ -8,6 +8,7 @@
  * result. The counts the room list shows are taken from the full snapshot, so
  * trimming never makes work disappear from the home screen.
  */
+import { presentableErrorText } from "../domain/error-text.js";
 import type { MainDelegationDecision, MainTask, MainTaskStatus } from "../features/main-tasks/schema.js";
 import { REMOTE_LIMITS } from "../remote/constants.js";
 import type { RemoteMainDelegation, RemoteMainTask } from "../remote/protocol.js";
@@ -63,7 +64,9 @@ function remoteMainTask(task: MainTask): RemoteMainTask {
     ...(task.tier ? { tier: task.tier } : {}),
     ...(task.selection ? { selection: { provider: task.selection.provider, model: task.selection.model, thinking: task.selection.thinking } } : {}),
     ...(instructions ? { instructions: clamp(instructions, REMOTE_LIMITS.mainTaskTextChars) } : {}),
-    ...(task.report
+    // A Task that failed before its own report has the raw error as its summary; the phone gets the cause instead.
+    ...(task.failure ? { failure: task.failure } : {}),
+    ...(task.report && !(task.failure && task.report.status === "failed")
       ? {
           report: {
             status: task.report.status,
@@ -75,7 +78,6 @@ function remoteMainTask(task: MainTask): RemoteMainTask {
           },
         }
       : {}),
-    ...(task.error ? { error: clamp(task.error, REMOTE_LIMITS.mainTaskTextChars) } : {}),
     ...(task.cleanup ? { cleanup: task.cleanup } : {}),
     ...(task.handoff ? { handoffStarted: true as const } : {}),
     ...(task.handoff?.pickleSessionId ? { handoffSessionId: task.handoff.pickleSessionId } : {}),
@@ -104,7 +106,7 @@ function remoteDelegation(decision: MainDelegationDecision): RemoteMainDelegatio
           pickle: {
             state: decision.pickle.state,
             ...(decision.pickle.sessionId ? { sessionId: decision.pickle.sessionId } : {}),
-            ...(decision.pickle.error ? { error: clamp(decision.pickle.error, REMOTE_LIMITS.mainTaskTextChars) } : {}),
+            ...(decision.pickle.error ? { error: clamp(presentableErrorText(decision.pickle.error) ?? "", REMOTE_LIMITS.mainTaskTextChars) } : {}),
           },
         }
       : {}),

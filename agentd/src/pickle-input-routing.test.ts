@@ -203,7 +203,7 @@ describe("auto delivery of a message sent to a working Pickle", () => {
     await supervisor.steer(sessionId, "try again");
     await supervisor.abort(sessionId);
 
-    const expected = ["not the login page", "The model is overloaded.", "try again", "sessionCancelledByUser"];
+    const expected = ["not the login page", "requestFailed", "try again", "sessionCancelledByUser"];
     expect(conversation(supervisor, sessionId)).toEqual(expected);
     const reopened = new SessionSupervisor(new TurnRuntime(), store);
     await reopened.load();

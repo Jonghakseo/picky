@@ -64,7 +64,8 @@ private struct PickyHubConversationTimeline: View {
                 navigator: navigator,
                 onboarding: onboarding,
                 onOpenVoicePractice: onOpenVoicePractice,
-                onReply: { draft.reply(to: $0) }
+                onReply: { draft.reply(to: $0) },
+                onSend: PickyMainTurnRecovery.sender(for: companionManager)
             )
             // The draft lives in the composer, so typing re-renders only it.
             PickyHubConversationComposer(companionManager: companionManager, identity: identity, draftStore: draft)
@@ -169,6 +170,8 @@ private struct PickyHubConversationTranscript: View {
     let onOpenVoicePractice: (() -> Void)?
     /// A message's Reply: quotes it in the composer.
     let onReply: (PickyReplyReference) -> Void
+    /// Continues or resends from a failed turn.
+    let onSend: PickyMainFailureSend
     /// The reply a navigation request asked to see, kept until the transcript has it.
     @State private var pendingReplyDate: Date?
     @State private var isNearBottom = true
@@ -311,7 +314,14 @@ private struct PickyHubConversationTranscript: View {
     private func entry(_ item: PickyMainConversationTimelineItem, viewportHeight: CGFloat) -> some View {
         switch item {
         case .message(let message):
-            PickyHubConversationMessage(message: message, mainAgentName: identity.displayName, onReply: onReply)
+            PickyHubConversationMessage(
+                message: message,
+                mainAgentName: identity.displayName,
+                isLatest: message.id == conversation.messages.last?.id,
+                lastRequest: conversation.messages.failedRequest,
+                onSend: onSend,
+                onReply: onReply
+            )
         case .task(let row):
             PickyHubMainTaskBlock(row: row, store: tasks)
         case .decision(let row) where row.isRecord:
@@ -371,6 +381,9 @@ enum PickyHubConversationEntryLayout {
 private struct PickyHubConversationMessage: View {
     let message: PickyMainAgentMessage
     let mainAgentName: String
+    var isLatest = false
+    var lastRequest: PickyMainAgentMessage? = nil
+    var onSend: PickyMainFailureSend = { _, _ in false }
     var onReply: ((PickyReplyReference) -> Void)? = nil
 
     var body: some View {
@@ -410,7 +423,10 @@ private struct PickyHubConversationMessage: View {
                 .pickyFont(size: 11, weight: .medium)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
             Group {
-                if message.role == .assistant {
+                if message.role == .assistant, message.presentation?.failureSentence != nil {
+                    PickyMainFailureView(message: message, lastRequest: lastRequest, isLatest: isLatest, send: onSend)
+                        .frame(maxWidth: PickyHubConversationEntryLayout.maxWidth, alignment: .leading)
+                } else if message.role == .assistant {
                     // Picky's answer is the page's reading text: no bubble around it.
                     PickyMainAgentMarkdownText(markdown: message.displayText, density: .reading, onReply: onReply)
                         .frame(maxWidth: PickyHubConversationEntryLayout.maxWidth, alignment: .leading)
@@ -430,7 +446,8 @@ private struct PickyHubConversationMessage: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: message.role == .user ? .trailing : .leading)
-        .accessibilityElement(children: .combine)
+        // A failed turn has buttons, which combining would take away from VoiceOver.
+        .accessibilityElement(children: message.presentation?.failureSentence == nil ? .combine : .contain)
     }
 
     /// A user message's text without the `picky://` links the composer appended; those are drawn as reference lines.

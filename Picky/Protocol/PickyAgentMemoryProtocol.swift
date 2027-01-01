@@ -135,7 +135,7 @@ struct PickyMemoryDraft: Codable, nonisolated Equatable {
 nonisolated struct PickyMemoryListEvent: Decodable, Equatable {
     let commandId: String
     let ok: Bool
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     let snapshot: PickyMemorySnapshot?
 }
 
@@ -158,7 +158,7 @@ nonisolated struct PickyMemoryOperationCompletedEvent: Decodable, Equatable {
     let ok: Bool
     /// Raw string so a newer daemon's unknown code decodes as a generic failure.
     let errorCode: String?
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     let memory: PickyMemoryEntry?
 
     var code: PickyMemoryErrorCode? { errorCode.flatMap(PickyMemoryErrorCode.init(rawValue:)) }

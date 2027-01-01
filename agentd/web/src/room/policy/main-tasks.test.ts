@@ -183,7 +183,7 @@ describe("how a Task reads on its block", () => {
       cwd: "/work",
       instructions: "정리해 줘",
       report: { status: "success", summary: "끝났어요", artifacts: [], verification: [], blockers: ["남은 일"] },
-      error: "경고",
+      failure: { code: "requestFailed", params: { reason: "offline" } },
     });
     const sections = taskDetailSections(finished);
     expect(sections.map((section) => section.labelKey)).toEqual([

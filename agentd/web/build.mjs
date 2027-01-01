@@ -438,8 +438,11 @@ function writeCompressedCopies(compress) {
  *
  * 2026-12-20: 158,000. The markdown renderer and marked moved to a chunk loaded on first use (room/markdown/Markdown.tsx),
  * taking the first load from 173,074 to 153,155 bytes; the new budget leaves about 3% for ordinary growth.
+ *
+ * 2027-01-01: 159,200. The sentences for a failed request (an expired sign-in, a limit, a dropped connection, in both
+ * languages) added about 1 KB. A room can open on a failure, and without them it would have only the raw error to show.
  */
-const FIRST_LOAD_GZIP_BUDGET_BYTES = 158_000;
+const FIRST_LOAD_GZIP_BUDGET_BYTES = 159_200;
 
 /** Thrown for a first load over budget: printed without a stack, since the message says everything. */
 class BudgetError extends Error {}

@@ -60,7 +60,7 @@ struct PickyHubPickleCardModel: Equatable {
         }
         let phase = Self.phase(for: card.status)
         let trimmedTitle = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedSummary = card.lastSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedSummary = card.displayedSummary.trimmingCharacters(in: .whitespacesAndNewlines)
         let showsSummary = phase == .completed || phase == .failed || phase == .blocked
         return PickyHubPickleCardModel(
             sessionID: sessionID,

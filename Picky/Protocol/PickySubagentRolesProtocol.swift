@@ -65,7 +65,7 @@ nonisolated struct PickySubagentsResultEvent: Decodable, Equatable, Sendable {
     let commandId: String
     let ok: Bool
     let errorCode: PickySubagentRoleErrorCode?
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     let state: PickySubagentsState?
 }
 

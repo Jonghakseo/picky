@@ -1,0 +1,19 @@
+{
+  "id": "event-quick-reply-request-failed-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-13T12:00:00.000Z",
+  "type": "quickReply",
+  "contextId": "context-request-failed-001",
+  "text": "429 {\"type\":\"error\",\"error\":{\"type\":\"usage_limit_reached\",\"message\":\"Your limit resets at 3pm.\"}}",
+  "originSource": "voice",
+  "replyKind": "error",
+  "presentation": {
+    "code": "requestFailed",
+    "params": {
+      "reason": "usageLimit",
+      "explanation": "Your limit resets at 3pm."
+    }
+  },
+  "isError": true,
+  "isFinal": true
+}

@@ -104,6 +104,30 @@ describe("the Picky room's running state", () => {
   });
 });
 
+describe("a failed turn in the Picky room", () => {
+  const failure = { code: "providerSignInRequired", params: { provider: "anthropic", cause: "expired", accountLabel: "me@example.com" } } as const;
+  const raw = "OAuth refresh failed for anthropic: stack=Error\n    at postJson (file:///app/anthropic.js:81:15)";
+
+  it("reaches the phone as its code, without the raw error", () => {
+    const { main } = room();
+    main.handleEvent({ type: "mainMessageAppended", message: { ...reply, text: raw, presentation: failure } });
+    expect(main.state().messages).toMatchObject([{ text: "", presentation: failure }]);
+    main.replaceMessages([{ role: "assistant", createdAt: reply.createdAt, text: raw, presentation: failure }]);
+    expect(JSON.stringify(main.state())).not.toContain("anthropic.js");
+    expect(main.lastAssistantFailure()).toEqual(failure);
+  });
+
+  it("gives a Task's cause instead of its raw error and the report made from it", () => {
+    const { main, tasks } = room();
+    main.handleEvent({ type: "mainTasksUpdated", tasks: [task("t1", {
+      status: "failed", error: raw, failure,
+      report: { taskId: "t1", revision: 1, status: "failed", summary: raw, artifacts: [], verification: [], blockers: [raw] } as unknown as MainTask["report"],
+    })], decisions: [] });
+    expect(tasks()?.tasks).toMatchObject([{ id: "t1", failure }]);
+    expect(JSON.stringify(tasks())).not.toContain("anthropic.js");
+  });
+});
+
 describe("the Picky room's Tasks", () => {
   it("replaces the whole set on every snapshot and counts only Tasks that still occupy a worker", () => {
     const { main, tasks } = room();

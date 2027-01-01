@@ -1,0 +1,25 @@
+{
+  "shown": [
+    "Folder ~/work/app does not exist. Choose another folder.",
+    "Pickle session not found",
+    "The worktree stays at /Users/me/work/app-fix. Remove it when you no longer need it.",
+    "폴더를 찾을 수 없어요."
+  ],
+  "shortened": {
+    "Could not connect to https://mcp.example.com/v1/sse?session=1. Check the address.": "Could not connect to mcp.example.com Check the address.",
+    "request to http://127.0.0.1:11434/api/tags failed": "request to 127.0.0.1:11434 failed",
+    "fatal: could not read https://user:hunter2@git.example.com/a/b.git": "fatal: could not read git.example.com"
+  },
+  "hidden": [
+    "",
+    "Error: boom\n    at run (/Users/me/app/index.js:10:5)",
+    "Cannot find module 'file:///Applications/Picky.app/Contents/Resources/agentd/dist/index.js'",
+    "ENOENT: no such file, open '/Applications/Picky.app/Contents/Resources/agentd/package.json'",
+    "Failed to load node_modules/.pnpm/zod/index.js",
+    "400 {\"type\":\"error\",\"error\":{\"message\":\"bad\"}}",
+    "HTTP request failed. status=500; url=https://api.example.com/v1/messages",
+    "refresh failed: refresh_token=abcdefghijklmnop",
+    "<html><body>502 Bad Gateway</body></html>",
+    "403 \n<html\n lang=\"en\">"
+  ]
+}

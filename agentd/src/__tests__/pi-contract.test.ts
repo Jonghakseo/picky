@@ -228,7 +228,7 @@ describe("pi-ai Google AI Ultra wording", () => {
       classifyGoogleInteractionsError(input: { status: number; headers: Headers; body: string; modelId: string }): { message: string };
     };
     const error = classifyGoogleInteractionsError({ status, headers: new Headers(), body: JSON.stringify({ error: { message } }), modelId: "gemini-4-hydrogen" });
-    expect(failedTurnPresentation(error.message, "google-ai-ultra")).toEqual({ code: "googleAiUltraSignInRequired", params: { detail: error.message } });
+    expect(failedTurnPresentation(error.message, { provider: "google-ai-ultra" })).toEqual({ code: "googleAiUltraSignInRequired", params: { detail: error.message } });
   });
 });
 

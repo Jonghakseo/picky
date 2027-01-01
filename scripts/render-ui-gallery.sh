@@ -318,6 +318,24 @@ PY
   exit 0
 fi
 
+if [ "$TARGET" = "failures" ]; then
+  OUTPUT="$ROOT/build/render-gallery/failures"
+  REQUEST_FILE="$ROOT/build/render-gallery/.failures-output-path"
+  rm -rf "$OUTPUT"
+  mkdir -p "$OUTPUT"
+  printf '%s\n' "$OUTPUT" > "$REQUEST_FILE"
+  trap 'rm -f "$REQUEST_FILE"' EXIT
+
+  echo "Rendering failures gallery offscreen to $OUTPUT"
+  xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
+    test -only-testing:PickyTests/PickyFailureRenderGalleryTests
+
+  COUNT="$(find "$OUTPUT" -name '*.png' -size +0 | wc -l | tr -d ' ')"
+  [ "$COUNT" = 20 ] || { echo "expected 20 failure renders, found $COUNT" >&2; exit 1; }
+  printf 'Render gallery artifacts:\n  %s\n' "$OUTPUT"
+  exit 0
+fi
+
 if [ "$TARGET" = "conversation-context" ]; then
   OUTPUT="$ROOT/build/render-gallery/conversation-context"
   REQUEST_FILE="$ROOT/build/render-gallery/.conversation-context-output-path"

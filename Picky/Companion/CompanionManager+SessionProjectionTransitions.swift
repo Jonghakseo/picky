@@ -43,9 +43,9 @@ extension CompanionManager {
 
     /// Composition of the visible text stays here: the passive summary is a
     /// Companion presentation concern, and the status fallback is what the
-    /// cursor shows for a session with no summary yet.
+    /// cursor shows for a session with no summary, or a failed one, whose summary is the raw error.
     func handleSessionSummaryPresentationChanged(_ presentation: PickySessionSummaryPresentation) {
-        let summary = presentation.lastSummary.isEmpty
+        let summary = presentation.lastSummary.isEmpty || presentation.status == .failed
             ? "\(presentation.title) · \(PickyConversationStatusPresentation(status: presentation.status).label)"
             : presentation.lastSummary
         updatePassiveAgentSummary(summary)

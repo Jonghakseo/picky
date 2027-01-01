@@ -356,6 +356,35 @@ describe("PiOAuthService with stored accounts", () => {
     return { dir, authPath, service, browser, changed, signIn, stored, loginRuntimes };
   }
 
+  it("does not store a sign-in that was cancelled while the provider was asked who it is", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-pi-oauth-late-"));
+    const authPath = join(dir, "auth.json");
+    const store = new ProviderAccountStore({ authPath, accountsPath: join(dir, "accounts.json") });
+    let identified!: () => void;
+    const asked = new Promise<void>((resolve) => { identified = resolve; });
+    let answer!: () => void;
+    const service = new PiOAuthService({
+      createRuntime: () => ModelRuntime.create({ authPath, modelsPath: null, allowModelNetwork: false }),
+      accounts: {
+        store,
+        createLoginRuntime: async () => fakeRuntime(async () => oauthCredential()),
+        identify: () => { identified(); return new Promise((resolve) => { answer = () => resolve({ identity: "a" }); }); },
+      },
+    });
+    const owner = {};
+    try {
+      const login = service.login({ requestId: "late", providerId: "anthropic", owner, onPrompt: () => {}, onNotify: () => {} });
+      await asked;
+      service.cancel(owner, "late");
+      await service.logout("anthropic");
+      answer();
+      await expect(login).rejects.toThrow("cancelled");
+      expect(await store.list("anthropic")).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("adds a second account beside the one in use instead of replacing it", async () => {
     const { dir, browser, changed, signIn, stored, loginRuntimes } = await accountsHarness();
     try {

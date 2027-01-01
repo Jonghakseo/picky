@@ -177,7 +177,8 @@ extension PickySessionNotificationPolicy.Input {
             sessionID: card.id,
             title: card.title,
             status: card.status,
-            lastSummary: card.lastSummary,
+            lastSummary: card.displayedSummary,
+            expiredSignIn: card.failurePresentation?.signInTarget,
             pendingRequest: card.pendingExtensionUiRequest.map {
                 let displayed = $0.localizedForDisplay()
                 return PendingRequest(id: displayed.id, title: displayed.title, prompt: displayed.prompt)

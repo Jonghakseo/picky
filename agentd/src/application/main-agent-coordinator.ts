@@ -17,7 +17,7 @@ import type { RuntimeEvent, RuntimeLoadedResources, RuntimeSessionHandle, Thinki
 import { buildAppendedMainMessageState, type MainMessageReferences, projectMainAgentSessionInfo, projectMainReplyMetadata, projectMainRolloverPickleSessions, type MainReplyMetadata } from "../domain/session-supervisor-projection-policy.js";
 import { normalizeDslWhitespace } from "../domain/session-text-policy.js";
 import { cleanFinalAnswer } from "../domain/session-summary.js";
-import { googleAiUltraFailurePresentation, isProviderAuthFailure } from "../domain/failed-turn-presentation.js";
+import { failedTurnPresentation } from "../domain/failed-turn-presentation.js";
 import { piSessionFilePathFromLogLine } from "../domain/pi-session-files.js";
 import { buildMainAgentRolloverSummary, MAIN_AGENT_COMPACT_IDLE_MS, MAIN_AGENT_MESSAGE_LIMIT, MAIN_AGENT_RESTART_TEARDOWN_SESSION_BYTES, MAIN_AGENT_RESTART_TEARDOWN_TOTAL_BYTES, MAIN_AGENT_SUMMARY_PICKLE_SESSION_LIMIT, mainRolloverReason, normalizeMainAgentState, piSessionImageDataChars, quickReplyOriginFromContextSource, RETIRED_PICKLE_CLI_CAPABILITIES, type QuickReplyMetadata } from "../domain/main-agent-policy.js";
 import { logAgentd } from "../local-log.js";
@@ -82,6 +82,9 @@ export class MainAgentCoordinator {
    * is replaced synchronously by the app's `setMainAgentDisplayName`; nothing else reads or caches it.
    */
   private mainDisplayName = DEFAULT_MAIN_AGENT_DISPLAY_NAME;
+  /** Set while a user's message is being delivered and is not in the transcript yet. */
+  /** Records the user message of each delivery in flight, oldest first: two can overlap while the session starts. */
+  private undeliveredUserMessages: Array<() => Promise<void>> = [];
   private mainDraft = "";
   private mainAssistantDeltaSeen = false;
   // The current assistant message's text was already spoken when its tool call began, so the
@@ -795,6 +798,14 @@ export class MainAgentCoordinator {
     // resolves. finally{} guarantees the message is still recorded if deliver
     // throws, so the next turn's context still has the user's earlier line.
     const transcript = userBubbleText(context);
+    // Pi can refuse the prompt and report the failure before `deliver` throws; that reply records the message first.
+    let recorded = false;
+    const recordUserMessage = async (): Promise<void> => {
+      if (recorded || !transcript) return;
+      recorded = true;
+      await this.appendMainMessage("user", transcript, undefined, { screenContext: screenContextAttachment(context, prompt.imagePaths), inboxItem: inboxItemReference(context), meeting: meetingReference(context), replyTo: replyReference(context) });
+    };
+    this.undeliveredUserMessages.push(recordUserMessage);
     try {
       if (this.mainHandlePromise && !this.mainHandle) {
         const handle = await this.mainHandlePromise;
@@ -821,7 +832,8 @@ export class MainAgentCoordinator {
       if (interactionGeneration !== this.mainInteractionGeneration) return;
       await this.deliverMainPrompt(this.mainHandle, prompt);
     } finally {
-      if (transcript) await this.appendMainMessage("user", transcript, undefined, { screenContext: screenContextAttachment(context, prompt.imagePaths), inboxItem: inboxItemReference(context), meeting: meetingReference(context), replyTo: replyReference(context) });
+      this.undeliveredUserMessages = this.undeliveredUserMessages.filter((record) => record !== recordUserMessage);
+      await recordUserMessage();
     }
   }
 
@@ -957,6 +969,8 @@ export class MainAgentCoordinator {
       return;
     }
     this.mainIsProcessing = true;
+    // An overlapping delivery may have settled since this turn began; this prompt still owes its own result.
+    this.mainTerminalProcessed = false;
     await handle.followUp(prompt);
     this.releaseMainExternalDeliveryAfterPrompt(handle);
   }
@@ -1311,12 +1325,32 @@ export class MainAgentCoordinator {
         this.mainDraft = "";
         logAgentd("main status", { status: event.status, contextId: this.mainReplyContextId, draftChars: draftSnapshot.length });
         const draftReply = cleanFinalAnswer(this.mainVisualNarration.hasAnnotationDslTag ? normalizeDslWhitespace(draftSnapshot) : draftSnapshot);
-        const failureSummary = event.status === "failed" ? event.summary : undefined;
-        const rawReply = draftReply ?? failureSummary;
-        // A sign-in Pi refused before delivery reaches the user as Picky's own sentence; the
-        // reply text keeps Pi's wording for the CLI, the web app, and older apps.
-        const replyPresentation = draftReply === undefined && failureSummary !== undefined
-          ? (isProviderAuthFailure(failureSummary) ? { code: "providerAuthRequired" as const } : googleAiUltraFailurePresentation(failureSummary, event.failedProvider))
+        // An error can carry no words; the turn still failed, and the user still has to see that.
+        const failureSummary = event.status === "failed" ? event.summary?.trim() ? event.summary : "Agent failed" : undefined;
+        // Read before any await: this turn is no longer processing, so a Task result may
+        // start the next turn while a message is saved and repoint the reply context.
+        const replyContextId = this.mainReplyContextId;
+        const draftMetadata = this.replyMetadata(replyContextId, didStreamNarration);
+        // The failure was never narrated, so a voice user still has to hear it.
+        const originMetadata = failureSummary === undefined ? draftMetadata : this.replyMetadata(replyContextId);
+        const recordUndelivered = failureSummary === undefined ? undefined : this.undeliveredUserMessages.shift();
+        if (recordUndelivered) {
+          // Overlapping deliveries share the newest reply context, and both can be refused with the same words.
+          this.lastMainQuickReplyText = undefined;
+          // Not awaited: the failure has to be appended before another delivery can put its message in between.
+          void recordUndelivered().catch((error) => logAgentd("main user message not saved", { error: error instanceof Error ? error.message : String(error) }));
+        }
+        // An answer cut off by the failure stays as it was written; the failure follows it as the reply, so the
+        // user sees why it stopped and can continue.
+        if (draftReply && failureSummary) {
+          await this.appendMainMessage("assistant", draftReply);
+          this.emitQuickReply(replyContextId, draftReply, { ...draftMetadata, isFinal: false });
+        }
+        const rawReply = failureSummary ?? draftReply;
+        // A failure reaches the user as Picky's own sentence on every surface; the reply text keeps
+        // Pi's wording for the CLI.
+        const replyPresentation = failureSummary !== undefined
+          ? failedTurnPresentation(failureSummary, { provider: event.failedProvider, account: event.failedAccount })
           : undefined;
         if (rawReply) {
           const reply = cleanFinalAnswer(rawReply);
@@ -1330,19 +1364,15 @@ export class MainAgentCoordinator {
             const now = Date.now();
             if (
               this.lastMainQuickReplyText === reply
-              && this.lastMainQuickReplyContextId === this.mainReplyContextId
+              && this.lastMainQuickReplyContextId === replyContextId
               && now - (this.lastMainQuickReplyAt ?? 0) < 2000
             ) {
-              logAgentd("main quick reply suppressed as duplicate within 2s", { contextId: this.mainReplyContextId, textChars: reply.length });
+              logAgentd("main quick reply suppressed as duplicate within 2s", { contextId: replyContextId, textChars: reply.length });
             } else {
               this.lastMainQuickReplyText = reply;
-              this.lastMainQuickReplyContextId = this.mainReplyContextId;
+              this.lastMainQuickReplyContextId = replyContextId;
               this.lastMainQuickReplyAt = now;
-              logAgentd("main quick reply", { contextId: this.mainReplyContextId, textChars: reply.length });
-              // Read before the await: this turn is no longer processing, so a Task result may
-              // start the next turn while the message is saved and repoint the reply context.
-              const replyContextId = this.mainReplyContextId;
-              const originMetadata = this.replyMetadata(replyContextId, didStreamNarration);
+              logAgentd("main quick reply", { contextId: replyContextId, textChars: reply.length });
               const isError = event.status !== "completed";
               const metadata = {
                 ...originMetadata,

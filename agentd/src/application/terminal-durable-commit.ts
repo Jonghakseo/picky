@@ -271,13 +271,13 @@ function stageTerminalMessages(
   }
   if (event.status === "failed" && !event.compactionFailed) {
     // The agent's own summary stays verbatim; Picky's own sentence travels as a localizable code.
-    const presentation = failedTurnPresentation(event.summary, event.failedProvider);
+    const presentation = failedTurnPresentation(event.summary, { provider: event.failedProvider, account: event.failedAccount });
     messages.push({
       id: `msg-error-${randomUUID()}`,
       kind: "agent_error",
       createdAt: now,
       errorMessage: event.summary ?? "Agent failed",
-      ...(presentation ? { presentation } : {}),
+      presentation,
     });
   }
   if (event.status === "cancelled") {

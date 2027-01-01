@@ -73,6 +73,7 @@ import { createBaseAutocompleteProvider,listSessionSlashCommands } from "./pi-au
 import { isRegisteredExtensionCommand,PiPromptQueue,type PiQueueSnapshot } from "./pi-prompt-queue.js";
 import { selectModelAfterSignIn } from "./pi-session-model-after-sign-in.js";
 import { PiQueueEditor } from "./pi-queue-editor.js";
+import { describeRuntimeFailure } from "./runtime-failure.js";
 import { isPiSettling } from "./pi-queue-mutation.js";
 import { appendSyntheticMessages } from "./pi-synthetic-messages.js";
 import { dropExpectedInputs, type ExpectedInputDelivery } from "./pi-expected-input-sync.js";
@@ -254,10 +255,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
 
   private emitPromptFailureStatus(error: unknown): void {
     const message = messageOf(error);
-    if (isTransientAgentBusyError(message)) {
-      logAgentd("pi prompt busy failure ignored", { sessionId: this.id, error: message });
-      return;
-    }
+    if (isTransientAgentBusyError(message)) return logAgentd("pi prompt busy failure ignored", { sessionId: this.id, error: message });
     this.emit({ type: "status", status: "failed", summary: message });
   }
 
@@ -1494,6 +1492,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   }
 
   private emit(event: RuntimeEvent): void {
-    for (const listener of this.listeners) listener(event);
+    const described = describeRuntimeFailure(event, this.id);
+    for (const listener of this.listeners) listener(described);
   }
 }

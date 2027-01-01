@@ -63,7 +63,7 @@ struct PickyHubCronBlockerDetail: View {
                 if let cwd = blocker.cwd { field(L10n.t("hub.calendar.blocked.folder"), cwd, badge: L10n.t("hub.calendar.blocked.missingBadge")) }
                 hint(L10n.t("hub.calendar.blocked.folderHint"))
             case .failingGuard:
-                if let error = blocker.lastError { field(L10n.t("hub.calendar.blocked.error"), error, badge: nil) }
+                if let error = blocker.lastError { field(L10n.t("hub.calendar.blocked.error"), PickyErrorText.display(error), badge: nil) }
                 if let command = blocker.guardCommand { field(L10n.t("hub.calendar.blocked.command"), command, badge: nil) }
                 hint(L10n.t("hub.calendar.blocked.guardHint"))
             }

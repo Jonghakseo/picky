@@ -6,18 +6,26 @@
 //  Durable completion notifications remain app-coordinator owned.
 //
 
+import Foundation
+
 @MainActor
 final class PickySessionNotificationController {
     private let notificationCenter: PickyNotificationDelivering
     private let isConversationCardVisible: (String) -> Bool
     private let preferencesProvider: PickyNotificationPreferencesProviding
     private var deliveredNotificationKeys = Set<String>()
+    /// An expired sign-in fails every Pickle on that account within moments; the first alert is enough.
+    private static let sharedCauseInterval: TimeInterval = 10 * 60
+    private var sharedCauseAlertedAt: [PickySignInTarget: Date] = [:]
+    private let now: () -> Date
 
     init(
         notificationCenter: PickyNotificationDelivering,
         isConversationCardVisible: @escaping (String) -> Bool,
-        preferencesProvider: PickyNotificationPreferencesProviding
+        preferencesProvider: PickyNotificationPreferencesProviding,
+        now: @escaping () -> Date = Date.init
     ) {
+        self.now = now
         self.notificationCenter = notificationCenter
         self.isConversationCardVisible = isConversationCardVisible
         self.preferencesProvider = preferencesProvider
@@ -43,6 +51,10 @@ final class PickySessionNotificationController {
         deliveredNotificationKeys.insert(notification.key)
         // Suppressed alerts remain consumed across subsequent projection updates.
         guard !isConversationCardVisible(session.id) else { return }
+        if let cause = notification.sharedCause {
+            if let last = sharedCauseAlertedAt[cause], now().timeIntervalSince(last) < Self.sharedCauseInterval { return }
+            sharedCauseAlertedAt[cause] = now()
+        }
         notificationCenter.deliver(title: notification.title, body: notification.body, identifier: notification.key)
     }
 

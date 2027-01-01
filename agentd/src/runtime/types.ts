@@ -1,5 +1,6 @@
 import type { AsyncCompletionDelivery } from "../domain/async-task-contract.js";
 import type { TurnStopReason } from "../domain/turn-stop-marker.js";
+import type { FailedAccount } from "../domain/failed-turn-presentation.js";
 import type { CronSessionDelegateInfo } from "../domain/cron-session-delegate.js";
 import type { RuntimeAsyncTaskControl, RuntimeAsyncTaskEvent, RuntimeAsyncTaskOwner } from "./async-task-types.js";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
@@ -231,7 +232,7 @@ export type RuntimeEvent =
    */
   | { type: "input_message"; role: "user" | "custom"; text: string; originatedBy: "user" | "main_agent" | "pi_extension" | "internal"; display?: boolean; customType?: string; turnActive?: boolean; asyncTasks?: AsyncCompletionDelivery }
   | { type: "session_replaced"; reason: "new"; cwd?: string; sessionFilePath?: string }
-  | { type: "status"; status: RuntimeSessionStatus; /** With `cancelled`: Picky stopped the turn, not the user. */ stoppedFor?: TurnStopReason; cycleId?: string; inputId?: string; summary?: string; /** With `failed`: Pi provider id of the model whose request failed. */ failedProvider?: string; finalAnswer?: string; noTurnRan?: boolean; preserveSessionState?: boolean; assistantRun?: RuntimeAssistantRunMetadata; compactionStarted?: boolean; compactionCompleted?: boolean; compactionFailed?: boolean; compactionReason?: string; compaction?: RuntimeCompactionResult; autoRetry?: RuntimeAutoRetry }
+  | { type: "status"; status: RuntimeSessionStatus; /** With `cancelled`: Picky stopped the turn, not the user. */ stoppedFor?: TurnStopReason; cycleId?: string; inputId?: string; summary?: string; /** With `failed`: Pi provider id of the model whose request failed. */ failedProvider?: string; /** With `failed`: the stored sign-in that provider used. */ failedAccount?: FailedAccount; finalAnswer?: string; noTurnRan?: boolean; preserveSessionState?: boolean; assistantRun?: RuntimeAssistantRunMetadata; compactionStarted?: boolean; compactionCompleted?: boolean; compactionFailed?: boolean; compactionReason?: string; compaction?: RuntimeCompactionResult; autoRetry?: RuntimeAutoRetry }
   /**
    * Per-turn assistant text flush. Emitted when a turn ends with both assistant
    * text and tool calls so the supervisor can speak the text-so-far through TTS

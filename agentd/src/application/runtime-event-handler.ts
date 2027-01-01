@@ -397,7 +397,7 @@ export class RuntimeEventHandler {
     }
     if (event.status === "cancelled") {
       const marker = stoppedTurnMarker(event.stoppedFor);
-      await this.dependencies.messageBuilder.recordSystemMessage(sessionId, marker.text, { presentation: marker.presentation });
+      if (marker) await this.dependencies.messageBuilder.recordSystemMessage(sessionId, marker.text, { presentation: marker.presentation });
     }
   }
 

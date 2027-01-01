@@ -104,10 +104,11 @@ function sourceOf(routes: Record<string, PickleInputRoute | "off" | Promise<Pick
   };
 }
 
-async function workingPickle(source: PickleInputRouteSource, deadlineMs = 10_000): Promise<{ supervisor: SessionSupervisor; router: PickleInputRouter; handle: TurnHandle; sessionId: string }> {
+async function workingPickle(source: PickleInputRouteSource, deadlineMs = 10_000): Promise<{ supervisor: SessionSupervisor; router: PickleInputRouter; handle: TurnHandle; sessionId: string; store: SessionStore }> {
   const runtime = new TurnRuntime();
   let router: PickleInputRouter | undefined;
-  const supervisor = new SessionSupervisor(runtime, new SessionStore(await mkdtemp(join(tmpdir(), "picky-input-routing-"))), {
+  const store = new SessionStore(await mkdtemp(join(tmpdir(), "picky-input-routing-")));
+  const supervisor = new SessionSupervisor(runtime, store, {
     onRuntimeEvent: (sessionId, event) => router?.noteRuntimeEvent(sessionId, event),
   });
   await supervisor.load();
@@ -115,13 +116,16 @@ async function workingPickle(source: PickleInputRouteSource, deadlineMs = 10_000
   router = new PickleInputRouter(pickleInputRouterPort(supervisor), source, { deadlineMs });
   const handle = runtime.handle!;
   handle.isStreaming = true;
-  return { supervisor, router, handle, sessionId: session.id };
+  return { supervisor, router, handle, sessionId: session.id, store };
 }
 
 const userTexts = (supervisor: SessionSupervisor, sessionId: string): string[] =>
   (supervisor.get(sessionId)?.messages ?? []).filter((message) => message.kind === "user_text").map((message) => message.text ?? "").filter((text) => text !== "refactor the login flow");
 const systemCodes = (supervisor: SessionSupervisor, sessionId: string): Array<string | undefined> =>
   (supervisor.get(sessionId)?.messages ?? []).filter((message) => message.kind === "system").map((message) => message.presentation?.code);
+/** Every line of the conversation in order, by its code, its text, or its kind. */
+const conversation = (supervisor: SessionSupervisor, sessionId: string): string[] =>
+  (supervisor.get(sessionId)?.messages ?? []).map((message) => message.presentation?.code ?? message.errorMessage ?? message.text ?? message.kind);
 const queued = (supervisor: SessionSupervisor, sessionId: string): { steers: string[]; followUps: string[] } => ({
   steers: (supervisor.get(sessionId)?.queuedSteers ?? []).map((item) => item.displayText ?? item.text),
   followUps: (supervisor.get(sessionId)?.queuedFollowUps ?? []).map((item) => item.displayText ?? item.text),
@@ -152,7 +156,7 @@ describe("auto delivery of a message sent to a working Pickle", () => {
     // The earlier steer started the new turn; the message follows it and has not been read twice.
     await vi.waitFor(() => expect(userTexts(supervisor, sessionId)).toEqual(["use vitest"]));
     expect(queued(supervisor, sessionId)).toEqual({ steers: ["stop, that is the wrong branch"], followUps: ["commit when done"] });
-    expect(systemCodes(supervisor, sessionId)).toEqual(["turnStoppedForMessage"]);
+    expect(systemCodes(supervisor, sessionId)).toEqual([]);
     expect(supervisor.get(sessionId)?.status).toBe("running");
   });
 
@@ -165,6 +169,45 @@ describe("auto delivery of a message sent to a working Pickle", () => {
     expect(userTexts(supervisor, sessionId)).toEqual(["not the login page", "the sign-up page"]);
     expect(queued(supervisor, sessionId)).toEqual({ steers: [], followUps: [] });
     expect(handle.isStreaming).toBe(true);
+  });
+
+  it("leaves no line for stops that deliver a message, and keeps the work and its state as they were", async () => {
+    const { supervisor, router, handle, sessionId } = await workingPickle(sourceOf({ "not the login page": "urgent", "the sign-up page": "urgent" }));
+    handle.emit({ type: "assistant_delta", delta: "Looking at the login page." });
+    handle.startTools();
+
+    await router.submit(sessionId, "not the login page");
+    handle.startTools();
+    await router.submit(sessionId, "the sign-up page");
+
+    await vi.waitFor(() => expect(userTexts(supervisor, sessionId)).toEqual(["not the login page", "the sign-up page"]));
+    expect(handle.stops).toEqual(["input", "input"]);
+    // Each stopped turn keeps its own reply and tool summary, closed by the message that stopped it.
+    expect(conversation(supervisor, sessionId)).toEqual([
+      "Looking at the login page.", "agent_activity", "not the login page", "agent_activity", "the sign-up page",
+    ]);
+    expect(supervisor.get(sessionId)?.status).toBe("running");
+
+    handle.isStreaming = false;
+    handle.emit({ type: "status", status: "completed", finalAnswer: "The sign-up page is done." });
+    await vi.waitFor(() => expect(supervisor.get(sessionId)).toMatchObject({ status: "completed", finalAnswer: "The sign-up page is done." }));
+    expect(conversation(supervisor, sessionId).slice(-2)).toEqual(["the sign-up page", "The sign-up page is done."]);
+  });
+
+  it("keeps the lines of a failure and of the user's stop after a stop for a message, also after a restart", async () => {
+    const { supervisor, router, handle, sessionId, store } = await workingPickle(sourceOf({ "not the login page": "interrupt" }));
+    await router.submit(sessionId, "not the login page");
+    handle.isStreaming = false;
+    handle.emit({ type: "status", status: "failed", summary: "The model is overloaded." });
+    await vi.waitFor(() => expect(supervisor.get(sessionId)?.status).toBe("failed"));
+    await supervisor.steer(sessionId, "try again");
+    await supervisor.abort(sessionId);
+
+    const expected = ["not the login page", "The model is overloaded.", "try again", "sessionCancelledByUser"];
+    expect(conversation(supervisor, sessionId)).toEqual(expected);
+    const reopened = new SessionSupervisor(new TurnRuntime(), store);
+    await reopened.load();
+    expect(conversation(reopened, sessionId)).toEqual(expected);
   });
 
   it("starts the new turn with the message itself when nothing was queued", async () => {

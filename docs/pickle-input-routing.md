@@ -29,8 +29,9 @@ Only the `steer` command is weighed: the composer's default send, on the Mac and
 a send to a Pickle whose turn is not running, is compacting, or waits for an answer to a question.
 
 What the user sees is the existing UI: a steer or a follow-up appears in its queue, where it can be edited, removed, or sent
-now, and a stop leaves the line "Stopped the task to deliver your message" (`turnStoppedForMessage`) where the user's own
-stop leaves "Cancelled by user".
+now. A stop for a message leaves no line in the conversation, since the message itself follows; the user's own stop leaves
+"Cancelled by user". Until 0.24.6 it left "Stopped the task to deliver your message" (`turnStoppedForMessage`), which the user
+asked to remove because it piled up. Saved conversations keep that line, and the Mac and the phone hide it by its code.
 
 ## Rules
 

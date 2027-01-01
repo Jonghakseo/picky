@@ -79,7 +79,8 @@ struct PickyAssistantRunMetadata: Codable, nonisolated Equatable {
 /// the sentence from its own catalog.
 nonisolated enum PickyMessagePresentationCode: String, Codable, Equatable {
     case sessionCancelledByUser
-    /// Picky stopped the turn itself, to deliver a message the user sent (auto delivery).
+    /// Picky stopped the turn itself, to deliver a message the user sent (auto delivery). Only in
+    /// journals saved up to 0.24.6; the conversation hides it.
     case turnStoppedForMessage
     case agentFailedWithoutDetail
     case sessionCompacted

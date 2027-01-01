@@ -15,6 +15,7 @@ import {
   isBackgroundWorkVisible,
   isCompactCompletionMessage,
   isCompactFailureMessage,
+  isStoppedForMessageNotice,
 } from "./system-message";
 
 export type BubbleKind =
@@ -141,7 +142,7 @@ export function mergeTurnActivitySnapshots(messages: readonly PickySessionMessag
 }
 
 export function bubbleKind(message: PickySessionMessage): BubbleKind {
-  if (!isBackgroundWorkVisible(message)) return "hidden";
+  if (!isBackgroundWorkVisible(message) || isStoppedForMessageNotice(message)) return "hidden";
   switch (message.kind) {
     case "user_text":
     case "command_receipt":

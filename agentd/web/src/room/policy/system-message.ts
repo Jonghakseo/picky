@@ -8,7 +8,7 @@
  * `[subagent:worker#67] completed ...` dropped into a nowrap row widens the
  * whole transcript.
  *
- * Swift sources: `PickyConversationBackgroundWorkVisibility`,
+ * Swift sources: `PickyConversationMessageVisibility`,
  * `PickyExtensionCustomMessagePresentation`,
  * `Bubbles/PickyCompactStatusViews.swift` (`isCompactCompletionMessage`,
  * `isCompactFailureMessage`, `compactFailureDetailText`,
@@ -59,6 +59,14 @@ export function isBackgroundWorkVisible(message: PickySessionMessage): boolean {
   if (!message.notifyType || message.text === undefined) return true;
   const notification = message.text.trim();
   return !SUBAGENT_LIFECYCLE_NOTIFICATIONS.some((pattern) => pattern.test(notification));
+}
+
+/**
+ * True for the line older versions wrote when Picky stopped a turn to deliver a message the user sent. The message itself follows
+ * it, so the conversation does not show it. The user's own stop and failures have other codes and stay.
+ */
+export function isStoppedForMessageNotice(message: Pick<PickySessionMessage, "presentation">): boolean {
+  return message.presentation?.code === "turnStoppedForMessage";
 }
 
 export function isCompactCompletionMessage(message: PickySessionMessage): boolean {

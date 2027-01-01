@@ -1,11 +1,16 @@
 import Foundation
 
-/// The task footer owns background execution UI. Keep the underlying journal intact
-/// for Pi, reconnect, and reports; suppress only the duplicate conversation surfaces.
-enum PickyConversationBackgroundWorkVisibility {
+/// Which journal messages the conversation leaves out. The journal itself stays intact for Pi,
+/// reconnect, and reports.
+///
+/// - Background execution: the task footer owns its UI, so only the duplicate surfaces are hidden.
+/// - The line older versions wrote when Picky stopped a turn to deliver a message the user sent:
+///   the message itself follows it. The user's own stop and failures have other codes and stay.
+enum PickyConversationMessageVisibility {
     static func isVisible(_ message: PickySessionMessage) -> Bool {
         if message.kind == .subagentInvocation { return false }
         guard message.kind == .system else { return true }
+        if message.presentation?.code == .turnStoppedForMessage { return false }
         if let type = message.customType?.trimmingCharacters(in: .whitespacesAndNewlines), !type.isEmpty {
             return type != "bash-async-completion" && type != "subagent-tool"
         }

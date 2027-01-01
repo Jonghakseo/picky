@@ -65,3 +65,15 @@ describe("delegations in the conversation", () => {
     expect(bubbleKind(invocation)).toBe("hidden");
   });
 });
+
+describe("the lines a stopped turn leaves", () => {
+  const line = (code: "turnStoppedForMessage" | "sessionCancelledByUser" | "sessionInterruptedByRestart", text: string): PickySessionMessage =>
+    ({ id: code, kind: "system", createdAt: "2027-01-01T00:00:00.000Z", text, presentation: { code } });
+
+  it("hides the one saved for a stop that delivered a message, and shows the user's stop, a restart, and a failure", () => {
+    expect(bubbleKind(line("turnStoppedForMessage", "Stopped the work to deliver your message"))).toBe("hidden");
+    expect(bubbleKind(line("sessionCancelledByUser", "Cancelled by user"))).toBe("systemText");
+    expect(bubbleKind(line("sessionInterruptedByRestart", "Interrupted"))).toBe("systemText");
+    expect(bubbleKind({ id: "failure", kind: "agent_error", createdAt: "2027-01-01T00:00:00.000Z", errorMessage: "The model is overloaded." })).toBe("error");
+  });
+});

@@ -2902,6 +2902,31 @@
   color: var(--ds-color-text-tertiary);
 }
 
+.composer-edit-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+}
+
+.composer-edit-cancel {
+  position: relative;
+  flex: none;
+  color: var(--ds-color-accent-text);
+  font: var(--hud-type-status);
+}
+
+.composer-edit-cancel:disabled {
+  color: var(--ds-color-disabled-text);
+  cursor: default;
+}
+
+.composer-edit-cancel::after {
+  content: "";
+  position: absolute;
+  inset: -16px -8px;
+}
+
 .composer-note.is-error {
   color: var(--ds-color-destructive-text);
 }

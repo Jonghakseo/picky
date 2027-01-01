@@ -168,6 +168,33 @@ describe("a scheduled message with attachments", () => {
   });
 });
 
+describe("an edit of a waiting message with attachments", () => {
+  const edits: Array<[RemoteCommand & { text: string }, Record<string, unknown>]> = [
+    [{ type: "session.queue.edit", sessionId: "room1", itemId: "q1", text: "look at this", uploadIds: ["upload-0001"] }, { type: "editQueuedFollowUp", sessionId: "room1", itemId: "q1" }],
+    [{ type: "session.scheduled.edit", sessionId: "room1", scheduledId: "d1", text: "look at this", uploadIds: ["upload-0001"] }, { type: "editScheduledMessage", sessionId: "room1", scheduledId: "d1" }],
+  ];
+
+  it.each(edits)("saves the attachment paths in its text, as the Mac does: $type", async (edit, daemonEdit) => {
+    const parsed = RemoteCommandSchema.parse(edit);
+    const { context, sent } = harness();
+    context.resolveUploads = async (ids) => ids.map((id) => `/tmp/uploads/${id}.png`);
+    await execute(context, parsed);
+    await execute(context, RemoteCommandSchema.parse({ ...edit, text: "" }));
+    await execute(context, RemoteCommandSchema.parse({ ...edit, text: "!ls" }));
+    expect(sent).toEqual([
+      { ...daemonEdit, text: "look at this\n/tmp/uploads/upload-0001.png" },
+      { ...daemonEdit, text: "/tmp/uploads/upload-0001.png" },
+      { ...daemonEdit, text: "/tmp/uploads/upload-0001.png\n!ls" },
+    ]);
+  });
+
+  it.each(edits)("is refused when it has neither text nor an upload: $type", async (edit) => {
+    const { context, sent } = harness();
+    await expect(execute(context, RemoteCommandSchema.parse({ ...edit, text: " ", uploadIds: undefined }))).rejects.toMatchObject({ code: "rejected" });
+    expect(sent).toEqual([]);
+  });
+});
+
 describe("a message of images only", () => {
   const imagesOnly: RemoteCommand = { type: "session.send", sessionId: "room1", text: "", kind: "followUp", uploadIds: ["upload-0001"] };
 

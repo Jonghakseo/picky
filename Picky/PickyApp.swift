@@ -1115,7 +1115,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             localeChangeObserver = nil
         }
         // Drafts are persisted on a debounce; keep the last keystrokes on quit.
-        hudSessionViewModel.composerDraftController.flushPendingDrafts()
+        hudSessionViewModel.composerDraftController.saveForQuit()
         PickyReviewWindowPresenter.shared.flushUnsentReviews()
         stopMainThreadWatchdog()
         secureSurfaceWindowCoordinator.stop()

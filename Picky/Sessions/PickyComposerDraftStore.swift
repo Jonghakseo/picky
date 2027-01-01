@@ -12,9 +12,32 @@ protocol PickyComposerDraftStoring: AnyObject {
     func draft(for sessionID: String) -> String?
     func setDraft(_ draft: String?, for sessionID: String)
     func prune(knownSessionIDs: Set<String>)
+    /// Waiting messages being edited, with the drafts set aside for them.
+    var scheduledEdits: [String: PickyScheduledMessageEdit] { get set }
+}
+
+extension PickyComposerDraftStoring {
+    /// A store that keeps none: an edit then lasts as long as the process.
+    var scheduledEdits: [String: PickyScheduledMessageEdit] {
+        get { [:] }
+        set { }
+    }
 }
 
 final class PickyUserDefaultsComposerDraftStore: PickyComposerDraftStoring {
+    static let scheduledEditsKey = "PickyComposerScheduledEditsBySessionID"
+
+    var scheduledEdits: [String: PickyScheduledMessageEdit] {
+        get {
+            defaults.data(forKey: Self.scheduledEditsKey)
+                .flatMap { try? JSONDecoder().decode([String: PickyScheduledMessageEdit].self, from: $0) } ?? [:]
+        }
+        set {
+            let data = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue)
+            defaults.set(data, forKey: Self.scheduledEditsKey)
+        }
+    }
+
     static let shared = PickyUserDefaultsComposerDraftStore()
     static let key = "PickyComposerDraftsBySessionID"
 

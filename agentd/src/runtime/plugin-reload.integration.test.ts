@@ -321,6 +321,40 @@ it("keeps each waiting message's row until the model takes it, and shows it once
   expect(s.bubbles().filter((text) => /^(ALPHA|BRAVO|CHARLIE)$/.test(text ?? ""))).toHaveLength(3);
 });
 
+// The app and the phone's gateway save a file added in an edit as its path in the text (`PickyComposerPolicy.submissionText`).
+it("gives the model an edited waiting message once, with the path of the file added to it", async () => {
+  const s = await supervisedHeldQueue({}, ["ALPHA", "BRAVO"]);
+  const edited = "ALPHA\n/tmp/uploads/added shot.png";
+  await s.supervisor.editQueuedFollowUp(s.id, s.ids[0]!, edited);
+  expect(s.rows()).toEqual(s.ids);
+  s.release();
+  await vi.waitFor(() => expect(s.requests).toHaveLength(3));
+  await vi.waitFor(() => expect(s.shown.at(-1)).toEqual([]));
+
+  expect(s.requests.slice(1)).toEqual([expect.stringContaining(edited), expect.stringContaining("BRAVO")]);
+  expect(s.bubbles().slice(-2)).toEqual([edited, "BRAVO"]);
+});
+
+it("gives the model a held message edited after a stop once, with the path of the file added to it", async () => {
+  const s = await supervisedHeldQueue({}, ["ALPHA"]);
+  const aborted = s.supervisor.abort(s.id);
+  s.release();
+  await aborted;
+  const held = s.supervisor.get(s.id)!.heldInputs!;
+  expect(held.map((item) => item.text)).toEqual(["ALPHA"]);
+  const before = s.requests.length;
+  const edited = "/tmp/uploads/added shot.png";
+  await s.supervisor.editQueuedFollowUp(s.id, held[0]!.id, edited);
+  await s.supervisor.sendQueuedFollowUpNow(s.id, held[0]!.id);
+
+  await vi.waitFor(() => expect(s.requests).toHaveLength(before + 1));
+  expect(s.requests.at(-1)).toContain(edited);
+  expect(s.requests.at(-1)).not.toContain("ALPHA");
+  await vi.waitFor(() => expect(s.supervisor.get(s.id)!.messages!.at(-1)).toMatchObject({ kind: "agent_text", text: "Finite reply" }));
+  expect(s.requests).toHaveLength(before + 1);
+  expect(s.supervisor.get(s.id)!.heldInputs ?? []).toEqual([]);
+});
+
 it("keeps the row of the second of two identical waiting messages while the first is answered", async () => {
   const s = await supervisedHeldQueue({}, ["ALPHA", "ALPHA"]);
   const releaseFirst = s.holdNextResponse();

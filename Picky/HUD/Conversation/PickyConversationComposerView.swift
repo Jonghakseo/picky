@@ -239,8 +239,9 @@ struct PickyConversationComposerView: View {
             synchronizeAutocompleteInput(text: draft)
             runtimeControls.loadOptions(commands: commands, sessionID: session.id)
             focusOnOpenIfRequested()
+            scheduled.attach(commands: commands, sessionID: session.id)
             // A Pickle stopped from the HUD or the card menu opens with its held messages listed.
-            scheduled.reconcile(with: scheduledPresentation)
+            scheduled.reconcile(with: scheduledPresentation, in: scheduledEditComposer)
         }
         .onReceive(composerDictationTranscripts) { transcript in
             appendDictatedTranscript(transcript)
@@ -249,6 +250,7 @@ struct PickyConversationComposerView: View {
             composerDictation?.cancel(sessionID: session.id)
             commands.updateComposerDraft(draft, sessionID: session.id)
             persistAttachments()
+            scheduled.detach()
             removeKeyDownMonitor()
             runtimeControls.cancelLoad()
             onTransientHeightChange(0)
@@ -261,6 +263,7 @@ struct PickyConversationComposerView: View {
             replyTo = reply
             if reply != nil { focusComposerIfPossible() }
         }
+        .onReceive(commands.composerScheduledEditPublisher(for: session.id)) { scheduled.sync($0, in: scheduledEditComposer) }
         .onChange(of: autocompleteInput.isComposing) { _, isComposing in
             guard !isComposing else { return }
             applyComposerDraftRequestIfNeeded(commands.composerDraftRequest(for: session.id))
@@ -283,7 +286,7 @@ struct PickyConversationComposerView: View {
         }
         .onChange(of: stopRequestID) { _, _ in stopIfPossible() }
         .onChange(of: scheduledNow) { _, presentation in
-            scheduled.reconcile(with: presentation)
+            scheduled.reconcile(with: presentation, in: scheduledEditComposer)
         }
         .onChange(of: droppedFilePaths) { _, paths in
             guard !paths.isEmpty else { return }
@@ -294,10 +297,11 @@ struct PickyConversationComposerView: View {
             // A refusal, and above all its recovery buttons, belongs to the Pickle it came from.
             sendError = nil
             sendRecovery = nil
-            scheduled.reset()
-            scheduled.reconcile(with: scheduledPresentation)
             attachments = commands.persistedComposerAttachmentPaths(for: session.id)
                 .map { PickyComposerAttachment(path: $0) }
+            scheduled.reset()
+            scheduled.attach(commands: commands, sessionID: session.id)
+            scheduled.reconcile(with: scheduledPresentation, in: scheduledEditComposer)
             measuredEditorContentHeight = PickyComposerEditorHeightPolicy.minimumHeight
             onTransientHeightChange(0)
             historyPosition = nil
@@ -392,11 +396,8 @@ struct PickyConversationComposerView: View {
         PickyComposerScheduledSurface(
             presentation: presentation,
             model: scheduled,
-            commands: commands,
-            sessionID: session.id,
+            composer: scheduledEditComposer,
             maxHeight: resolvedScheduledPanelMaxHeight,
-            currentDraft: draft,
-            applyDraft: applyEditedDraft,
             onOpenCalendar: cronScheduleStore?.openCalendarInHub
         )
     }
@@ -407,15 +408,25 @@ struct PickyConversationComposerView: View {
             : scheduledPanelMaxHeight
     }
 
-    /// Entering, leaving, or saving an edit all replace the editor's text.
-    private func applyEditedDraft(_ text: String) {
-        draft = text
-        synchronizeAutocompleteInput(text: text)
+    private var scheduledEditComposer: PickyScheduledEditComposer {
+        PickyScheduledEditComposer(
+            commands: commands,
+            sessionID: session.id,
+            content: PickyComposerContent(text: draft, attachmentPaths: attachments.map(\.path)),
+            apply: applyEditedContent
+        )
+    }
+
+    /// Entering, leaving, or saving an edit all replace the editor's text and chips.
+    private func applyEditedContent(_ content: PickyComposerContent) {
+        draft = content.text
+        attachments = content.attachmentPaths.map { PickyComposerAttachment(path: $0) }
+        synchronizeAutocompleteInput(text: content.text)
         isFocused = true
     }
 
     private func cancelScheduledEdit() {
-        scheduled.cancelEdit(commands: commands, sessionID: session.id, applyDraft: applyEditedDraft)
+        scheduled.cancelEdit(in: scheduledEditComposer)
     }
 
     static let defaultScheduledPanelMaxHeight: CGFloat = 240
@@ -1179,9 +1190,11 @@ struct PickyConversationComposerView: View {
         // Replacing the text mid-composition would drop the marked Hangul and let the
         // committed text overwrite the request. It stays pending until composition ends.
         guard !autocompleteInput.isComposing else { return }
-        draft = request.text
-        synchronizeAutocompleteInput(text: request.text)
-        commands.updateComposerDraft(request.text, sessionID: session.id)
+        if let text = request.text {
+            draft = text
+            synchronizeAutocompleteInput(text: text)
+            commands.updateComposerDraft(text, sessionID: session.id)
+        }
         if let paths = request.attachmentPaths {
             let existing = Dictionary(attachments.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
             attachments = paths.map { existing[$0] ?? PickyComposerAttachment(path: $0) }
@@ -1262,12 +1275,7 @@ struct PickyConversationComposerView: View {
         case .send(let kind):
             submit(kind)
         case .saveScheduledEdit:
-            scheduled.submitEdit(
-                text: draft,
-                commands: commands,
-                sessionID: session.id,
-                applyDraft: applyEditedDraft
-            )
+            scheduled.submitEdit(in: scheduledEditComposer)
         }
     }
 

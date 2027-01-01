@@ -13,7 +13,7 @@ import Foundation
 /// One row in the scheduled surface. `followUp` rows are addressed by
 /// `PickyQueueItem.id`, `timed` rows by `PickyScheduledMessage.id`.
 struct PickyScheduledMessageRow: Identifiable, Equatable {
-    enum Kind: Equatable {
+    enum Kind: String, Codable {
         case followUp
         case timed
         /// A session-scoped Cron run. Read-only here: Cron owns the job, the

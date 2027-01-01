@@ -7,7 +7,7 @@
  * `../policy/composer.ts` and `../policy/stop.ts`; this file only assembles
  * controls and sends commands.
  */
-import type { JSX, TargetedClipboardEvent, TargetedEvent, TargetedKeyboardEvent } from "preact";
+import type { JSX, RefObject, TargetedClipboardEvent, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PickyAgentSession, ThinkingLevel } from "../../../../src/protocol";
@@ -61,6 +61,11 @@ import "../styles/composer-parity.css";
 
 export type { Attachment } from "./attachments";
 
+export interface EditFiles {
+  count: number;
+  discard: () => void;
+}
+
 export interface ComposerProps {
   /** The session this composer sends to; ignored in the main room. */
   sessionId: string;
@@ -74,7 +79,14 @@ export interface ComposerProps {
   draft: string;
   onDraft: (text: string) => void;
   edit: QueueEdit | null;
-  onCancelEdit: () => void;
+  /** The draft set aside for the edit, which comes back once it is saved or cancelled. */
+  restoredDraft?: string | undefined;
+  /** A refused send's text, for the draft. */
+  onSendBack: (text: string) => void;
+  /** The edit is saved or cancelled. */
+  onEndEdit: () => void;
+  /** Kept current by the composer: the files added to the edit, which the room counts and drops when it ends the edit itself. */
+  editFiles?: RefObject<EditFiles> | undefined;
   /** The message the next send replies to, shown as a chip above the field. An edit of a queued message leaves it out. */
   replyTo?: PickyReplyReference | null;
   /** Sets or clears the reply: its chip's remove button, a sent message, and a failed send that puts it back. */
@@ -102,8 +114,15 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   const { session, isMain, sessionId, draft, onDraft, actions, send } = props;
   const [focused, setFocused] = useState(false);
   const [composing, setComposing] = useState(false);
-  const chips = useAttachmentChips(actions.upload);
+  const isEditing = props.edit !== null;
+  const chips = useAttachmentChips(actions.upload, isEditing);
   const { attachments, setAttachments, attach } = chips;
+  if (props.editFiles) props.editFiles.current = { count: isEditing ? attachments.length : 0, discard: () => chips.discardEdited() };
+  // Saved and cancelled edits leave no files behind; what is left was added to a message that went out without it.
+  useLayoutEffect(() => {
+    if (!isEditing) chips.keepEdited();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEditing]);
   const [timingOpen, setTimingOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [runtime, setRuntime] = useState<RuntimeOptionsState>({ status: "loading" });
@@ -156,10 +175,9 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   // One send at a time: Return pressed again while the first send waits for the
   // Mac would otherwise post the same text again under a new command id.
   const [sending, setSending] = useState(false);
+  // The one in flight is the save of an edit, which locks what it took; a plain send leaves an edit begun after it open.
+  const [savingEdit, setSavingEdit] = useState(false);
   const [submitter] = useState(() => new SingleFlightSubmitter(setSending));
-  // The draft as of the latest render, read after an await to restore a failed send.
-  const latestDraft = useRef(draft);
-  latestDraft.current = draft;
   const slashListId = `slash-${sessionId}`;
 
   const status = session?.status ?? "waiting_for_input";
@@ -278,8 +296,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   const clear = useCallback(() => {
     onDraft("");
     setAttachments([]);
-    props.onCancelEdit();
-  }, [onDraft, props]);
+  }, [onDraft, setAttachments]);
 
   const submit = useCallback(
     async (kind: SubmitKind) => {
@@ -288,16 +305,28 @@ function ComposerBody(props: ComposerProps): JSX.Element {
       if (edit) {
         // An edit keeps its draft until the Mac accepts it: clearing early would
         // also leave edit mode, and a retry would then send a new message.
+        setSavingEdit(true);
+        const files = attachments.filter((item) => item.uploadId).map((item) => item.key);
         await submitter.run<RemoteCommand>({
           take: () => {
-            if (text.length === 0) return null;
+            if (text.length === 0 && uploadIds.length === 0) return null;
+            const uploads = uploadIds.length > 0 ? { uploadIds } : {};
             return edit.kind === "scheduled"
-              ? { type: "session.scheduled.edit", sessionId, scheduledId: edit.scheduledId, text }
-              : { type: "session.queue.edit", sessionId, itemId: edit.itemId, text };
+              ? { type: "session.scheduled.edit", sessionId, scheduledId: edit.scheduledId, text, ...uploads }
+              : { type: "session.queue.edit", sessionId, itemId: edit.itemId, text, ...uploads };
           },
           send,
-          onSuccess: clear,
+          onSuccess: () => {
+            if (!alive.current) {
+              // The person has moved to another room: this one opens again with the draft, not with the saved words.
+              if (actions.loadDraft() === draft) actions.saveDraft(props.restoredDraft ?? "");
+              return;
+            }
+            chips.discardEdited(files);
+            props.onEndEdit();
+          },
         });
+        setSavingEdit(false);
         return;
       }
       const replyTo = props.replyTo ?? undefined;
@@ -335,15 +364,21 @@ function ComposerBody(props: ComposerProps): JSX.Element {
             actions.saveDraft(draftAfterFailedSend(actions.loadDraft(), snapshot.draft));
             return;
           }
-          onDraft(draftAfterFailedSend(latestDraft.current, snapshot.draft));
+          props.onSendBack(snapshot.draft);
+          // Joins the chips of that time's composer, which was not editing: the draft's, as its text.
           setAttachments((list) => [...snapshot.attachments, ...list]);
           const failedReply = snapshot.replyTo;
           if (failedReply) props.onReplyChange?.((current) => current ?? failedReply);
         },
       });
     },
-    [attachments, clear, draft, isMain, onDraft, props, send, sessionId, submitter, uploadIds],
+    [attachments, chips, draft, isMain, onDraft, props, send, sessionId, submitter, uploadIds],
   );
+
+  function cancelEdit(): void {
+    chips.discardEdited();
+    props.onEndEdit();
+  }
 
   // A bubble's "답장" puts its quote above the field: the person writes the reply next.
   useEffect(() => {
@@ -434,7 +469,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   return (
     <>
       <VoiceRow dictation={dictation} />
-      <Note edit={props.edit} online={props.online} macConnected={props.macConnected} attachments={attachments} />
+      <Note online={props.online} macConnected={props.macConnected} attachments={attachments} />
+      {props.edit ? <EditNote edit={props.edit} saving={savingEdit} onCancel={cancelEdit} /> : null}
       <div class="room-composer">
         {/* How many suggestions there are, said once when the list changes. */}
         <span class="sr-only" role="status">
@@ -457,6 +493,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
             class="composer-editor"
             rows={1}
             value={draft}
+            // A save takes what is here, and its answer puts the draft back.
+            readOnly={isEditing && savingEdit}
             placeholder={placeholder}
             // A multi-line textbox with list autocomplete: the caret stays in the
             // field while the list's active row is announced. `role="combobox"`
@@ -604,7 +642,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
                         class="send-chevron"
                         type="button"
                         aria-label={t("hud.composer.sendTiming.accessibilityLabel")}
-                        disabled={!canSend || !props.online || !props.macConnected || sending || uploading}
+                        // An edit keeps its message's time; a new time here would schedule a second message (as on the Mac).
+                        disabled={isEditing || !canSend || !props.online || !props.macConnected || sending || uploading}
                         onClick={() => setTimingOpen(true)}
                       >
                         <ChevronDownSmall />
@@ -940,14 +979,24 @@ export function AttachMenu({ choices, onPick, onDismiss }: { choices: AttachChoi
   );
 }
 
-/** Why sending is blocked, or what the composer is editing right now. */
+/** What the composer is editing right now, and the way out of it that saves nothing. */
+function EditNote({ edit, saving, onCancel }: { edit: QueueEdit; saving: boolean; onCancel: () => void }): JSX.Element {
+  return (
+    <div class="composer-note composer-edit-note">
+      <span role="status">{t(edit.kind === "scheduled" ? "remote.room.composer.editingScheduled" : "remote.room.composer.editingQueued")}</span>
+      <button class="composer-edit-cancel" type="button" disabled={saving} onClick={onCancel}>
+        {t("common.cancel")}
+      </button>
+    </div>
+  );
+}
+
+/** Why sending is blocked. */
 function Note({
-  edit,
   online,
   macConnected,
   attachments,
 }: {
-  edit: QueueEdit | null;
   online: boolean;
   macConnected: boolean;
   attachments: Attachment[];
@@ -958,13 +1007,6 @@ function Note({
   if (failed) return <div class="composer-note is-error" role="alert">{failed}</div>;
   if (attachments.some((item) => !item.uploadId)) {
     return <div class="composer-note" role="status">{t("remote.room.attachment.uploading")}</div>;
-  }
-  if (edit) {
-    return (
-      <div class="composer-note" role="status">
-        {t(edit.kind === "scheduled" ? "remote.room.composer.editingScheduled" : "remote.room.composer.editingQueued")}
-      </div>
-    );
   }
   return null;
 }

@@ -12,7 +12,8 @@ import Foundation
 
 struct PickyComposerDraftRequest: Equatable, Identifiable {
     let id: String
-    let text: String
+    /// `nil` when the request only brings a notice and the editor stays as it is.
+    let text: String?
     /// Set when the request also replaces the composer's attachments.
     var attachmentPaths: [String]? = nil
     /// Shown under the composer once the request is applied.
@@ -175,6 +176,12 @@ final class PickySessionComposerDraftController {
     /// The message each Pickle's next send replies to (a bubble's Reply). Kept here so it survives the composer being
     /// rebuilt; in memory only, so a relaunch drops it.
     @Published private(set) var repliesBySessionID: [String: PickyReplyReference] = [:]
+    /// The waiting message each Pickle's composer is editing. The persisted draft is the edit's until it ends, so what the
+    /// edit set aside is kept here for the next composer of that Pickle, and in the store in case the process dies.
+    @Published private(set) var scheduledEditsBySessionID: [String: PickyScheduledMessageEdit] = [:] {
+        didSet { draftStore.scheduledEdits = scheduledEditsBySessionID }
+    }
+    private var sessionsSavedForQuit: Set<String> = []
     /// After the ack, how long a message agentd never rendered in the thread (a
     /// follow-up queued to the scheduled surface) stays before it is cleared.
     private let acceptedOptimisticLinger: Duration
@@ -196,6 +203,8 @@ final class PickySessionComposerDraftController {
         self.fileExists = fileExists
         self.makeRequestID = makeRequestID
         self.draftPersistDelay = draftPersistDelay
+        // Left by a process that died during an edit.
+        endScheduledEdits(draftStore.scheduledEdits)
     }
 
     func request(for sessionID: String) -> PickyComposerDraftRequest? {
@@ -221,6 +230,47 @@ final class PickySessionComposerDraftController {
         repliesBySessionID[sessionID] = reply
     }
 
+    func scheduledEditPublisher(for sessionID: String) -> AnyPublisher<PickyScheduledMessageEdit?, Never> {
+        $scheduledEditsBySessionID.map { $0[sessionID] }.removeDuplicates().eraseToAnyPublisher()
+    }
+
+    func setScheduledEdit(_ edit: PickyScheduledMessageEdit?, sessionID: String) {
+        scheduledEditsBySessionID[sessionID] = edit
+    }
+
+    /// Call before the process exits.
+    func saveForQuit() {
+        // Composers closing after this still show the edit, so what they report is no longer saved.
+        sessionsSavedForQuit = Set(scheduledEditsBySessionID.keys)
+        endScheduledEdits(scheduledEditsBySessionID)
+        flushPendingDrafts()
+    }
+
+    /// Edits of waiting messages do not outlive the process. Saves for each what ending it would leave in the composer.
+    private func endScheduledEdits(_ edits: [String: PickyScheduledMessageEdit]) {
+        guard !edits.isEmpty else { return }
+        for (sessionID, edit) in edits {
+            let edited = PickyComposerContent(text: persistedDraft(for: sessionID), attachmentPaths: persistedAttachmentPaths(for: sessionID))
+            store(edit.unsent(of: edited)?.ahead(of: edit.restored) ?? edit.restored, sessionID: sessionID)
+        }
+        scheduledEditsBySessionID = [:]
+    }
+
+    func replaceContent(_ content: PickyComposerContent?, notice: String, sessionID: String) {
+        requestsBySessionID[sessionID] = PickyComposerDraftRequest(
+            id: makeRequestID(.restore),
+            text: content?.text,
+            attachmentPaths: content?.attachmentPaths,
+            notice: notice
+        )
+        if let content { store(content, sessionID: sessionID) }
+    }
+
+    func store(_ content: PickyComposerContent, sessionID: String) {
+        writeDraftNow(content.text, sessionID: sessionID)
+        attachmentStore.setAttachmentPaths(content.attachmentPaths, for: sessionID)
+    }
+
     func consumeRequest(sessionID: String, requestID: String) {
         guard requestsBySessionID[sessionID]?.id == requestID else { return }
         requestsBySessionID[sessionID] = nil
@@ -231,8 +281,9 @@ final class PickySessionComposerDraftController {
     }
 
     /// Coalesces keystroke-rate updates into one store write after typing
-    /// pauses. Call `flushPendingDrafts()` before the process exits.
+    /// pauses. Call `saveForQuit()` before the process exits.
     func updateDraft(_ draft: String, sessionID: String) {
+        guard !sessionsSavedForQuit.contains(sessionID) else { return }
         pendingDrafts[sessionID] = draft
         draftFlushTask?.cancel()
         let delay = draftPersistDelay
@@ -266,6 +317,7 @@ final class PickySessionComposerDraftController {
     }
 
     func updateAttachmentPaths(_ paths: [String], sessionID: String) {
+        guard !sessionsSavedForQuit.contains(sessionID) else { return }
         attachmentStore.setAttachmentPaths(paths, for: sessionID)
     }
 
@@ -396,6 +448,14 @@ final class PickySessionComposerDraftController {
     /// session's draft, ahead of anything typed since. It goes through a draft
     /// request so whichever composer is mounted now (or the next one) shows it.
     func restoreFailedSubmission(draft: String, attachmentPaths: [String], notice: String?, recovery: PickyComposerRecovery? = nil, sessionID: String) {
+        // The composer holds a waiting message being edited: the failed one joins the draft set aside for it, not the edit.
+        if var edit = scheduledEditsBySessionID[sessionID] {
+            edit.restored = PickyComposerContent(text: draft, attachmentPaths: attachmentPaths.filter(fileExists)).ahead(of: edit.restored)
+            scheduledEditsBySessionID[sessionID] = edit
+            requestsBySessionID[sessionID] = PickyComposerDraftRequest(
+                id: makeRequestID(.restore), text: nil, notice: notice, recovery: recovery)
+            return
+        }
         let restoredDraft = PickyComposerFailedSubmissionRestorePolicy.draft(
             restoring: draft, into: persistedDraft(for: sessionID))
         let restoredPaths = PickyComposerFailedSubmissionRestorePolicy.attachmentPaths(
@@ -423,6 +483,7 @@ final class PickySessionComposerDraftController {
         // not disappear before the next real snapshot rehydrates the Pickle list.
         guard !knownSessionIDs.isEmpty else { return }
         pendingDrafts = pendingDrafts.filter { knownSessionIDs.contains($0.key) }
+        scheduledEditsBySessionID = scheduledEditsBySessionID.filter { knownSessionIDs.contains($0.key) }
         draftStore.prune(knownSessionIDs: knownSessionIDs)
         attachmentStore.prune(knownSessionIDs: knownSessionIDs)
     }

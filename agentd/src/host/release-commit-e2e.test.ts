@@ -156,8 +156,11 @@ describe("releasing a Pickle's child with writes in flight", () => {
     expect(listed.map((entry) => entry.generation)).toEqual([1]);
   }, 300_000);
 
-  it("leaves the last write on disk when a child with writes in flight gets a SIGTERM", async () => {
-    const hostPort = await startHost();
+  it("leaves the last write on disk when a child with a long queue of writes gets a SIGTERM", async () => {
+    // Each save takes at least 10 ms, as on a busy CI disk, so the queue outlasts the shutdown's first second of waiting. It is
+    // short enough to leave a loaded machine, where a save takes several times longer, well inside the backlog's limit.
+    const queued = 120;
+    const hostPort = await startHost({ NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${slowRenames(10)}`.trim() });
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
     const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir }, 120_000);
     const child = await Peer.open(`ws://127.0.0.1:${spawned.port as number}`);
@@ -165,18 +168,28 @@ describe("releasing a Pickle's child with writes in flight", () => {
     await child.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
     await child.request({ type: "registerAppCapabilities", capabilities: ["externalEntry"] });
 
-    const firstId = child.fire({ type: "renameSession", sessionId: SESSION_ID, title: "title-0" });
-    for (let index = 1; index < WRITES; index += 1) child.fire({ type: "renameSession", sessionId: SESSION_ID, title: `title-${index}` });
-    // The first write is done, so every command is in the child's hands and the rest are still being saved.
-    await child.waitFor((frame) => frame.commandId === firstId, 0, 60_000);
+    let lastId = "";
+    for (let index = 0; index < queued; index += 1) lastId = child.fire({ type: "renameSession", sessionId: SESSION_ID, title: `title-${index}` });
+    // A child reads one connection's commands in order and answers this one without a write, so its answer says every rename was received.
+    await child.request({ type: "getPickle", sessionId: SESSION_ID });
+    expect(child.frames.some((frame) => frame.commandId === lastId)).toBe(false); // still queued
     const released = await control.request({ type: "releasePickleDaemon", sessionId: SESSION_ID, generation: 1 }, 60_000);
     expect(released).toMatchObject({ type: "pickleDaemonReleased" });
     expect(isPidAlive(childPid)).toBe(false);
-    expect(readSession().title).toBe(`title-${WRITES - 1}`);
+    expect(readSession().title).toBe(`title-${queued - 1}`);
+    // The child left by itself: the wait stayed inside the Host's grace.
+    expect(await control.waitFor((frame) => frame.type === "pickleDaemonExited" && frame.sessionId === SESSION_ID, 0, 30_000)).toMatchObject({ generation: 1, exitCode: 0, requested: true });
   }, 300_000);
 });
 
 /* ------------------------------------------------------------------ */
+
+/** A module for `node --import` that makes every file rename, the last step of a session save, take `ms` longer. */
+function slowRenames(ms: number): string {
+  const source = `import fs from "node:fs/promises"; import { syncBuiltinESMExports } from "node:module";
+const rename = fs.rename; fs.rename = async (...args) => { await new Promise((done) => setTimeout(done, ${ms})); return rename(...args); }; syncBuiltinESMExports();`;
+  return `data:text/javascript,${encodeURIComponent(source)}`;
+}
 
 function readSession(): Record<string, unknown> {
   return JSON.parse(readFileSync(join(supportDir, "sessions", SESSION_ID, `${SESSION_ID}.json`), "utf8")) as Record<string, unknown>;
@@ -273,7 +286,7 @@ class Peer {
   }
 }
 
-async function startHost(): Promise<number> {
+async function startHost(env: Record<string, string> = {}): Promise<number> {
   const child = spawn("node", ["--import", "tsx", join(packageRoot, "src", "host", "index.ts")], {
     cwd: packageRoot,
     env: {
@@ -289,6 +302,7 @@ async function startHost(): Promise<number> {
       PI_CODING_AGENT_DIR: join(supportDir, "pi-agent"),
       PICKY_AGENTD_PARENT_PID: String(process.pid),
       PICKY_APP_RUN_ID: "e2e-app-run",
+      ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

@@ -2,7 +2,7 @@ import { isTextEntry } from "../app/app-update";
 import { keyboardInset } from "./policy/keyboard-inset";
 
 /** The parts of `window` the tracker reads and listens to; tests pass a stand-in. */
-export type KeyboardWindow = Pick<Window, "innerHeight" | "addEventListener" | "removeEventListener"> & {
+export type KeyboardWindow = Pick<Window, "addEventListener" | "removeEventListener"> & {
   readonly visualViewport: Pick<VisualViewport, "height" | "offsetTop" | "scale" | "addEventListener" | "removeEventListener"> | null;
   readonly document: Pick<Document, "activeElement" | "visibilityState" | "addEventListener" | "removeEventListener"> & {
     /** Its `clientHeight` is the page without the keyboard, also while iOS shrinks `innerHeight` for one. */
@@ -34,7 +34,7 @@ export function trackKeyboardInset(view: KeyboardWindow, onInset: (inset: number
   let timers: ReturnType<typeof setTimeout>[] = [];
   let poll: ReturnType<typeof setInterval> | undefined;
 
-  const read = (): number => keyboardInset({ innerHeight: view.innerHeight, height: viewport.height, offsetTop: viewport.offsetTop, scale: viewport.scale });
+  const read = (): number => keyboardInset({ layoutHeight: document.documentElement.clientHeight, height: viewport.height, offsetTop: viewport.offsetTop, scale: viewport.scale });
   const apply = (): void => {
     // Times the scale, since a pinch shortens the height too; 1px for its rounding.
     if (viewport.height * viewport.scale >= document.documentElement.clientHeight - 1) doubtful = false;

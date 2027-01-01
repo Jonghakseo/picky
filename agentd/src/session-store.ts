@@ -603,10 +603,18 @@ export function pendingFileWrites(): Promise<void>[] {
   return atomicWrites.pending();
 }
 
+let finishedWrites = 0;
+
+/** How many of those writes have reached the disk so far. A shutdown tells a slow disk from a stuck write by it. */
+export function finishedFileWrites(): number {
+  return finishedWrites;
+}
+
 async function writeAndRename(tempPath: string, targetPath: string, data: string): Promise<void> {
   try {
     await writeFile(tempPath, data);
     await rename(tempPath, targetPath);
+    finishedWrites += 1;
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => undefined);
     throw error;

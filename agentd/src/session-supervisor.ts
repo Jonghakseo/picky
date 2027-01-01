@@ -2,7 +2,7 @@ import { isAsyncTracked } from "./domain/async-work-aggregate.js";
 /* eslint-disable max-lines -- SessionSupervisor remains the single mutable session owner; scripts/check-architecture-rules.js enforces its no-growth ratchet. */
 import { aggregateAsyncSession, finalizeAsyncCycle, publishAsyncWorkCompletion, retryAsyncWorkPersistence, asyncTaskRuntimeOptions } from "./application/async-task-coordinator.js";
 import { AsyncControlCoordinator, ControlFailure, RuntimeReleaseCommitFailure, type RuntimeReleaseCommit } from "./application/async-control-coordinator.js";
-import { drainWriteChains } from "./application/write-barrier.js";
+import { drainWriteChains, type WriteBacklog } from "./application/write-barrier.js";
 import { subscribeThinningToolProgress } from "./application/tool-progress-coalescer.js";
 import { pendingFileWrites } from "./session-store.js";
 import { ChildSessionLease, SILENT_PROJECTION_EMITTER } from "./application/child-session-lease.js";
@@ -92,8 +92,8 @@ export class SessionSupervisor extends EventEmitter {
   executeAsyncTaskCommand(command: AsyncTaskCommand) { return this.asyncControls.execute(command); }
 
   /**
-   * Waits until every session write this process has started is on disk, or `timeoutMs` passes
-   * (false then). The chains, in the order a write travels them:
+   * Waits until every session write this process has started is on disk, or `timeoutMs` passes (false
+   * then; `backlog` gives writes that still progress more time). The chains, in the order a write travels them:
    *  - `runtimeEventChains`: runtime events (status, logs, tool results) on their way to a patch.
    *  - `queueUpdateChains`: queue reconciliation, which persists queued items.
    *  - `messageBuilder` operation chains: assistant text and thinking journal appends and flushes.
@@ -103,7 +103,7 @@ export class SessionSupervisor extends EventEmitter {
    * `emitChains` only fan out events in memory and write nothing, so they are not waited for.
    * Every daemon exit path calls this before `process.exit`.
    */
-  drainWrites(timeoutMs: number): Promise<boolean> {
+  drainWrites(timeoutMs: number, backlog?: WriteBacklog): Promise<boolean> {
     return drainWriteChains([
       () => [...this.runtimeEventChains.values()],
       () => [...this.queueUpdateChains.values()],
@@ -111,7 +111,7 @@ export class SessionSupervisor extends EventEmitter {
       () => this.activityUpdates.pending(),
       () => this.patchChains.pending(),
       pendingFileWrites,
-    ], timeoutMs);
+    ], timeoutMs, backlog);
   }
 
   /** True only in the child daemon that owns this session: it alone approves and commits the session's runtime release. */

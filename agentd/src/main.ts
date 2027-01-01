@@ -4,13 +4,14 @@ import { installExtensionCrashGuard } from "./extension-crash-guard.js";
 import { ConnectionInfoPublisher, removeConnectionInfo } from "./connection-info-store.js";
 import { PROTOCOL_VERSION } from "./protocol.js";
 import { logAgentd } from "./local-log.js";
+import { finishedFileWrites } from "./session-store.js";
 import { parseReadyFd, READY_FD_ENV, reportReadyOnFd } from "./ready-fd.js";
 import { parseParentPid, startParentExitWatcher } from "./parent-watchdog.js";
 import { OrphanExitWatch, ORPHAN_EXIT_ENV, parseOrphanExitMs, sameBuildHostHoldsFolder } from "./application/orphan-exit.js";
 import { HOST_BUILD_ID_ENV, HOST_PID_ENV } from "./host/lifetime.js";
 import { isHostProcess, isPidAlive } from "./host/process.js";
 import { CRON_SESSION_RESERVATION_ENV } from "./domain/cron-session-delegate.js";
-import { PARENT_EXIT_FORCE_SHUTDOWN_MS, SHUTDOWN_CREDENTIAL_SETTLE_MS, SHUTDOWN_WRITE_BARRIER_MS } from "./domain/shutdown-policy.js";
+import { PARENT_EXIT_FORCE_SHUTDOWN_MS, SHUTDOWN_CREDENTIAL_SETTLE_MS, SHUTDOWN_WRITE_BACKLOG_MS, SHUTDOWN_WRITE_BARRIER_MS, SHUTDOWN_WRITE_STALL_MS } from "./domain/shutdown-policy.js";
 import { settleCredentialWritesBeforeExit } from "./application/credential-write-settle.js";
 import { exposeInternalPickyCli, installInternalPickyCli } from "./application/internal-picky-cli.js";
 import { exposePickyGh } from "./host/github/gh-environment.js";
@@ -206,18 +207,27 @@ async function shutdown(exitCode: number, options: { forceExitAfterMs?: number }
     await (connectionInfo?.remove() ?? removeConnectionInfo(config.appSupportDir))
       .catch((error) => logAgentd("connection info remove failed", { error: error instanceof Error ? error.message : String(error) }));
   }
-  // Time budget: the Host sends SIGKILL 1.5 s after SIGTERM. The write barrier runs first and takes at most
-  // SHUTDOWN_WRITE_BARRIER_MS (1 s), so session files are final inside that grace however long the steps after
-  // it take. Closing main Tasks (bounded to 5 s) and the server come second: they are best effort, and a SIGKILL
+  // Time budget: when the Host itself shuts down it sends SIGKILL 1.5 s after SIGTERM; a single child it stops
+  // gets 10 s. The write barrier runs first and normally takes at most SHUTDOWN_WRITE_BARRIER_MS (1 s), so
+  // session files are final inside either grace however long the steps after it take. Only a backlog that is
+  // still being saved gets longer (SHUTDOWN_WRITE_BACKLOG_MS): saving it matters more than those steps.
+  // Closing main Tasks (bounded to 5 s) and the server come second: they are best effort, and a SIGKILL
   // during them loses no session write. New admission is not stopped first; stopping the server is not cheap
-  // enough to put in front of the barrier, and a late write is covered by the barrier's own bound. A sign-in
-  // token a cached model runtime is refreshing is settled alongside, under the same bound.
+  // enough to put in front of the barrier, and a write queued after the barrier's first second is not waited
+  // for. A sign-in token a cached model runtime is refreshing is settled alongside, under the same first second.
+  const drainStartedAt = Date.now();
   const [writesDrained] = await Promise.all([
-    services.supervisor.drainWrites(SHUTDOWN_WRITE_BARRIER_MS),
+    services.supervisor.drainWrites(SHUTDOWN_WRITE_BARRIER_MS, {
+      finishedWrites: finishedFileWrites,
+      stallMs: SHUTDOWN_WRITE_STALL_MS,
+      maxMs: SHUTDOWN_WRITE_BACKLOG_MS,
+      // Logged now: a shorter deadline may end the process before the wait does.
+      onStart: () => logAgentd("session writes still being saved at shutdown", { waitedMs: SHUTDOWN_WRITE_BARRIER_MS }),
+    }),
     settleCredentialWritesBeforeExit(services.credentialWriters, SHUTDOWN_CREDENTIAL_SETTLE_MS, logAgentd),
   ]);
   if (!writesDrained) {
-    logAgentd("session writes still pending at shutdown", { waitedMs: SHUTDOWN_WRITE_BARRIER_MS });
+    logAgentd("session writes still pending at shutdown", { waitedMs: Date.now() - drainStartedAt });
   }
   // Unfinished Tasks are recorded as interrupted before their workers are asked to exit; the
   // bound keeps a stuck worker from holding shutdown (its stdin closes with this process anyway).

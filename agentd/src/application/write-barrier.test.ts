@@ -65,8 +65,8 @@ describe("drainWriteChains", () => {
     }
 
     async function timed(result: Promise<boolean>): Promise<{ drained: boolean; ms: number }> {
-      const startedAt = Date.now();
-      const settled = result.then((drained) => ({ drained, ms: Date.now() - startedAt }));
+      const startedAt = performance.now();
+      const settled = result.then((drained) => ({ drained, ms: performance.now() - startedAt }));
       await vi.advanceTimersByTimeAsync(60_000);
       return await settled;
     }
@@ -104,6 +104,12 @@ describe("drainWriteChains", () => {
       const { disk } = slowDisk(3_000, 10);
       const stuck = new Promise<void>(() => {});
       expect(await timed(drainWriteChains([() => [stuck], disk.pending], 1_000, { finishedWrites: () => disk.finished, stallMs: 1_000, maxMs: 7_000 }))).toEqual({ drained: false, ms: 8_000 });
+    });
+
+    it.each([["forward", 3_600_000], ["back", -3_600_000]])("keeps its maximum when the wall clock is set %s during the wait", async (_direction, shiftMs) => {
+      const { disk } = slowDisk(3_000, 10);
+      setTimeout(() => { vi.setSystemTime(Date.now() + shiftMs); }, 1_500);
+      expect(await timed(drainWriteChains([disk.pending], 1_000, { finishedWrites: () => disk.finished, stallMs: 1_000, maxMs: 7_000 }))).toEqual({ drained: false, ms: 8_000 });
     });
 
     it("does not wait for writes that keep being queued after its timeout", async () => {

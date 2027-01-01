@@ -53,10 +53,11 @@ export async function drainWriteChains(sources: ReadonlyArray<() => Promise<unkn
 }
 
 async function drainBacklog(tails: Promise<unknown>[], backlog: WriteBacklog): Promise<boolean> {
-  const deadline = Date.now() + backlog.maxMs;
+  // Monotonic: a wall clock that is set during the wait must not cut it short or stretch it.
+  const deadline = performance.now() + backlog.maxMs;
   const drained = Promise.allSettled(tails).then(() => true);
   for (;;) {
-    const remaining = deadline - Date.now();
+    const remaining = deadline - performance.now();
     if (remaining <= 0) return false;
     const finishedBefore = backlog.finishedWrites();
     let timer: ReturnType<typeof setTimeout> | undefined;

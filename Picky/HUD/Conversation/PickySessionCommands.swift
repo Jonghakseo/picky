@@ -39,6 +39,8 @@ protocol PickySessionCommands: AnyObject {
     func composerScheduledEdit(for sessionID: String) -> PickyScheduledMessageEdit?
     func composerScheduledEditPublisher(for sessionID: String) -> AnyPublisher<PickyScheduledMessageEdit?, Never>
     func setComposerScheduledEdit(_ edit: PickyScheduledMessageEdit?, sessionID: String)
+    /// Saves what the composer was just given, at once: what is saved has to match the edit it belongs to.
+    func storeComposerContent(_ content: PickyComposerContent, sessionID: String)
     /// Replaces what the Pickle's composer shows, now or when it opens next, and says why. `nil` content only says why.
     func replaceComposerContent(_ content: PickyComposerContent?, notice: String, sessionID: String)
     /// One composer send per session at a time; false means one is already waiting.

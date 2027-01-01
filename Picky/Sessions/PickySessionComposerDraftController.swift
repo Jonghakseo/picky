@@ -177,8 +177,10 @@ final class PickySessionComposerDraftController {
     /// rebuilt; in memory only, so a relaunch drops it.
     @Published private(set) var repliesBySessionID: [String: PickyReplyReference] = [:]
     /// The waiting message each Pickle's composer is editing. The persisted draft is the edit's until it ends, so what the
-    /// edit set aside is kept here for the next composer of that Pickle; in memory only.
-    @Published private(set) var scheduledEditsBySessionID: [String: PickyScheduledMessageEdit] = [:]
+    /// edit set aside is kept here for the next composer of that Pickle, and in the store in case the process dies.
+    @Published private(set) var scheduledEditsBySessionID: [String: PickyScheduledMessageEdit] = [:] {
+        didSet { draftStore.scheduledEdits = scheduledEditsBySessionID }
+    }
     private var sessionsSavedForQuit: Set<String> = []
     /// After the ack, how long a message agentd never rendered in the thread (a
     /// follow-up queued to the scheduled surface) stays before it is cleared.
@@ -201,6 +203,8 @@ final class PickySessionComposerDraftController {
         self.fileExists = fileExists
         self.makeRequestID = makeRequestID
         self.draftPersistDelay = draftPersistDelay
+        // Left by a process that died during an edit.
+        endScheduledEdits(draftStore.scheduledEdits)
     }
 
     func request(for sessionID: String) -> PickyComposerDraftRequest? {
@@ -236,19 +240,19 @@ final class PickySessionComposerDraftController {
 
     /// Call before the process exits.
     func saveForQuit() {
-        endScheduledEdits()
+        // Composers closing after this still show the edit, so what they report is no longer saved.
+        sessionsSavedForQuit = Set(scheduledEditsBySessionID.keys)
+        endScheduledEdits(scheduledEditsBySessionID)
         flushPendingDrafts()
     }
 
-    /// Edits of waiting messages do not outlive the process. Saves for each what ending it would leave in the composer;
-    /// composers closing after this still show the edit, so what they report is no longer saved.
-    private func endScheduledEdits() {
-        guard !scheduledEditsBySessionID.isEmpty else { return }
-        for (sessionID, edit) in scheduledEditsBySessionID {
+    /// Edits of waiting messages do not outlive the process. Saves for each what ending it would leave in the composer.
+    private func endScheduledEdits(_ edits: [String: PickyScheduledMessageEdit]) {
+        guard !edits.isEmpty else { return }
+        for (sessionID, edit) in edits {
             let edited = PickyComposerContent(text: persistedDraft(for: sessionID), attachmentPaths: persistedAttachmentPaths(for: sessionID))
             store(edit.unsent(of: edited)?.ahead(of: edit.restored) ?? edit.restored, sessionID: sessionID)
         }
-        sessionsSavedForQuit = Set(scheduledEditsBySessionID.keys)
         scheduledEditsBySessionID = [:]
     }
 
@@ -262,7 +266,7 @@ final class PickySessionComposerDraftController {
         if let content { store(content, sessionID: sessionID) }
     }
 
-    private func store(_ content: PickyComposerContent, sessionID: String) {
+    func store(_ content: PickyComposerContent, sessionID: String) {
         writeDraftNow(content.text, sessionID: sessionID)
         attachmentStore.setAttachmentPaths(content.attachmentPaths, for: sessionID)
     }

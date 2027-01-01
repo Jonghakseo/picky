@@ -14,8 +14,14 @@ import Testing
 struct PickyScheduledMessageCommandTests {
     private func makeViewModel() -> (PickySessionListViewModel, FakePickyAgentClient) {
         let client = FakePickyAgentClient()
+        // Its own stores: a view model made by another suite ends the edits it finds in the shared ones.
+        let defaults = UserDefaults(suiteName: "PickyScheduledMessageCommand-\(UUID().uuidString)")!
         return (
-            PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter()),
+            PickySessionListViewModel(
+                client: client, notificationCenter: PickyNoopNotificationCenter(),
+                composerDraftStore: PickyUserDefaultsComposerDraftStore(defaults: defaults),
+                composerAttachmentDraftStore: PickyUserDefaultsComposerAttachmentDraftStore(defaults: defaults)
+            ),
             client
         )
     }

@@ -2916,6 +2916,11 @@
   font: var(--hud-type-status);
 }
 
+.composer-edit-cancel:disabled {
+  color: var(--ds-color-disabled-text);
+  cursor: default;
+}
+
 .composer-edit-cancel::after {
   content: "";
   position: absolute;

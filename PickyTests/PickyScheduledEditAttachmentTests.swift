@@ -239,6 +239,28 @@ struct PickyScheduledEditAttachmentTests {
         try await composer.waitUntil { composer.holds("failed words", ["failed.png"]) }
     }
 
+    /// Nothing runs at a crash, so what is stored at any moment of an edit has to be enough for the next launch.
+    @Test(arguments: [("inspect this", "my draft"), ("changed", "changed\n\nmy draft")])
+    func aCrashDuringAnEditLeavesTheDraftAndWhatTheEditAdded(typed: String, left: String) async throws {
+        let composer = try Composer(waiting: .followUp, draft: "my draft", files: ["mine.png"])
+        defer { composer.close() }
+
+        try await composer.beginEdit()
+        let atStart = composer.relaunched()
+        #expect(atStart.text == "my draft")
+        #expect(atStart.files == ["mine.png"])
+
+        try await composer.restartEdit()
+        composer.type(typed)
+        try await composer.drop(composer.makeImage("added.png"))
+        try await Task.sleep(for: .milliseconds(700)) // typed text is stored after a pause
+        let later = composer.relaunched()
+        #expect(later.text == left)
+        #expect(later.files == ["added.png", "mine.png"])
+        // Recovered once, not again at the launch after that.
+        #expect(composer.relaunched() == later)
+    }
+
     @Test func quittingDuringAnEditSavesTheDraftAndWhatTheEditAdded() async throws {
         let composer = try Composer(waiting: .followUp, draft: "my draft", files: ["mine.png"])
         defer { composer.close() }
@@ -280,6 +302,8 @@ private final class Composer {
     let model: PickySessionListViewModel
     let queueStore = PickySessionQueueStore()
     private let suite = "PickyScheduledEdit-\(UUID().uuidString)"
+    private let draftStore: PickyUserDefaultsComposerDraftStore
+    private let attachmentStore: PickyUserDefaultsComposerAttachmentDraftStore
     private let directory: URL
     private let dropped = Dropped()
     private let window: NSWindow
@@ -312,10 +336,12 @@ private final class Composer {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let defaults = try #require(UserDefaults(suiteName: suite))
+        draftStore = PickyUserDefaultsComposerDraftStore(defaults: defaults)
+        attachmentStore = PickyUserDefaultsComposerAttachmentDraftStore(defaults: defaults)
         model = PickySessionListViewModel(
             client: client, notificationCenter: PickyNoopNotificationCenter(),
-            composerDraftStore: PickyUserDefaultsComposerDraftStore(defaults: defaults),
-            composerAttachmentDraftStore: PickyUserDefaultsComposerAttachmentDraftStore(defaults: defaults)
+            composerDraftStore: draftStore,
+            composerAttachmentDraftStore: attachmentStore
         )
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         metaStore.replace(PickySessionMetadata(card: .fromAgentSession(PickyAgentSession(
@@ -419,6 +445,24 @@ private final class Composer {
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         try await settle()
+    }
+
+    struct Saved: Equatable { let text: String, files: [String] }
+
+    /// What the next launch reads from the same stores.
+    func relaunched() -> Saved {
+        let next = PickySessionComposerDraftController(draftStore: draftStore, attachmentStore: attachmentStore)
+        return Saved(
+            text: next.persistedDraft(for: "pickle-a"),
+            files: next.persistedAttachmentPaths(for: "pickle-a").map { ($0 as NSString).lastPathComponent }
+        )
+    }
+
+    /// Puts this process's edit back into the stores after `relaunched` took it out.
+    func restartEdit() async throws {
+        let edit = try #require(model.composerScheduledEdit(for: "pickle-a"))
+        model.setComposerScheduledEdit(edit, sessionID: "pickle-a")
+        model.storeComposerContent(PickyComposerContent(text: Self.original), sessionID: "pickle-a")
     }
 
     func settle() async throws {

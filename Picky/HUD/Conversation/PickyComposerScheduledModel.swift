@@ -12,7 +12,7 @@ import Combine
 import Foundation
 
 /// What the composer's editor holds: the words and the attachment chips.
-struct PickyComposerContent: Equatable {
+struct PickyComposerContent: Equatable, Codable {
     var text: String
     var attachmentPaths: [String] = []
 
@@ -27,7 +27,7 @@ struct PickyComposerContent: Equatable {
 }
 
 /// A waiting message that is being edited in the composer.
-struct PickyScheduledMessageEdit: Equatable {
+struct PickyScheduledMessageEdit: Equatable, Codable {
     let id: String
     let kind: PickyScheduledMessageRow.Kind
     /// The message's words when the edit began; they go out if the message is sent first.
@@ -63,8 +63,7 @@ struct PickyScheduledEditComposer {
 
     fileprivate func show(_ content: PickyComposerContent) {
         apply(content)
-        commands.updateComposerDraft(content.text, sessionID: sessionID)
-        commands.updateComposerAttachmentPaths(content.attachmentPaths, sessionID: sessionID)
+        commands.storeComposerContent(content, sessionID: sessionID)
     }
 }
 

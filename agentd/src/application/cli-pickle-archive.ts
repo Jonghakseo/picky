@@ -28,7 +28,10 @@ export interface CliArchiveOwner {
 export async function archivePickleForCli(owner: CliArchiveOwner, sessionId: string, archived: boolean, mode: ArchiveMode | undefined, requestId: string): Promise<PickyAgentSession> {
   const session = owner.get(sessionId);
   // Already in the state asked for: nothing to do, and an archive must not move `archivedAt` (the retention clock) or ask for a choice.
-  if (session && (session.archived === true) === archived) return session;
+  // A restore of a Pickle with no archive record is written down: the app may still list it as archived, as the phone then does,
+  // and only an explicit `archived: false` tells it otherwise (`adoptArchive`). `picky pickle-unarchive` itself stops earlier,
+  // because its list shows such a Pickle as active.
+  if (session && session.archived === archived) return session;
   if (archived && session && isAsyncTracked(session)) await requireChoiceAndCoverage(owner, sessionId, mode);
   for (let attempt = 1; ; attempt += 1) {
     try {

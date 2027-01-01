@@ -1048,3 +1048,55 @@ describe("what keeps an idle Pickle's runtime from being released", () => {
     expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1")).toBe("not async-tracked");
   });
 });
+
+it("takes over an app-only archive of a working Pickle without stopping its work", async () => {
+  const f = await fixture(); await f.addTask(false);
+  const before = Date.now();
+  await f.supervisor.asyncControls.adoptArchive("session-1", "adopt");
+  const disk = await f.store.loadReadOnly("session-1");
+  expect(disk?.archived).toBe(true);
+  expect(Date.parse(disk!.archivedAt!)).toBeGreaterThanOrEqual(before);
+  expect(disk?.asyncTasks?.[0]).toMatchObject({ presence: "active", execution: "running" });
+  expect(f.calls.some((call) => call.action === "cancel" || call.action === "closeAdmission")).toBe(false);
+  // The app releases the child with this intent once the work is done.
+  expect(disk?.asyncArchiveIntentId).toBeDefined();
+});
+
+it("leaves a restore and a standing archive alone when the app hands over an archive", async () => {
+  const f = await fixture();
+  await f.supervisor.setSessionArchived("session-1", true);
+  const archivedAt = f.supervisor.get("session-1")?.archivedAt;
+  await f.supervisor.asyncControls.adoptArchive("session-1", "adopt-1");
+  expect(f.supervisor.get("session-1")?.archivedAt).toBe(archivedAt);
+
+  await f.supervisor.setSessionArchived("session-1", false);
+  await f.supervisor.asyncControls.adoptArchive("session-1", "adopt-2");
+  expect((await f.store.loadReadOnly("session-1"))?.archived).toBe(false);
+});
+
+it("lets a restore win that is written while an app-only archive is being taken over", async () => {
+  const f = await settledAsyncPickle();
+  const restarted = new SessionSupervisor(new MockRuntime(), f.store);
+  await restarted.load();
+  const restore = restarted.setSessionArchived("session-1", false);
+  const adopt = restarted.asyncControls.adoptArchive("session-1", "adopt");
+  await Promise.all([restore, adopt]);
+  expect((await f.store.loadReadOnly("session-1"))?.archived).toBe(false);
+});
+
+it.each([["idle", false], ["working", true]] as const)("keeps a restore written between the steps of taking over an archive, with a live owner (%s)", async (_name, working) => {
+  // The takeover of a live owner's Pickle is four writes; the restore lands right after each of them in turn.
+  for (const step of [1, 2, 3]) {
+    const f = await fixture(); if (working) await f.addTask(false);
+    const save = f.store.save.bind(f.store);
+    let writes = 0; let restore: Promise<unknown> | undefined;
+    vi.spyOn(f.store, "save").mockImplementation(async (state) => {
+      await save(state);
+      if (state.asyncControlJournal?.some((entry) => entry.result.requestId.startsWith("adopt:")) && ++writes === step) restore = f.supervisor.setSessionArchived("session-1", false);
+    });
+    await f.supervisor.asyncControls.adoptArchive("session-1", "adopt");
+    await restore;
+    expect(restore, `step ${step}`).toBeDefined();
+    expect((await f.store.loadReadOnly("session-1"))?.archived, `step ${step}`).toBe(false);
+  }
+});

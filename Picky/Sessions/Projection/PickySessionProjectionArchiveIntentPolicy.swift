@@ -18,24 +18,25 @@ enum PickySessionProjectionArchiveIntentPolicy {
     static func snapshotUpdate(
         archived: Bool?,
         origin: PickySessionRecoveryCoordinator.SnapshotOrigin,
-        pendingLocalIntent: Bool?
+        pendingLocalIntent: Bool?,
+        locallyArchived: Bool
     ) -> PickySessionProjectionArchiveIntentUpdate {
+        // No record: the daemon never heard of an archive or a restore, so what this app remembers stands
+        // (`PickySessionArchiveCoordinator.handOverUnrecordedArchives` tells the daemon).
         guard let archived else { return .preserve }
-        if pendingLocalIntent != nil {
-            guard origin == .recovery else { return .preserve }
-            // A response to the in-flight recovery request is authoritative
-            // even when it conflicts with an optimistic archive intent. It
-            // can briefly flicker if the daemon processes the command later,
-            // but that later transaction re-applies the archive, whereas
-            // preserving the conflict leaves the session hidden forever.
-            return .setAndResolvePending(archived)
+        guard let pendingLocalIntent else {
+            // `false` is a record too. Only a restore writes it, for example on the phone while this app was closed.
+            // An archive lost on its way after an earlier restore looks the same; the Pickle then shows up again, and nothing is lost.
+            // A Pickle already active here has nothing to restore at a bootstrap.
+            return archived || locallyArchived || origin == .recovery ? .set(archived) : .preserve
         }
-        switch origin {
-        case .recovery:
-            return .set(archived)
-        case .bootstrap:
-            return archived ? .set(true) : .preserve
-        }
+        if archived == pendingLocalIntent { return .setAndResolvePending(archived) }
+        // A response to the in-flight recovery request is authoritative
+        // even when it conflicts with an optimistic archive intent. It
+        // can briefly flicker if the daemon processes the command later,
+        // but that later transaction re-applies the archive, whereas
+        // preserving the conflict leaves the session hidden forever.
+        return origin == .recovery ? .setAndResolvePending(archived) : .preserve
     }
 
     static func transactionUpdate(

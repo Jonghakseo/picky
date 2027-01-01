@@ -1225,21 +1225,112 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(viewModel.archivedSessions.map(\.id) == ["session-a"])
     }
 
-    @Test func archiveIntentPolicyLimitsUnarchiveToAuthoritativeRecovery() {
+    @Test func archivesOnlyThisAppRemembersAreHandedToTheDaemonAfterBootstrap() async {
+        let client = FakePickyAgentClient()
+        let archiveStore = V2ArchiveStore()
+        archiveStore.manuallyArchivedSessionIDs = ["app-only", "recorded", "restored", "absent"]
+        let viewModel = makeViewModel(client: client, storage: PickyRegistrySessionProjectionStorage(), archiveStore: archiveStore)
+        apply(snapshot(sessionID: "active", title: "Active", status: .running, revision: 1), to: viewModel)
+        apply(snapshot(sessionID: "app-only", title: "App only", status: .completed, revision: 1), to: viewModel)
+        apply(snapshot(sessionID: "recorded", title: "Recorded", status: .completed, revision: 1, archived: true), to: viewModel)
+        apply(snapshot(sessionID: "restored", title: "Restored on the phone", status: .completed, revision: 1, archived: false), to: viewModel)
+        // Membership is authoritative only once the bootstrap is complete.
+        #expect(client.sentCommands.isEmpty)
+
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        await waitUntil { !client.sentCommands.isEmpty }
+
+        #expect(client.sentCommands.map(\.type) == [.adoptSessionArchive])
+        #expect(client.sentCommands.map(\.sessionId) == ["app-only"])
+        // Restored while the app was closed: the Mac follows instead of archiving it again.
+        #expect(Set(viewModel.sessions.map(\.id)) == ["active", "restored"])
+        #expect(archiveStore.manuallyArchivedSessionIDs == ["app-only", "recorded", "absent"])
+    }
+
+    @Test func refusedArchiveHandoverKeepsTheCardArchivedAndIsAskedAgainOnTheNextConnection() async throws {
+        let client = FakePickyAgentClient()
+        let archiveStore = V2ArchiveStore()
+        archiveStore.manuallyArchivedSessionIDs = ["app-only"]
+        let viewModel = makeViewModel(client: client, storage: PickyRegistrySessionProjectionStorage(), archiveStore: archiveStore)
+        let connect = { (revision: Int) in
+            self.apply(self.snapshot(sessionID: "app-only", title: "App only", status: .completed, revision: revision), to: viewModel)
+            viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        }
+        client.shouldThrowOnSend = true
+        connect(1)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(viewModel.archivedSessions.map(\.id) == ["app-only"])
+
+        client.shouldThrowOnSend = false
+        connect(2)
+        await waitUntil { client.sentCommands.count == 1 }
+        let refusedID = try #require(client.sentCommands.first?.id)
+        let refusal = #"{"id":"refused","protocolVersion":"\#(pickyAgentProtocolVersion)","timestamp":"2026-08-25T00:00:00.000Z","type":"error","code":"command_failed","message":"Refused","commandId":"\#(refusedID)"}"#
+        viewModel.apply(.protocolEvent(try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(refusal.utf8))))
+
+        #expect(viewModel.archivedSessions.map(\.id) == ["app-only"])
+        #expect(viewModel.sessions.isEmpty)
+        #expect(archiveStore.manuallyArchivedSessionIDs == ["app-only"])
+        #expect(viewModel.lastError == nil)
+
+        connect(3)
+        await waitUntil { client.sentCommands.count == 2 }
+        #expect(client.sentCommands.map(\.type) == [.adoptSessionArchive, .adoptSessionArchive])
+
+        // Recorded now, so the connection after that has nothing to hand over.
+        apply(transaction(sessionID: "app-only", baseRevision: 3, revision: 4, mutations: "[{\"type\":\"metaPatch\",\"patch\":{\"archived\":true}}]"), to: viewModel)
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        for _ in 0..<20 { await Task.yield() }
+        #expect(client.sentCommands.count == 2)
+        #expect(viewModel.archivedSessions.map(\.id) == ["app-only"])
+    }
+
+    @Test func aPendingRestoreIsNotOverriddenByAnArchiveHandover() async {
+        let client = FakePickyAgentClient()
+        let archiveStore = V2ArchiveStore()
+        archiveStore.manuallyArchivedSessionIDs = ["app-only"]
+        let viewModel = makeViewModel(client: client, storage: PickyRegistrySessionProjectionStorage(), archiveStore: archiveStore)
+        apply(snapshot(sessionID: "app-only", title: "App only", status: .completed, revision: 1), to: viewModel)
+        viewModel.unarchive(sessionID: "app-only")
+
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        await waitUntil { !client.sentCommands.isEmpty }
+        for _ in 0..<20 { await Task.yield() }
+
+        #expect(client.sentCommands.map(\.type) == [.setSessionArchived])
+        #expect(viewModel.sessions.map(\.id) == ["app-only"])
+    }
+
+    @Test func archiveIntentPolicyFollowsTheDaemonRecordUnlessALocalIntentIsPending() {
         #expect(PickySessionProjectionArchiveIntentPolicy.snapshotUpdate(
             archived: false,
             origin: .recovery,
-            pendingLocalIntent: nil
+            pendingLocalIntent: nil,
+            locallyArchived: true
         ) == .set(false))
         #expect(PickySessionProjectionArchiveIntentPolicy.snapshotUpdate(
             archived: false,
             origin: .bootstrap,
-            pendingLocalIntent: nil
+            pendingLocalIntent: nil,
+            locallyArchived: true
+        ) == .set(false))
+        #expect(PickySessionProjectionArchiveIntentPolicy.snapshotUpdate(
+            archived: nil,
+            origin: .bootstrap,
+            pendingLocalIntent: nil,
+            locallyArchived: true
         ) == .preserve)
+        #expect(PickySessionProjectionArchiveIntentPolicy.snapshotUpdate(
+            archived: true,
+            origin: .bootstrap,
+            pendingLocalIntent: true,
+            locallyArchived: true
+        ) == .setAndResolvePending(true))
         #expect(PickySessionProjectionArchiveIntentPolicy.snapshotUpdate(
             archived: false,
             origin: .recovery,
-            pendingLocalIntent: true
+            pendingLocalIntent: true,
+            locallyArchived: true
         ) == .setAndResolvePending(false))
         #expect(PickySessionProjectionArchiveIntentPolicy.transactionUpdate(
             archived: true,

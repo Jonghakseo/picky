@@ -7,6 +7,13 @@ extension PickySessionListViewModel.SessionCard {
     }
 }
 
+/// Names the handovers below, so a refused one is only logged: nobody asked for it, and the next connection asks again.
+nonisolated enum PickyArchiveHandoverCommandID {
+    private static let prefix = "archive-handover-"
+    static func make() -> String { "\(prefix)\(UUID().uuidString)" }
+    static func owns(_ commandID: String?) -> Bool { commandID?.hasPrefix(prefix) == true }
+}
+
 /// Owns archive requests and undo timers, not session membership or task data.
 @MainActor
 final class PickySessionArchiveCoordinator: ObservableObject {
@@ -27,6 +34,8 @@ final class PickySessionArchiveCoordinator: ObservableObject {
     private var generations: [String: Int] = [:]
     /// Bumped when another client restores the Pickle, so a release attempt still in flight does not record its outcome.
     private var releaseEpochs: [String: Int] = [:]
+    /// Sessions whose daemon holds no archive record: neither archived nor restored.
+    private var unrecorded = Set<String>()
 
     func setMembership(_ sessionID: String, archived: Bool, store: any PickySessionArchiveStoring) {
         if archived {
@@ -35,6 +44,31 @@ final class PickySessionArchiveCoordinator: ObservableObject {
         } else {
             store.archivedSessionIDs.remove(sessionID)
             store.manuallyArchivedSessionIDs.remove(sessionID)
+        }
+    }
+
+    func noteDaemonArchiveRecord(sessionID: String, archived: Bool?) {
+        if archived == nil { unrecorded.insert(sessionID) } else { unrecorded.remove(sessionID) }
+    }
+
+    /// Tells the daemons about archives only this app remembers: the phone, the CLI, and the archive cleanup go by the
+    /// daemon's record. Called when a bootstrap is complete. The daemon ignores a session that has a record by then, and
+    /// `noteDaemonArchiveRecord` forgets one that got its record, so a handover that failed is the only one sent again.
+    /// An archive still waiting for its answer does not hold it back: its answer may have died with the last connection.
+    func handOverUnrecordedArchives(store: any PickySessionArchiveStoring, client: any PickyAgentClient) {
+        let sessionIDs = unrecorded.intersection(store.manuallyArchivedSessionIDs)
+            .filter { intents[$0] != false && !deleting.contains($0) }.sorted()
+        guard !sessionIDs.isEmpty else { return }
+        pickySessionLog("handing over archives without a daemon record count=\(sessionIDs.count)")
+        Task { @MainActor in
+            for sessionID in sessionIDs where self.unrecorded.contains(sessionID) && store.manuallyArchivedSessionIDs.contains(sessionID) {
+                do {
+                    try await client.send(PickyCommandEnvelope(id: PickyArchiveHandoverCommandID.make(), type: .adoptSessionArchive, sessionId: sessionID))
+                } catch {
+                    pickySessionLog("archive handover stopped session=\(sessionID) error=\(error.localizedDescription)")
+                    return
+                }
+            }
         }
     }
 
@@ -103,6 +137,7 @@ final class PickySessionArchiveCoordinator: ObservableObject {
     /// The Pickle was deleted, by another client or this app: whatever this app retained for archiving or restoring it is over.
     func sessionRemoved(sessionID: String, client: any PickyAgentClient) {
         cancelCommit(sessionID: sessionID)
+        unrecorded.remove(sessionID)
         client.asyncTaskControl?.discardRetainedArchiveState(sessionID: sessionID, sessionRemoved: true)
     }
     func hasCommit(sessionID: String) -> Bool { commits[sessionID] != nil }

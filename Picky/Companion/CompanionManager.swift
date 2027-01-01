@@ -2165,7 +2165,7 @@ final class CompanionManager: ObservableObject {
                 || completedMainTurnCancellationCommandIDs.contains(commandID)
                 || PickyInboxCommandID.owns(commandID)
                 || PickyMeetingCommandID.owns(commandID) || PickyLocalCalendarCommandID.owns(commandID)
-                || PickyVaultCommandID.owns(commandID)
+                || PickyVaultCommandID.owns(commandID) || PickyArchiveHandoverCommandID.owns(commandID)
                 || PickyGithubCommandID.owns(commandID) {
                 break
             }

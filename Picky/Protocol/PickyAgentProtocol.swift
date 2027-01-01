@@ -402,7 +402,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case answerExtensionUi
     case answerMainExtensionUi
     case setNotifyMainOnCompletion, setNotifyMacOSOnCompletion, setMuteCompletionUnread, markSessionRead, warmSession
-    case setSessionArchived
+    case setSessionArchived, adoptSessionArchive
     case deleteSession
     case notifyMainOfPickleCompletion
     case setDisabledBuiltinTools, setMainAgentTTSEnabled

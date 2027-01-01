@@ -2590,6 +2590,8 @@ struct PickyCompanionManagerTests {
             message: "Stale autocomplete generation for session pickle-a: expected 4, received 2",
             commandId: "autocomplete-query-1"
         )))
+        // Nor is a refused archive handover, which nobody asked for.
+        manager.applyAgentEvent(.error(PickyErrorEvent(code: "command_failed", message: "Refused", commandId: PickyArchiveHandoverCommandID.make())))
 
         // The refusal is not shown in the cursor bubble and the main turn keeps waiting for its reply.
         #expect(manager.latestAgentSessionSummary == summaryBefore)

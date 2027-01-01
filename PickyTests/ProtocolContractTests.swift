@@ -80,6 +80,15 @@ struct ProtocolContractTests {
         #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder().encode(command)) == command)
     }
 
+    @Test func adoptSessionArchiveCommandNamesTheSessionAndNothingElse() throws {
+        let fixture = try #require(fixtureURLs(in: "contracts/protocol").first {
+            $0.lastPathComponent == "adopt-session-archive.request.json"
+        })
+        let command = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyCommandEnvelope.self, from: Data(contentsOf: fixture))
+        #expect(command == PickyCommandEnvelope(id: "archive-handover-001", type: .adoptSessionArchive, sessionId: "pickle-1"))
+        #expect(PickyArchiveHandoverCommandID.owns(command.id))
+    }
+
     @Test func commitRuntimeReleaseCommandCarriesTheApprovalsTokenAndInstanceIds() throws {
         let fixture = try #require(fixtureURLs(in: "contracts/protocol").first {
             $0.lastPathComponent == "commit-runtime-release.request.json"

@@ -26,6 +26,10 @@ extension PickySessionListViewModel: PickySessionCommands, PickyHUDSessionLifecy
         composerDraftController.setReply(reply, sessionID: sessionID)
         if reply != nil { select(sessionID: sessionID) }
     }
+    func composerScheduledEdit(for sessionID: String) -> PickyScheduledMessageEdit? { composerDraftController.scheduledEditsBySessionID[sessionID] }
+    func composerScheduledEditPublisher(for sessionID: String) -> AnyPublisher<PickyScheduledMessageEdit?, Never> { composerDraftController.scheduledEditPublisher(for: sessionID) }
+    func setComposerScheduledEdit(_ edit: PickyScheduledMessageEdit?, sessionID: String) { composerDraftController.setScheduledEdit(edit, sessionID: sessionID) }
+    func replaceComposerContent(_ content: PickyComposerContent?, notice: String, sessionID: String) { composerDraftController.replaceContent(content, notice: notice, sessionID: sessionID) }
 
     func copyMessageText(_ text: String) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }

@@ -12,7 +12,7 @@ import type { PickyExtensionUiRequest, PickyQueueItem, PickySessionMessage } fro
 import type { PickyReplyReference } from "../../../src/protocol-reply-reference";
 import type { RemoteCommand, RemoteError } from "../../../src/remote/protocol";
 import { BackgroundWorkFooter } from "./BackgroundWorkFooter";
-import { Composer } from "./composer/Composer";
+import { Composer, type EditFiles } from "./composer/Composer";
 import { StopChoiceSheet } from "./composer/StopChoiceSheet";
 import { ContextLine } from "./ContextLine";
 import { ArchiveToggle, showsRestoreBar } from "./policy/archived-room";
@@ -24,10 +24,11 @@ import { mainQuestionForm, mainTimeline, waitingDecision } from "./policy/main-t
 import { pendingSend, reconcilePendingSends, settlePendingSends, ACCEPTED_LINGER_MS, type PendingImage, type PendingReconciliation, type PendingSend, type PendingTarget } from "./policy/pending-send";
 import { READING_ANCHOR_LEAD_PX, lastDurableMessageId, openingAnchorId } from "./policy/read-position";
 import { answerableMethod } from "./policy/question";
-import { beginEdit, editedRowExists, type EditInProgress } from "./policy/queue-edit";
+import { beginEdit, draftAfterSentDuringEdit, editedRowExists, type EditInProgress } from "./policy/queue-edit";
 import { recoveryBanner } from "./policy/runtime-recovery";
 import { roomMenuAvailability } from "./policy/room-menu";
 import { sendFailureKey } from "./policy/send-failure";
+import { draftAfterFailedSend } from "./policy/submit";
 import { stopChoiceForSession, type AbortScope, type StopChoice } from "./policy/stop";
 import { todoProgress } from "./policy/todo-progress";
 import { trackKeyboardInset } from "./keyboard-inset-tracker";
@@ -67,6 +68,11 @@ const ENDS_REWIND_UNDO: ReadonlySet<RemoteCommand["type"]> = new Set([
 /** The end counts as read within this distance (`PickyConversationScrollPolicy.bottomPinThreshold`). */
 const READ_END_SLACK = 28;
 
+function deletesEditedRow(command: RemoteCommand, edited: QueueEdit | undefined): boolean {
+  if (command.type === "session.queue.remove") return edited?.kind === "queue" && edited.itemId === command.itemId;
+  return command.type === "session.scheduled.cancel" && edited?.kind === "scheduled" && edited.scheduledId === command.scheduledId;
+}
+
 export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const scroll = useRef<HTMLDivElement | null>(null);
   const [atBottom, setAtBottom] = useState(true);
@@ -74,10 +80,13 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const [failure, setFailure] = useState<string | null>(null);
   const [draft, setDraft] = useState(() => actions.loadDraft());
   // The edit and the draft the composer had before it began, so cancel and save give the writing back.
-  const [editing, setEditing] = useState<EditInProgress<QueueEdit> | null>(null);
+  const [startedEdit, setEditing] = useState<(EditInProgress<QueueEdit> & { roomId: string }) | null>(null);
   // The message the next send replies to (a bubble's "답장"); it belongs to this room only.
   const [replyTo, setReplyTo] = useState<PickyReplyReference | null>(null);
+  // This view goes on with another room in the wide layout, and its first render there still holds the last room's edit.
+  const editing = startedEdit?.roomId === vm.room.id ? startedEdit : null;
   const edit = editing?.target ?? null;
+  const editFiles = useRef<EditFiles>({ count: 0, discard: () => {} });
   const [notice, setNotice] = useState<string | null>(null);
   const [workOpen, setWorkOpen] = useState(false);
   // What the tool history sheet shows; its calls and their text live in the sheet and go when it closes.
@@ -155,13 +164,23 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   latestDraft.current = draft;
   const latestEditing = useRef(editing);
   latestEditing.current = editing;
+  // A save in flight can drop the edited row for a moment (a timed message is cancelled and scheduled again).
+  // The room whose save it is: the wide layout can open another one before the answer.
+  const savingEdit = useRef<string | null>(null);
+  // The edit whose save got no answer. Not part of `editing`: a change there looks for the row again, and a timed message
+  // can be off the list just then.
+  const unconfirmedEdit = useRef<QueueEdit | null>(null);
   const onEditQueued = useCallback(
     (next: QueueEdit) => {
-      setEditing((current) => beginEdit(current, next, latestDraft.current));
+      // The answer to a save on its way is about what the composer holds now.
+      if (savingEdit.current === roomId) return;
+      // Another row's edit is abandoned with the files added to it.
+      editFiles.current.discard();
+      setEditing(() => ({ ...beginEdit(latestEditing.current, next, latestDraft.current), roomId }));
       setNotice(null);
       onDraft(next.text);
     },
-    [onDraft],
+    [onDraft, roomId],
   );
   const onRestoreQueued = useCallback(
     (item: PickyQueueItem) => {
@@ -171,7 +190,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     [onDraft],
   );
   // Ends the edit, cancelled or saved, and gives the composer back the writing it had before the edit began.
-  const onCancelEdit = useCallback(() => {
+  const onEndEdit = useCallback(() => {
     const current = latestEditing.current;
     setEditing(null);
     if (current) onDraft(current.restoredDraft);
@@ -182,6 +201,16 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     (text: string) => {
       const incoming = text.trim();
       if (incoming.length > 0) onDraft(incoming);
+    },
+    [onDraft],
+  );
+
+  // A refused send comes back: to the draft, which an edit begun meanwhile has set aside.
+  const onSendBack = useCallback(
+    (text: string) => {
+      const current = latestEditing.current;
+      if (current) setEditing({ ...current, restoredDraft: draftAfterFailedSend(current.restoredDraft, text) });
+      else onDraft(draftAfterFailedSend(latestDraft.current, text));
     },
     [onDraft],
   );
@@ -208,18 +237,22 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     [onDraft],
   );
 
-  // A save in flight can drop the edited row for a moment (a timed message is cancelled and scheduled again).
-  const savingEdit = useRef(false);
+  const [refusedSaves, setRefusedSaves] = useState(0);
 
   const send = useCallback(
     async (command: RemoteCommand): Promise<boolean> => {
       const saves = command.type === "session.queue.edit" || command.type === "session.scheduled.edit";
-      if (saves) savingEdit.current = true;
+      // Deleting the message being edited ends the edit, as on the Mac.
+      if (deletesEditedRow(command, latestEditing.current?.target)) {
+        editFiles.current.discard();
+        onEndEdit();
+      }
+      if (saves) savingEdit.current = command.sessionId;
       let result: Awaited<ReturnType<typeof actions.command>>;
       try {
         result = await actions.command(command);
       } finally {
-        if (saves) savingEdit.current = false;
+        if (saves && savingEdit.current === command.sessionId) savingEdit.current = null;
       }
       if (result.ok) {
         setFailure(null);
@@ -232,19 +265,28 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       // The gateway's error text is English diagnostics; the phone shows its own copy by code.
       setFailure(t(sendFailureKey(result.error)));
       actions.feedback?.("error");
+      // The message can have gone out while the save was on its way. A timed one may only be off the list until the Mac puts
+      // it back, so for that one only the Mac's word that it is gone counts.
+      if (saves && result.error.code === "timeout" && latestEditing.current?.roomId === command.sessionId) unconfirmedEdit.current = latestEditing.current.target;
+      if (command.type === "session.queue.edit" || (saves && result.error.reason === "queueItemNotFound")) setRefusedSaves((count) => count + 1);
       return false;
     },
-    [actions],
+    [actions, onEndEdit],
   );
 
-  // The row being edited was taken by the Pickle (a follow-up) or fired (a timer): the edit ends and says so. What was typed stays.
+  // The row being edited was taken by the Pickle (a follow-up) or fired (a timer): the edit ends and says so. What was not
+  // sent stays; the composer moves the added files to the draft.
   const session = vm.session;
   useEffect(() => {
-    if (!editing || savingEdit.current) return;
+    if (!editing || savingEdit.current === editing.roomId) return;
     if (editedRowExists(editing.target, session)) return;
+    const unconfirmed = unconfirmedEdit.current === editing.target;
+    const left = draftAfterSentDuringEdit({ ...editing, unconfirmed }, latestDraft.current, editFiles.current.count);
     setEditing(null);
-    setNotice(t("hud.scheduled.edit.alreadySent"));
-  }, [session, editing]);
+    onDraft(left.draft);
+    setFailure(null);
+    setNotice(t(unconfirmed ? "hud.composer.sendError.unconfirmed" : left.unsent ? "hud.scheduled.edit.alreadySent.unsaved" : "hud.scheduled.edit.alreadySent"));
+  }, [session, editing, refusedSaves, onDraft]);
 
   // Sends on their way (policy/pending-send.ts). The bubble hands over to the conversation's own row as soon as it exists,
   // and a handed-over send is forgotten for good, so a queued row that is later edited or removed never brings it back.
@@ -738,7 +780,10 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           draft={draft}
           onDraft={onDraft}
           edit={edit}
-          onCancelEdit={onCancelEdit}
+          restoredDraft={editing?.restoredDraft}
+          onEndEdit={onEndEdit}
+          onSendBack={onSendBack}
+          editFiles={editFiles}
           replyTo={replyTo}
           onReplyChange={setReplyTo}
           actions={actions}

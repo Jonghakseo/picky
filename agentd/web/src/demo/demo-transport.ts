@@ -97,6 +97,15 @@ export interface DemoControl {
   heldAnswers(): number;
   /** Sends (`session.send`, `main.send`) the phone made so far: a share fills a composer and must not add one. */
   sendsMade(): number;
+  /** The saved edits of waiting messages (`session.queue.edit`, `session.scheduled.edit`) the phone sent so far, as sent. */
+  editsMade(): RemoteCommand[];
+  /** The next saved edit is refused, as when the Mac cannot take it, or (`timeout`) gets no answer. The message stays as it was. */
+  refuseNextEdit(code?: "rejected" | "timeout"): void;
+  /** Saved edits from now on wait for `settleEdits` (a slow Mac), which then takes them. */
+  holdEdits(): void;
+  settleEdits(): void;
+  /** What waits to be sent in a room changes on the Mac: a message goes out, or a stop holds one. */
+  setWaiting(roomId: string, waiting: Partial<Pick<PickyAgentSession, "queuedFollowUps" | "scheduledMessages" | "heldInputs">>): void;
   /** The `inbox.add` commands the phone sent so far (quick capture), as sent. */
   inboxAdds(): RemoteCommand[];
   /** The next `inbox.add` is refused with this Host reason (`inboxRateLimited`, `inboxFull`), as the gateway relays it. */
@@ -227,6 +236,23 @@ export class DemoTransport implements Transport {
       this.sendsHeld = true;
     },
     sendsMade: () => this.sendCount,
+    editsMade: () => structuredClone(this.edits),
+    refuseNextEdit: (code = "rejected") => {
+      this.editRefusal = code;
+    },
+    holdEdits: () => {
+      this.editsHeld = true;
+    },
+    settleEdits: () => {
+      this.editsHeld = false;
+      for (const { commandId, command } of this.heldEdits.splice(0)) this.runCommand(commandId, command);
+    },
+    setWaiting: (roomId, waiting) => {
+      const session = this.sessions.get(roomId);
+      if (!session) return;
+      Object.assign(session, waiting);
+      this.publishQueue(session);
+    },
     inboxAdds: () => structuredClone(this.inboxAdded),
     loseNextInboxAddAnswer: () => {
       this.inboxAnswerLost = true;
@@ -263,6 +289,10 @@ export class DemoTransport implements Transport {
   };
   private readonly muted = new Set<string>();
   private sendCount = 0;
+  private readonly edits: RemoteCommand[] = [];
+  private editRefusal?: "rejected" | "timeout" | undefined;
+  private editsHeld = false;
+  private readonly heldEdits: Array<{ commandId: string; command: RemoteCommand }> = [];
   private answersHeld = false;
   private readonly heldAnswerIds: string[] = [];
 
@@ -338,6 +368,13 @@ export class DemoTransport implements Transport {
         if (this.sendsHeld && (message.command.type === "session.send" || message.command.type === "main.send")) {
           this.heldSends.push({ commandId: message.commandId, command: message.command });
           break;
+        }
+        if (message.command.type === "session.queue.edit" || message.command.type === "session.scheduled.edit") {
+          this.edits.push(message.command);
+          if (this.editsHeld) {
+            this.heldEdits.push({ commandId: message.commandId, command: message.command });
+            break;
+          }
         }
         if (this.answersHeld && message.command.type === "session.answer") {
           this.heldAnswerIds.push(message.commandId);
@@ -505,6 +542,18 @@ export class DemoTransport implements Transport {
     this.emit({ type: "session.transaction", sessionId, epoch: EPOCH, baseRevision, revision, mutations });
   }
 
+  private publishQueue(session: PickyAgentSession): void {
+    this.transact(session.id, [{
+      type: "queueSet",
+      queuedSteers: session.queuedSteers ?? [],
+      queuedFollowUps: session.queuedFollowUps ?? [],
+      scheduledMessages: session.scheduledMessages ?? [],
+      heldInputs: session.heldInputs ?? [],
+      steeringMode: session.steeringMode ?? "one-at-a-time",
+      followUpMode: session.followUpMode ?? "one-at-a-time",
+    }]);
+  }
+
   private refreshRooms(): void {
     this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: this.folders });
   }
@@ -527,6 +576,27 @@ export class DemoTransport implements Transport {
         this.appendUserMessage(command.sessionId, command.text, command.replyTo);
         this.ok(commandId);
         return;
+      case "session.queue.edit":
+      case "session.scheduled.edit": {
+        const refusal = this.editRefusal;
+        if (refusal) {
+          this.editRefusal = undefined;
+          this.emit({ type: "command.result", commandId, ok: false, error: { code: refusal, message: "demo", ...(refusal === "rejected" ? { reason: "runtimeUnavailable" } : {}) } });
+          return;
+        }
+        const session = this.sessions.get(command.sessionId);
+        if (session) {
+          const id = command.type === "session.queue.edit" ? command.itemId : command.scheduledId;
+          const rewrite = <T extends { id?: string | undefined; text: string }>(items: T[] | undefined): T[] =>
+            (items ?? []).map((item) => (item.id === id ? { ...item, text: command.text } : item));
+          session.queuedFollowUps = rewrite(session.queuedFollowUps).map(({ displayText: _, ...item }) => item);
+          session.scheduledMessages = rewrite(session.scheduledMessages);
+          session.heldInputs = rewrite(session.heldInputs);
+          this.publishQueue(session);
+        }
+        this.ok(commandId);
+        return;
+      }
       case "main.send":
         this.appendMainMessage(command.text, command.replyTo);
         this.ok(commandId);

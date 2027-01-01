@@ -36,9 +36,12 @@ export interface Attachment {
   originalTooLarge?: boolean;
   /** Counts uploads of this chip, so an answer for one it no longer sends is dropped. */
   sendCount?: number;
+  /** Added to the waiting message being edited, not to the draft set aside for it. */
+  forEdit?: boolean;
 }
 
 export interface AttachmentChips {
+  /** The chips on screen: the draft's, or those of the waiting message being edited. */
   attachments: Attachment[];
   setAttachments: (update: Attachment[] | ((list: Attachment[]) => Attachment[])) => void;
   attach: (files: ArrayLike<{ file: File; name: string }>) => Promise<void>;
@@ -47,18 +50,29 @@ export interface AttachmentChips {
   /** Sends a shrunk photo as it was taken (`on`), or as the smaller copy again. */
   sendOriginal: (item: Attachment, on: boolean) => void;
   remove: (key: string) => void;
+  /** The edit took or dropped these of its files (all of them without `keys`). */
+  discardEdited: (keys?: readonly string[]) => void;
+  /** The edit is over: files it still has were not sent, so they join the draft. */
+  keepEdited: () => void;
 }
 
-export function useAttachmentChips(upload: (file: Blob, name: string) => Promise<RemoteUploadResponse>): AttachmentChips {
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+/** `editing`: the composer holds a waiting message, so the draft's own chips are set aside and new ones belong to the edit. */
+export function useAttachmentChips(upload: (file: Blob, name: string) => Promise<RemoteUploadResponse>, editing = false): AttachmentChips {
+  // The draft's and the edit's chips share one list, so an upload under way finds its chip whichever is on screen.
+  const [all, setAttachments] = useState<Attachment[]>([]);
+  const shown = (item: Attachment): boolean => (item.forEdit === true) === editing;
 
   async function attach(files: ArrayLike<{ file: File; name: string }>): Promise<void> {
-    for (const { file, name } of Array.from(files)) {
-      const key = `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const previewUrl = isImageFile(file) ? URL.createObjectURL(file) : undefined;
-      setAttachments((list) => [...list, { key, name, previewUrl, file }]);
-      await send(key, file, name);
-    }
+    // Every chip at once: one added after an earlier upload could miss the end of the edit it belongs to.
+    const added = Array.from(files).map(({ file, name }) => ({
+      key: `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name,
+      previewUrl: isImageFile(file) ? URL.createObjectURL(file) : undefined,
+      file,
+      ...(editing ? { forEdit: true } : {}),
+    }));
+    setAttachments((list) => [...list, ...added]);
+    for (const { key, file, name } of added) await send(key, file, name);
   }
 
   const change = (key: string, update: (item: Attachment) => Attachment): void =>
@@ -71,6 +85,8 @@ export function useAttachmentChips(upload: (file: Blob, name: string) => Promise
       count = (item.sendCount ?? 0) + 1;
       return { ...item, failed: undefined, uploadId: undefined, sendCount: count };
     });
+    // Removed while an earlier file was going up.
+    if (count === 0) return;
     const current = (item: Attachment) => item.key === key && item.sendCount === count;
     try {
       // A large camera photo goes as a smaller JPEG, unless the person asked for the original; anything else, or a failure,
@@ -115,8 +131,9 @@ export function useAttachmentChips(upload: (file: Blob, name: string) => Promise
   }
 
   return {
-    attachments,
-    setAttachments,
+    attachments: all.filter(shown),
+    setAttachments: (update) =>
+      setAttachments((list) => [...list.filter((item) => !shown(item)), ...(typeof update === "function" ? update(list.filter(shown)) : update)]),
     attach,
     retry: (item) => {
       if (!item.file) return;
@@ -138,6 +155,12 @@ export function useAttachmentChips(upload: (file: Blob, name: string) => Promise
       void send(item.key, item.file, item.file.name, true);
     },
     remove: (key) => setAttachments((list) => list.filter((entry) => entry.key !== key)),
+    discardEdited: (keys) => setAttachments((list) => list.filter((item) => !item.forEdit || (keys !== undefined && !keys.includes(item.key)))),
+    keepEdited: () =>
+      setAttachments((list) =>
+        list.some((item) => item.forEdit)
+          ? [...list.filter((item) => item.forEdit).map(({ forEdit: _, ...item }) => item), ...list.filter((item) => !item.forEdit)]
+          : list),
   };
 }
 

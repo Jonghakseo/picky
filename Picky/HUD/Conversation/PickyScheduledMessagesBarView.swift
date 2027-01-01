@@ -71,12 +71,8 @@ struct PickyScheduledMessagesBarView: View {
 struct PickyComposerScheduledSurface: View {
     let presentation: PickyScheduledMessagesPresentation
     @ObservedObject var model: PickyComposerScheduledModel
-    let commands: any PickySessionCommands
-    let sessionID: String
+    let composer: PickyScheduledEditComposer
     let maxHeight: CGFloat
-    /// What an edit should restore when it is cancelled or saved.
-    let currentDraft: String
-    let applyDraft: (String) -> Void
     /// Opens the Hub calendar for a Cron row; nil hides that action.
     var onOpenCalendar: (() -> Void)? = nil
 
@@ -115,17 +111,10 @@ struct PickyComposerScheduledSurface: View {
                     onOpenCalendar?()
                     return
                 }
-                model.handleRowAction(
-                    row,
-                    action: action,
-                    commands: commands,
-                    sessionID: sessionID,
-                    currentDraft: currentDraft,
-                    applyDraft: applyDraft
-                )
+                model.handleRowAction(row, action: action, in: composer)
             },
             onConfirmDelete: { row in
-                model.confirmDelete(row, commands: commands, sessionID: sessionID, applyDraft: applyDraft)
+                model.confirmDelete(row, in: composer)
             },
             onCancelDelete: { model.cancelDelete() }
         )

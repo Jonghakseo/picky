@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { beginEdit, editedRowExists } from "./queue-edit";
+import { beginEdit, draftAfterSentDuringEdit, editedRowExists } from "./queue-edit";
 
 describe("starting an edit", () => {
   it("keeps what the user was writing so cancel or save can give it back", () => {
@@ -15,6 +15,26 @@ describe("starting an edit", () => {
 
   it("keeps an empty draft empty", () => {
     expect(beginEdit(null, { kind: "queue", itemId: "q1" }, "").restoredDraft).toBe("");
+  });
+});
+
+describe("the message going out during its edit", () => {
+  const edit = beginEdit(null, { kind: "queue" as const, itemId: "q1", text: "look here" }, "half-written note");
+
+  it("drops the words that were sent, so sending the added file does not repeat them", () => {
+    expect(draftAfterSentDuringEdit(edit, " look here ", 1)).toEqual({ draft: "half-written note", unsent: true });
+  });
+
+  it("keeps changed words with the draft from before the edit", () => {
+    expect(draftAfterSentDuringEdit(edit, "look there", 0)).toEqual({ draft: "look there\nhalf-written note", unsent: true });
+  });
+
+  it("keeps the words when a save got no answer, since nobody knows what went out", () => {
+    expect(draftAfterSentDuringEdit({ ...edit, unconfirmed: true }, "look here", 0).draft).toBe("look here\nhalf-written note");
+  });
+
+  it("has nothing unsent when nothing was changed", () => {
+    expect(draftAfterSentDuringEdit(edit, "look here", 0)).toEqual({ draft: "half-written note", unsent: false });
   });
 });
 

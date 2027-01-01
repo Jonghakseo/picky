@@ -121,9 +121,12 @@ struct PickyCronSessionScheduleTests {
         let model = PickyComposerScheduledModel()
         let client = FakePickyAgentClient()
         let commands = PickySessionListViewModel(client: client)
+        let composer = PickyScheduledEditComposer(
+            commands: commands, sessionID: "s", content: PickyComposerContent(text: ""), apply: { _ in }
+        )
         let row = PickyScheduledMessageRow(id: "cron:a", kind: .cron, text: "redeploy", dueAt: now)
         for action in [PickyScheduledMessageAction.sendNow, .edit, .delete, .openCalendar] {
-            model.handleRowAction(row, action: action, commands: commands, sessionID: "s", currentDraft: "", applyDraft: { _ in })
+            model.handleRowAction(row, action: action, in: composer)
         }
         try await Task.sleep(for: .milliseconds(50))
         #expect(model.pendingDeleteRowID == nil)

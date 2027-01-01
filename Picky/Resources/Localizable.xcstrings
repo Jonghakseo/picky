@@ -36948,6 +36948,22 @@
         }
       }
     },
+    "hud.scheduled.edit.alreadySent.unsaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That scheduled message was already sent without your edits. What was not sent is in the composer."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정하던 예약 메시지는 이미 보냈어요. 수정한 내용은 보내지 않았고 입력창에 남아 있어요."
+          }
+        }
+      }
+    },
     "hud.scheduled.editing": {
       "localizations": {
         "en": {

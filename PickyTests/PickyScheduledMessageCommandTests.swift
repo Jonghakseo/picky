@@ -200,12 +200,11 @@ struct PickyScheduledMessageCommandTests {
         let model = PickyComposerScheduledModel()
         let drafts = DraftRecorder()
         model.handleRowAction(
-            editableRow(), action: .edit, commands: viewModel, sessionID: "s1",
-            currentDraft: "original draft", applyDraft: drafts.apply
+            editableRow(), action: .edit, in: drafts.composer(viewModel, "original draft")
         )
         #expect(model.editing?.id == "q-1")
 
-        model.submitEdit(text: "fixed text", commands: viewModel, sessionID: "s1", applyDraft: drafts.apply)
+        model.submitEdit(in: drafts.composer(viewModel, "fixed text"))
         try await waitUntil { model.actionError != nil }
 
         #expect(model.editing?.id == "q-1")
@@ -222,15 +221,14 @@ struct PickyScheduledMessageCommandTests {
         let model = PickyComposerScheduledModel()
         let drafts = DraftRecorder()
         model.handleRowAction(
-            editableRow(), action: .edit, commands: viewModel, sessionID: "s1",
-            currentDraft: "", applyDraft: drafts.apply
+            editableRow(), action: .edit, in: drafts.composer(viewModel, "")
         )
 
-        model.submitEdit(text: "fixed text", commands: viewModel, sessionID: "s1", applyDraft: drafts.apply)
+        model.submitEdit(in: drafts.composer(viewModel, "fixed text"))
         #expect(model.editing == nil)
         #expect(drafts.values == ["inspect this", ""])
 
-        model.reconcile(with: PickyScheduledMessagesPresentation(followUps: [], scheduledMessages: []))
+        model.reconcile(with: PickyScheduledMessagesPresentation(followUps: [], scheduledMessages: []), in: drafts.composer(viewModel, ""))
         #expect(model.actionError == nil)
         #expect(drafts.values == ["inspect this", ""])
     }
@@ -240,11 +238,10 @@ struct PickyScheduledMessageCommandTests {
         let model = PickyComposerScheduledModel()
         let drafts = DraftRecorder()
         model.handleRowAction(
-            editableRow(), action: .edit, commands: viewModel, sessionID: "s1",
-            currentDraft: "original draft", applyDraft: drafts.apply
+            editableRow(), action: .edit, in: drafts.composer(viewModel, "original draft")
         )
 
-        model.submitEdit(text: "fixed text", commands: viewModel, sessionID: "s1", applyDraft: drafts.apply)
+        model.submitEdit(in: drafts.composer(viewModel, "fixed text"))
         try await waitUntil { model.editing == nil }
 
         #expect(drafts.values == ["inspect this", "original draft"])
@@ -258,22 +255,22 @@ struct PickyScheduledMessageCommandTests {
         let model = PickyComposerScheduledModel()
         let drafts = DraftRecorder()
         model.handleRowAction(
-            editableRow(), action: .edit, commands: viewModel, sessionID: "s1",
-            currentDraft: "original draft", applyDraft: drafts.apply
+            editableRow(), action: .edit, in: drafts.composer(viewModel, "original draft")
         )
 
-        model.reconcile(with: PickyScheduledMessagesPresentation(followUps: [], scheduledMessages: []))
+        model.reconcile(with: PickyScheduledMessagesPresentation(followUps: [], scheduledMessages: []), in: drafts.composer(viewModel, "fixed text"))
 
         #expect(model.editing == nil)
-        // Only the text the edit put into the editor: the typed text was left alone.
-        #expect(drafts.values == ["inspect this"])
-        #expect(model.actionError == L10n.t("hud.scheduled.edit.alreadySent"))
+        // The typed text was not sent, and neither was the draft from before the edit.
+        #expect(drafts.values == ["inspect this", "fixed text\n\noriginal draft"])
+        #expect(model.actionError == L10n.t("hud.scheduled.edit.alreadySent.unsaved"))
         #expect(model.composerVisibleError(isSurfaceVisible: false) != nil)
     }
 
     /// Sending or deleting the last row from the open panel removes the bar.
     /// The next scheduled message must bring it back collapsed.
     @Test func panelClosesWhenTheLastRowIsGoneAndStaysOpenWhileRowsRemain() {
+        let composer = DraftRecorder().composer(makeViewModel().0, "")
         let model = PickyComposerScheduledModel()
         model.togglePanel()
         let oneLeft = PickyScheduledMessagesPresentation(
@@ -281,13 +278,13 @@ struct PickyScheduledMessageCommandTests {
             scheduledMessages: []
         )
 
-        model.reconcile(with: oneLeft)
+        model.reconcile(with: oneLeft, in: composer)
         #expect(model.isPanelExpanded)
 
-        model.reconcile(with: PickyScheduledMessagesPresentation(followUps: [], scheduledMessages: []))
+        model.reconcile(with: PickyScheduledMessagesPresentation(followUps: [], scheduledMessages: []), in: composer)
         #expect(!model.isPanelExpanded)
 
-        model.reconcile(with: oneLeft)
+        model.reconcile(with: oneLeft, in: composer)
         #expect(!model.isPanelExpanded)
     }
 
@@ -295,14 +292,13 @@ struct PickyScheduledMessageCommandTests {
         let (viewModel, _) = makeViewModel()
         let model = PickyComposerScheduledModel()
         model.handleRowAction(
-            editableRow(), action: .edit, commands: viewModel, sessionID: "s1",
-            currentDraft: "original draft", applyDraft: { _ in }
+            editableRow(), action: .edit, in: DraftRecorder().composer(viewModel, "original draft")
         )
 
         model.reconcile(with: PickyScheduledMessagesPresentation(
             followUps: [PickyQueueItem(text: "inspect this", enqueuedAt: Date(), id: "q-1")],
             scheduledMessages: []
-        ))
+        ), in: DraftRecorder().composer(viewModel, "inspect this"))
 
         #expect(model.editing?.id == "q-1")
         #expect(model.actionError == nil)
@@ -315,8 +311,7 @@ struct PickyScheduledMessageCommandTests {
         client.sendAwaitingErrorResult = PickyErrorEvent(code: "queueItemNotFound", message: "gone", commandId: nil)
         let model = PickyComposerScheduledModel()
         model.handleRowAction(
-            editableRow(), action: .sendNow, commands: viewModel, sessionID: "s1",
-            currentDraft: "", applyDraft: { _ in }
+            editableRow(), action: .sendNow, in: DraftRecorder().composer(viewModel, "")
         )
         try await waitUntil { model.actionError != nil }
 
@@ -343,12 +338,12 @@ struct PickyScheduledMessageCommandTests {
         #expect(rows.map(\.kind) == [.held, .held])
         #expect(rows.map(\.meta) == [L10n.t("hud.scheduled.row.images", Int64(1)), nil])
 
-        model.handleRowAction(rows[0], action: .sendNow, commands: viewModel, sessionID: "s1", currentDraft: "", applyDraft: { _ in })
+        model.handleRowAction(rows[0], action: .sendNow, in: DraftRecorder().composer(viewModel, ""))
         try await waitUntil { client.sentCommands.count == 1 }
-        model.confirmDelete(rows[1], commands: viewModel, sessionID: "s1", applyDraft: { _ in })
+        model.confirmDelete(rows[1], in: DraftRecorder().composer(viewModel, ""))
         try await waitUntil { client.sentCommands.count == 2 }
-        model.handleRowAction(rows[0], action: .edit, commands: viewModel, sessionID: "s1", currentDraft: "", applyDraft: { _ in })
-        model.submitEdit(text: "look at the red button", commands: viewModel, sessionID: "s1", applyDraft: { _ in })
+        model.handleRowAction(rows[0], action: .edit, in: DraftRecorder().composer(viewModel, ""))
+        model.submitEdit(in: DraftRecorder().composer(viewModel, "look at the red button"))
         try await waitUntil { client.sentCommands.count == 3 }
 
         #expect(client.sentCommands.map(\.type) == [.sendQueuedFollowUpNow, .removeQueuedInput, .editQueuedFollowUp])
@@ -362,7 +357,7 @@ struct PickyScheduledMessageCommandTests {
         let model = PickyComposerScheduledModel()
         let row = PickyScheduledMessagesPresentation(heldInputs: [heldInput("h-1", images: 1)], followUps: [], scheduledMessages: []).rows[0]
 
-        model.handleRowAction(row, action: .sendNow, commands: viewModel, sessionID: "s1", currentDraft: "", applyDraft: { _ in })
+        model.handleRowAction(row, action: .sendNow, in: DraftRecorder().composer(viewModel, ""))
         try await waitUntil { model.actionError != nil }
 
         #expect(model.actionError == L10n.t("hud.scheduled.held.imagesMissing"))
@@ -371,21 +366,22 @@ struct PickyScheduledMessageCommandTests {
 
     /// Held messages wait for the user, so a stop that adds some opens the list once.
     @Test func newlyHeldMessagesOpenTheScheduledList() {
+        let composer = DraftRecorder().composer(makeViewModel().0, "")
         let model = PickyComposerScheduledModel()
         let none = PickyScheduledMessagesPresentation(followUps: [], scheduledMessages: [])
         let held = PickyScheduledMessagesPresentation(heldInputs: [heldInput("h-1", images: 1)], followUps: [], scheduledMessages: [])
 
-        model.reconcile(with: none)
-        model.reconcile(with: held)
+        model.reconcile(with: none, in: composer)
+        model.reconcile(with: held, in: composer)
         #expect(model.isPanelExpanded)
 
         model.togglePanel()
-        model.reconcile(with: held)
+        model.reconcile(with: held, in: composer)
         #expect(!model.isPanelExpanded)
 
         // Opening a Pickle whose held messages were made while its composer was not on screen (a stop from the card menu).
         model.reset()
-        model.reconcile(with: held)
+        model.reconcile(with: held, in: composer)
         #expect(model.isPanelExpanded)
     }
 
@@ -433,7 +429,11 @@ struct PickyScheduledMessageCommandTests {
 private final class DraftRecorder {
     private(set) var values: [String] = []
 
-    func apply(_ text: String) {
-        values.append(text)
+    /// The composer as it stands with `text` typed in it.
+    func composer(_ commands: any PickySessionCommands, _ text: String) -> PickyScheduledEditComposer {
+        PickyScheduledEditComposer(
+            commands: commands, sessionID: "s1", content: PickyComposerContent(text: text),
+            apply: { self.values.append($0.text) }
+        )
     }
 }

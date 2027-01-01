@@ -81,12 +81,43 @@ a {
   background: var(--ds-color-surface1);
 }
 
-/* A banner above the shell takes over the status bar inset, so the top bar
- * below it does not reserve the notch a second time. */
-.connection-banner {
+/* The connection chip (ui/connection-chip.tsx): it takes free room beside the title, is no taller than the bar's other
+ * controls, and so never changes the bar's height. */
+.connection-chip {
+  display: flex;
   flex: none;
   align-items: center;
-  padding-top: calc(var(--ds-space-2) + env(safe-area-inset-top));
+  gap: var(--ds-space-1);
+  height: 24px;
+  padding: 0 var(--ds-space-2);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-surface2);
+  color: var(--ds-color-text-secondary);
+  font: var(--hud-type-status-semibold);
+  white-space: nowrap;
+}
+
+.connection-chip.is-away {
+  color: var(--ds-color-warning-text);
+  background: color-mix(in srgb, var(--ds-color-warning) 14%, transparent);
+}
+
+/* The title gives way to the chip, down to a few letters on a small phone. */
+.room-header:has(> .connection-chip) .hdr-title {
+  min-width: 48px;
+}
+
+/* Over the page's own layers: the to-do line and the wide layout's panes are positioned. */
+#app > .sheet-scrim {
+  z-index: 30;
+}
+
+.connection-sheet .sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-3) var(--ds-space-4) var(--ds-space-4);
+  color: var(--ds-color-text-secondary);
 }
 
 #app:has(> .notice) .app-topbar {

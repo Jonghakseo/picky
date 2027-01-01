@@ -27,7 +27,7 @@ describe("a launch's screen", () => {
     expect(launchVerdict(unreachable, launch())).toEqual({ kind: "unreachable" });
   });
 
-  it("is the rooms with the reconnecting banner when a phone paired here gets no answer", () => {
+  it("is the rooms with the connection notice when a phone paired here gets no answer", () => {
     expect(launchVerdict(unreachable, launch({ pairedBefore: true }))).toEqual({ kind: "offlinePaired" });
   });
 

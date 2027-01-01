@@ -7,6 +7,7 @@
  * `../policy/composer.ts` and `../policy/stop.ts`; this file only assembles
  * controls and sends commands.
  */
+import type { ConnectionNotice } from "../../app/connection-notice";
 import type { JSX, RefObject, TargetedClipboardEvent, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -75,6 +76,8 @@ export interface ComposerProps {
   macConnected: boolean;
   /** The phone's socket to the gateway is open (`RoomViewModel.online`). */
   online: boolean;
+  /** Why sending is paused, said in the empty field: a line of its own would move the conversation (`RoomViewModel`). */
+  connectionNotice?: ConnectionNotice;
   dictationAvailability: RemoteDictationAvailability;
   draft: string;
   onDraft: (text: string) => void;
@@ -459,9 +462,11 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     await send({ type: "session.abort", sessionId, scope });
   }
 
-  const placeholder = isMain
-    ? t("remote.room.composer.placeholder.steer")
-    : t(placeholderKey(sendStatus, session?.agentCycle?.phase === "compacting"));
+  const placeholder = props.connectionNotice
+    ? t(props.connectionNotice === "macOffline" ? "remote.room.composer.macOffline" : "remote.room.composer.reconnecting")
+    : isMain
+      ? t("remote.room.composer.placeholder.steer")
+      : t(placeholderKey(sendStatus, session?.agentCycle?.phase === "compacting"));
   // The Picky room only sends; it has no follow-up of its own.
   const submit_ = submitPresentation(isMain ? null : submitKind, bashMode);
   const showStop = isMain ? props.mainBusy : canStop(status, (session?.messages ?? []).length > 0);
@@ -469,7 +474,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   return (
     <>
       <VoiceRow dictation={dictation} />
-      <Note online={props.online} macConnected={props.macConnected} attachments={attachments} />
+      <Note attachments={attachments} />
       {props.edit ? <EditNote edit={props.edit} saving={savingEdit} onCancel={cancelEdit} /> : null}
       <div class="room-composer">
         {/* How many suggestions there are, said once when the list changes. */}
@@ -991,18 +996,8 @@ function EditNote({ edit, saving, onCancel }: { edit: QueueEdit; saving: boolean
   );
 }
 
-/** Why sending is blocked. */
-function Note({
-  online,
-  macConnected,
-  attachments,
-}: {
-  online: boolean;
-  macConnected: boolean;
-  attachments: Attachment[];
-}): JSX.Element | null {
-  if (!online) return <div class="composer-note" role="status">{t("remote.room.composer.reconnecting")}</div>;
-  if (!macConnected) return <div class="composer-note is-error" role="alert">{t("remote.room.composer.macOffline")}</div>;
+/** Why what is attached cannot be sent yet. */
+function Note({ attachments }: { attachments: Attachment[] }): JSX.Element | null {
   const failed = attachmentFailureText(attachments);
   if (failed) return <div class="composer-note is-error" role="alert">{failed}</div>;
   if (attachments.some((item) => !item.uploadId)) {

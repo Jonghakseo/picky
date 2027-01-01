@@ -19,13 +19,13 @@ import { nextSchedule, nextScheduleText } from "../app/schedule-marks";
 import { buildRoomSections } from "../app/room-sections";
 import { filterRooms, isFiltering, needsAnswerCount, searchTerms, type RoomFilter } from "../app/room-filter";
 import type { AppStore } from "../app/store";
+import { ConnectionChip } from "../ui/connection-chip";
 import {
   ArchiveIcon,
   BellSlashIcon,
   ChevronRightIcon,
   ClearFieldIcon,
   GearIcon,
-  MacOfflineIcon,
   PickleGlyph,
   PickyMark,
   PlusIcon,
@@ -148,6 +148,8 @@ export function RoomListScreen({
         ) : (
           <h2 class="app-topbar-title">{t("messages.title")}</h2>
         )}
+        {/* Beside another page that page's bar has it (styles/wide.css). */}
+        <ConnectionChip notice={store.connectionNotice.value} />
         <button class="icon-button" type="button" aria-label={t("remote.settings.title")} onClick={() => navigate({ name: "settings" })}>
           <GearIcon size={17} />
         </button>
@@ -163,8 +165,6 @@ export function RoomListScreen({
       </div>
 
       <div class="app-scroll app-side-inset">
-        {/* Only while the gateway answers: with the socket down the connection banner says what is known. */}
-        {store.connection.value === "open" && !store.mac.value.connected && <MacOfflineBanner />}
         {sheetFailed && (
           <div class="notice error" role="alert">
             <span class="notice-text">{t(lazyFailureIsNewBuild() ? "remote.lazy.sheetUpdated" : "remote.lazy.sheetFailed")}</span>
@@ -349,20 +349,6 @@ export function roomTimeLabels(): RoomTimeLabels {
     hours: (count) => t("remote.time.hoursAgo", count),
     yesterday: t("remote.time.yesterday"),
   };
-}
-
-function MacOfflineBanner(): JSX.Element {
-  return (
-    <div class="notice warning" role="status">
-      <span class="notice-icon">
-        <MacOfflineIcon size={14} />
-      </span>
-      <span class="notice-text">
-        <span class="notice-title">{t("remote.mac.offline.title")}</span>
-        <span class="notice-body">{t("remote.mac.offline.body")}</span>
-      </span>
-    </div>
-  );
 }
 
 /**

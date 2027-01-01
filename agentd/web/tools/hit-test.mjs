@@ -71,7 +71,10 @@ const PAGES = [
   // Quick capture: its fields, the paperclip and microphone, the reminder chips, the custom time field and Add.
   { url: "/?demo=1", click: ['.app-topbar [aria-label="수신함에 넣기"]', '.capture-when .group-choice:last-child'], wait: 500, scope: ".capture-sheet" },
   "/?demo=1",
-  "/?demo=1&state=offline",
+  // The connection chip, which shows after a second, in the list's and a room's top bar; then its details.
+  { url: "/?demo=1&state=offline", wait: 1200, require: [".connection-chip"] },
+  { url: "/room/s-archive?demo=1&state=unreachable", wait: 1200, require: [".connection-chip"] },
+  { url: "/?demo=1&state=unreachable", eval: `new Promise((done) => setTimeout(() => done(document.querySelector(".connection-chip").click()), 1200))`, wait: 300, scope: ".connection-sheet", require: [".primary-button"] },
   // The notification card above the list, and its Home Screen variant on iOS Safari.
   "/?demo=1&state=pushPrompt",
   "/?demo=1&state=ios",

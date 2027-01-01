@@ -441,8 +441,11 @@ function writeCompressedCopies(compress) {
  *
  * 2027-01-01: 159,200. The sentences for a failed request (an expired sign-in, a limit, a dropped connection, in both
  * languages) added about 1 KB. A room can open on a failure, and without them it would have only the raw error to show.
+ *
+ * 2027-01-02: 160,000. The connection chip and its details sheet added about 0.9 KB. They show while the Mac is out of
+ * reach, when a chunk loaded on first use could not arrive.
  */
-const FIRST_LOAD_GZIP_BUDGET_BYTES = 159_200;
+const FIRST_LOAD_GZIP_BUDGET_BYTES = 160_000;
 
 /** Thrown for a first load over budget: printed without a stack, since the message says everything. */
 class BudgetError extends Error {}

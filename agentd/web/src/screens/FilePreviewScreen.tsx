@@ -17,6 +17,7 @@ import { goBack } from "../app/navigation";
 import { currentPlatform } from "../app/platform";
 import type { AppStore } from "../app/store";
 import { canShareFiles, canShareText, previewSharePlan, previewShareType, shareOut } from "../app/share-out";
+import { ConnectionChip } from "../ui/connection-chip";
 import { ChevronLeftIcon, DocumentIcon, ShareIcon, Spinner } from "../ui/icons";
 import { TransportError } from "../app/transport";
 
@@ -147,6 +148,7 @@ export function FilePreviewScreen({
               <ChevronLeftIcon size={17} />
             </button>
             <h1 class="app-topbar-title">{title}</h1>
+            <ConnectionChip notice={store.connectionNotice.value} />
             {shareButton}
           </>
         )}

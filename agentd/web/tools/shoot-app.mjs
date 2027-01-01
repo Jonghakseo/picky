@@ -45,12 +45,13 @@ const SHOTS = [
   { name: "room-list-group-collapsed", url: "/?demo=1", steps: [{ click: ".group-section .group-header" }] },
   { name: "room-list-archive-open", url: "/?demo=1", steps: [{ click: ".archived-row" }] },
   { name: "room-list-empty", url: "/?demo=1&state=empty" },
-  { name: "room-list-mac-offline", url: "/?demo=1&state=offline" },
-  { name: "room-list-unreachable", url: "/?demo=1&state=unreachable" },
-  { name: "room-list-unreachable-safari", url: "/?demo=1&state=unreachableSafari", steps: [{ wait: 400 }] },
+  { name: "room-list-mac-offline", url: "/?demo=1&state=offline", steps: [{ wait: 1200 }] },
+  { name: "room-list-unreachable", url: "/?demo=1&state=unreachable", steps: [{ wait: 1200 }] },
+  { name: "connection-details", url: "/?demo=1&state=unreachable", steps: [{ wait: 1200 }, { click: ".connection-chip" }, { wait: 300 }] },
+  { name: "room-list-unreachable-safari", url: "/?demo=1&state=unreachableSafari", steps: [{ wait: 1200 }, { click: ".connection-chip" }, { wait: 300 }] },
   // A phone never paired here whose launch got no answer: what to check instead of an empty room list.
   { name: "never-reached", url: "/?demo=1&state=neverReached" },
-  { name: "room-list-device-offline", url: "/?demo=1&state=deviceOffline" },
+  { name: "room-list-device-offline", url: "/?demo=1&state=deviceOffline", steps: [{ wait: 1200 }] },
   { name: "new-pickle-sheet", url: "/?demo=1", steps: [{ click: ".app-topbar .list-new" }] },
   // A group chosen for the new Pickle; the folder rows keep their worktree and pin buttons.
   { name: "new-pickle-sheet-group", url: "/?demo=1", steps: [{ click: ".app-topbar .list-new" }, { click: ".group-choice.group-teal" }] },
@@ -215,7 +216,7 @@ const SHOTS = [
   { name: "room-select-inline", url: "/room/s-flags?demo=1", steps: [{ wait: 300 }] },
   { name: "room-input", url: "/room/s-keys?demo=1", steps: [{ wait: 300 }] },
   { name: "room-editor", url: "/room/s-notes?demo=1", steps: [{ wait: 300 }] },
-  { name: "room-mac-offline", url: "/room/s-archive?demo=1&state=offline", steps: [{ wait: 300 }] },
+  { name: "room-mac-offline", url: "/room/s-archive?demo=1&state=offline", steps: [{ wait: 1200 }] },
   {
     name: "room-dictation-app-closed",
     url: "/room/s-archive?demo=1&state=appClosed",

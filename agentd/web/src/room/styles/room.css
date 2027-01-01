@@ -2785,9 +2785,7 @@
  * on a 390pt page. Values follow the same tokens.
  * ==================================================================== */
 
-/* A flex child of #app (full height), not position: fixed: the shell's reconnecting
- * banner sits above it in the same column, and a fixed room covered it (seen on
- * a real Android phone). The keyboard inset is measured against clientHeight,
+/* A flex child of #app (full height), not position: fixed. The keyboard inset is measured against clientHeight,
  * which is the same box either way. */
 .room-view {
   position: relative;

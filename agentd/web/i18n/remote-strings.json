@@ -71,6 +71,8 @@
   "remote.mac.offline.title": { "ko": "Mac에 연결되어 있지 않아요", "en": "Not connected to your Mac" },
   "remote.mac.offline.body": { "ko": "Mac에서 Picky를 열면 다시 연결돼요", "en": "Open Picky on your Mac to reconnect" },
   "remote.connection.reconnecting": { "ko": "다시 연결하는 중이에요", "en": "Reconnecting" },
+  "remote.connection.chip.connecting": { "ko": "연결 중", "en": "Connecting" },
+  "remote.connection.chip.disconnected": { "ko": "연결 안 됨", "en": "Offline" },
   "remote.connection.savedCopy": { "ko": "마지막으로 받은 내용 · %@", "en": "Last received · %@" },
   "remote.connection.deviceOffline": { "ko": "인터넷에 연결되어 있지 않아요", "en": "You're offline" },
   "remote.connection.deviceOffline.body": { "ko": "인터넷이 다시 연결되면 바로 Mac에 연결해요", "en": "Picky reconnects to your Mac as soon as you're back online" },

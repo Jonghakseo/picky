@@ -7,10 +7,10 @@ const withKeyboard = full - 328;
 const composer = { tagName: "TEXTAREA" };
 const button = { tagName: "BUTTON" };
 
-function phone() {
-  const viewport = Object.assign(new EventTarget(), { height: full, offsetTop: 0, scale: 1 });
-  const document = Object.assign(new EventTarget(), { activeElement: null as object | null, visibilityState: "visible", documentElement: { clientHeight: full } });
-  const view = Object.assign(new EventTarget(), { innerHeight: full, visualViewport: viewport, document });
+function phone(pageHeight = full) {
+  const viewport = Object.assign(new EventTarget(), { height: pageHeight, offsetTop: 0, scale: 1 });
+  const document = Object.assign(new EventTarget(), { activeElement: null as object | null, visibilityState: "visible", documentElement: { clientHeight: pageHeight } });
+  const view = Object.assign(new EventTarget(), { innerHeight: pageHeight, visualViewport: viewport, document });
   let inset = -1;
   const stop = trackKeyboardInset(view as unknown as KeyboardWindow, (next) => (inset = next));
   const fire = (type: string, target: object): void => {
@@ -107,6 +107,22 @@ describe("trackKeyboardInset", () => {
     page.comeBack();
     page.scrolled(full, 0);
     page.report(392, "resize");
+    expect(page.inset()).toBe(0);
+  });
+
+  // iOS 27 readings. innerHeight drops by what iOS scrolled, so it says nothing about the keyboard.
+  it.each([
+    { where: "Safari, scrolled by part of the keyboard", clientHeight: 714, innerHeight: 498, height: 384, offsetTop: 216, inset: 114 },
+    { where: "the Home Screen app after a return", clientHeight: 812, innerHeight: 714, height: 416, offsetTop: 98, inset: 298 },
+    { where: "the Home Screen app, scrolled by all of it", clientHeight: 812, innerHeight: 416, height: 416, offsetTop: 396, inset: 0 },
+  ])("puts the composer's bottom edge at the visible bottom in $where", ({ clientHeight, innerHeight, height, offsetTop, inset }) => {
+    const page = phone(clientHeight);
+    page.focus(composer);
+    page.scrolled(innerHeight, offsetTop);
+    page.report(height, "resize");
+    expect(page.inset()).toBe(inset);
+    page.scrolled(clientHeight, 0);
+    page.report(clientHeight, "resize");
     expect(page.inset()).toBe(0);
   });
 

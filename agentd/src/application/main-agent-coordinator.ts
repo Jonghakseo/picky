@@ -83,7 +83,8 @@ export class MainAgentCoordinator {
    */
   private mainDisplayName = DEFAULT_MAIN_AGENT_DISPLAY_NAME;
   /** Set while a user's message is being delivered and is not in the transcript yet. */
-  private recordUndeliveredUserMessage?: () => Promise<void>;
+  /** Records the user message of each delivery in flight, oldest first: two can overlap while the session starts. */
+  private undeliveredUserMessages: Array<() => Promise<void>> = [];
   private mainDraft = "";
   private mainAssistantDeltaSeen = false;
   // The current assistant message's text was already spoken when its tool call began, so the
@@ -804,7 +805,7 @@ export class MainAgentCoordinator {
       recorded = true;
       await this.appendMainMessage("user", transcript, undefined, { screenContext: screenContextAttachment(context, prompt.imagePaths), inboxItem: inboxItemReference(context), meeting: meetingReference(context), replyTo: replyReference(context) });
     };
-    this.recordUndeliveredUserMessage = recordUserMessage;
+    this.undeliveredUserMessages.push(recordUserMessage);
     try {
       if (this.mainHandlePromise && !this.mainHandle) {
         const handle = await this.mainHandlePromise;
@@ -831,7 +832,7 @@ export class MainAgentCoordinator {
       if (interactionGeneration !== this.mainInteractionGeneration) return;
       await this.deliverMainPrompt(this.mainHandle, prompt);
     } finally {
-      if (this.recordUndeliveredUserMessage === recordUserMessage) this.recordUndeliveredUserMessage = undefined;
+      this.undeliveredUserMessages = this.undeliveredUserMessages.filter((record) => record !== recordUserMessage);
       await recordUserMessage();
     }
   }
@@ -968,6 +969,8 @@ export class MainAgentCoordinator {
       return;
     }
     this.mainIsProcessing = true;
+    // An overlapping delivery may have settled since this turn began; this prompt still owes its own result.
+    this.mainTerminalProcessed = false;
     await handle.followUp(prompt);
     this.releaseMainExternalDeliveryAfterPrompt(handle);
   }
@@ -1322,14 +1325,21 @@ export class MainAgentCoordinator {
         this.mainDraft = "";
         logAgentd("main status", { status: event.status, contextId: this.mainReplyContextId, draftChars: draftSnapshot.length });
         const draftReply = cleanFinalAnswer(this.mainVisualNarration.hasAnnotationDslTag ? normalizeDslWhitespace(draftSnapshot) : draftSnapshot);
-        const failureSummary = event.status === "failed" ? event.summary : undefined;
+        // An error can carry no words; the turn still failed, and the user still has to see that.
+        const failureSummary = event.status === "failed" ? event.summary?.trim() ? event.summary : "Agent failed" : undefined;
         // Read before any await: this turn is no longer processing, so a Task result may
         // start the next turn while a message is saved and repoint the reply context.
         const replyContextId = this.mainReplyContextId;
         const draftMetadata = this.replyMetadata(replyContextId, didStreamNarration);
         // The failure was never narrated, so a voice user still has to hear it.
         const originMetadata = failureSummary === undefined ? draftMetadata : this.replyMetadata(replyContextId);
-        if (failureSummary !== undefined) await this.recordUndeliveredUserMessage?.();
+        const recordUndelivered = failureSummary === undefined ? undefined : this.undeliveredUserMessages.shift();
+        if (recordUndelivered) {
+          // Overlapping deliveries share the newest reply context, and both can be refused with the same words.
+          this.lastMainQuickReplyText = undefined;
+          // Not awaited: the failure has to be appended before another delivery can put its message in between.
+          void recordUndelivered().catch((error) => logAgentd("main user message not saved", { error: error instanceof Error ? error.message : String(error) }));
+        }
         // An answer cut off by the failure stays as it was written; the failure follows it as the reply, so the
         // user sees why it stopped and can continue.
         if (draftReply && failureSummary) {

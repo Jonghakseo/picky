@@ -3,15 +3,19 @@ import { describe, expect, it } from "vitest";
 import { errorExplanation, presentableErrorText, redactSecrets } from "./error-text.js";
 import { failedTurnPresentation } from "./failed-turn-presentation.js";
 
+/** Made-up credentials, joined here so secret scanners do not read them as leaked ones. */
+const BEARER = ["sk-ant", "oat01", "abcdefghijklmnop"].join("-");
+const JWT = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0In0", "c2lnbmF0dXJl"].join(".");
+
 describe("redactSecrets", () => {
   it.each([
     ['token response {"access_token":"at-1234567890","refresh_token":"rt-1234567890","expires_in":3600}', ["at-1234567890", "rt-1234567890"]],
     ['stored {"type":"oauth","access":"plain-access","refresh":"plain-refresh"}', ["plain-access", "plain-refresh"]],
     ['nested "{\\"refresh_token\\":\\"rt-escaped-1\\"}"', ["rt-escaped-1"]],
-    ["Authorization: Bearer sk-ant-oat01-abcdefghijklmnop", ["sk-ant-oat01-abcdefghijklmnop"]],
+    [`Authorization: Bearer ${BEARER}`, [BEARER]],
     ["POST https://x.test/token?code=auth-code-1&state=s-1&grant_type=refresh_token", ["auth-code-1", "s-1"]],
     ["key sk-proj-abcdefghijklmnop and ghp_abcdefghijklmnopqrst and ya29.abcdefghijklmnop", ["sk-proj-abcdefghijklmnop", "ghp_abcdefghijklmnopqrst", "ya29.abcdefghijklmnop"]],
-    ["id eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl", ["eyJzdWIiOiIxMjM0In0"]],
+    [`id ${JWT}`, JWT.split(".").slice(1)],
     ["refresh_token: rt-plain-1 and ANTHROPIC_API_KEY=plainvalue1 device_code=dc-1", ["rt-plain-1", "plainvalue1", "dc-1"]],
     ["x-api-key: plainheader\nCookie: a=1; session=abc", ["plainheader", "session=abc"]],
     ["Authorization: opaque value", ["opaque value"]],

@@ -15,6 +15,7 @@ describe("messenger failure copy", () => {
     expect(copy.providerAuthRequired).toBe(sentence("main.reply.providerAuthRequired"));
     expect(copy.account("A", "b")).toBe(sentence("failure.account", "A", "b"));
     expect(copy.signInOnMac("A")).toBe(sentence("failure.signIn.onMac", "A"));
+    expect(copy.signedOutOnMac("A")).toBe(sentence("failure.signIn.onMac.signedOut", "A"));
     expect(copy.signInUnsupported("A")).toBe(sentence("failure.signIn.unsupported", "A"));
     expect(copy.explanation("x")).toBe(sentence("failure.explanation", "x"));
   });
@@ -23,6 +24,7 @@ describe("messenger failure copy", () => {
     const text = (provider: string) => messengerFailureText({ code: "providerSignInRequired", params: { provider, cause: "expired", accountLabel: "me@example.com" } }, "en");
     expect(text("anthropic")).toContain("Your Claude (me@example.com) sign-in has expired");
     expect(text("anthropic")).toContain("on your Mac");
+    expect(messengerFailureText({ code: "providerSignInRequired", params: { provider: "anthropic", cause: "signedOut" } }, "en")).toContain("You’re signed out of Claude");
     expect(text("github-copilot")).toContain("Picky can’t sign in to this account again");
   });
 });

@@ -48,6 +48,7 @@ describe("Picky's own sentences", () => {
       "hud.message.googleAiUltra.resetsIn",
       "failure.account",
       "failure.signIn.onMac",
+      "failure.signIn.onMac.signedOut",
       "failure.request.usageLimit",
       "failure.request.unknown",
       "failure.explanation",
@@ -57,6 +58,12 @@ describe("Picky's own sentences", () => {
   it("explains a failure from its code and sends a sign-in to the Mac", () => {
     expect(failureText({ code: "providerSignInRequired", params: { provider: "anthropic", cause: "expired", accountLabel: "me@example.com" } })).toBe(
       "Claude(me@example.com) 로그인이 만료돼 요청을 처리하지 못했어요. Mac의 Picky에서 다시 로그인한 뒤 이어가 주세요.",
+    );
+    expect(failureText({ code: "providerSignInRequired", params: { provider: "anthropic", cause: "signedOut" } })).toBe(
+      "Claude 계정이 로그아웃돼 요청을 처리하지 못했어요. Mac의 Picky에서 로그인한 뒤 이어가 주세요.",
+    );
+    expect(failureText({ code: "googleAiUltraSignInRequired", params: { detail: "ended" } })).toBe(
+      "Google AI Ultra 로그인이 만료돼 요청을 처리하지 못했어요. Mac의 Picky에서 다시 로그인한 뒤 이어가 주세요.",
     );
     expect(failureText({ code: "requestFailed", params: { reason: "usageLimit", explanation: "Resets at 3pm." } })).toBe(
       "AI 계정의 사용 한도에 도달했어요. 한도가 초기화된 뒤 이어가거나 다른 모델을 골라 주세요.\n\n오류 메시지: Resets at 3pm.",

@@ -87,6 +87,6 @@ describe("failedTurnPresentation", () => {
   });
 
   it("has a code for a failure without any text", () => {
-    for (const summary of [undefined, "", "Agent error"]) expect(failedTurnPresentation(summary)).toEqual({ code: "agentFailedWithoutDetail" });
+    for (const summary of [undefined, "", "Agent error", "Pi runtime error"]) expect(failedTurnPresentation(summary)).toEqual({ code: "agentFailedWithoutDetail" });
   });
 });

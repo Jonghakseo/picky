@@ -68,7 +68,8 @@ export function localizedPresentationText(message: Pick<PickySessionMessage, "pr
       return t("hud.message.providerAuthRequired");
     case "providerSignInRequired": {
       const account = failedAccountName(presentation.params);
-      return isAccountProviderId(presentation.params.provider) ? t("failure.signIn.onMac", account) : t("failure.signIn.unsupported", account);
+      if (!isAccountProviderId(presentation.params.provider)) return t("failure.signIn.unsupported", account);
+      return t(presentation.params.cause === "signedOut" ? "failure.signIn.onMac.signedOut" : "failure.signIn.onMac", account);
     }
     case "requestFailed": {
       const sentence = t(REQUEST_FAILURE_KEY[presentation.params.reason]);
@@ -80,7 +81,8 @@ export function localizedPresentationText(message: Pick<PickySessionMessage, "pr
     case "googleAiUltraUnavailable":
       return t("hud.message.googleAiUltra.unavailable");
     case "googleAiUltraSignInRequired":
-      return t("hud.message.googleAiUltra.signInRequired");
+      // The Mac's sentence offers the sign-in beside it, which the phone does not have.
+      return t("failure.signIn.onMac", failedAccountName({ provider: "google-ai-ultra", accountLabel: presentation.params.accountLabel }));
     case "googleAiUltraAllowanceReached": {
       // Pi's text ends in hints for its terminal; only the reset time Google sent is taken from it.
       const sentence = t("hud.message.googleAiUltra.allowanceReached");

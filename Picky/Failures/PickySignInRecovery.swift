@@ -26,7 +26,9 @@ final class PickySignInRecovery: ObservableObject {
     static let shared = PickySignInRecovery()
 
     @Published private var attempts: [PickySignInTarget: Phase] = [:]
-    private var signedInAt: [PickySignInTarget: Date] = [:]
+    private var settledAt: [PickySignInTarget: Date] = [:]
+    /// Ends the sign-in a settings screen runs for a provider.
+    private var endSettingsSignIn: [PickyPiOAuthLoginProvider: () -> Void] = [:]
     private var tasks: [PickyPiOAuthLoginProvider: (target: PickySignInTarget, id: UUID, task: Task<Void, Never>)] = [:]
     private var runner: PickyPiOAuthLoginRunning?
     private var onAccountsChanged: () -> Void = {}
@@ -51,10 +53,10 @@ final class PickySignInRecovery: ObservableObject {
         self.onAccountsChanged = onAccountsChanged
     }
 
-    /// The state for a failure from `failedAt`. A sign-in from before it did not fix this one: the account expired again.
+    /// The state for a failure from `failedAt`. A result from before it says nothing about this one: the account expired again.
     func phase(for target: PickySignInTarget, failedAt: Date) -> Phase {
         let phase = attempts[target] ?? .idle
-        if phase == .signedIn, let signedInAt = signedInAt[target], signedInAt < failedAt { return .idle }
+        if phase != .waiting, let settledAt = settledAt[target], settledAt < failedAt { return .idle }
         return phase
     }
 
@@ -63,6 +65,7 @@ final class PickySignInRecovery: ObservableObject {
     func signIn(_ target: PickySignInTarget) {
         guard let runner, tasks[target.provider]?.target != target else { return }
         yield(target.provider)
+        endSettingsSignIn.removeValue(forKey: target.provider)?()
         let id = UUID()
         attempts[target] = .waiting
         let task = Task { [weak self] in
@@ -83,13 +86,15 @@ final class PickySignInRecovery: ObservableObject {
             try? await Task.sleep(for: timeout)
             guard let self, tasks[target.provider]?.id == id else { return }
             cancel(target)
-            attempts[target] = .failed
+            settle(target, as: .failed)
         }
     }
 
-    /// Ends the attempt that holds `provider`, so Settings can sign in or switch accounts.
-    func yield(_ provider: PickyPiOAuthLoginProvider) {
+    /// Ends the attempt that holds `provider`, so Settings can sign in or switch accounts. The provider takes one sign-in
+    /// at a time and the newest request wins, so a sign-in started from a failure later calls `endingSignIn`.
+    func yield(_ provider: PickyPiOAuthLoginProvider, endingSignIn: (() -> Void)? = nil) {
         if let running = tasks[provider] { cancel(running.target) }
+        if let endingSignIn { endSettingsSignIn[provider] = endingSignIn }
     }
 
     func cancel(_ target: PickySignInTarget) {
@@ -104,9 +109,13 @@ final class PickySignInRecovery: ObservableObject {
         // A cancelled attempt reports late; the next one owns the state by then.
         guard tasks[target.provider]?.id == id else { return }
         tasks[target.provider] = nil
-        if result == .signedIn { signedInAt[target] = now() }
-        attempts[target] = result
+        settle(target, as: result)
         if result != .failed { onAccountsChanged() }
+    }
+
+    private func settle(_ target: PickySignInTarget, as result: Phase) {
+        settledAt[target] = now()
+        attempts[target] = result
     }
 
     private static func outcome(of status: PickyPiOAuthLoginAuthStatus, for target: PickySignInTarget) -> Phase {

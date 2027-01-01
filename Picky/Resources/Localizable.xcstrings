@@ -86,6 +86,23 @@
         }
       }
     },
+    "failure.signIn.onMac.signedOut": {
+      "comment": "A signed-out account on the phone, which cannot sign in. %1$@: the account.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’re signed out of %1$@, so this request couldn’t be completed. Sign in in Picky on your Mac, then continue."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 계정이 로그아웃돼 요청을 처리하지 못했어요. Mac의 Picky에서 로그인한 뒤 이어가 주세요."
+          }
+        }
+      }
+    },
     "failure.request.offline": {
       "localizations": {
         "en": {
@@ -82209,13 +82226,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t complete this request because the Google AI Ultra sign-in ended. Google ends it every 7 days. Sign in again under Connected accounts in Settings, then try again."
+            "value": "Couldn’t complete this request because the Google AI Ultra sign-in ended. Google ends it every 7 days. Sign in again and you can continue."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Google AI Ultra 로그인이 끝나 요청을 처리하지 못했어요. Google은 7일마다 로그인을 끝내요. 설정의 계정 연결에서 다시 로그인한 뒤 다시 시도해 주세요."
+            "value": "Google AI Ultra 로그인이 끝나 요청을 처리하지 못했어요. Google은 7일마다 로그인을 끝내요. 다시 로그인하면 이어서 할 수 있어요."
           }
         }
       }

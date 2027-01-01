@@ -93,7 +93,7 @@ export function failedProviderOf(summary: string | undefined, provider: string |
 }
 
 /** Written by Picky when Pi gave no reason (`pi-event-normalizer.ts`, `runtime-event-handler.ts`). */
-const GENERIC_FAILURES = new Set(["Agent error", "Agent failed"]);
+const GENERIC_FAILURES = new Set(["Agent error", "Agent failed", "Pi runtime error"]);
 
 function accountParams(account: FailedAccount | undefined): { accountId?: string; accountLabel?: string } {
   return account ? { accountId: account.id, ...(account.label ? { accountLabel: account.label } : {}) } : {};

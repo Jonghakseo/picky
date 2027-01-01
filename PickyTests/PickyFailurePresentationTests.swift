@@ -276,6 +276,43 @@ struct PickyFailurePresentationTests {
         await settle { runner.requests.count == 3 }
     }
 
+    @Test func aResultFromBeforeTheFailureIsNotShownForIt() async {
+        let runner = SignInRunner()
+        let recovery = PickySignInRecovery(now: { Date(timeIntervalSince1970: 2_000) })
+        recovery.configure(runner: runner) {}
+        for finish in [{ runner.fail() }, { runner.finish(signedIn: "acc-2") }] {
+            recovery.signIn(claude)
+            await settle { runner.pending.count == 1 }
+            finish()
+            await settle { recovery.phase(for: claude, failedAt: Date(timeIntervalSince1970: 1_000)) != .waiting }
+            #expect(recovery.phase(for: claude, failedAt: Date(timeIntervalSince1970: 1_000)) != .idle)
+            #expect(recovery.phase(for: claude, failedAt: Date(timeIntervalSince1970: 3_000)) == .idle)
+        }
+    }
+
+    @Test func signingInFromTheFailureTakesOverTheSignInSettingsStarted() async {
+        let runner = SignInRunner()
+        let settingsRunner = SignInRunner()
+        let recovery = PickySignInRecovery()
+        recovery.configure(runner: runner) {}
+        let settings = PickyPiOAuthLoginController(runner: settingsRunner, recovery: recovery)
+        settings.signIn(provider: .anthropic)
+        await settle { settingsRunner.pending.count == 1 }
+
+        recovery.signIn(claude)
+        await settle { runner.pending.count == 1 }
+
+        #expect(settingsRunner.cancelled == [.anthropic])
+        #expect(settings.status(for: .anthropic) != .signingIn)
+        #expect(recovery.phase(for: claude, failedAt: .distantPast) == .waiting)
+        settingsRunner.fail()
+        runner.finish(signedIn: "acc-1")
+        await settle { recovery.phase(for: claude, failedAt: .distantPast) == .signedIn }
+        // A settings sign-in that is over is left alone.
+        recovery.signIn(claude)
+        #expect(settingsRunner.cancelled == [.anthropic])
+    }
+
     @Test func signingInToAnotherAccountDoesNotCountAsRenewingTheExpiredOne() async {
         let runner = SignInRunner()
         let recovery = PickySignInRecovery()

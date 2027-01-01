@@ -12,6 +12,7 @@ type RequestFailureReason = Extract<PickyMessagePresentation, { code: "requestFa
 interface FailureCopy {
   account(provider: string, label: string): string;
   signInOnMac(account: string): string;
+  signedOutOnMac(account: string): string;
   signInUnsupported(account: string): string;
   providerAuthRequired: string;
   request: Record<RequestFailureReason, string>;
@@ -21,6 +22,7 @@ interface FailureCopy {
 const ko: FailureCopy = {
   account: (provider, label) => `${provider}(${label})`,
   signInOnMac: (account) => `${account} 로그인이 만료돼 요청을 처리하지 못했어요. Mac의 Picky에서 다시 로그인한 뒤 이어가 주세요.`,
+  signedOutOnMac: (account) => `${account} 계정이 로그아웃돼 요청을 처리하지 못했어요. Mac의 Picky에서 로그인한 뒤 이어가 주세요.`,
   signInUnsupported: (account) => `${account} 로그인이 만료돼 요청을 처리하지 못했어요. 이 계정은 Picky에서 다시 로그인할 수 없어요. 다른 모델을 골라 주세요.`,
   providerAuthRequired: "AI 계정 연결이 필요해 요청을 보내지 못했어요. 설정의 계정 연결에서 계정을 연결한 뒤 다시 요청해 주세요.",
   request: {
@@ -41,6 +43,7 @@ const ko: FailureCopy = {
 const en: FailureCopy = {
   account: (provider, label) => `${provider} (${label})`,
   signInOnMac: (account) => `Your ${account} sign-in has expired, so this request couldn’t be completed. Sign in again in Picky on your Mac, then continue.`,
+  signedOutOnMac: (account) => `You’re signed out of ${account}, so this request couldn’t be completed. Sign in in Picky on your Mac, then continue.`,
   signInUnsupported: (account) => `Your ${account} sign-in has expired, so this request couldn’t be completed. Picky can’t sign in to this account again. Choose another model.`,
   providerAuthRequired: "Couldn’t send your request because an AI account needs to be connected. Connect one under Connected accounts in Settings, then ask again.",
   request: {
@@ -66,8 +69,8 @@ export function failureCopy(language: MessengerLanguage): FailureCopy {
 export function messengerFailureText(presentation: PickyMessagePresentation, language: MessengerLanguage): string {
   const copy = failureCopy(language);
   if (presentation.code === "providerAuthRequired") return copy.providerAuthRequired;
-  if (presentation.code === "providerSignInRequired") return signInText(presentation.params.provider, presentation.params.accountLabel, copy);
-  if (presentation.code === "googleAiUltraSignInRequired") return signInText("google-ai-ultra", presentation.params.accountLabel, copy);
+  if (presentation.code === "providerSignInRequired") return signInText(presentation.params, copy);
+  if (presentation.code === "googleAiUltraSignInRequired") return signInText({ provider: "google-ai-ultra", accountLabel: presentation.params.accountLabel }, copy);
   if (presentation.code === "googleAiUltraAllowanceReached") return copy.request.usageLimit;
   if (presentation.code === "googleAiUltraNotEligible") return copy.request.forbidden;
   if (presentation.code === "googleAiUltraUnavailable") return copy.request.modelUnavailable;
@@ -76,8 +79,9 @@ export function messengerFailureText(presentation: PickyMessagePresentation, lan
   return explanation ? `${copy.request[reason]}\n\n${copy.explanation(explanation)}` : copy.request[reason];
 }
 
-function signInText(provider: string, label: string | undefined, copy: FailureCopy): string {
-  const name = providerDisplayName(provider);
-  const account = label ? copy.account(name, label) : name;
-  return isAccountProviderId(provider) ? copy.signInOnMac(account) : copy.signInUnsupported(account);
+function signInText(params: { provider: string; cause?: "expired" | "signedOut"; accountLabel?: string | undefined }, copy: FailureCopy): string {
+  const name = providerDisplayName(params.provider);
+  const account = params.accountLabel ? copy.account(name, params.accountLabel) : name;
+  if (!isAccountProviderId(params.provider)) return copy.signInUnsupported(account);
+  return params.cause === "signedOut" ? copy.signedOutOnMac(account) : copy.signInOnMac(account);
 }

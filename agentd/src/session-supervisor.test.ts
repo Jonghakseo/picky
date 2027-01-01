@@ -1993,6 +1993,49 @@ describe("SessionSupervisor", () => {
     expect(supervisor.listMainMessages().filter((message) => message.text === "second")).toHaveLength(1);
   });
 
+  it("keeps each of two messages sent while the session starts above its own failure", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-overlap-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    const create = mainRuntime.create.bind(mainRuntime);
+    let start!: () => void;
+    const started = new Promise<void>((resolve) => { start = resolve; });
+    vi.spyOn(mainRuntime, "create").mockImplementation(async (prompt, options) => {
+      await started;
+      const handle = await create(prompt, options) as ManualHandle;
+      const refuse = (): void => handle.emit({ type: "status", status: "failed", summary: "No API key found for anthropic." });
+      // Pi refuses the first prompt while the rest of the session is still being set up.
+      vi.spyOn(handle, "injectInitialBootstrap").mockImplementation(async () => { refuse(); });
+      const refuseDelivery = async (): Promise<never> => { refuse(); throw new Error("refused"); };
+      vi.spyOn(handle, "followUp").mockImplementation(refuseDelivery);
+      vi.spyOn(handle, "interrupt").mockImplementation(refuseDelivery);
+      return handle;
+    });
+
+    const routes = [supervisor.route(context("first")), supervisor.route({ ...context("second"), id: "context-second" })];
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    start();
+    await Promise.allSettled(routes);
+
+    await waitUntil(() => supervisor.listMainMessages().filter((message) => message.presentation).length === 2);
+    expect(supervisor.listMainMessages().map((message) => message.presentation?.code ?? message.text)).toEqual([
+      "first", "providerAuthRequired", "second", "providerAuthRequired",
+    ]);
+  });
+
+  it("keeps a half-written answer and reports the failure when the error has no words", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-wordless-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    await supervisor.route(context("tell me"));
+    mainRuntime.handle?.emit({ type: "assistant_delta", delta: "Half an answer" });
+    mainRuntime.handle?.emit({ type: "status", status: "failed", summary: "" });
+    await waitUntil(() => supervisor.listMainMessages().length === 3);
+    expect(supervisor.listMainMessages().slice(1)).toMatchObject([
+      { role: "assistant", text: "Half an answer" }, { role: "assistant", presentation: { code: "agentFailedWithoutDetail" } },
+    ]);
+  });
+
   it("does not mark a failure as already spoken when the answer before it was", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-narrated-failure-"));
     const mainRuntime = new ManualRuntime();

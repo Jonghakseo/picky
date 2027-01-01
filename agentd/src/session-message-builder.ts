@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { hasActivity } from "./domain/activity-summary.js";
+import { failedTurnPresentation } from "./domain/failed-turn-presentation.js";
 import { stripAnsiEscapeSequences } from "./domain/ansi.js";
 import type { PickyGithubActivityReference } from "./protocol-github-activity.js";
 import type { PickyInboxItemReference } from "./protocol-inbox-item.js";
@@ -184,7 +185,8 @@ export class SessionMessageBuilder {
       createdAt: this.deps.now(),
       errorMessage,
       ...(options.errorContext ? { errorContext: options.errorContext } : {}),
-      ...(options.presentation ? { presentation: options.presentation } : {}),
+      // No caller can leave the user with only the raw text.
+      presentation: options.presentation ?? failedTurnPresentation(errorMessage),
     });
   }
 

@@ -60,6 +60,7 @@ final class QuickInputPanelManager {
     /// CompanionManager) is responsible for performing the actual delivery and
     /// for calling `panelDidFinishSending(success:errorMessage:)` afterwards.
     var onSubmit: (String, QuickInputRecipientProjection) -> Void = { _, _ in }
+    var onRecoverMainTurn: PickyMainFailureSend? { didSet { viewModel.onRecoverMainTurn = onRecoverMainTurn } }
     var onStartNewSession: @MainActor () async -> String? = { nil }
     var onVisibilityChange: (Bool) -> Void = { _ in }
     /// Quick Input's screen-context button. The host owns the display choices.

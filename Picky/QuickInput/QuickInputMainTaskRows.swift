@@ -126,7 +126,7 @@ struct QuickInputMainDelegationBlock: View {
 
     /// The Pickle's own error, or a command the daemon refused.
     private var failure: String? {
-        store.commandError(for: row.decision.id) ?? (row.showsRetry ? row.decision.pickle?.error : nil)
+        store.commandError(for: row.decision.id) ?? (row.showsRetry ? row.decision.pickle?.error.map(PickyErrorText.display) : nil)
     }
 
     @ViewBuilder

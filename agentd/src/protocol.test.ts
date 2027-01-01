@@ -406,6 +406,11 @@ describe("protocol contract fixtures", () => {
     });
   });
 
+  it.each(["quick-reply-provider-sign-in-required.event.json", "quick-reply-request-failed.event.json"])("keeps the failure the app words from %s", (name) => {
+    const fixture = JSON.parse(readFileSync(join(contractsRoot, name), "utf8"));
+    expect(EventEnvelopeSchema.parse(fixture)).toMatchObject({ isError: true, presentation: fixture.presentation });
+  });
+
   it("keeps Task completion routing and its independent failure flag", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "quick-reply-task-completion-failed.event.json"), "utf8"));
     expect(EventEnvelopeSchema.parse(fixture)).toMatchObject({

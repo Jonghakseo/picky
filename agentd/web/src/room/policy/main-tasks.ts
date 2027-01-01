@@ -15,6 +15,7 @@ import type { RemoteMainDelegation, RemoteMainMessage, RemoteMainState, RemoteMa
 import { delegationDecisionIdOf } from "../../../../src/domain/pickle-delegation-question";
 import { parseTimestamp } from "../format";
 import { t } from "../i18n";
+import { failureText } from "./presentation-copy";
 
 export type MainTaskTone = "running" | "attention" | "done";
 
@@ -148,7 +149,7 @@ export function taskDetailSections(task: RemoteMainTask): TaskDetailSection[] {
     sections.push({ labelKey: "hub.tasks.detail.verification", lines: report.verification, emptyKey: "hub.tasks.detail.verification.none" });
     if (report.blockers.length > 0) sections.push({ labelKey: "hub.tasks.detail.blockers", lines: report.blockers });
   }
-  if (task.error) sections.push({ labelKey: "hub.tasks.detail.error", lines: [task.error] });
+  if (task.failure) sections.push({ labelKey: "hub.tasks.detail.error", lines: [failureText(task.failure)] });
   if (task.selection) sections.push({ labelKey: "hub.tasks.detail.model", lines: [taskModelText(task.selection)] });
   if (task.cwd) sections.push({ labelKey: "hub.tasks.detail.cwd", lines: [task.cwd], monospaced: true });
   return sections;

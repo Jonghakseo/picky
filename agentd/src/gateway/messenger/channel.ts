@@ -27,7 +27,8 @@ import { AlarmRingTracker, alarmLine } from "../push/remote-alerts.js";
 import { submissionTextWithAttachments } from "../submission-text.js";
 import { messengerCopy, messengerLanguage, type MessengerCopy, type MessengerLanguage } from "./copy.js";
 import { isLockButton, LockConfirmations } from "./lock-command.js";
-import { MainTurnWatcher, type MainTurnOutcome } from "./main-turns.js";
+import { messengerFailureText } from "./failure-copy.js";
+import { MainTurnWatcher, type ForeignReply, type MainTurnOutcome } from "./main-turns.js";
 import { OWNER_CODE_TTL_MS, OwnerPairing } from "./owner-pairing.js";
 import { classifyInbound, type InboundDropReason, type MessengerOwner } from "./policy.js";
 import { isMessengerAnswerable, isQuestionRequest, questionSession, type QuestionEffect, type QuestionSession } from "./question-bridge.js";
@@ -987,7 +988,7 @@ export class MessengerChannel {
     }
     if (result.armIdleCheck) this.armIdleTimer();
     if (result.settled) this.settle(result.settled);
-    if (result.foreignReply) void this.forwardForeignReply(result.foreignReply.text, result.foreignReply.replyKind);
+    if (result.foreignReply) void this.forwardForeignReply(result.foreignReply);
     if (event.type === "mainExtensionUiRequested") void this.offerQuestion(event.request as PickyExtensionUiRequest);
     if (event.type === "mainExtensionUiCancelled" && typeof event.requestId === "string") this.questionCancelled(event.requestId);
     this.pump();
@@ -1034,7 +1035,7 @@ export class MessengerChannel {
     const copy = messengerCopy(running.language);
     switch (outcome.kind) {
       case "reply":
-        void this.deliver(running.chatId, outcome.text);
+        void this.deliver(running.chatId, replyText(outcome, running.language));
         break;
       case "noReply":
         void this.say(running.chatId, copy.noReply);
@@ -1132,12 +1133,12 @@ export class MessengerChannel {
   }
 
   /** A completion report the main agent wrote for work asked from here recently. Other Mac turns stay on the Mac. */
-  private async forwardForeignReply(text: string, replyKind: string | undefined): Promise<void> {
+  private async forwardForeignReply(reply: ForeignReply): Promise<void> {
     const owner = this.store.owner;
     if (!owner || !this.adapter) return;
-    if (replyKind !== "pickleCompletion" && replyKind !== "taskCompletion") return;
+    if (reply.replyKind !== "pickleCompletion" && reply.replyKind !== "taskCompletion") return;
     if (!(await this.otherTurnBelongsHere())) return;
-    await this.deliver(owner.chatId, text);
+    await this.deliver(owner.chatId, replyText(reply, this.ownerLanguage));
   }
 
   /* --------------------------------------------------------------- */
@@ -1455,4 +1456,10 @@ function commandMenus(): MessengerCommandMenu[] {
     { name: "help", description: copy.menuHelp },
   ];
   return [{ commands: menu(messengerCopy("en")) }, { language: "ko", commands: menu(messengerCopy("ko")) }];
+}
+
+/** A reply as it goes out. A failed turn sends what the agent had written, then Picky's sentence for the failure. */
+function replyText(reply: Pick<ForeignReply, "text" | "failure" | "unfinished">, language: MessengerLanguage): string {
+  if (!reply.failure) return reply.text;
+  return [reply.unfinished, messengerFailureText(reply.failure, language)].filter(Boolean).join("\n\n");
 }

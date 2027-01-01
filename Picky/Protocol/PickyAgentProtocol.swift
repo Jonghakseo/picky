@@ -740,7 +740,7 @@ nonisolated struct PickyPluginsReloadedEvent: Decodable, Equatable {
 nonisolated struct PickyHubStatisticsResultEvent: Decodable, Equatable {
     let commandId: String
     let ok: Bool
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     let snapshot: PickyHubStatisticsSnapshot?
 }
 

@@ -16,6 +16,12 @@ struct PickyErrorBubbleView: View {
     // Set with `onRetry` when no AI account could authenticate: opens the
     // connected accounts in Hub settings before the user tries again.
     var onConnectAccount: (() -> Void)? = nil
+    // Set with `onRetry` when this account only has to be signed in again: that
+    // happens from here, without leaving the conversation.
+    var signInTarget: PickySignInTarget? = nil
+    var onCopyDetails: ((String) -> Void)? = nil
+    @ObservedObject var recovery: PickySignInRecovery = .shared
+    @State var showsDetails = false
 
     @Environment(\.pickyHUDDetailWidth) private var pickyHUDDetailWidth
 
@@ -38,17 +44,20 @@ struct PickyErrorBubbleView: View {
                 }
                 if let errorMessage = displayedErrorMessage, !errorMessage.isEmpty {
                     Text(errorMessage)
-                        .font(PickyHUDTypography.labelMonospacedMedium)
+                        .font(PickyHUDTypography.bodyCompactMedium)
                         .foregroundColor(DS.Colors.textPrimary)
-                        .padding(7)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.surface2.opacity(0.86)))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let errorContext = message.errorContext, !errorContext.isEmpty {
                     Text(errorContext)
                         .font(PickyHUDTypography.labelMedium)
                         .foregroundColor(DS.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let signInStatusText {
+                    Text(signInStatusText)
+                        .font(PickyHUDTypography.bodyCompactMedium)
+                        .foregroundColor(signInPhase == .signedIn ? DS.Colors.successText : DS.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 let chips = recoveryChips
@@ -58,6 +67,9 @@ struct PickyErrorBubbleView: View {
                             recoveryChip(chip, color: DS.Colors.accentText)
                         }
                     }
+                }
+                if let errorDetails {
+                    PickyErrorDetailsView(details: errorDetails, isExpanded: $showsDetails, onCopy: onCopyDetails)
                 }
             }
             .padding(.horizontal, 10)
@@ -83,12 +95,24 @@ struct PickyErrorBubbleView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Errors Picky itself worded render from the catalog; a runtime or shell message the
-    /// daemon quoted stays exactly as it arrived. Recovery routing still reads the raw
-    /// `errorMessage`, which is where the runtime's own wording lives.
+    /// Every failure has a code, so this is Picky's sentence; the raw `errorMessage` stays behind
+    /// "Show details". Only an entry saved before failures had codes still shows its own text.
     var displayedErrorMessage: String? {
         message.localizedPresentationText ?? message.errorMessage
     }
+
+    /// The original text, when the bubble says something else.
+    var errorDetails: String? {
+        guard message.presentation?.failureSentence != nil,
+              let raw = message.errorMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        return raw
+    }
+
+    var signInPhase: PickySignInRecovery.Phase {
+        signInTarget.map { recovery.phase(for: $0, failedAt: message.createdAt) } ?? .idle
+    }
+
+    var signInStatusText: String? { signInPhase.statusText }
 
     private var recoveryLabelKey: String {
         Self.resendsOriginalRequest(message) ? "hud.error.retry" : "hud.error.continue"
@@ -98,15 +122,31 @@ struct PickyErrorBubbleView: View {
     struct RecoveryChip {
         let labelKey: String
         let systemImage: String
+        var accessibilityText: String? = nil
         let action: () -> Void
 
-        var accessibilityLabelKey: String { labelKey + ".accessibilityLabel" }
+        var accessibilityLabel: String { accessibilityText ?? L10n.t(labelKey + ".accessibilityLabel") }
     }
 
     /// The chips the bubble draws. `body` renders exactly this list, so the labels read from it are
     /// the labels on screen.
     var recoveryChips: [RecoveryChip] {
         var chips: [RecoveryChip] = []
+        if let signInTarget {
+            switch signInPhase {
+            case .waiting:
+                // Continuing now would fail on the same account again.
+                return [RecoveryChip(labelKey: "hud.error.signIn.cancel", systemImage: "xmark", accessibilityText: L10n.t("hud.error.signIn.cancel")) { recovery.cancel(signInTarget) }]
+            case .signedIn:
+                break
+            case .idle, .failed, .otherAccount:
+                chips.append(RecoveryChip(
+                    labelKey: "hud.error.signInAgain",
+                    systemImage: "person.crop.circle.badge.checkmark",
+                    accessibilityText: L10n.t("hud.error.signInAgain.accessibilityLabel", message.presentation?.failedAccountName ?? "")
+                ) { recovery.signIn(signInTarget) })
+            }
+        }
         if let onConnectAccount {
             chips.append(RecoveryChip(
                 labelKey: "hud.error.connectAccount",
@@ -162,6 +202,6 @@ struct PickyErrorBubbleView: View {
                 .overlay(Capsule().stroke(color.opacity(0.32), lineWidth: 0.5))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(LocalizedStringKey(chip.accessibilityLabelKey)))
+        .accessibilityLabel(Text(verbatim: chip.accessibilityLabel))
     }
 }

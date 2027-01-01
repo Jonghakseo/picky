@@ -59,6 +59,20 @@ export async function usePickyCredentialFile(options: {
   return createProviderAccountStore(options.appSupportDir).importFrom(options.legacyAuthPath ?? join(getAgentDir(), "auth.json"));
 }
 
+/**
+ * The account of `provider` in use right now, without the lock: both files are replaced whole, and this only names the
+ * account a request just failed on. Nothing is written, unlike `list`.
+ */
+export function readAccountInUse(authPath: string, provider: AccountProviderId): { id: string; label?: string } | undefined {
+  const credentials = readJsonObject(authPath);
+  if (!credentials) return undefined;
+  const records = readAccountsFile(join(dirname(authPath), "accounts.json")).providers[provider] ?? [];
+  const { records: listed, activeId } = reconcileProviderAccounts({ provider, credentials, records, newId: () => "", now: "" });
+  const account = activeId ? listed.find((entry) => entry.id === activeId) : undefined;
+  const label = account?.name ?? account?.label;
+  return account ? { id: account.id, ...(label ? { label } : {}) } : undefined;
+}
+
 /** The SDK's locked JSON file: one lock for every process that reads or refreshes a credential. */
 export interface AuthFileBackend {
   withLockAsync<T>(

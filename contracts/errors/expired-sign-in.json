@@ -1,0 +1,5 @@
+{
+  "$comment": "The error of a refused Claude token refresh, as Pi 1.12.0 writes it (2027-01-01 report). Paths are made up.",
+  "summary": "OAuth refresh failed for anthropic: Anthropic token refresh request failed. url=https://platform.claude.com/v1/oauth/token; details=Error: HTTP request failed. status=400; url=https://platform.claude.com/v1/oauth/token; body={\"error_code\": null, \"error\": \"invalid_grant\", \"error_description\": \"Refresh token expired\"}; stack=Error: HTTP request failed.\n    at postJson (file:///Users/me/Picky.app/Contents/Resources/agentd/node_modules/@earendil-works/pi-ai/dist/auth/oauth/anthropic.js:401:15)\n    at process.processTicksAndRejections (node:internal/process/task_queues:400:5)",
+  "stack": "Error: HTTP request failed.\n    at postJson (file:///Users/me/Picky.app/Contents/Resources/agentd/node_modules/@earendil-works/pi-ai/dist/auth/oauth/anthropic.js:401:15)\n    at process.processTicksAndRejections (node:internal/process/task_queues:400:5)"
+}

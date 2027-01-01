@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { PickyExtensionUiRequest, PickySessionMessage } from "../../../../src/protocol";
-import { localizedForDisplay, localizedPresentationText, messageBodyText, withoutMacOnlyChoices } from "./presentation-copy";
+import { failureText, localizedForDisplay, localizedPresentationText, messageBodyText, withoutMacOnlyChoices } from "./presentation-copy";
 import { setLocale } from "../i18n";
 
 /** Installs the Mac catalog's wording for the keys a test names, so it can read the sentence the phone shows. */
@@ -46,7 +46,22 @@ describe("Picky's own sentences", () => {
       "hud.message.googleAiUltra.notEligible",
       "hud.message.googleAiUltra.allowanceReached",
       "hud.message.googleAiUltra.resetsIn",
+      "failure.account",
+      "failure.signIn.onMac",
+      "failure.request.usageLimit",
+      "failure.request.unknown",
+      "failure.explanation",
     ]);
+  });
+
+  it("explains a failure from its code and sends a sign-in to the Mac", () => {
+    expect(failureText({ code: "providerSignInRequired", params: { provider: "anthropic", cause: "expired", accountLabel: "me@example.com" } })).toBe(
+      "Claude(me@example.com) 로그인이 만료돼 요청을 처리하지 못했어요. Mac의 Picky에서 다시 로그인한 뒤 이어가 주세요.",
+    );
+    expect(failureText({ code: "requestFailed", params: { reason: "usageLimit", explanation: "Resets at 3pm." } })).toBe(
+      "AI 계정의 사용 한도에 도달했어요. 한도가 초기화된 뒤 이어가거나 다른 모델을 골라 주세요.\n\n오류 메시지: Resets at 3pm.",
+    );
+    expect(failureText({ code: "someFutureCode" } as never)).toBe("문제가 생겨 요청을 마치지 못했어요. 잠시 뒤 다시 시도해 주세요.");
   });
 
   it("replaces the daemon's English with the catalog sentence", () => {

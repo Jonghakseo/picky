@@ -41,8 +41,25 @@ nonisolated struct PickySessionProjectionRemovedPayload: Decodable { let session
 
 nonisolated struct PickyErrorEvent: Decodable, Equatable {
     let code: String
+    /// Ready to show: a stack, a path inside the app, or a response body was replaced when the event
+    /// arrived, so no store or toast has to check again. agentd logged the original.
     let message: String
     let commandId: String?
+
+    init(code: String, message: String, commandId: String?) {
+        self.code = code
+        self.message = message
+        self.commandId = commandId
+    }
+
+    private enum CodingKeys: String, CodingKey { case code, message, commandId }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        code = try container.decode(String.self, forKey: .code)
+        message = PickyErrorText.display(try container.decode(String.self, forKey: .message))
+        commandId = try container.decodeIfPresent(String.self, forKey: .commandId)
+    }
 }
 
 /// Positive per-command acknowledgement unicast by agentd after a command

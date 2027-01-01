@@ -20,6 +20,9 @@ struct PickyMainAgentTranscriptRow: View {
     var mainAgentName: String = PickyMainAgentNamePolicy.defaultName
     /// A message's Reply: quotes it in the composer. Nil offers no Reply.
     var onReply: ((PickyReplyReference) -> Void)? = nil
+    /// Set on the newest message where the surface can send: a failed turn then offers what to do.
+    var onSend: PickyMainFailureSend? = nil
+    var lastRequest: PickyMainAgentMessage? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -45,7 +48,9 @@ struct PickyMainAgentTranscriptRow: View {
             if message.role == .user, let replyTo = message.replyTo {
                 PickyReplyQuoteView(reply: replyTo, bottomSpacing: 0)
             }
-            if message.role == .assistant {
+            if message.role == .assistant, message.presentation?.failureSentence != nil {
+                PickyMainFailureView(message: message, lastRequest: lastRequest, isLatest: onSend != nil, usesHubStyle: false, send: onSend ?? { _, _ in false })
+            } else if message.role == .assistant {
                 PickyMainAgentMarkdownText(markdown: message.displayText, onReply: onReply)
             } else {
                 Text(message.displayText)

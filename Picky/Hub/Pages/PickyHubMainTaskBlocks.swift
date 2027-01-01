@@ -169,7 +169,8 @@ private struct PickyHubMainTaskDetails: View {
             }
         }
         field("hub.tasks.detail.instructions", task.instructions)
-        if let report = task.report {
+        // A Task that failed before its own report has one made from the raw error; the cause below replaces it.
+        if let report = task.report, !(task.failure != nil && report.status == .failed) {
             if !report.summary.isEmpty {
                 field("hub.tasks.detail.summary", [report.summary])
             }
@@ -181,7 +182,8 @@ private struct PickyHubMainTaskDetails: View {
             }
         }
         if let error = task.error, !error.isEmpty {
-            field("hub.tasks.detail.error", [error])
+            let failure = task.failure?.failureSentence ?? PickyErrorText.display(error)
+            field("hub.tasks.detail.error", [failure, task.failure?.failureExplanation].compactMap { $0 })
         }
         if let model = PickyMainTaskPresentation.modelText(for: task.selection) {
             field("hub.tasks.detail.model", [model])
@@ -220,7 +222,7 @@ struct PickyHubMainDelegationBlock: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
             if row.showsRetry, let error = row.decision.pickle?.error {
-                PickyHubInlineStatus(tone: .error, message: error)
+                PickyHubInlineStatus(tone: .error, message: PickyErrorText.display(error))
             }
             if let error = store.commandError(for: row.decision.id) {
                 PickyHubInlineStatus(

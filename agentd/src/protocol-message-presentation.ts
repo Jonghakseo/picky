@@ -31,13 +31,32 @@ export const PickyMessagePresentationSchema = z.discriminatedUnion("code", [
   }),
   z.object({ code: z.literal("sessionPinnedFromIdlePi") }),
   z.object({ code: z.literal("userBashFailed"), params: z.object({ detail: z.string() }) }),
-  // The turn failed because no AI account could authenticate. Pi's own text stays in errorMessage.
+  // Pi refused the prompt before delivery because no AI account could authenticate. Pi's own text stays in errorMessage.
   z.object({ code: z.literal("providerAuthRequired") }),
+  // A delivered request failed because the provider refused this stored sign-in, or it is gone. Only signing in again fixes it, and
+  // the request goes on from the transcript afterwards. `accountId` is the account that was in use, so that one is signed in again.
+  z.object({
+    code: z.literal("providerSignInRequired"),
+    params: z.object({
+      provider: z.string().min(1),
+      cause: z.enum(["expired", "signedOut"]),
+      accountId: z.string().optional(),
+      accountLabel: z.string().optional(),
+    }),
+  }),
+  // Any other failed request. The raw text stays in errorMessage; `explanation` is one readable line of it, when there is one.
+  z.object({
+    code: z.literal("requestFailed"),
+    params: z.object({
+      reason: z.enum(["offline", "timedOut", "serverUnavailable", "rateLimited", "usageLimit", "forbidden", "modelUnavailable", "contextTooLong", "busy", "unknown"]),
+      explanation: z.string().optional(),
+    }),
+  }),
   // A request on the Google AI Ultra plan failed in a way Picky can explain better than Pi's text, which tells the user
   // to run `/login`. `detail` quotes Pi's text verbatim (Google's own message, with a reset time when Google sent one).
   z.object({ code: z.literal("googleAiUltraNotEligible"), params: z.object({ detail: z.string() }) }),
   z.object({ code: z.literal("googleAiUltraUnavailable"), params: z.object({ detail: z.string() }) }),
-  z.object({ code: z.literal("googleAiUltraSignInRequired"), params: z.object({ detail: z.string() }) }),
+  z.object({ code: z.literal("googleAiUltraSignInRequired"), params: z.object({ detail: z.string(), accountId: z.string().optional(), accountLabel: z.string().optional() }) }),
   z.object({ code: z.literal("googleAiUltraAllowanceReached"), params: z.object({ detail: z.string() }) }),
   // A daemon restart stopped this Pickle mid-work. `detail` quotes the queued input it could not
   // deliver, verbatim; absent when nothing was queued.

@@ -72,7 +72,7 @@ import {
   visibleActivityCounts,
 } from "./policy/message";
 import { derivePresence } from "./policy/presence";
-import { localizedForDisplay, messageBodyText, withoutMacOnlyChoices } from "./policy/presentation-copy";
+import { failureText, localizedForDisplay, messageBodyText, withoutMacOnlyChoices } from "./policy/presentation-copy";
 import { vaultAlwaysOffered } from "./vault-scope";
 import { resolveQuestionRequest } from "./policy/question";
 import { offersReport, openAsReportMarkdown, reportTitle } from "./policy/report";
@@ -627,9 +627,9 @@ function MainRows({ main, send, actions, now, onReuseText, onReply, pendingSends
       ) : (
         <AgentBubble
           key={message.id}
-          text={message.text}
+          text={message.presentation ? failureText(message.presentation) : message.text}
           time={time}
-          onReply={replyAction(onReply, "assistant", message.text)}
+          onReply={replyAction(onReply, "assistant", message.presentation ? failureText(message.presentation) : message.text)}
           onOpenExternal={actions.openExternal}
           onOpenFile={actions.openFile}
         />

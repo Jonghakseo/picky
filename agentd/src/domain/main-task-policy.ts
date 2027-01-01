@@ -1,4 +1,5 @@
 import type { MainDelegationDecision, MainTask, MainTasksSnapshot } from "../features/main-tasks/schema.js";
+import { failedTurnPresentation } from "./failed-turn-presentation.js";
 import type { TaskRecord, TaskStatus } from "./task-record.js";
 
 /**
@@ -105,7 +106,7 @@ export function projectMainTask(record: TaskRecord): MainTask {
         ...(record.report.escalation ? { escalation: record.report.escalation } : {}),
       },
     } : {}),
-    ...(record.error ? { error: clip(record.error) } : {}),
+    ...(record.error ? { error: clip(record.error), failure: failedTurnPresentation(record.error, { provider: record.selection?.provider }) } : {}),
     ...(record.cleanup ? { cleanup: record.cleanup } : {}),
     ...(record.decisionId ? { decisionId: record.decisionId } : {}),
     ...(record.handoff ? { handoff: { ...record.handoff } } : {}),

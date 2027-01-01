@@ -132,6 +132,8 @@ final class QuickInputPanelViewModel: ObservableObject {
     @Published var screenContextIncludedCount: Int?
 
     var onSubmit: (String, QuickInputRecipientProjection) -> Void = { _, _ in }
+    /// Continues or resends a failed main turn. Apart from `onSubmit`, so the draft and its reply quote stay in the composer.
+    var onRecoverMainTurn: PickyMainFailureSend?
     var onStartNewSession: @MainActor () async -> String? = { nil }
     var onClose: () -> Void = {}
     var onToggleScreenContext: () -> Void = {}
@@ -704,7 +706,13 @@ private struct QuickInputHistoryCard: View {
     private func entry(_ item: PickyMainConversationTimelineItem) -> some View {
         switch item {
         case .message(let message):
-            PickyMainAgentTranscriptRow(message: message, mainAgentName: mainAgentName, onReply: { viewModel.replyTo = $0 })
+            PickyMainAgentTranscriptRow(
+                message: message,
+                mainAgentName: mainAgentName,
+                onReply: { viewModel.replyTo = $0 },
+                onSend: message.id == viewModel.recentMessages.last?.id ? viewModel.onRecoverMainTurn : nil,
+                lastRequest: viewModel.recentMessages.failedRequest
+            )
         case .task(let row):
             QuickInputMainTaskRow(row: row)
         case .decision(let row) where row.isRecord:

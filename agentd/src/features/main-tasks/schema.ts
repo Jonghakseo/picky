@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp, ThinkingLevelSchema } from "../../protocol-base.js";
+import { PickyMessagePresentationSchema } from "../../protocol-message-presentation.js";
 
 /**
  * Wire shape of the main Picky agent's Tasks and Pickle delegation decisions.
@@ -76,7 +77,9 @@ export const MainTaskSchema = z.object({
   /** Chosen with the tier when the revision starts; absent while it is still being chosen. */
   selection: MainTaskModelSelectionSchema.optional(),
   report: MainTaskReportSchema.optional(),
+  /** Why the Task ended without a report of its own, in the error's own words. The main agent reads it; the user reads `failure`. */
   error: z.string().optional(),
+  failure: PickyMessagePresentationSchema.optional(),
   /** Set on `cancelled`: whether the worker process was confirmed to have exited. */
   cleanup: z.enum(["confirmed", "uncertain"]).optional(),
   /** The declined delegation decision this Task runs for, when the user chose Task over Pickle. */

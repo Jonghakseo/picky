@@ -297,6 +297,20 @@ describe("the main conversation", () => {
     harness.service.handleMainEvent({ type: "quickReply", contextId, text, ...extra });
   }
 
+  it("words a failed turn instead of sending the raw error", async () => {
+    const harness = await connected();
+    harness.telegram.message(OWNER, "하이");
+    await until(() => mainSends(harness).length === 1, "dispatched");
+    reply(harness, 0, "답을 쓰던 중", { isFinal: false });
+    reply(harness, 0, "OAuth refresh failed for anthropic: stack=Error\n    at postJson (file:///app/anthropic.js:81:15)", {
+      isError: true, replyKind: "error",
+      presentation: { code: "providerSignInRequired", params: { provider: "anthropic", cause: "expired", accountLabel: "me@example.com" } },
+    });
+    await until(() => sentTexts(harness).some((text) => text.includes("Claude(me@example.com) 로그인이 만료")), "failure worded");
+    expect(sentTexts(harness).join("\n")).toContain("답을 쓰던 중");
+    expect(sentTexts(harness).join("\n")).not.toMatch(/OAuth refresh|anthropic\.js/);
+  });
+
   it("sends messages one at a time and answers each with its own turn's reply", async () => {
     const harness = await connected();
     harness.telegram.message(OWNER, "첫 번째");

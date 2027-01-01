@@ -1,0 +1,21 @@
+{
+  "id": "event-quick-reply-provider-sign-in-required-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-13T12:00:00.000Z",
+  "type": "quickReply",
+  "contextId": "context-provider-sign-in-001",
+  "text": "OAuth refresh failed for anthropic: Anthropic token refresh request failed. url=https://platform.claude.com/v1/oauth/token; details=Error: HTTP request failed. status=400; url=https://platform.claude.com/v1/oauth/token; body={\"error_code\": null, \"error\": \"invalid_grant\", \"error_description\": \"Refresh token expired\"}; stack=Error: HTTP request failed.\n    at postJson (file:///Users/me/Picky.app/Contents/Resources/agentd/node_modules/@earendil-works/pi-ai/dist/auth/oauth/anthropic.js:401:15)\n    at process.processTicksAndRejections (node:internal/process/task_queues:400:5)",
+  "originSource": "voice",
+  "replyKind": "error",
+  "presentation": {
+    "code": "providerSignInRequired",
+    "params": {
+      "provider": "anthropic",
+      "cause": "expired",
+      "accountId": "acc-1",
+      "accountLabel": "me@example.com"
+    }
+  },
+  "isError": true,
+  "isFinal": true
+}

@@ -19,6 +19,7 @@ import {
   type SessionStatus,
   type ThinkingLevel,
 } from "../protocol.js";
+import type { PickyMessagePresentation } from "../protocol-message-presentation.js";
 import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
 import type { PickyMeetingReference } from "../protocol-meeting-reference.js";
 import { PickyReplyReferenceSchema, type PickyReplyReference } from "../protocol-reply-reference.js";
@@ -45,6 +46,8 @@ export interface RemoteRoom {
   status: RemoteRoomStatus;
   /** One line for the room list (last summary, last reply, or pending question prompt). */
   preview?: string;
+  /** The newest reply of the Picky room is a failure: the phone words the preview. */
+  failure?: PickyMessagePresentation;
   /** ISO timestamp of the last activity; drives "recent activity" ordering. */
   updatedAt?: string;
   unread: boolean;
@@ -141,6 +144,8 @@ export interface RemoteMainMessage {
   role: "user" | "assistant";
   text: string;
   createdAt: string;
+  /** Set on a reply Picky authored instead of the agent: the phone words it, and `text` holds no raw error. */
+  presentation?: PickyMessagePresentation;
   /**
    * An image the main agent read (`text` is empty). The daemon's transcript is
    * text only, so the gateway records these from finished `read` activity;
@@ -194,7 +199,8 @@ export interface RemoteMainTask {
     /** The Task stopped because continuing needs a change to production code. */
     escalation?: "production_code";
   };
-  error?: string;
+  /** Why the Task ended without a report of its own. The raw error stays on the Mac. */
+  failure?: PickyMessagePresentation;
   /** Set on `cancelled`: whether the worker process was confirmed to have exited. */
   cleanup?: "confirmed" | "uncertain";
   /** A Pickle took this Task over; its own result stays as it was. */

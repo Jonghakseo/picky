@@ -7,11 +7,15 @@
  * is matched to its request by id, never by timing. The watcher only reads
  * events; the channel owns the queue and the timers.
  */
+import { PickyMessagePresentationSchema, type PickyMessagePresentation } from "../../protocol-message-presentation.js";
 import { quickReplyEndsMainTurn } from "../main-conversation.js";
 
 /** How a messenger request ended. */
 export type MainTurnOutcome =
-  | { kind: "reply"; text: string }
+  /**
+   * `failure`: the turn failed and `text` is the raw error, which the channel replaces with its own sentence,
+   * after `unfinished`, what the agent had last written. */
+  | { kind: "reply"; text: string; failure?: PickyMessagePresentation; unfinished?: string }
   | { kind: "noReply" }
   /** Another turn ended while this one ran: input on the Mac replaced it. */
   | { kind: "interrupted" }
@@ -22,6 +26,8 @@ export type MainTurnOutcome =
 export interface ForeignReply {
   contextId: string;
   text: string;
+  failure?: PickyMessagePresentation;
+  unfinished?: string;
   replyKind?: string;
 }
 
@@ -50,6 +56,8 @@ export class MainTurnWatcher {
   private turnOpen = false;
   private lastEventMs = 0;
   private active?: { contextId: string; steps: string[] };
+  /** The last step text of a turn nobody here waits for. */
+  private foreignStep?: { contextId: string; text: string };
 
   constructor(private readonly now: () => number = () => Date.now()) {}
 
@@ -143,22 +151,32 @@ export class MainTurnWatcher {
     const contextId = typeof event.contextId === "string" ? event.contextId : "";
     const text = typeof event.text === "string" ? event.text : "";
     const final = event.isFinal !== false;
+    const failure = PickyMessagePresentationSchema.safeParse(event.presentation).data;
     if (this.active && contextId === this.active.contextId) {
       if (!final) {
         if (text.trim()) this.active.steps.push(text);
         return {};
       }
+      const unfinished = failure ? this.active.steps.at(-1) : undefined;
       this.active = undefined;
       this.turnOpen = false;
-      return { settled: text.trim() ? { kind: "reply", text } : { kind: "noReply" }, turnEnded: true };
+      return { settled: text.trim() ? { kind: "reply", text, ...(failure ? { failure } : {}), ...(unfinished ? { unfinished } : {}) } : { kind: "noReply" }, turnEnded: true };
     }
-    if (!final) return {};
+    return this.observeForeignReply({ contextId, text, final, failure, replyKind: typeof event.replyKind === "string" ? event.replyKind : undefined });
+  }
+
+  private observeForeignReply({ contextId, text, final, failure, replyKind }: { contextId: string; text: string; final: boolean; failure?: PickyMessagePresentation; replyKind?: string }): WatchResult {
+    if (!final) {
+      if (text.trim()) this.foreignStep = { contextId, text };
+      return {};
+    }
     this.turnOpen = false;
-    const replyKind = typeof event.replyKind === "string" ? event.replyKind : undefined;
+    const unfinished = failure && this.foreignStep?.contextId === contextId ? this.foreignStep.text : undefined;
+    this.foreignStep = undefined;
     return {
       turnEnded: true,
       ...(this.active ? this.interrupt() : {}),
-      ...(text.trim() ? { foreignReply: { contextId, text, ...(replyKind ? { replyKind } : {}) } } : {}),
+      ...(text.trim() ? { foreignReply: { contextId, text, ...(failure ? { failure } : {}), ...(unfinished ? { unfinished } : {}), ...(replyKind ? { replyKind } : {}) } } : {}),
     };
   }
 

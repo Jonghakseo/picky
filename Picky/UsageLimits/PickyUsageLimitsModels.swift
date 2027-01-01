@@ -184,7 +184,7 @@ struct PickyUsageLimitsAccount: Codable, Equatable, Identifiable {
     let active: Bool
     let plan: String?
     let checkedAt: Date?
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     /// The stored sign-in stopped working; the user has to sign in again.
     let needsLogin: Bool
     let session: PickyUsageLimitWindow?
@@ -218,7 +218,7 @@ struct PickyUsageLimitsSnapshot: Codable, nonisolated Equatable {
 nonisolated struct PickyUsageLimitsResultEvent: Decodable, Equatable {
     let commandId: String
     let ok: Bool
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     let snapshot: PickyUsageLimitsSnapshot?
 }
 

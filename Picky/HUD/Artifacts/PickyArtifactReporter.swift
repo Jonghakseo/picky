@@ -11,7 +11,7 @@ struct PickyArtifactReportBuilder {
     func markdown(for session: PickyAgentSession) -> String {
         var lines: [String] = ["# \(session.title)", "", "Status: `\(session.status.rawValue)`", ""]
         if let cwd = session.cwd { lines.append("CWD: `\(cwd)`"); lines.append("") }
-        let finalAnswer = session.finalAnswer ?? session.lastSummary
+        let finalAnswer = session.finalAnswer ?? (session.status == .failed ? session.lastSummary.map(PickyErrorText.display) : session.lastSummary)
         if let finalAnswer, !finalAnswer.isEmpty {
             lines.append("## Final answer")
             lines.append(finalAnswer)

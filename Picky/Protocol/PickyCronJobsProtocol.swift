@@ -16,7 +16,7 @@ nonisolated struct PickyCronJobCommandResult: Decodable, Equatable {
     let ok: Bool
     /// Raw string so a newer daemon's unknown code decodes as a generic failure.
     let errorCode: String?
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
 }
 
 extension PickyCommandEnvelope {

@@ -64,7 +64,7 @@ struct PickyMemoryDreamLastRun: Codable, nonisolated Equatable {
     let memoriesReviewed: Int
     let autoAppliedCount: Int
     let proposedCount: Int
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     /// Suggestions the model made that a memory's lock forbade; they were dropped. Absent from older daemons.
     var lockedOutCount: Int? = nil
 }
@@ -85,7 +85,7 @@ struct PickyMemoryDreamRun: Codable, nonisolated Equatable {
     let memoriesReviewed: Int
     let autoAppliedCount: Int
     let proposedCount: Int
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     /// Why it started: `quiet`, `deadline`, `queueFull`, or `manual`.
     let trigger: String
     /// Dropped between the end of the run before this one and the end of this one.
@@ -158,6 +158,6 @@ nonisolated struct PickyMemoryDreamingStateEvent: Decodable, Equatable {
     /// Nil on a broadcast that no command asked for.
     let commandId: String?
     let ok: Bool
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     let state: PickyMemoryDreamingState
 }

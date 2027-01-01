@@ -521,7 +521,9 @@ describe("RuntimeEventHandler presentation codes", () => {
       "Agent failed",
       { presentation: { code: "agentFailedWithoutDetail" } },
     );
-    expect(withSummary.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", "Model refused the request", {});
+    expect(withSummary.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", "Model refused the request", {
+      presentation: { code: "requestFailed", params: { reason: "unknown", explanation: "Model refused the request" } },
+    });
   });
 
   // Pi refuses these prompts before delivery and tells the user to run `/login`, which Picky does
@@ -539,17 +541,17 @@ describe("RuntimeEventHandler presentation codes", () => {
     expect(harness.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", summary, { presentation: { code: "providerAuthRequired" } });
   });
 
-  it.each([
-    // A provider rejected credentials after the request was delivered; its own message stays.
-    "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}",
-    "429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Usage limit reached\"}}",
-    "Model refused the request because no API key found for the tool",
-  ])("leaves failures that are not refused sign-ins untagged: %s", async (summary) => {
+  it("names the sign-in that expired, with the account the runtime saw in use", async () => {
     const harness = inputHarness();
 
-    await harness.handler.handle("pickle-1", { type: "status", status: "failed", summary });
+    await harness.handler.handle("pickle-1", {
+      type: "status", status: "failed", summary: "OAuth refresh failed for anthropic: 400 invalid_grant",
+      failedProvider: "anthropic", failedAccount: { id: "acc-1", label: "me@example.com" },
+    });
 
-    expect(harness.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", summary, {});
+    expect(harness.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", "OAuth refresh failed for anthropic: 400 invalid_grant", {
+      presentation: { code: "providerSignInRequired", params: { provider: "anthropic", cause: "expired", accountId: "acc-1", accountLabel: "me@example.com" } },
+    });
   });
 
   // Pi 1.12.0's wording for the Google AI Ultra plan ends in hints for its terminal (sign in again, a Gemini API key).
@@ -579,17 +581,19 @@ describe("RuntimeEventHandler presentation codes", () => {
     for (const failedProvider of ["anthropic", undefined]) {
       const other = inputHarness();
       await other.handler.handle("pickle-1", { type: "status", status: "failed", summary, ...(failedProvider ? { failedProvider } : {}) });
-      expect(other.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", summary, {});
+      expect(other.messageBuilder.recordError).not.toHaveBeenCalledWith("pickle-1", summary, { presentation: expect.objectContaining({ code: "googleAiUltraSignInRequired" }) });
     }
   });
 
-  it("leaves a model the Google AI Ultra plan does not include with Pi's own text", async () => {
+  it("explains a model the Google AI Ultra plan does not include as an unavailable model", async () => {
     const harness = inputHarness();
     const summary = "429 Quota exceeded. gemini-4-carbon is not available on the Google AI Ultra plan. Choose another model.";
 
     await harness.handler.handle("pickle-1", { type: "status", status: "failed", summary });
 
-    expect(harness.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", summary, {});
+    expect(harness.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", summary, {
+      presentation: { code: "requestFailed", params: { reason: "modelUnavailable", explanation: summary.slice("429 ".length) } },
+    });
   });
 
   it.each([

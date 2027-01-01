@@ -21,8 +21,10 @@ function remoteMainMessage(message: PickyMainAgentMessage, index: number): Remot
   return {
     id: `${message.createdAt}#${index}`,
     role: message.role,
-    text: message.text,
+    // A failed turn's text is Pi's raw error. It stays on the Mac; the phone words the presentation.
+    text: message.presentation ? "" : message.text,
     createdAt: message.createdAt,
+    ...(message.presentation ? { presentation: message.presentation } : {}),
     ...(message.screenContext ? { screenContext: message.screenContext } : {}),
     ...(message.inboxItem ? { inboxItem: message.inboxItem } : {}),
     ...(message.meeting ? { meeting: message.meeting } : {}),
@@ -121,6 +123,11 @@ export class MainConversation {
       if (this.messages[index].role === "assistant") return this.messages[index].text;
     }
     return undefined;
+  }
+
+  /** The failure the newest reply stands for, when it is one. */
+  lastAssistantFailure(): RemoteMainMessage["presentation"] {
+    return this.messages.filter((message) => message.role === "assistant").at(-1)?.presentation;
   }
 
   lastUpdatedAt(): string | undefined {

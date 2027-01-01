@@ -219,6 +219,7 @@ final class PickyPiOAuthLoginController: ObservableObject {
     /// Adds an account, or with `accountID` signs that stored account in again.
     func signIn(provider: PickyPiOAuthLoginProvider, method: PickyPiOAuthLoginMethod = .browser, accountID: String? = nil) {
         guard !isBusy(provider), provider.supportedLoginMethods.contains(method) else { return }
+        PickySignInRecovery.shared.yield(provider)
         let hadAccounts = !accounts(for: provider).isEmpty
         notices[provider] = nil
         statuses[provider] = .signingIn
@@ -261,6 +262,7 @@ final class PickyPiOAuthLoginController: ObservableObject {
     func switchAccount(provider: PickyPiOAuthLoginProvider, accountID: String) {
         guard !isBusy(provider), switchingAccountIDs[provider] == nil,
               let account = accounts(for: provider).first(where: { $0.id == accountID }), !account.active else { return }
+        PickySignInRecovery.shared.yield(provider)
         notices[provider] = nil
         switchingAccountIDs[provider] = accountID
         Task { [weak self] in
@@ -302,6 +304,7 @@ final class PickyPiOAuthLoginController: ObservableObject {
     func confirmSignOut(provider: PickyPiOAuthLoginProvider) {
         guard let target = pendingSignOut, target.provider == provider, !isBusy(provider) else { return }
         pendingSignOut = nil
+        PickySignInRecovery.shared.yield(provider)
         let hadOtherAccounts = accounts(for: provider).contains { $0.id != target.accountID }
         notices[provider] = nil
         statuses[provider] = .signingOut
@@ -452,7 +455,11 @@ final class PickyPiOAuthLoginAgentRunner: PickyPiOAuthLoginRunning {
             cancelRequest(provider: provider, requestId: command.id)
             throw error
         }
-        try await reloadAuthenticationAcrossDaemons()
+        do {
+            try await reloadAuthenticationAcrossDaemons()
+        } catch {
+            throw PickyPiOAuthReloadError(status: status, underlying: error)
+        }
         return status
     }
 
@@ -664,6 +671,13 @@ final class PickyPiOAuthLoginAgentRunner: PickyPiOAuthLoginRunning {
             try? await client.send(PickyCommandEnvelope(type: .cancelPiOAuth, requestId: requestId))
         }
     }
+}
+
+/// The sign-in succeeded and is stored, but a daemon did not confirm that it read the credentials again.
+struct PickyPiOAuthReloadError: LocalizedError {
+    let status: PickyPiOAuthLoginAuthStatus
+    let underlying: Error
+    var errorDescription: String? { underlying.localizedDescription }
 }
 
 enum PickyPiOAuthLoginError: LocalizedError, Equatable {

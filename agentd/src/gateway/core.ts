@@ -494,6 +494,7 @@ export class GatewayCore {
     const mainState = this.main.state();
     const questionPrompt = mainState.pendingQuestion?.prompt ?? mainState.pendingQuestion?.title;
     const lastAssistantText = this.main.lastAssistantText();
+    const lastAssistantFailure = this.main.lastAssistantFailure();
     const mainUpdatedAt = this.main.lastUpdatedAt();
     const hostLayout = this.daemons.dockLayout();
     const hostFolders = this.daemons.pickleFolders();
@@ -510,6 +511,7 @@ export class GatewayCore {
         pendingDecision: this.main.hasPendingDecision,
         ...(questionPrompt ? { questionPrompt } : {}),
         ...(lastAssistantText ? { lastAssistantText } : {}),
+        ...(lastAssistantFailure ? { lastAssistantFailure } : {}),
         ...(mainUpdatedAt ? { updatedAt: mainUpdatedAt } : {}),
         unread: this.mainUnread.size > 0,
         backgroundTasks: this.main.activeTaskCount,

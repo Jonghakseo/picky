@@ -8,11 +8,44 @@
  * missing parameters return `null`, so the daemon's wording stands.
  */
 import type { PickyExtensionUiRequest, PickySessionMessage } from "../../../../src/protocol";
+import type { RemoteRoom } from "../../../../src/remote/protocol";
 import { MAC_ONLY_VAULT_SCOPE, isVaultUseApproval, remoteMayOfferVaultScope } from "../../../../src/remote/vault-approval";
+import { isAccountProviderId, providerDisplayName } from "../../../../src/domain/provider-names";
 import { locale, t } from "../i18n";
 
 type Presentation = NonNullable<PickySessionMessage["presentation"]>;
 type MergeMethod = "merge" | "squash" | "rebase";
+
+type RequestFailureReason = Extract<Presentation, { code: "requestFailed" }>["params"]["reason"];
+
+const REQUEST_FAILURE_KEY: Record<RequestFailureReason, Parameters<typeof t>[0]> = {
+  offline: "failure.request.offline",
+  timedOut: "failure.request.timedOut",
+  serverUnavailable: "failure.request.serverUnavailable",
+  rateLimited: "failure.request.rateLimited",
+  usageLimit: "failure.request.usageLimit",
+  forbidden: "failure.request.forbidden",
+  modelUnavailable: "failure.request.modelUnavailable",
+  contextTooLong: "failure.request.contextTooLong",
+  busy: "failure.request.busy",
+  unknown: "failure.request.unknown",
+};
+
+/** "Claude (me@example.com)", or only the provider when the account has no name. */
+function failedAccountName(params: { provider: string; accountLabel?: string | undefined }): string {
+  const provider = providerDisplayName(params.provider);
+  return params.accountLabel ? t("failure.account", provider, params.accountLabel) : provider;
+}
+
+/** What a failure says when the daemon sent no code this build knows. Never the raw error. */
+export function failureText(presentation: PickySessionMessage["presentation"]): string {
+  return localizedPresentationText({ presentation }) ?? t("failure.request.unknown");
+}
+
+/** The room list's line: a failed Picky reply is worded here, anything else came ready from the gateway. */
+export function roomPreviewText(room: Pick<RemoteRoom, "preview" | "failure">): string | undefined {
+  return room.failure ? failureText(room.failure).split("\n")[0] : room.preview;
+}
 
 /** Localized body for a journal entry Picky authored. `null` when the daemon sent no code this build knows. */
 export function localizedPresentationText(message: Pick<PickySessionMessage, "presentation">): string | null {
@@ -33,6 +66,15 @@ export function localizedPresentationText(message: Pick<PickySessionMessage, "pr
     case "providerAuthRequired":
       // Pi's own text asks for `/login`, which Picky does not offer.
       return t("hud.message.providerAuthRequired");
+    case "providerSignInRequired": {
+      const account = failedAccountName(presentation.params);
+      return isAccountProviderId(presentation.params.provider) ? t("failure.signIn.onMac", account) : t("failure.signIn.unsupported", account);
+    }
+    case "requestFailed": {
+      const sentence = t(REQUEST_FAILURE_KEY[presentation.params.reason]);
+      const explanation = presentation.params.explanation;
+      return explanation ? `${sentence}\n\n${t("failure.explanation", explanation)}` : sentence;
+    }
     case "googleAiUltraNotEligible":
       return t("hud.message.googleAiUltra.notEligible");
     case "googleAiUltraUnavailable":

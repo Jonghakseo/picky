@@ -188,6 +188,8 @@ export class PiOAuthService implements PiOAuthHandling, CredentialWriteSettler {
       if (!accounts || !isAccountProviderId(request.providerId)) return runtime.getProviderAuthStatus(request.providerId);
       // Not being able to ask who signed in must not lose the sign-in: it is stored as its own account.
       const identity = await accounts.identify?.(request.providerId, credential).catch(() => undefined);
+      // `cancel` already let the next sign-in or sign-out through; a late credential must not land on top of it.
+      if (pending.controller.signal.aborted) throw new Error("Pi OAuth login cancelled");
       const signIn = await accounts.store.add(request.providerId, credential, { identity, replaceAccountId: request.accountId });
       this.accountsChanged();
       return { ...await this.status(request.providerId), signIn };
@@ -249,6 +251,8 @@ export class PiOAuthService implements PiOAuthHandling, CredentialWriteSettler {
     const login = this.logins.get(requestId);
     if (!login) return false;
     if (login.owner !== owner) throw new Error(`Pi OAuth request '${requestId}' is owned by another client`);
+    // Free the provider at once: the user may already have started the next sign-in.
+    if (this.providerRequests.get(login.providerId) === requestId) this.providerRequests.delete(login.providerId);
     this.cancelLogin(login, new Error("Pi OAuth login cancelled"));
     return true;
   }

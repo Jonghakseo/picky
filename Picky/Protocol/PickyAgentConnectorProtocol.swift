@@ -108,7 +108,7 @@ nonisolated struct PickyConnectorListEvent: Decodable, Equatable {
     let commandId: String
     let ok: Bool
     let connectors: [PickyConnectorStatus]
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
 
     private enum CodingKeys: String, CodingKey { case commandId, ok, connectors, errorMessage }
 
@@ -124,7 +124,7 @@ nonisolated struct PickyConnectorListEvent: Decodable, Equatable {
         commandId = try container.decode(String.self, forKey: .commandId)
         ok = try container.decode(Bool.self, forKey: .ok)
         connectors = try container.decode([PickyLossyConnectorStatus].self, forKey: .connectors).compactMap(\.status)
-        errorMessage = try container.decodeIfPresent(String.self, forKey: .errorMessage)
+        errorMessage = try container.decodeIfPresent(String.self, forKey: .errorMessage).map(PickyErrorText.display)
     }
 }
 
@@ -163,7 +163,7 @@ nonisolated struct PickyConnectorOperationCompletedEvent: Decodable, Equatable {
     let ok: Bool
     /// Raw string so a newer daemon's unknown code decodes as a generic failure.
     let errorCode: String?
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
     /// The connector's status after the operation, when the daemon could read it.
     let connector: PickyConnectorStatus?
 

@@ -29,6 +29,14 @@ To compare before and after a change, copy `build/render-gallery/dock-chrome/` a
 
 The same command runs the geometry contract tests: the rendered rail must match `PickyHUDDockRailLayoutPolicy` (the length and thickness panel placement uses before SwiftUI measures anything), plus the minimization, drop-candidate, resize-snap, and core policy suites. It uses Xcode 27.1 and the shared `~/Library/Caches/Picky/AgentDD`. Offscreen renders snap to whole points, so a 0.5pt separator that lands on a half point can disappear: the rule under the notice in `alarm-mail` does (its frame is there, and on a 2x display it falls on a device pixel). Offscreen renders can also drop bare SF Symbols and asset-catalog status glyphs (the `+` utility, waiting/failed Pickle glyphs); check those in the running app. Static rendering does not prove real panel anchoring, desktop pass-through, drag gestures, or keyboard focus.
 
+## Failures gallery
+
+```bash
+./scripts/render-ui-gallery.sh failures
+```
+
+This target writes twenty 2x Korean scenes under `build/render-gallery/failures/`: ten failed requests in dark and light appearance. The Hub conversation (`PickyMainFailureView`) shows an expired sign-in before, during, and after signing in again, a sign-in that did not finish, the open error details, a used-up limit, and an unknown failure; the Pickle conversation (`PickyErrorBubbleView`) shows three of them. It does not prove the browser sign-in or what Continue sends.
+
 ## Conversation context gallery
 
 ```bash

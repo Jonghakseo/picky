@@ -969,9 +969,8 @@ final class CompanionManager: ObservableObject {
                 self?.resetVoiceShortcutRoute()
             }
         }
-        quickInputPanelManager.onSubmit = { [weak self] text, recipient in
-            self?.handleQuickInputSubmit(text: text, recipient: recipient)
-        }
+        quickInputPanelManager.onSubmit = { [weak self] in self?.handleQuickInputSubmit(text: $0, recipient: $1) }
+        quickInputPanelManager.onRecoverMainTurn = PickyMainTurnRecovery.sender(for: self)
         quickInputPanelManager.onStartNewSession = { [weak self] in
             guard let self else { return L10n.t("error.directMessage.fallback") }
             return await self.resetMainAgentSession()

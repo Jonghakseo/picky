@@ -236,7 +236,7 @@ export class SessionSupervisor extends EventEmitter {
       markCommandReceiptFailed: (sessionId, commandReceiptId, message) => this.messageBuilder.markCommandReceiptFailed(sessionId, commandReceiptId, message),
       appendLog: (sessionId, line) => this.appendLog(sessionId, line),
       patchSession: (sessionId, patch) => this.patch(sessionId, patch),
-      recordError: (sessionId, message) => this.messageBuilder.recordError(sessionId, message),
+      recordError: (sessionId, message, options) => this.messageBuilder.recordError(sessionId, message, options),
       lifecycleEventLogger: options.lifecycleEventLogger,
       followUpStallDelayMs: options.followUpStallDelayMs,
       scheduleFollowUpStall: options.scheduleFollowUpStall,

@@ -161,7 +161,7 @@ nonisolated struct PickyPluginResourceListEvent: Decodable, Equatable, Sendable 
     let live: Bool
     let resources: [PickyPluginResource]
     let folder: Folder?
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
 }
 
 enum PickyPluginResourceErrorCode: String, Equatable, Sendable {
@@ -177,7 +177,7 @@ nonisolated struct PickyPluginResourceOperationCompletedEvent: Decodable, Equata
     let ok: Bool
     /// Raw string so a newer daemon's unknown code decodes as a generic failure.
     let errorCode: String?
-    let errorMessage: String?
+    @PickyDaemonErrorText var errorMessage: String?
 
     var code: PickyPluginResourceErrorCode? { errorCode.flatMap(PickyPluginResourceErrorCode.init(rawValue:)) }
 }

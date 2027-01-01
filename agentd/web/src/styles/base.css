@@ -107,6 +107,17 @@ a {
   min-width: 48px;
 }
 
+@media (max-width: 359px) {
+  .connection-chip {
+    padding: 0 var(--ds-space-1);
+  }
+
+  /* The turning ring says it; the longest label would leave the title nothing. */
+  .connection-chip.is-connecting > :last-child {
+    display: none;
+  }
+}
+
 /* Over the page's own layers: the to-do line and the wide layout's panes are positioned. */
 #app > .sheet-scrim {
   z-index: 30;

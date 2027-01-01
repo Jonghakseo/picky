@@ -13,6 +13,7 @@ const RECORD = `(() => {
     const box = (document.querySelector(".room-scroll") ?? document.querySelector(".app-scroll")).getBoundingClientRect();
     return [...document.querySelectorAll(".msgs > *, .room-row, .settings-row")].find((el) => { const r = el.getBoundingClientRect(); return r.height > 0 && r.top >= box.top; });
   })();
+  const bar = document.querySelector(".room-header, .app-topbar");
   const parts = () => ({
     row: shownRow?.getBoundingClientRect().top,
     scroll: (document.querySelector(".room-scroll") ?? document.querySelector(".app-scroll")).getBoundingClientRect().top,
@@ -21,8 +22,8 @@ const RECORD = `(() => {
     title: document.querySelector(".hdr-title, .app-topbar-title")?.getBoundingClientRect().left,
     composer: document.querySelector(".composer")?.getBoundingClientRect().top,
     send: document.querySelector(".send-main")?.getBoundingClientRect().top,
-    // At 320pt the room's usage and status push the menu off the screen; the chip is narrower and brings it back.
-    menu: innerWidth < 360 ? undefined : document.querySelector(".hdr-menu, .app-topbar .list-new")?.getBoundingClientRect().left,
+    // Where the room's usage and status already push the menu past the edge, the narrower chip brings it back: not a jump to check.
+    menu: bar && bar.scrollWidth - bar.clientWidth <= 1 ? document.querySelector(".hdr-menu, .app-topbar .list-new")?.getBoundingClientRect().left : undefined,
   });
   const start = parts();
   const moved = {};
@@ -66,10 +67,13 @@ const SHEET = `(() => {
 const still = (result) => result.watched && Object.keys(result.moved).length === 0;
 const clear = (notice) => notice.shown && notice.tappable && notice.overlaps.length === 0 && notice.inside && notice.overflow <= 1 && notice.title >= 40;
 
+/** An image of the demo's files (src/demo). */
+const IMAGE = "/Users/you/Pickles/picky/build/render-gallery/read-image/tool-image-landscape.png";
+
 const NARROW = { width: 320, height: 568, deviceScaleFactor: 2, mobile: true, screenWidth: 320, screenHeight: 568 };
 const ANDROID = { width: 412, height: 915, deviceScaleFactor: 2.625, mobile: true, screenWidth: 412, screenHeight: 915 };
 
-export async function checkConnectionFlow({ go, run, control, expect, sleep, type, wide }) {
+export async function checkConnectionFlow({ go, run, control, expect, sleep, type, wide, setLanguage }) {
   const scrollTo = (selector, top) => run(`(() => { const n = document.querySelector(${JSON.stringify(selector)}); n.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -100 })); n.scrollTop = ${top}; n.dispatchEvent(new Event("scroll")); })()`);
   /** Down, one failed attempt, back: what was seen meanwhile. */
   const outage = async () => {
@@ -96,9 +100,13 @@ export async function checkConnectionFlow({ go, run, control, expect, sleep, typ
     { name: "room, small phone", path: "/room/s-archive?demo=1", viewport: NARROW },
     { name: "room list, small phone", path: "/?demo=1", viewport: NARROW },
     { name: "room, Android", path: "/room/s-archive?demo=1", viewport: ANDROID },
+    { name: "room, small phone, English", path: "/room/s-release?demo=1", viewport: NARROW, language: "en-US" },
+    { name: "room list, small phone, English", path: "/?demo=1", viewport: NARROW, language: "en-US" },
+    { name: "room, English", path: "/room/s-archive?demo=1", language: "en-US" },
     { name: "wide layout", path: "/room/s-archive?demo=1", viewport: wide },
   ];
-  for (const { name, path, viewport, prepare } of scenes) {
+  for (const { name, path, viewport, prepare, language } of scenes) {
+    if (language) await setLanguage(language);
     await go(path, viewport);
     if (prepare) await prepare();
     await sleep(300);
@@ -109,16 +117,18 @@ export async function checkConnectionFlow({ go, run, control, expect, sleep, typ
       clear(seen.connecting) && clear(seen.failed) && seen.failed.text !== seen.connecting.text && seen.failed.said.length > 0 && !seen.after.shown,
       { connecting: seen.connecting, failed: seen.failed, after: seen.after },
     );
+    if (language) await setLanguage("ko-KR");
   }
 
   // Back within a moment, as after a short while in another app: no flash, even when the first attempt fails.
   await go("/?demo=1");
   await run(RECORD);
-  await control("dropSocket()");
-  await sleep(200);
-  await control("failAttempt()");
-  await sleep(300);
-  await control("restoreSocket()");
+  // In the page's own time, so a slow machine's round trips do not count toward the second.
+  await run(`(async () => {
+    const { control } = globalThis.__pickyDemo;
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    control.dropSocket(); await wait(100); control.failAttempt(); await wait(100); control.restoreSocket();
+  })()`);
   await sleep(1_300);
   const brief = await run(STOP);
   expect("connection back within a moment: nothing shown, nothing moves", brief.chips === 0 && still(brief), brief);
@@ -159,6 +169,29 @@ export async function checkConnectionFlow({ go, run, control, expect, sleep, typ
   await sleep(400);
   const closed = await run(`({ ...${SHEET}, path: location.pathname })`);
   expect("connection details: the reason and Retry, gone once connected with the room still open", details.open && details.over && details.retry && details.text.includes("잠자기") && retries === 1 && !closed.open && closed.path === "/room/s-archive", { details, retries, closed });
+
+  // With a message typed the field cannot say why it waits: the send button opens the details, and sends nothing.
+  await go("/room/s-archive?demo=1");
+  await run(type("쓰던 글"));
+  const sent = await control("sendsMade()");
+  await control("dropSocket()");
+  await sleep(1_300);
+  await run(`document.querySelector(".send-main").click()`);
+  await sleep(300);
+  const asked = await run(SHEET);
+  const kept = await run(`document.querySelector(".composer-editor").value`);
+  expect("connection lost with a message typed: send says why", asked.open && asked.text.includes("보낼 수 있어요") && kept === "쓰던 글" && (await control("sendsMade()")) === sent, { asked, kept });
+  await control("restoreSocket()");
+  await sleep(300);
+
+  // An image fills the screen with a bar of its own, which has the chip too.
+  for (const viewport of [undefined, { ...wide, width: 1000, screenWidth: 1000 }]) {
+    await go(`/preview?room=s-release&path=${encodeURIComponent(IMAGE)}&demo=1`, viewport);
+    await control("dropSocket()");
+    await sleep(1_300);
+    const image = await run(NOTICE);
+    expect(`connection lost, image on screen at ${viewport?.width ?? 390}pt: the bar says so`, image.shown && image.tappable && image.inside && (await run(`!!document.querySelector(".viewer-bar")`)), image);
+  }
 
   // A page that goes away with the details open (an update's reload, a link) gets where it was going.
   await go("/room/s-archive?demo=1");

@@ -4,13 +4,14 @@
  */
 import { useEffect } from "preact/hooks";
 import type { JSX } from "preact";
+import { connectionDetailsOpen } from "../app/connection-grace";
 import type { ConnectionNotice } from "../app/connection-notice";
 import { formatRoomTime } from "../app/format";
 import { t } from "../app/i18n";
 import { currentLocation } from "../app/navigation";
 import type { PlatformFacts } from "../app/platform";
 import type { AppStore } from "../app/store";
-import { CONNECTION_TITLES, connectionDetailsOpen } from "../ui/connection-chip";
+import { CONNECTION_TITLES } from "../ui/connection-chip";
 import { Spinner } from "../ui/icons";
 import { useDialog } from "../ui/use-dialog";
 import { roomTimeLabels } from "./RoomListScreen";
@@ -71,6 +72,7 @@ function ConnectionSheet({ store, platform, roomId, notice }: Props & { notice: 
         </div>
         <div class="sheet-body">
           {reasons(notice, platform).map((text) => <span key={text}>{text}</span>)}
+          {roomId && notice !== "macOffline" && <span>{t("remote.room.composer.reconnecting")}</span>}
           {saved && <span class="notice-body">{t("remote.connection.savedCopy", saved)}</span>}
           {/* Nothing to try without a network (`online` reconnects by itself) or while only the Mac's Picky is away. */}
           {(notice === "reconnecting" || notice === "unreachable") && (

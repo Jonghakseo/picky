@@ -15,7 +15,7 @@ export type DemoScenario =
   | "unreachable" | "deviceOffline"
   /**
    * Safari on an iPhone opened on a Tailscale address: `neverReached` never paired here, so the "can't reach your Mac"
-   * screen instead of the rooms; `unreachableSafari` paired, so the rooms with the banner's Tailscale and Private Relay lines.
+   * screen instead of the rooms; `unreachableSafari` paired, so the rooms with the connection details' Tailscale and Private Relay lines.
    */
   | "neverReached" | "unreachableSafari"
   /** Push set up on the Mac and this browser able to receive it, notifications not on yet. */

@@ -7,6 +7,7 @@
  * `../policy/composer.ts` and `../policy/stop.ts`; this file only assembles
  * controls and sends commands.
  */
+import { connectionDetailsOpen } from "../../app/connection-grace";
 import type { ConnectionNotice } from "../../app/connection-notice";
 import type { JSX, RefObject, TargetedClipboardEvent, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -192,6 +193,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   const afterReplyKind = isMain ? null : afterCurrentReplySubmitKind(sendStatus);
   const uploading = attachments.some((item) => !item.uploadId && !item.failed);
   const canSend = draft.trim().length > 0 || attachments.some((item) => item.uploadId);
+  // With a message typed the field no longer says why sending waits (its placeholder), so the button answers with the details.
+  const explainsConnection = canSend && props.connectionNotice !== undefined;
   const sendEnabled = canSend && props.online && props.macConnected && !uploading && !sending;
 
   const dictation = useDictation({
@@ -635,8 +638,12 @@ function ComposerBody(props: ComposerProps): JSX.Element {
                     class="send-main"
                     type="button"
                     aria-label={t(submit_.labelKey)}
-                    disabled={!sendEnabled}
-                    onClick={() => void submit(submitKind)}
+                    disabled={!sendEnabled && !explainsConnection}
+                    aria-disabled={explainsConnection || undefined}
+                    onClick={() => {
+                      if (explainsConnection) connectionDetailsOpen.value = true;
+                      else void submit(submitKind);
+                    }}
                   >
                     {submit_.icon === "play" ? <PlayFill /> : submit_.icon === "turnDownRight" ? <ArrowTurnDownRight /> : <ArrowUp />}
                   </button>

@@ -1931,7 +1931,11 @@ async function main() {
     // Last: the connection drops and comes back, and nothing on screen moves. Its many page loads fill the tab's history, whose
     // length the back checks above count.
     await reset();
-    await checkConnectionFlow({ go, run, control, expect, sleep, type: TYPE_COMPOSER, wide: DESKTOP });
+    const userAgent = await run(`navigator.userAgent`);
+    const setLanguage = async (language) => {
+      await tab.send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: language, platform: "MacIntel" });
+    };
+    await checkConnectionFlow({ go, run, control, expect, sleep, type: TYPE_COMPOSER, wide: DESKTOP, setLanguage });
   } finally {
     server.close();
     await tab?.close();

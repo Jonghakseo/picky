@@ -34,6 +34,9 @@
   text-align: left;
 }
 .viewer-bar small { display: block; margin-top: 4px; color: #a7aab2; font-size: 13px; }
+/* The bar is dark in both themes. */
+.viewer-bar .connection-chip.connection-chip { padding: 0 12px; background: #242528; }
+.viewer-bar .connection-chip.is-away { color: #f1a10d; }
 .viewer-scale { flex: none; padding: 3px; }
 .viewer-scale button { padding: 0 13px; color: #c9cbd0; }
 .viewer-scale [aria-pressed="true"] { background: var(--ds-color-blue600); color: white; }

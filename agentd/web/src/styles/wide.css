@@ -72,8 +72,9 @@
   text-align: center;
 }
 
-/* One chip per window: the page beside the list has it, and with no page open the empty pane's corner does. */
-.wide-list .connection-chip {
+/* One chip per window: the page beside the list has it, with no page open the empty pane's corner does, and a page that
+ * has no bar (its code still loading or not loaded) leaves it to the list. */
+.wide-shell:has(.wide-main .connection-chip) .wide-list .connection-chip {
   display: none;
 }
 

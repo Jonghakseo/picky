@@ -126,7 +126,7 @@ export function FilePreviewScreen({
 
   if (!onClose && held.kind === "loaded" && held.meta.kind === "image") {
     return (
-      <ImageViewer name={title} url={url} share={shareButton}
+      <ImageViewer name={title} url={url} share={shareButton} connection={store.connectionNotice.value}
         notice={askAgain ? t("remote.share.again") : shareFailed ? t("remote.share.failed") : undefined} />
     );
   }

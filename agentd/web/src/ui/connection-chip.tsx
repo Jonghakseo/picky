@@ -2,13 +2,11 @@
  * The connection's state in a screen's top bar, in the bar's own free space: it comes and goes without moving the page.
  * A tap opens the details (screens/ConnectionStatus.tsx).
  */
-import { signal } from "@preact/signals";
 import type { JSX } from "preact";
+import { connectionDetailsOpen } from "../app/connection-grace";
 import type { ConnectionNotice } from "../app/connection-notice";
 import { t } from "../app/i18n";
 import { MacOfflineIcon, Spinner } from "./icons";
-
-export const connectionDetailsOpen = signal(false);
 
 export const CONNECTION_TITLES: Record<ConnectionNotice, string> = {
   deviceOffline: "remote.connection.deviceOffline",
@@ -23,7 +21,7 @@ export function ConnectionChip({ notice }: { notice: ConnectionNotice | undefine
   const label = t(connecting ? "remote.connection.chip.connecting" : "remote.connection.chip.disconnected");
   return (
     <button
-      class={`connection-chip tap-target${connecting ? "" : " is-away"}`}
+      class={`connection-chip tap-target ${connecting ? "is-connecting" : "is-away"}`}
       type="button"
       aria-label={`${label}, ${t(CONNECTION_TITLES[notice])}`}
       aria-haspopup="dialog"

@@ -22,7 +22,8 @@ export function localizedPresentationText(message: Pick<PickySessionMessage, "pr
     case "sessionCancelledByUser":
       return t("hud.message.cancelledByUser");
     case "turnStoppedForMessage":
-      return t("hud.message.stoppedForMessage");
+      // Never shown (`isStoppedForMessageNotice`), so it has no copy.
+      return null;
     case "agentFailedWithoutDetail":
       return t("hud.message.agentFailed");
     case "sessionPinnedFromIdlePi":

@@ -80848,23 +80848,6 @@
       },
       "comment": "Hub > Plugins: when Auto delivery helps."
     },
-    "hud.message.stoppedForMessage": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stopped the task to deliver your message"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메시지를 바로 전달하려고 작업을 멈췄어요"
-          }
-        }
-      },
-      "comment": "Conversation: system line when Auto delivery stopped the running turn to deliver a message the user sent."
-    },
     "hud.composer.sendError.stopped": {
       "localizations": {
         "en": {

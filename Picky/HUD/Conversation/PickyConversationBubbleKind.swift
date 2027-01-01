@@ -37,7 +37,7 @@ enum PickyConversationBubbleKind: Equatable {
     case systemText
 
     init(message: PickySessionMessage) {
-        guard PickyConversationBackgroundWorkVisibility.isVisible(message) else {
+        guard PickyConversationMessageVisibility.isVisible(message) else {
             self = .hiddenActivity
             return
         }

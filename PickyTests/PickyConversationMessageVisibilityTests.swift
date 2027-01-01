@@ -3,7 +3,7 @@ import Testing
 @testable import Picky
 
 @MainActor
-struct PickyConversationBackgroundWorkVisibilityTests {
+struct PickyConversationMessageVisibilityTests {
     @Test func onlyKnownBackgroundToolMessagesAndLifecycleNoticesAreHidden() {
         for type in ["bash-async-completion", "subagent-tool"] {
             #expect(PickyConversationBubbleKind(message: message(type, customType: type)) == .hiddenActivity)
@@ -27,7 +27,7 @@ struct PickyConversationBackgroundWorkVisibilityTests {
             }
         }
         for kind in [PickySessionMessageKind.userText, .agentText] {
-            #expect(PickyConversationBackgroundWorkVisibility.isVisible(message(
+            #expect(PickyConversationMessageVisibility.isVisible(message(
                 "subagent tool run #1 (searcher) completed", kind: kind, customType: "subagent-tool")))
         }
     }
@@ -77,6 +77,32 @@ struct PickyConversationBackgroundWorkVisibilityTests {
             }
             #expect(detail.tasks.map(\.taskId) == ["active-work"])
         }
+    }
+
+    @Test func savedLinesOfStopsForAMessageAreHiddenWhileTheUsersStopAndFailuresStay() throws {
+        // Decoded from the saved form, so the code travels the way a reopened conversation brings it.
+        let records = try JSONDecoder.pickyAgentProtocolDecoder().decode([PickySessionMessage].self, from: Data("""
+        [
+          {"id":"request","kind":"user_text","createdAt":"2027-01-01T00:00:00.000Z","text":"Make slides"},
+          {"id":"tools-1","kind":"agent_activity","createdAt":"2027-01-01T00:00:10.000Z","activitySnapshot":{"bash":2}},
+          {"id":"stop-1","kind":"system","createdAt":"2027-01-01T00:00:11.000Z","text":"Stopped the work to deliver your message","presentation":{"code":"turnStoppedForMessage"}},
+          {"id":"message-1","kind":"user_text","createdAt":"2027-01-01T00:00:12.000Z","text":"As HTML"},
+          {"id":"stop-2","kind":"system","createdAt":"2027-01-01T00:00:13.000Z","text":"Stopped the work to deliver your message","presentation":{"code":"turnStoppedForMessage"}},
+          {"id":"message-2","kind":"user_text","createdAt":"2027-01-01T00:00:14.000Z","text":"Local only"},
+          {"id":"failure","kind":"agent_error","createdAt":"2027-01-01T00:00:15.000Z","errorMessage":"The model is overloaded."},
+          {"id":"restart","kind":"system","createdAt":"2027-01-01T00:00:16.000Z","text":"Interrupted","presentation":{"code":"sessionInterruptedByRestart"}},
+          {"id":"user-stop","kind":"system","createdAt":"2027-01-01T00:00:17.000Z","text":"Cancelled by user","presentation":{"code":"sessionCancelledByUser"}}
+        ]
+        """.utf8))
+        let storage = PickyRegistrySessionProjectionStorage()
+        let model = PickyProjectionReplayFixtures.makeViewModel(sessionProjectionStorage: storage)
+        let session = PickyProjectionReplayFixtures.bootstrapSession(id: "session", index: 0,
+            status: .cancelled, archived: false, messages: records, messageJournalAvailable: true)
+        let list = PickyConversationListView(session: PickySessionListViewModel.SessionCard(session: session), viewModel: model)
+
+        #expect(list.visibleMessages.map(\.id) == ["request", "tools-1", "message-1", "message-2", "failure", "restart", "user-stop"])
+        #expect(records.filter { PickyConversationBubbleKind(message: $0) == .hiddenActivity }.map(\.id) == ["stop-1", "stop-2"])
+        #expect(list.hiddenHistoryCount == 0)
     }
 
     private func message(_ text: String, id: String = "message", kind: PickySessionMessageKind = .system,

@@ -1674,7 +1674,8 @@ export class SessionSupervisor extends EventEmitter {
     if (this.terminalManualCompactionCoordinator.hasPending(sessionId)) this.runtimeEventHandler.suppressManualTerminalCompaction(sessionId);
     else this.runtimeEventHandler.clearManualTerminalCompaction(sessionId);
     const handle = this.runtimeHandles.get(sessionId);
-    const cancellationMessagesBefore = countSystemMessages(beforeAbort, stoppedTurnMarker(reason).text);
+    const marker = stoppedTurnMarker(reason);
+    const markersBefore = marker ? countSystemMessages(beforeAbort, marker.text) : 0;
     logAgentd("abort requested", { sessionId, hasHandle: Boolean(handle) });
     if (handle) {
       // Match Pi TUI full-abort semantics by clearing queued input before terminal events; it is held for the user first (`HeldInputCoordinator`).
@@ -1682,9 +1683,8 @@ export class SessionSupervisor extends EventEmitter {
       await handle.abort(reason);
       await this.waitForRuntimeEvents(sessionId);
     }
-    if (beforeAbort.status !== "cancelled" && countSystemMessages(this.mustGet(sessionId), stoppedTurnMarker(reason).text) === cancellationMessagesBefore) {
-      await this.messageBuilder.recordSystemMessage(sessionId, stoppedTurnMarker(reason).text, { presentation: stoppedTurnMarker(reason).presentation });
-    }
+    if (marker && beforeAbort.status !== "cancelled" && countSystemMessages(this.mustGet(sessionId), marker.text) === markersBefore)
+      await this.messageBuilder.recordSystemMessage(sessionId, marker.text, { presentation: marker.presentation });
     // Pending follow-up/steer prompts that were waiting for Pi to dequeue them will never be
     // processed after an abort, so drop their journal placeholders too.
     if (reason !== "input") this.clearPendingQueueDeliveries(sessionId);

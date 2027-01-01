@@ -281,7 +281,8 @@ function stageTerminalMessages(
     });
   }
   if (event.status === "cancelled") {
-    messages.push({ id: `msg-system-${randomUUID()}`, kind: "system", createdAt: now, ...stoppedTurnMarker(event.stoppedFor) });
+    const marker = stoppedTurnMarker(event.stoppedFor);
+    if (marker) messages.push({ id: `msg-system-${randomUUID()}`, kind: "system", createdAt: now, ...marker });
   }
   return messages;
 }

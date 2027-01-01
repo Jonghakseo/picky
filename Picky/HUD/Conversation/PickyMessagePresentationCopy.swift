@@ -18,7 +18,8 @@ extension PickySessionMessage {
         case .sessionCancelledByUser:
             return L10n.t("hud.message.cancelledByUser")
         case .turnStoppedForMessage:
-            return L10n.t("hud.message.stoppedForMessage")
+            // Never shown (`PickyConversationMessageVisibility`), so it has no copy.
+            return nil
         case .agentFailedWithoutDetail:
             return L10n.t("hud.message.agentFailed")
         case .sessionPinnedFromIdlePi:

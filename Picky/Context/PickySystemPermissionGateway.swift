@@ -4,16 +4,13 @@
 //
 
 import AVFoundation
-import ApplicationServices
 import CoreGraphics
 import ScreenCaptureKit
 import Speech
 
 enum PickySystemPermissionCapability: String, Equatable {
-    case accessibility
     case microphone
     case screenContent
-    case screenRecording
     case speechRecognition
 }
 
@@ -36,8 +33,6 @@ struct PickySystemPermissionGateway {
     typealias ScreenshotCapturer = @MainActor (SCContentFilter, SCStreamConfiguration) async throws -> CGImage
     typealias MicrophoneAccessRequester = @MainActor () async -> Bool
     typealias SpeechAuthorizationRequester = @MainActor () async -> SFSpeechRecognizerAuthorizationStatus
-    typealias ScreenRecordingAccessRequester = @MainActor () -> Bool
-    typealias AccessibilityAccessRequester = @MainActor () -> Bool
 
     static let shared = PickySystemPermissionGateway()
 
@@ -46,8 +41,6 @@ struct PickySystemPermissionGateway {
     private let screenshotCapturer: ScreenshotCapturer
     private let microphoneAccessRequester: MicrophoneAccessRequester
     private let speechAuthorizationRequester: SpeechAuthorizationRequester
-    private let screenRecordingAccessRequester: ScreenRecordingAccessRequester
-    private let accessibilityAccessRequester: AccessibilityAccessRequester
 
     init(
         isRunningUnitTests: @escaping () -> Bool = { PickyRuntimeEnvironment.isRunningUnitTests },
@@ -70,13 +63,6 @@ struct PickySystemPermissionGateway {
                     continuation.resume(returning: status)
                 }
             }
-        },
-        screenRecordingAccessRequester: @escaping ScreenRecordingAccessRequester = {
-            CGRequestScreenCaptureAccess()
-        },
-        accessibilityAccessRequester: @escaping AccessibilityAccessRequester = {
-            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
-            return AXIsProcessTrustedWithOptions(options)
         }
     ) {
         self.isRunningUnitTests = isRunningUnitTests
@@ -84,8 +70,6 @@ struct PickySystemPermissionGateway {
         self.screenshotCapturer = screenshotCapturer
         self.microphoneAccessRequester = microphoneAccessRequester
         self.speechAuthorizationRequester = speechAuthorizationRequester
-        self.screenRecordingAccessRequester = screenRecordingAccessRequester
-        self.accessibilityAccessRequester = accessibilityAccessRequester
     }
 
     func screenShareableContent() async throws -> SCShareableContent {
@@ -106,16 +90,6 @@ struct PickySystemPermissionGateway {
     func requestSpeechRecognitionAuthorization() async throws -> SFSpeechRecognizerAuthorizationStatus {
         try rejectInUnitTests(capability: .speechRecognition)
         return await speechAuthorizationRequester()
-    }
-
-    func requestScreenRecordingAccess() throws -> Bool {
-        try rejectInUnitTests(capability: .screenRecording)
-        return screenRecordingAccessRequester()
-    }
-
-    func requestAccessibilityAccess() throws -> Bool {
-        try rejectInUnitTests(capability: .accessibility)
-        return accessibilityAccessRequester()
     }
 
     private func rejectInUnitTests(capability: PickySystemPermissionCapability) throws {

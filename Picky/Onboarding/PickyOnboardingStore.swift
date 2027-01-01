@@ -58,10 +58,6 @@ final class PickyOnboardingStore: ObservableObject {
     /// Set when the latest milestone write failed. Setup keeps working, but the
     /// screens stop promising that progress is saved.
     @Published private(set) var persistenceFailure: String?
-    /// True after the user asked for Screen Recording from this screen. macOS
-    /// applies that grant only after the app reopens, so this is what makes a
-    /// restart worth suggesting. It is a hint, never proof of a grant.
-    @Published private(set) var screenRecordingRequested = false
     /// True once the user chose to continue from the permissions screen.
     @Published private(set) var permissionsConfirmed = false
 
@@ -143,10 +139,6 @@ final class PickyOnboardingStore: ObservableObject {
     func confirmPermissions() {
         guard readiness.permissionsReady, !permissionsConfirmed else { return }
         permissionsConfirmed = true
-    }
-
-    func noteScreenRecordingRequested() {
-        if !screenRecordingRequested { screenRecordingRequested = true }
     }
 
     // MARK: - Presentation

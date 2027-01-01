@@ -126,7 +126,8 @@ struct PickyHubSettingsGroupingTests {
         var screenContentRequests = 0
         action.perform(
             openSystemSettings: { openedSettingsURLs.append($0) },
-            requestScreenContent: { screenContentRequests += 1 }
+            requestScreenContent: { screenContentRequests += 1 },
+            guide: { _ in Issue.record("Only dragged permissions are guided") }
         )
         #expect(openedSettingsURLs.isEmpty)
         #expect(screenContentRequests == 1)
@@ -139,7 +140,8 @@ struct PickyHubSettingsGroupingTests {
         #expect(microphoneAction.detailKey == "hub.settings.permission.detail")
         microphoneAction.perform(
             openSystemSettings: { openedSettingsURLs.append($0) },
-            requestScreenContent: { screenContentRequests += 1 }
+            requestScreenContent: { screenContentRequests += 1 },
+            guide: { _ in Issue.record("Only dragged permissions are guided") }
         )
         let microphoneURL = try #require(
             URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
@@ -168,7 +170,8 @@ struct PickyHubSettingsGroupingTests {
             openSystemSettings: { _ in
                 Issue.record("Browser content must not use a generic settings URL while ungranted")
             },
-            requestScreenContent: { monitor.markScreenContentGranted() }
+            requestScreenContent: { monitor.markScreenContentGranted() },
+            guide: { _ in Issue.record("Screen content is not guided") }
         )
 
         #expect(monitor.hasScreenContent)

@@ -62,6 +62,7 @@ final class PickyOnboardingCoordinator {
             self?.navigator.showConversation()
             self?.showHub()
         }
+        PickyPermissionGuide.shared.onFinish = { [weak companion] in companion?.permissions.refresh() }
         companion.permissions.readinessChanged.sink { [weak self] in
             self?.refreshReadiness()
         }.store(in: &cancellables)
@@ -142,14 +143,8 @@ final class PickyOnboardingCoordinator {
         actions.refreshModels = { [weak self] in self?.companion.refreshMainAgentModelOptions() }
         actions.requestMicrophone = { [weak self] in self?.requestMicrophone() }
         actions.requestSpeechRecognition = { [weak self] in self?.requestSpeechRecognition() }
-        actions.requestAccessibility = { [weak self] in
-            _ = WindowPositionManager.requestAccessibilityPermission()
-            self?.companion.permissions.refresh()
-        }
-        actions.requestScreenRecording = { [weak self] in
-            _ = WindowPositionManager.requestScreenRecordingPermission()
-            self?.companion.permissions.refresh()
-        }
+        actions.requestAccessibility = { PickyPermissionGuide.shared.start(.accessibility) }
+        actions.requestScreenRecording = { PickyPermissionGuide.shared.start(.screenRecording) }
         actions.requestScreenContent = { [weak self] in self?.companion.permissions.requestScreenContent() }
         actions.restart = { [weak self] in self?.confirmRestart() }
         actions.openSamplePage = { [weak self] in self?.openSamplePage() }

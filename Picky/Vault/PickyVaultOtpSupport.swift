@@ -116,7 +116,7 @@ struct PickyVaultOtpPreview: Equatable, Sendable {
 enum PickyVaultScreenQRFinder {
     static func find() async -> Result<PickyTOTP, PickyVaultOtpIssue> {
         // Do not raise the system's permission prompt from a button about something else: without the permission, say so.
-        guard CGPreflightScreenCaptureAccess() else {
+        guard WindowPositionManager.hasScreenRecordingPermission() else {
             return .failure(.screen(PickyScreenCaptureFailure.permissionDenied.userMessage))
         }
         do {
@@ -144,7 +144,7 @@ enum PickyVaultScreenQRFinder {
                 }
             }
         } catch {
-            let failure = PickyScreenCaptureFailure(error: error, hasScreenRecordingPermission: CGPreflightScreenCaptureAccess())
+            let failure = PickyScreenCaptureFailure(error: error, hasScreenRecordingPermission: WindowPositionManager.hasScreenRecordingPermission())
             return .failure(.screen(failure?.userMessage ?? L10n.t("vault.otp.error.screen")))
         }
     }

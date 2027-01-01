@@ -844,12 +844,24 @@ private struct PickyHubPermissionRows: View {
                         action: {
                             action.perform(
                                 openSystemSettings: { NSWorkspace.shared.open($0) },
-                                requestScreenContent: permissions.requestScreenContent
+                                requestScreenContent: permissions.requestScreenContent,
+                                guide: { PickyPermissionGuide.shared.start($0) }
                             )
                         }
                     )
                 }
             }
+        }
+        .pickyPermissionGuideRow(target.guided, guide: .shared)
+    }
+}
+
+private extension PickyHubPermissionTarget {
+    var guided: PickyGuidedPermission? {
+        switch self {
+        case .screenRecording: .screenRecording
+        case .accessibility: .accessibility
+        case .microphone, .browserContent: nil
         }
     }
 }
@@ -857,7 +869,7 @@ private struct PickyHubPermissionRows: View {
 private extension PickyHubPermissionAction {
     var systemImage: String {
         switch self {
-        case .openSystemSettings: "gear"
+        case .openSystemSettings, .guide: "gear"
         case .requestScreenContent: "eye"
         }
     }

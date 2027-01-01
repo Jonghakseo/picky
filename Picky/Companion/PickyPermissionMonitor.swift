@@ -132,8 +132,6 @@ final class PickyPermissionMonitor: ObservableObject {
         }
     }
 
-    /// Screen Recording is the exception to live polling: macOS requires an app
-    /// restart for that grant to take effect.
     func startPolling() {
         guard pollingTimer == nil else { return }
         pollingTimer = Timer.scheduledTimer(withTimeInterval: Self.pollingInterval, repeats: true) { [weak self] _ in

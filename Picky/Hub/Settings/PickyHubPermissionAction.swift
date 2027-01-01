@@ -19,6 +19,8 @@ enum PickyHubPermissionTarget {
 enum PickyHubPermissionAction: Equatable {
     case openSystemSettings(URL)
     case requestScreenContent
+    /// A list that accepts Picky by drag: the guide opens it and shows how.
+    case guide(PickyGuidedPermission)
 
     static func resolve(
         target: PickyHubPermissionTarget,
@@ -27,6 +29,10 @@ enum PickyHubPermissionAction: Equatable {
         switch target {
         case .browserContent where !isGranted:
             .requestScreenContent
+        case .screenRecording where !isGranted:
+            .guide(.screenRecording)
+        case .accessibility where !isGranted:
+            .guide(.accessibility)
         case .screenRecording:
             .openSystemSettings(
                 URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
@@ -47,26 +53,29 @@ enum PickyHubPermissionAction: Equatable {
     var buttonTitleKey: String {
         switch self {
         case .requestScreenContent: "hub.settings.permission.request"
-        case .openSystemSettings: "hub.settings.permission.required"
+        case .openSystemSettings, .guide: "hub.settings.permission.required"
         }
     }
 
     var detailKey: String {
         switch self {
         case .requestScreenContent: "hub.settings.permission.request.detail"
-        case .openSystemSettings: "hub.settings.permission.detail"
+        case .openSystemSettings, .guide: "hub.settings.permission.detail"
         }
     }
 
     func perform(
         openSystemSettings: (URL) -> Void,
-        requestScreenContent: () -> Void
+        requestScreenContent: () -> Void,
+        guide: (PickyGuidedPermission) -> Void
     ) {
         switch self {
         case .openSystemSettings(let url):
             openSystemSettings(url)
         case .requestScreenContent:
             requestScreenContent()
+        case .guide(let permission):
+            guide(permission)
         }
     }
 }

@@ -56,8 +56,10 @@ struct CompanionPanelPrerequisitesView: View {
             microphonePermissionRow
 
             accessibilityPermissionRow
+                .pickyPermissionGuideRow(.accessibility, guide: .shared)
 
             screenRecordingPermissionRow
+                .pickyPermissionGuideRow(.screenRecording, guide: .shared)
 
             if permissions.hasScreenRecording {
                 screenContentPermissionRow
@@ -94,9 +96,7 @@ struct CompanionPanelPrerequisitesView: View {
             } else {
                 HStack(spacing: 6) {
                     Button(action: {
-                        // Triggers the system accessibility prompt (AXIsProcessTrustedWithOptions)
-                        // on first attempt, then opens System Settings on subsequent attempts.
-                        WindowPositionManager.requestAccessibilityPermission()
+                        PickyPermissionGuide.shared.start(.accessibility)
                     }) {
                         Text(l10n: "common.grant")
                             .pickyFont(size: 11, weight: .semibold)
@@ -106,26 +106,6 @@ struct CompanionPanelPrerequisitesView: View {
                             .background(
                                 Capsule()
                                     .fill(PickyHubTheme.Colors.action)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .hoverAffordance()
-
-                    Button(action: {
-                        // Reveals the app in Finder so the user can drag it into
-                        // the Accessibility list if it doesn't appear automatically
-                        // (common with unsigned dev builds).
-                        WindowPositionManager.revealAppInFinder()
-                        WindowPositionManager.openAccessibilitySettings()
-                    }) {
-                        Text(l10n: "common.findApp")
-                            .pickyFont(size: 11, weight: .semibold)
-                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(
-                                Capsule()
-                                    .stroke(PickyHubTheme.Colors.border, lineWidth: 0.8)
                             )
                     }
                     .buttonStyle(.plain)
@@ -170,10 +150,7 @@ struct CompanionPanelPrerequisitesView: View {
                 }
             } else {
                 Button(action: {
-                    // Triggers the native macOS screen recording prompt on first
-                    // attempt (auto-adds app to the list), then opens System Settings
-                    // on subsequent attempts.
-                    WindowPositionManager.requestScreenRecordingPermission()
+                    PickyPermissionGuide.shared.start(.screenRecording)
                 }) {
                     Text(l10n: "common.grant")
                         .pickyFont(size: 11, weight: .semibold)

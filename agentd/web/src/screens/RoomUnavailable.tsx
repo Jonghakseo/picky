@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 import type { RoomViewProps } from "../room/contract";
 import { t } from "../app/i18n";
+import { ConnectionChip } from "../ui/connection-chip";
 import { ChevronLeftIcon } from "../ui/icons";
 
 export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
@@ -16,6 +17,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           <ChevronLeftIcon size={17} />
         </button>
         <h1 class="app-topbar-title">{vm.room.title}</h1>
+        <ConnectionChip notice={vm.connectionNotice} />
       </div>
       <div class="app-scroll app-side-inset">
         <div class="app-empty">

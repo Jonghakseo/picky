@@ -1,7 +1,9 @@
 import type { JSX, TargetedPointerEvent } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { ConnectionNotice } from "../app/connection-notice";
 import { t } from "../app/i18n";
 import { goBack } from "../app/navigation";
+import { ConnectionChip } from "../ui/connection-chip";
 import { Spinner } from "../ui/icons";
 import "../styles/image-viewer.css";
 
@@ -17,8 +19,8 @@ function gesture([a, b]: Point[]) {
 }
 
 /** A null view follows the available space. Offsets are from its center, in CSS pixels. */
-export function ImageViewer({ name, url, share, notice }: {
-  name: string; url: string; share: JSX.Element | null; notice?: string;
+export function ImageViewer({ name, url, share, notice, connection }: {
+  name: string; url: string; share: JSX.Element | null; notice?: string; connection?: ConnectionNotice;
 }): JSX.Element {
   const stage = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState({ width: 0, height: 0 });
@@ -97,6 +99,7 @@ export function ImageViewer({ name, url, share, notice }: {
     <div class="app-shell image-viewer">
       <div class="viewer-bar">
         <button type="button" aria-label={t("common.close")} onClick={() => goBack()}>✕</button>
+        <ConnectionChip notice={connection} />
         {share}
         {ready && <a href={url} download={name}>
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

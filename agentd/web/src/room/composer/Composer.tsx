@@ -7,6 +7,8 @@
  * `../policy/composer.ts` and `../policy/stop.ts`; this file only assembles
  * controls and sends commands.
  */
+import { connectionDetailsOpen } from "../../app/connection-grace";
+import type { ConnectionNotice } from "../../app/connection-notice";
 import type { JSX, RefObject, TargetedClipboardEvent, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -75,6 +77,8 @@ export interface ComposerProps {
   macConnected: boolean;
   /** The phone's socket to the gateway is open (`RoomViewModel.online`). */
   online: boolean;
+  /** Why sending is paused, said in the empty field: a line of its own would move the conversation (`RoomViewModel`). */
+  connectionNotice?: ConnectionNotice;
   dictationAvailability: RemoteDictationAvailability;
   draft: string;
   onDraft: (text: string) => void;
@@ -189,6 +193,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   const afterReplyKind = isMain ? null : afterCurrentReplySubmitKind(sendStatus);
   const uploading = attachments.some((item) => !item.uploadId && !item.failed);
   const canSend = draft.trim().length > 0 || attachments.some((item) => item.uploadId);
+  // With a message typed the field no longer says why sending waits (its placeholder), so the button and Return answer with the details.
+  const explainsConnection = canSend && props.connectionNotice !== undefined;
   const sendEnabled = canSend && props.online && props.macConnected && !uploading && !sending;
 
   const dictation = useDictation({
@@ -459,9 +465,11 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     await send({ type: "session.abort", sessionId, scope });
   }
 
-  const placeholder = isMain
-    ? t("remote.room.composer.placeholder.steer")
-    : t(placeholderKey(sendStatus, session?.agentCycle?.phase === "compacting"));
+  const placeholder = props.connectionNotice
+    ? t(props.connectionNotice === "macOffline" ? "remote.room.composer.macOffline" : "remote.room.composer.reconnecting")
+    : isMain
+      ? t("remote.room.composer.placeholder.steer")
+      : t(placeholderKey(sendStatus, session?.agentCycle?.phase === "compacting"));
   // The Picky room only sends; it has no follow-up of its own.
   const submit_ = submitPresentation(isMain ? null : submitKind, bashMode);
   const showStop = isMain ? props.mainBusy : canStop(status, (session?.messages ?? []).length > 0);
@@ -469,7 +477,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   return (
     <>
       <VoiceRow dictation={dictation} />
-      <Note online={props.online} macConnected={props.macConnected} attachments={attachments} />
+      <Note attachments={attachments} />
       {props.edit ? <EditNote edit={props.edit} saving={savingEdit} onCancel={cancelEdit} /> : null}
       <div class="room-composer">
         {/* How many suggestions there are, said once when the list changes. */}
@@ -562,6 +570,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
               });
               if (action === "none" || action === "newline") return;
               event.preventDefault();
+              if (explainsConnection) connectionDetailsOpen.value = true;
               if (!sendEnabled) return;
               // The Picky room has no "after this reply": its queue is the main agent's.
               void submit(action === "submitAfterReply" && afterReplyKind !== null ? afterReplyKind : submitKind);
@@ -630,8 +639,14 @@ function ComposerBody(props: ComposerProps): JSX.Element {
                     class="send-main"
                     type="button"
                     aria-label={t(submit_.labelKey)}
-                    disabled={!sendEnabled}
-                    onClick={() => void submit(submitKind)}
+                    disabled={!sendEnabled && !explainsConnection}
+                    aria-haspopup={explainsConnection ? "dialog" : undefined}
+                    onClick={(event) => {
+                      if (!explainsConnection) return void submit(submitKind);
+                      // iOS leaves the focus in the field, and the details closing would give it back with the keyboard.
+                      event.currentTarget.focus();
+                      connectionDetailsOpen.value = true;
+                    }}
                   >
                     {submit_.icon === "play" ? <PlayFill /> : submit_.icon === "turnDownRight" ? <ArrowTurnDownRight /> : <ArrowUp />}
                   </button>
@@ -991,18 +1006,8 @@ function EditNote({ edit, saving, onCancel }: { edit: QueueEdit; saving: boolean
   );
 }
 
-/** Why sending is blocked. */
-function Note({
-  online,
-  macConnected,
-  attachments,
-}: {
-  online: boolean;
-  macConnected: boolean;
-  attachments: Attachment[];
-}): JSX.Element | null {
-  if (!online) return <div class="composer-note" role="status">{t("remote.room.composer.reconnecting")}</div>;
-  if (!macConnected) return <div class="composer-note is-error" role="alert">{t("remote.room.composer.macOffline")}</div>;
+/** Why what is attached cannot be sent yet. */
+function Note({ attachments }: { attachments: Attachment[] }): JSX.Element | null {
   const failed = attachmentFailureText(attachments);
   if (failed) return <div class="composer-note is-error" role="alert">{failed}</div>;
   if (attachments.some((item) => !item.uploadId)) {

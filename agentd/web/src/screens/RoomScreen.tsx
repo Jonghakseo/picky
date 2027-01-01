@@ -47,6 +47,7 @@ export function RoomScreen({
     loading: roomId === MAIN_ROOM_ID ? runtime.loading && main === undefined : runtime.loading,
     macConnected: store.mac.value.connected,
     online: store.connection.value === "open",
+    connectionNotice: store.connectionNotice.value,
     dictation: store.mac.value.dictation,
     locale: store.locale,
     layout: wide ? "wide" : "phone",

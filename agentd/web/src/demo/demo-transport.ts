@@ -41,13 +41,13 @@ const REPLY_DELAY_MS = 1_400;
 
 /** Review knobs; see src/demo/scenario.ts. Defaults are the full happy demo. */
 export interface DemoOptions {
-  /** false puts the Mac-asleep banner on the room list. */
+  /** false has the top bar say the Mac is not connected. */
   macConnected?: boolean;
   /** The Mac is reachable but Picky.app is closed: no dictation. */
   appClosed?: boolean;
   /** true keeps only the Picky room, so the empty state shows. */
   noPickles?: boolean;
-  /** true loses the socket after the first data and fails the next attempt, so the connection banner shows. */
+  /** true loses the socket after the first data and fails the next attempt, so the connection notice shows. */
   dropSocket?: boolean;
   /** true sends a VAPID key, so push counts as set up and the room list offers to turn notifications on. */
   pushConfigured?: boolean;
@@ -128,6 +128,13 @@ export interface DemoControl {
   remoteLocks(): number;
   /** The Mac turns remote access back on: the phone's next connection is welcomed again. */
   unlockRemote(): void;
+  /** The socket drops and the next attempt starts (`dropSocket`); that attempt fails and another starts (`failAttempt`). */
+  dropSocket(): void;
+  failAttempt(): void;
+  /** The attempt under way succeeds: a fresh welcome, room list and, for the open rooms, their snapshots. */
+  restoreSocket(): void;
+  /** Picky on the Mac leaves or comes back while the socket stays open (the gateway's `mac` frame). */
+  setMacConnected(connected: boolean): void;
   /** What the phone uploaded so far (the composer's chips), oldest first: name, bytes and type as sent. */
   uploads(): Array<{ name: string; size: number; type: string }>;
   /** Uploads fail from now on (a dropped connection), so a chip offers "Try again"; `false` lets them through again. */
@@ -213,6 +220,12 @@ export class DemoTransport implements Transport {
     unlockRemote: () => {
       if (this.handlers) this.start(this.handlers);
     },
+    dropSocket: () => this.failAttempt(),
+    failAttempt: () => this.failAttempt(),
+    restoreSocket: () => {
+      if (this.handlers) this.start(this.handlers);
+    },
+    setMacConnected: (connected) => this.emit({ type: "mac", mac: { ...demoMac, connected } }),
     sessionCopy: (roomId) => {
       const session = this.sessions.get(roomId);
       return session ? structuredClone(session) : undefined;
@@ -343,6 +356,12 @@ export class DemoTransport implements Transport {
         handlers.status("offline");
       }
     }, 0);
+  }
+
+  /** What a lost socket and a failed attempt both report: down, then the next attempt under way. */
+  private failAttempt(): void {
+    this.handlers?.status("offline");
+    this.handlers?.status("connecting");
   }
 
   stop(): void {

@@ -15,6 +15,7 @@ import "./styles/splash.css";
 import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry, reloadFromNetwork } from "./app/app-update";
 import { setAppBadge, startAppBadge } from "./app/app-badge";
 import { phoneDiagnostics } from "./app/diagnostics";
+import { watchConnection } from "./app/connection-grace";
 import { GatewayTransport, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "./app/i18n";
 import { currentLayout } from "./app/layout";
@@ -102,6 +103,7 @@ async function boot(): Promise<void> {
     });
     // A locked gateway welcomes nobody: the demo's lock screen waits for `control.unlockRemote`.
     if (store.pairing.value === "paired" && !store.remoteLocked.value) store.start();
+    watchConnection(store, document);
     mount(store);
     // Screenshots capture the screen right away; `&splash=1` keeps the splash up for review.
     if (params.get("splash") !== "1") document.getElementById("splash")?.remove();
@@ -128,11 +130,12 @@ async function boot(): Promise<void> {
   const cache = openOfflineCache();
   const offline = cache ? new OfflineCopy(store, cache) : undefined;
   offline?.start();
+  watchConnection(store, document);
   mount(store);
   dismissSplashWhen(() => store.pairing.value !== "unknown");
   const updater = startAppUpdater(store);
 
-  // The banner distinguishes an offline device from an unreachable Mac; the transport reconnects on `online` itself.
+  // The notice distinguishes an offline device from an unreachable Mac; the transport reconnects on `online` itself.
   const readOnline = (): void => {
     store.deviceOnline.value = navigator.onLine !== false;
     // Back online on the "can't reach your Mac" screen: ask now rather than at the end of the backoff.
@@ -230,8 +233,8 @@ async function boot(): Promise<void> {
       store.pairLockedUntil.value = undefined;
     } else if (verdict.kind === "offlinePaired") {
       store.pairLockedUntil.value = undefined;
-      // A phone paired here and the gateway out of reach (airplane mode, Mac asleep): its rooms with the reconnecting
-      // banner, not the pairing screen, which would be wrong and alarming.
+      // A phone paired here and the gateway out of reach (airplane mode, Mac asleep): its rooms with the connection
+      // notice, not the pairing screen, which would be wrong and alarming.
       store.pairing.value = "paired";
       startSocket();
     } else {

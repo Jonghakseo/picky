@@ -1,5 +1,5 @@
 /**
- * What the connection banner says, from the transport's status changes as the store records them:
+ * What the connection notice says, from the transport's status changes as the store records them:
  * a socket that just dropped is "reconnecting", attempts that keep failing are "can't reach your Mac",
  * and a browser without a network says so instead of blaming the Mac.
  */
@@ -17,13 +17,19 @@ function storeWithTransport(): { store: AppStore; status: TransportHandlers["sta
 }
 
 const shown = (store: AppStore) =>
-  connectionNotice({ status: store.connection.value, deviceOnline: store.deviceOnline.value, failedAttempts: store.failedAttempts.value });
+  connectionNotice({ status: store.connection.value, deviceOnline: store.deviceOnline.value, failedAttempts: store.failedAttempts.value, macConnected: true });
 
-describe("the connection banner", () => {
+describe("the connection notice", () => {
   it("says nothing while the socket is open", () => {
     const { store, status } = storeWithTransport();
     status("open");
     expect(shown(store)).toBeUndefined();
+  });
+
+  it("names the Mac only while the socket is open", () => {
+    const facts = { deviceOnline: true, failedAttempts: 0, macConnected: false };
+    expect(connectionNotice({ ...facts, status: "open" })).toBe("macOffline");
+    expect(connectionNotice({ ...facts, status: "connecting" })).toBe("reconnecting");
   });
 
   it("is reconnecting right after a drop, and can't reach the Mac once an attempt fails", () => {

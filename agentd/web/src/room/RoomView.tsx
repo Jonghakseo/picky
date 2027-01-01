@@ -670,6 +670,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         title={vm.room.title}
         picky={isMain}
         status={vm.room.status}
+        connectionNotice={vm.connectionNotice}
         contextUsage={vm.session?.contextUsage ? { percent: vm.session.contextUsage.percent } : undefined}
         showArchive={!isMain}
         archived={vm.room.archived}
@@ -776,6 +777,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           mainBusy={vm.main?.busy === true}
           macConnected={vm.macConnected}
           online={vm.online}
+          connectionNotice={vm.connectionNotice}
           dictationAvailability={vm.dictation}
           draft={draft}
           onDraft={onDraft}

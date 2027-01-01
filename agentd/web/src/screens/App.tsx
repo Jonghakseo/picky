@@ -1,13 +1,11 @@
 /**
- * Shell: pairing gate, routes, and the one connection banner. Each screen owns
+ * Shell: pairing gate, routes, and the connection's details (the chip itself sits in each screen's top bar). Each screen owns
  * its own scroll area so the list keeps its position when a room is opened.
  */
 import { captureKit } from "../room/composer/capture-kit";
 import { useSignal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
-import { connectionNotice, type ConnectionNotice } from "../app/connection-notice";
-import { formatRoomTime } from "../app/format";
 import { t } from "../app/i18n";
 import { keyboardSheet, singleKeyShortcuts } from "../app/keyboard-prefs";
 import { SIDE_COLUMN_MIN_WIDTH, neighbourRoom, useWideLayout } from "../app/layout";
@@ -21,10 +19,12 @@ import type { Route } from "../app/router";
 import type { AppStore } from "../app/store";
 import { IconSprite, Spinner } from "../ui/icons";
 import { lazyComponent } from "../ui/lazy";
+import { ConnectionChip } from "../ui/connection-chip";
 import { ArchiveUndoToast } from "./ArchiveUndoToast";
+import { ConnectionStatus } from "./ConnectionStatus";
 import { FilePreviewScreen, InstallScreen, PairScreen, RemoteLockedScreen, SettingsScreen, ShareScreen } from "./lazy-screens";
 import { RoomAttentionNotice } from "./RoomAttentionNotice";
-import { RoomListScreen, roomTimeLabels } from "./RoomListScreen";
+import { RoomListScreen } from "./RoomListScreen";
 import { RoomScreen } from "./RoomScreen";
 import { UnreachableScreen } from "./UnreachableScreen";
 import type { KeyboardSheetProps } from "./KeyboardSheets";
@@ -165,7 +165,6 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
   return (
     <>
       <IconSprite />
-      <ConnectionBanner store={store} platform={platform} roomId={location.route.name === "room" || location.route.name === "preview" ? location.route.roomId : undefined} />
       {wide && location.route.name !== "pair" ? (
         <WideShell
           key={store.draftRevision.value}
@@ -180,6 +179,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       ) : (
         <main key={store.draftRevision.value} class="app-main">{renderRoute()}</main>
       )}
+      <ConnectionStatus store={store} platform={platform} roomId={location.route.name === "room" || location.route.name === "preview" ? location.route.roomId : undefined} />
       <ArchiveUndoToast store={store} />
       <RoomAttentionNotice store={store} openRoomId={location.route.name === "room" ? location.route.roomId : undefined} wide={wide} />
     </>
@@ -204,7 +204,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       case "pair":
       case "install":
       case "rooms":
-        return <WideEmpty />;
+        return <WideEmpty store={store} />;
     }
   }
 
@@ -388,54 +388,14 @@ function WideRoom({ store, roomId, previewPath }: { store: AppStore; roomId: str
 }
 
 /** Right pane with no room open. A room is never opened on its own: opening one marks it read. */
-function WideEmpty(): JSX.Element {
+function WideEmpty({ store }: { store: AppStore }): JSX.Element {
   return (
     <div class="wide-empty">
+      <ConnectionChip notice={store.connectionNotice.value} />
       <span class="wide-empty-title">{t("remote.wide.empty.title")}</span>
     </div>
   );
 }
-
-/**
- * Above the screen: the socket is down and the app is retrying. While the
- * phone shows its saved copy, a second line says how old it is: the open room's
- * copy when a room is open (saved when the room was last open), else the list's.
- */
-function ConnectionBanner({ store, platform, roomId }: { store: AppStore; platform: PlatformFacts; roomId?: string }): JSX.Element | null {
-  const notice = connectionNotice({ status: store.connection.value, deviceOnline: store.deviceOnline.value, failedAttempts: store.failedAttempts.value });
-  if (!notice) return null;
-  const savedAt = (roomId ? store.runtime(roomId).value.savedAt : undefined) ?? store.savedCopyAt.value;
-  const saved = savedAt === undefined ? "" : formatRoomTime(new Date(savedAt).toISOString(), new Date(), store.locale, roomTimeLabels());
-  const connecting = store.connection.value === "connecting";
-  return (
-    <div class="notice info connection-banner" role="status">
-      {connecting && <Spinner />}
-      <span class="notice-text">
-        <span>{t(CONNECTION_TITLES[notice])}</span>
-        {notice === "deviceOffline" && <span class="notice-body">{t("remote.connection.deviceOffline.body")}</span>}
-        {notice === "unreachable" && (
-          <span class="notice-body">{t(platform.tailnet ? "remote.connection.unreachable.body.tailnet" : "remote.connection.unreachable.body")}</span>
-        )}
-        {notice === "unreachable" && platform.tailnet && platform.iosSafari && (
-          <span class="notice-body">{t("remote.connection.unreachable.privateRelay")}</span>
-        )}
-        {saved && <span class="notice-body">{t("remote.connection.savedCopy", saved)}</span>}
-      </span>
-      {/* Without a network there is nothing to try; the `online` event reconnects by itself. */}
-      {notice !== "deviceOffline" && (
-        <button class="notice-action" type="button" onClick={() => store.reconnectNow()}>
-          {t("remote.connection.retry")}
-        </button>
-      )}
-    </div>
-  );
-}
-
-const CONNECTION_TITLES: Record<ConnectionNotice, string> = {
-  deviceOffline: "remote.connection.deviceOffline",
-  reconnecting: "remote.connection.reconnecting",
-  unreachable: "remote.connection.unreachable",
-};
 
 function RevokedNotice(): JSX.Element {
   return (

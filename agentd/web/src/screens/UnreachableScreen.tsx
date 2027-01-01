@@ -3,7 +3,7 @@
  * say "reconnecting" with no way to pair, so this says what to check on each side and asks again, by itself on the
  * reconnect schedule and at once on "Retry now". Once the gateway answers, the pairing screen (or the Home Screen guide)
  * follows. Part of the first load: on this screen the gateway that serves the other chunks is out of reach.
- * With no network on the phone (`navigator.onLine` false) it says so instead, as the connection banner does: the Mac and
+ * With no network on the phone (`navigator.onLine` false) it says so instead, as the connection notice does: the Mac and
  * the phone's settings are not the cause then, and the check goes again once the network is back (main.tsx).
  */
 import type { JSX } from "preact";

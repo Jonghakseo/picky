@@ -12,6 +12,7 @@ import type { PlatformFacts } from "../app/platform";
 import { disablePush, readPushAvailability, refreshPushSubscribed, turnOnPush } from "../app/push";
 import { pushBlockedKey } from "../app/push-policy";
 import type { AppStore } from "../app/store";
+import { ConnectionChip } from "../ui/connection-chip";
 import { BellIcon, ChevronLeftIcon, Spinner } from "../ui/icons";
 import { DiagnosticsSection } from "./DiagnosticsSection";
 import "./remote-lock-strings";
@@ -144,6 +145,7 @@ export function SettingsScreen({
           </button>
         )}
         <h1 class="app-topbar-title">{t("remote.settings.title")}</h1>
+        <ConnectionChip notice={store.connectionNotice.value} />
       </div>
 
       <div class="app-scroll app-side-inset">

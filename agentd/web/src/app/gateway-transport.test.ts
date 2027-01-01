@@ -216,7 +216,7 @@ describe("keeping the socket alive", () => {
 
   it("shows unreachable within 20s even just after a pong, before the replacement times out", () => {
     const store = new AppStore(transport());
-    const notice = () => connectionNotice({ status: store.connection.value, deviceOnline: store.deviceOnline.value, failedAttempts: store.failedAttempts.value });
+    const notice = () => connectionNotice({ status: store.connection.value, deviceOnline: store.deviceOnline.value, failedAttempts: store.failedAttempts.value, macConnected: true });
     store.start();
     const socket = FakeSocket.all[0]!;
     socket.serverOpens();

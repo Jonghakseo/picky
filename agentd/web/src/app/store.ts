@@ -9,6 +9,7 @@
  */
 import { vaultAlwaysOffered } from "../room/vault-scope";
 import { roomAutoRetry, type RoomAutoRetry } from "../room/contract";
+import type { ConnectionNotice } from "./connection-notice";
 import { PairingDrafts, ROOM_DRAFT_PREFIX } from "./pairing-drafts";
 import type { CapturePrefill } from "./quick-capture";
 import { batch, signal, type Signal } from "@preact/signals";
@@ -139,6 +140,8 @@ export class AppStore {
   readonly failedAttempts = signal(0);
   /** The browser's own `navigator.onLine`, kept by main.tsx. False means this device has no network. */
   readonly deviceOnline = signal(true);
+  /** What the screens say about the connection; undefined while it is fine or only just gone (connection-grace.ts). */
+  readonly connectionNotice = signal<ConnectionNotice | undefined>(undefined);
   readonly pairing = signal<PairingState>("unknown");
   /** The "can't reach your Mac" screen is asking `/api/me` again. */
   readonly reachChecking = signal(false);
@@ -282,7 +285,7 @@ export class AppStore {
     return [...this.openRooms].filter((roomId) => !this.savedReads.has(roomId)).map((roomId) => this.roomOpen(roomId));
   }
 
-  /** "Try now" on the connection banner. */
+  /** "Try now" in the connection details. */
   reconnectNow(): void {
     this.transport.reconnectNow?.();
   }

@@ -3,7 +3,7 @@
  * having been paired. The cookie is HttpOnly, so the page cannot read it: with no answer, only the saved copy
  * (`OfflineCopy.restore`) and the `picky.paired` mark below say this phone was ever paired here.
  *
- * A phone that was paired and cannot reach the Mac opens its rooms with the reconnecting banner, as before. One that never
+ * A phone that was paired and cannot reach the Mac opens its rooms with the connection notice, as before. One that never
  * was (a first open whose `/api/me` failed: the phone's Tailscale off, iCloud Private Relay resolving `*.ts.net` in
  * Safari) gets the "can't reach your Mac" screen instead of a room list it has no way out of, and asks again until the
  * gateway answers; then the pairing screen or the Home Screen guide follows as on any first open.
@@ -26,7 +26,7 @@ export type LaunchVerdict =
   | { kind: "lockedOut"; retryAfterSeconds?: number }
   /** No answer after a lockout on a phone never paired here: the pairing screen stays. */
   | { kind: "keepPairScreen" }
-  /** No answer on a phone that was paired here: its rooms (and saved copy) with the reconnecting banner. */
+  /** No answer on a phone that was paired here: its rooms (and saved copy) with the connection notice. */
   | { kind: "offlinePaired" }
   /** No answer on a phone never paired here: the "can't reach your Mac" screen, asking again. */
   | { kind: "unreachable" };

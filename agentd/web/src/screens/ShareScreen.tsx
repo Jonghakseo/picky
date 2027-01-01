@@ -23,6 +23,7 @@ import { quickSwitchRooms } from "../app/room-filter";
 import type { Route } from "../app/router";
 import type { AppStore } from "../app/store";
 import { deleteShare, loadShare, pruneShares, sharedDraft, sharedTextWithoutBidiControls, showingBidiControls, withoutBidiControls, type SharedItem } from "../share-target";
+import { ConnectionChip } from "../ui/connection-chip";
 import { DocumentIcon, SearchIcon, Spinner, TrayInIcon } from "../ui/icons";
 import { capturePrefill, loadCaptureDraft } from "../app/quick-capture";
 import "./capture-strings";
@@ -147,6 +148,7 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
     <div class="app-shell share-screen">
       <div class="app-topbar bordered app-side-inset">
         <h1 class="app-topbar-title">{t("remote.share.title")}</h1>
+        <ConnectionChip notice={store.connectionNotice.value} />
         <button class="list-new share-cancel" type="button" onClick={cancel}>
           {t("common.cancel")}
         </button>

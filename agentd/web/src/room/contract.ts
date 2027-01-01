@@ -8,6 +8,7 @@
  *
  * Changing this file changes both sides: keep it small and additive.
  */
+import type { ConnectionNotice } from "../app/connection-notice";
 import type { PickyAgentSession } from "../../../src/protocol";
 import type {
   RemoteAutoRetry,
@@ -51,12 +52,13 @@ export interface RoomViewModel {
   /** False when Picky.app is not connected to the gateway: commands will fail with `macOffline`. */
   macConnected: boolean;
   /**
-   * The phone's own socket to the gateway is open. While it is down the shell
-   * shows a reconnecting banner and commands could only wait, so sending is
+   * The phone's own socket to the gateway is open. While it is down commands could only wait, so sending is
    * paused instead of queueing silently (seen on a real device: a tap did
    * nothing visible until the connection came back).
    */
   online: boolean;
+  /** What the header and the composer say about a lost connection, once it has lasted (app/connection-grace.ts). */
+  connectionNotice?: ConnectionNotice;
   dictation: RemoteDictationAvailability;
   /** Locale used for copy and dates ("ko" | "en"). */
   locale: "ko" | "en";

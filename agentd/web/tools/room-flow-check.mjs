@@ -17,6 +17,7 @@
  * - Sending bubble (room/policy/pending-send.ts): it shows the moment the text leaves, one bubble becomes one message, and
  *   a refused send takes the bubble away and gives the text back.
  * - Editing a waiting message with files added: scheduled-edit-flow.mjs.
+ * - Losing and regaining the connection, without anything moving: connection-flow.mjs.
  * - Tool history (room/ToolHistorySheet.tsx): an activity summary and the presence row open the sheet, a call's output that
  *   holds HTML reads as characters, a long one says it was cut, nothing of it is left in localStorage or the caches, an
  *   older gateway keeps the count grid, and the wide layout uses the work panel's drawer.
@@ -66,6 +67,7 @@ import { extname, dirname, join, normalize, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { openCheckTab } from "./check-chrome.mjs";
+import { checkConnectionFlow } from "./connection-flow.mjs";
 import { checkScheduledEdits } from "./scheduled-edit-flow.mjs";
 
 const webDir = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -1925,6 +1927,15 @@ async function main() {
     });
     await go("/");
     expect("revoked while closed: launch discards both drafts before pairing", await run(forgotten), {});
+
+    // Last: the connection drops and comes back, and nothing on screen moves. Its many page loads fill the tab's history, whose
+    // length the back checks above count.
+    await reset();
+    const userAgent = await run(`navigator.userAgent`);
+    const setLanguage = async (language) => {
+      await tab.send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: language, platform: "MacIntel" });
+    };
+    await checkConnectionFlow({ go, run, control, expect, sleep, type: TYPE_COMPOSER, wide: DESKTOP, setLanguage });
   } finally {
     server.close();
     await tab?.close();

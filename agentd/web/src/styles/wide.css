@@ -72,6 +72,18 @@
   text-align: center;
 }
 
+/* One chip per window: the page beside the list has it, with no page open the empty pane's corner does, and a page that
+ * has no bar (its code still loading or not loaded) leaves it to the list. */
+.wide-shell:has(.wide-main .connection-chip) .wide-list .connection-chip {
+  display: none;
+}
+
+.wide-empty .connection-chip {
+  position: absolute;
+  top: calc(var(--ds-space-3) + env(safe-area-inset-top));
+  right: var(--ds-space-3);
+}
+
 .wide-empty-title {
   color: var(--ds-color-text-secondary);
   font: var(--hud-type-body-semibold);
@@ -226,7 +238,8 @@
 
 /* New Pickle and other full sheets: a centred dialog instead of a bottom sheet.
  * Both open inside the wide shell (the list's New Pickle, settings' unpair). */
-.wide-shell .sheet-scrim {
+.wide-shell .sheet-scrim,
+.wide-shell ~ .sheet-scrim {
   /* Above the right pane, which is positioned and comes later in the page. */
   z-index: 20;
   align-items: center;
@@ -234,7 +247,8 @@
   padding: var(--ds-space-6);
 }
 
-.wide-shell .sheet-scrim > .sheet {
+.wide-shell .sheet-scrim > .sheet,
+.wide-shell ~ .sheet-scrim > .sheet {
   width: min(480px, 100%);
   border-radius: var(--ds-radius-panel);
   padding-bottom: 0;

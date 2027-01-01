@@ -8,7 +8,9 @@
  */
 import type { CSSProperties, JSX } from "preact";
 
+import type { ConnectionNotice } from "../app/connection-notice";
 import type { RemoteRoomStatus } from "../../../src/remote/protocol";
+import { ConnectionChip } from "../ui/connection-chip";
 import { PickyMark } from "../ui/icons";
 import { ArchiveBox, ChevronLeft, Ellipsis, ListBullet, PickleGlyph } from "./icons";
 import { t } from "./i18n";
@@ -24,6 +26,8 @@ export interface HeaderProps {
   picky?: boolean;
   status: RemoteRoomStatus;
   contextUsage?: ContextUsage;
+  /** Takes the place of the status and the usage, which are only the last ones heard while the connection is down. */
+  connectionNotice?: ConnectionNotice;
   /** Hidden for the main room, which cannot be archived from here. */
   showArchive: boolean;
   /** An archived room's archive button restores it instead. */
@@ -139,8 +143,9 @@ export function Header(props: HeaderProps): JSX.Element {
       </span>
       <h1 class="hdr-title">{title}</h1>
       {/* An idle Picky room shows no status: "done" would claim a turn that never ran. */}
-      {status === "idle" ? null : <span class="hdr-status">{statusLabel}</span>}
-      {contextUsage ? (
+      {status === "idle" || props.connectionNotice ? null : <span class="hdr-status">{statusLabel}</span>}
+      <ConnectionChip notice={props.connectionNotice} />
+      {contextUsage && !props.connectionNotice ? (
         props.onContext ? (
           <button
             class={`ctx ${contextBandClass(percent)}`}

@@ -28,11 +28,26 @@ export function ConnectionStatus(props: Props): JSX.Element {
   const { route } = currentLocation.value;
   // Another screen (a notification tap) leaves it too: its history entry goes with the screen it was opened on.
   useEffect(() => () => void (connectionDetailsOpen.value = false), [connected, route]);
+  // Connected again with the focus on the chip or in its sheet: both go, so the screen's title takes it. A sheet opened from a
+  // control that stays (the send button) gives it back itself (ui/use-dialog.ts), a frame later.
+  useEffect(
+    () =>
+      props.store.connectionNotice.subscribe((next) => {
+        if (next || !document.activeElement?.closest(".connection-chip, .connection-sheet")) return;
+        setTimeout(() => {
+          const title = document.querySelector("h1");
+          if (!title || document.activeElement !== document.body) return;
+          title.tabIndex = -1;
+          title.focus({ preventScroll: true });
+        }, 150);
+      }),
+    [props.store],
+  );
   return (
     <>
       {/* Always on the page, so a screen reader hears what appears in it. */}
       <div class="sr-only connection-live" role="status">
-        {notice && [t(CONNECTION_TITLES[notice]), ...reasons(notice, props.platform)].join(". ")}
+        {notice && [t(CONNECTION_TITLES[notice]), ...reasons(notice, props.platform)].map((text) => text.replace(/\.$/, "")).join(". ")}
       </div>
       {notice && connectionDetailsOpen.value && <ConnectionSheet {...props} notice={notice} />}
     </>

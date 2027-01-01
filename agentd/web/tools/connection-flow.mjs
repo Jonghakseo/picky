@@ -160,15 +160,15 @@ export async function checkConnectionFlow({ go, run, control, expect, sleep, typ
   await control("dropSocket()");
   await control("failAttempt()");
   await sleep(1_300);
-  await run(`document.querySelector("${CHIP}")?.click()`);
+  await run(`(() => { const chip = document.querySelector("${CHIP}"); chip?.focus(); chip?.click(); })()`);
   await sleep(300);
   const details = await run(SHEET);
   await run(`globalThis.__retries = 0; __pickyDemo.store.reconnectNow = () => { globalThis.__retries += 1; }; document.querySelector(".connection-sheet .primary-button")?.click()`);
   const retries = await run(`globalThis.__retries`);
   await control("restoreSocket()");
   await sleep(400);
-  const closed = await run(`({ ...${SHEET}, path: location.pathname })`);
-  expect("connection details: the reason and Retry, gone once connected with the room still open", details.open && details.over && details.retry && details.text.includes("잠자기") && retries === 1 && !closed.open && closed.path === "/room/s-archive", { details, retries, closed });
+  const closed = await run(`({ ...${SHEET}, path: location.pathname, focus: document.activeElement.className })`);
+  expect("connection details: the reason and Retry, gone once connected with the room still open and the focus on its title", details.open && details.over && details.retry && details.text.includes("잠자기") && retries === 1 && !closed.open && closed.path === "/room/s-archive" && closed.focus === "hdr-title", { details, retries, closed });
 
   // With a message typed the field cannot say why it waits: the send button opens the details, and sends nothing.
   await go("/room/s-archive?demo=1");
@@ -212,6 +212,16 @@ export async function checkConnectionFlow({ go, run, control, expect, sleep, typ
     expect(`connection lost, image on screen at ${viewport?.width ?? 390}pt, ${language}: the bar says so and its buttons stay`, image.shown && image.tappable && image.inside && (await run(`!!document.querySelector(".viewer-bar")`)) && before === connecting && before === failed, { image, before, connecting, failed });
   }
   await setLanguage("ko-KR");
+
+  // The chip alone has the focus when the connection is back.
+  await go("/?demo=1");
+  await control("dropSocket()");
+  await sleep(1_300);
+  await run(`document.querySelector("${CHIP}").focus()`);
+  await control("restoreSocket()");
+  await sleep(400);
+  const focused = await run(`document.activeElement.className`);
+  expect("connection back with the focus on the chip: the title takes it", focused === "app-topbar-title", focused);
 
   // A page that goes away with the details open (an update's reload, a link) gets where it was going.
   await go("/room/s-archive?demo=1");

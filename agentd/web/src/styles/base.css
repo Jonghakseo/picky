@@ -111,7 +111,9 @@ a {
   .connection-chip {
     padding: 0 var(--ds-space-1);
   }
+}
 
+@media (max-width: 379px) {
   /* The turning ring says it; the longest label would leave the title nothing. */
   .connection-chip.is-connecting > :last-child {
     display: none;

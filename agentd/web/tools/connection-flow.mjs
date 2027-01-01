@@ -180,18 +180,38 @@ export async function checkConnectionFlow({ go, run, control, expect, sleep, typ
   await sleep(300);
   const asked = await run(SHEET);
   const kept = await run(`document.querySelector(".composer-editor").value`);
-  expect("connection lost with a message typed: send says why", asked.open && asked.text.includes("보낼 수 있어요") && kept === "쓰던 글" && (await control("sendsMade()")) === sent, { asked, kept });
+  expect("connection lost with a message typed: send says why", asked.open && asked.text.includes("보낼 수 있어요") && kept === "쓰던 글" && (await run(`document.activeElement !== document.querySelector(".composer-editor")`)) && (await control("sendsMade()")) === sent, { asked, kept });
   await control("restoreSocket()");
   await sleep(300);
+  // Return, where it sends (a computer): the same, and the field has the focus again once connected.
+  await go("/room/s-archive?demo=1", wide);
+  await run(type("쓰던 글"));
+  await control("dropSocket()");
+  await sleep(1_300);
+  await run(`(() => { const el = document.querySelector(".composer-editor"); el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); })()`);
+  await sleep(300);
+  const returned = await run(SHEET);
+  await control("restoreSocket()");
+  await sleep(400);
+  const typing = await run(`document.activeElement === document.querySelector(".composer-editor") && document.activeElement.value === "쓰던 글"`);
+  expect("connection lost with a message typed: Return says why, and typing goes on once back", returned.open && typing && (await control("sendsMade()")) === 0, { returned, typing });
 
   // An image fills the screen with a bar of its own, which has the chip too.
-  for (const viewport of [undefined, { ...wide, width: 1000, screenWidth: 1000 }]) {
+  const buttons = `JSON.stringify([...document.querySelectorAll(".viewer-bar button:not(.connection-chip), .viewer-bar a")].map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width), Math.round(r.height)]; }))`;
+  for (const [viewport, language] of [[undefined, "ko-KR"], [NARROW, "ko-KR"], [NARROW, "en-US"], [{ ...NARROW, width: 360, screenWidth: 360 }, "en-US"], [{ ...wide, width: 1000, screenWidth: 1000 }, "ko-KR"]]) {
+    await setLanguage(language);
     await go(`/preview?room=s-release&path=${encodeURIComponent(IMAGE)}&demo=1`, viewport);
+    const before = await run(buttons);
     await control("dropSocket()");
     await sleep(1_300);
     const image = await run(NOTICE);
-    expect(`connection lost, image on screen at ${viewport?.width ?? 390}pt: the bar says so`, image.shown && image.tappable && image.inside && (await run(`!!document.querySelector(".viewer-bar")`)), image);
+    const connecting = await run(buttons);
+    await control("failAttempt()");
+    await sleep(200);
+    const failed = await run(buttons);
+    expect(`connection lost, image on screen at ${viewport?.width ?? 390}pt, ${language}: the bar says so and its buttons stay`, image.shown && image.tappable && image.inside && (await run(`!!document.querySelector(".viewer-bar")`)) && before === connecting && before === failed, { image, before, connecting, failed });
   }
+  await setLanguage("ko-KR");
 
   // A page that goes away with the details open (an update's reload, a link) gets where it was going.
   await go("/room/s-archive?demo=1");

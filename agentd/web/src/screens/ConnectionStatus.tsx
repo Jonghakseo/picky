@@ -72,7 +72,7 @@ function ConnectionSheet({ store, platform, roomId, notice }: Props & { notice: 
         </div>
         <div class="sheet-body">
           {reasons(notice, platform).map((text) => <span key={text}>{text}</span>)}
-          {roomId && notice !== "macOffline" && <span>{t("remote.room.composer.reconnecting")}</span>}
+          {currentLocation.value.route.name === "room" && notice !== "macOffline" && <span>{t("remote.room.composer.reconnecting")}</span>}
           {saved && <span class="notice-body">{t("remote.connection.savedCopy", saved)}</span>}
           {/* Nothing to try without a network (`online` reconnects by itself) or while only the Mac's Picky is away. */}
           {(notice === "reconnecting" || notice === "unreachable") && (

@@ -193,7 +193,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   const afterReplyKind = isMain ? null : afterCurrentReplySubmitKind(sendStatus);
   const uploading = attachments.some((item) => !item.uploadId && !item.failed);
   const canSend = draft.trim().length > 0 || attachments.some((item) => item.uploadId);
-  // With a message typed the field no longer says why sending waits (its placeholder), so the button answers with the details.
+  // With a message typed the field no longer says why sending waits (its placeholder), so the button and Return answer with the details.
   const explainsConnection = canSend && props.connectionNotice !== undefined;
   const sendEnabled = canSend && props.online && props.macConnected && !uploading && !sending;
 
@@ -570,6 +570,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
               });
               if (action === "none" || action === "newline") return;
               event.preventDefault();
+              if (explainsConnection) connectionDetailsOpen.value = true;
               if (!sendEnabled) return;
               // The Picky room has no "after this reply": its queue is the main agent's.
               void submit(action === "submitAfterReply" && afterReplyKind !== null ? afterReplyKind : submitKind);
@@ -639,10 +640,12 @@ function ComposerBody(props: ComposerProps): JSX.Element {
                     type="button"
                     aria-label={t(submit_.labelKey)}
                     disabled={!sendEnabled && !explainsConnection}
-                    aria-disabled={explainsConnection || undefined}
-                    onClick={() => {
-                      if (explainsConnection) connectionDetailsOpen.value = true;
-                      else void submit(submitKind);
+                    aria-haspopup={explainsConnection ? "dialog" : undefined}
+                    onClick={(event) => {
+                      if (!explainsConnection) return void submit(submitKind);
+                      // iOS leaves the focus in the field, and the details closing would give it back with the keyboard.
+                      event.currentTarget.focus();
+                      connectionDetailsOpen.value = true;
                     }}
                   >
                     {submit_.icon === "play" ? <PlayFill /> : submit_.icon === "turnDownRight" ? <ArrowTurnDownRight /> : <ArrowUp />}

@@ -37,6 +37,13 @@
 /* The bar is dark in both themes. */
 .viewer-bar .connection-chip.connection-chip { padding: 0 12px; background: #242528; }
 .viewer-bar .connection-chip.is-away { color: #f1a10d; }
+/* Save and Share keep their places: the icon alone on most phones, and less air around it on the smallest. */
+@media (max-width: 389px) {
+  .viewer-bar .connection-chip > :last-child { display: none; }
+}
+@media (max-width: 359px) {
+  .viewer-bar { gap: 6px; padding-inline: 10px; }
+}
 .viewer-scale { flex: none; padding: 3px; }
 .viewer-scale button { padding: 0 13px; color: #c9cbd0; }
 .viewer-scale [aria-pressed="true"] { background: var(--ds-color-blue600); color: white; }

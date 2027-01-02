@@ -444,8 +444,11 @@ function writeCompressedCopies(compress) {
  *
  * 2027-01-02: 160,000. The connection chip and its details sheet added about 0.9 KB. They show while the Mac is out of
  * reach, when a chunk loaded on first use could not arrive.
+ *
+ * 2027-01-02: 161,000. The images of waiting messages (held, queued, timed) added about 0.7 KB, with 0.3 KB left before.
+ * Their rows are in the room as it opens; images that joined from a later chunk would push the rows below them.
  */
-const FIRST_LOAD_GZIP_BUDGET_BYTES = 160_000;
+const FIRST_LOAD_GZIP_BUDGET_BYTES = 161_000;
 
 /** Thrown for a first load over budget: printed without a stack, since the message says everything. */
 class BudgetError extends Error {}

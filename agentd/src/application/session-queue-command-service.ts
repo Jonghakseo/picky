@@ -176,25 +176,22 @@ export class SessionQueueCommandService {
   }
 
   /**
-   * Rewrites one queued follow-up in place. Rewriting the pending delivery too keeps the queue
+   * Rewrites the words of one queued follow-up in place. Rewriting the pending delivery too keeps the queue
    * item's id (so the HUD row does not flicker as delete-then-add) and makes the user bubble Pi
-   * eventually journals show the edited text. Screenshots attached to the original submission
-   * are dropped: the edit affordance is text-only. A reply keeps its excerpt, so the model still
-   * reads `## Replying to` with the edited words.
+   * eventually journals show the edited text. What the sender gave stays with it: its screenshots still reach
+   * the model, and a reply keeps its excerpt, so the waiting row, the model's input, and the bubble agree.
    */
   async editQueuedFollowUp(sessionId: string, itemId: string, text: string): Promise<void> {
     if (this.held.has(sessionId, itemId)) return this.held.edit(sessionId, itemId, text);
-    await this.editRuntimeQueue(sessionId, "edit queued follow-up", { action: "rewrite", itemId, text }, (handle, location) => {
+    const pending = this.pending(sessionId, itemId);
+    const queueText = editedFollowUpQueueText(text, pending);
+    await this.editRuntimeQueue(sessionId, "edit queued follow-up", { action: "rewrite", itemId, text, ...(queueText === text ? {} : { queueText }) }, (handle, location) => {
       if (location.kind !== "followUp") throw queueItemGone(itemId);
-      const pending = this.pending(sessionId, itemId);
-      const queueText = editedFollowUpQueueText(text, pending);
       if (!handle.replaceQueuedFollowUpText?.(location.index, queueText)) throw queueItemGone(itemId);
-      if (pending) {
-        pending.text = text;
-        if (queueText === text) delete pending.queueText;
-        else pending.queueText = queueText;
-        delete pending.attachedImagesCount;
-      }
+      if (!pending) return;
+      pending.text = text;
+      if (queueText === text) delete pending.queueText;
+      else pending.queueText = queueText;
     });
   }
 
@@ -420,10 +417,9 @@ export class SessionQueueCommandService {
   }
 }
 
-/** What an edited follow-up puts in the runtime queue: the plain words, or for a reply the follow-up envelope with its excerpt. */
+/** What an edited follow-up puts in the runtime queue: the prompt its sender's context builds around the new words. A one-time Picky notice the first submission carried is not repeated. */
 function editedFollowUpQueueText(text: string, pending: PendingQueueDelivery | undefined): string {
-  const replyTo = pending?.replyTo;
   const context = pending?.resend?.context;
-  if (!replyTo || !context) return text;
-  return buildFollowUpPrompt(text, { id: context.id, source: context.source, capturedAt: context.capturedAt, replyTo, screenshots: [], inkMarks: [], warnings: context.warnings }).text;
+  if (!context) return text;
+  return buildFollowUpPrompt(text, context, { visualDslEnabled: pending.visualDslLeaseId !== undefined }).text;
 }

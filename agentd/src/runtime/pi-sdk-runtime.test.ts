@@ -1530,7 +1530,8 @@ describe("PiSdkRuntime", () => {
       expect(fakeSession.prompts).toEqual(["steer first"]);
       expect(fakeSession.steers).toEqual(["send me now"]);
       expect(fakeSession.followUps).toEqual(["rewritten"]);
-      expect(fakeSession.followUpImages).toEqual([undefined]);
+      // An edit changes the words only: the image of the rewritten follow-up still reaches Pi.
+      expect(fakeSession.followUpImages).toEqual([[expect.objectContaining({ type: "image" })]]);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

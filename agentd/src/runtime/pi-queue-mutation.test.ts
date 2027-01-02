@@ -65,6 +65,20 @@ describe("Pi per-item queue mutation", () => {
     expect(message.content[0]).toMatchObject({ type: "text", text: "edited" });
   });
 
+  it("keeps the images of a rewritten follow-up, on the message Pi remembers them by", async () => {
+    const session = await sessionWithQueuedFollowUps(["first"]);
+    const image = { type: "image" as const, data: "aW1hZ2U=", mimeType: "image/png" };
+    await session.followUp("look at this", [image]);
+    const queued = agentQueues(session).followUp[1];
+
+    expect(replacePiQueuedFollowUpText(session, 1, "look at the corner", noop)).toBe(true);
+
+    expect(session.getFollowUpMessages()).toEqual(["first", "look at the corner"]);
+    // Pi normalizes queued images at delivery for the message object it queued, so the edit must not replace it.
+    expect(agentQueues(session).followUp[1]).toBe(queued);
+    expect((queued as { content: unknown[] }).content).toEqual([{ type: "text", text: "look at the corner" }, image]);
+  });
+
   it("promotes a queued follow-up into the steering queue exactly once", async () => {
     const session = await sessionWithQueuedFollowUps(["first", "second"]);
 

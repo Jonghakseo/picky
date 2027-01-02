@@ -83,8 +83,11 @@ class QueueHandle implements RuntimeSessionHandle {
     this.emitQueueUpdate();
     return true;
   }
+  /** Every rewrite the supervisor asked for. Like Pi, the rewrite keeps the entry's images. */
+  followUpEdits: Array<{ index: number; text: string }> = [];
   replaceQueuedFollowUpText(index: number, text: string): boolean {
     if (index < 0 || index >= this.followUpQueue.length) return false;
+    this.followUpEdits.push({ index, text });
     this.followUpQueue[index] = text;
     this.emitQueueUpdate();
     return true;
@@ -242,6 +245,42 @@ describe("per-item queue commands", () => {
     handle.emitQueueUpdate();
     await vi.waitFor(() => expect(userTexts(supervisor, sessionId)).toEqual(["why not Monday?"]));
     expect(supervisor.get(sessionId)!.messages!.find((message) => message.kind === "user_text")?.replyTo).toEqual(replyTo);
+  });
+
+  // The edit used to drop the screenshots from the model's input without a word, while the delivery still recorded them
+  // on the user bubble: the bubble showed images the model never got.
+  it("keeps a queued follow-up's screenshots for the row, the model, and the bubble when its words are edited", async () => {
+    const { supervisor, handle, sessionId } = await supervisorWithQueuedFollowUps([]);
+    const screenshots = [
+      { id: "s1", label: "Main", path: "/tmp/picky-queued-main.png", screenshotWidthInPixels: 800, screenshotHeightInPixels: 600, isCursorScreen: true },
+      { id: "s2", label: "Side", path: "/tmp/picky-queued-side.png" },
+    ];
+    await supervisor.followUp(sessionId, "what is this?", { ...context("screen"), activeApp: { name: "Safari" }, screenshots });
+    await vi.waitFor(() => expect(supervisor.get(sessionId)?.queuedFollowUps?.length).toBe(1));
+    const target = supervisor.get(sessionId)!.queuedFollowUps![0]!;
+    const screenContext = {
+      screenshots: [{ path: "/tmp/picky-queued-main.png", label: "Main", widthInPixels: 800, heightInPixels: 600, isCursorScreen: true }, { path: "/tmp/picky-queued-side.png", label: "Side" }],
+      appName: "Safari",
+      capturedAt: "2026-05-01T00:00:00.000Z",
+    };
+    expect(target).toMatchObject({ displayText: "what is this?", attachedImagesCount: 2, screenContext });
+
+    await supervisor.editQueuedFollowUp(sessionId, target.id!, "what is in the corner?");
+
+    // The model's input: the new words, in the prompt that still names both screenshots.
+    expect(handle.followUpEdits).toEqual([{ index: 0, text: handle.followUpQueue[0] }]);
+    expect(handle.followUpQueue[0]).toContain("## User follow-up\n- Source: text\n\nwhat is in the corner?");
+    expect(handle.followUpQueue[0]).not.toContain("what is this?");
+    expect(handle.followUpQueue[0]).toContain("/tmp/picky-queued-main.png");
+    expect(handle.followUpQueue[0]).toContain("/tmp/picky-queued-side.png");
+    // The waiting row: same item, same screenshots.
+    expect(supervisor.get(sessionId)!.queuedFollowUps).toEqual([{ ...target, text: handle.followUpQueue[0], displayText: "what is in the corner?" }]);
+    expect(userTexts(supervisor, sessionId)).toEqual([]);
+
+    handle.followUpQueue = [];
+    handle.emitQueueUpdate();
+    await vi.waitFor(() => expect(userTexts(supervisor, sessionId)).toEqual(["what is in the corner?"]));
+    expect(supervisor.get(sessionId)!.messages!.find((message) => message.kind === "user_text")).toMatchObject({ attachedImagesCount: 2, screenContext });
   });
 
   // Two queued messages reading the same thing is ordinary ("continue", "ok"). Reconciling the

@@ -6,6 +6,7 @@
 //  composer's "send when" menu.
 //
 
+import AppKit
 import Foundation
 import Testing
 @testable import Picky
@@ -63,6 +64,132 @@ struct PickyScheduledMessagesPresentationTests {
         #expect(presentation.nextText == L10n.t("hud.scheduled.summary.alsoScheduled", Int64(1)))
         #expect(presentation.nextGroupTitle == L10n.t("hud.scheduled.group.afterCurrentReply"))
         #expect(presentation.symbolName == "pause.circle")
+    }
+
+    // MARK: Images a waiting message will send
+
+    private func screen(_ paths: String...) -> PickyScreenContextAttachment {
+        PickyScreenContextAttachment(screenshots: paths.map { PickyScreenContextAttachment.Screenshot(path: $0) })
+    }
+
+    /// Every kind of waiting row names the images its message sends: none, one, several.
+    @Test func followUpHeldAndTimedRowsCarryTheImagesTheirMessageSends() {
+        let presentation = PickyScheduledMessagesPresentation(
+            heldInputs: [
+                PickyHeldInput(id: "h-0", kind: .followUp, text: "no image", enqueuedAt: now, heldAt: now),
+                PickyHeldInput(
+                    id: "h-2", kind: .steering, text: "two screens", enqueuedAt: now, heldAt: now,
+                    attachedImagesCount: 2, screenContext: screen("/tmp/h-a.jpg", "/tmp/h-b.jpg")
+                ),
+            ],
+            followUps: [
+                followUp("no image", id: "f-0"),
+                PickyQueueItem(
+                    text: "# Picky follow-up…", enqueuedAt: now, id: "f-1", attachedImagesCount: 1,
+                    displayText: "one screen", screenContext: screen("/tmp/f-a.jpg")
+                ),
+                // A screenshot and two files attached in the composer.
+                PickyQueueItem(
+                    text: "# Picky follow-up…", enqueuedAt: now, id: "f-3", attachedImagesCount: 1,
+                    displayText: "compare\n/tmp/f-c.png\n/tmp/f-d.png", screenContext: screen("/tmp/f-b.jpg")
+                ),
+            ],
+            scheduledMessages: [
+                scheduled("no image", id: "t-0", inSeconds: 300),
+                scheduled("check this\n/tmp/t-a.png", id: "t-1", inSeconds: 300),
+                scheduled("and these\n/tmp/t-b.png\n/tmp/t-c.jpeg\n/tmp/t-d.webp", id: "t-3", inSeconds: 300),
+            ],
+            now: now
+        )
+        func images(_ id: String) -> PickyScheduledRowImages? { presentation.row(id: id)?.images }
+        func note(_ count: Int) -> String { L10n.t("hud.scheduled.row.images", Int64(count)) }
+
+        for id in ["h-0", "f-0", "t-0"] {
+            #expect(images(id) == PickyScheduledRowImages.none)
+            #expect(presentation.row(id: id)?.meta == nil)
+            #expect(presentation.row(id: id)?.displayText == "no image")
+        }
+        #expect(images("h-2") == PickyScheduledRowImages(paths: ["/tmp/h-a.jpg", "/tmp/h-b.jpg"], count: 2))
+        #expect(images("f-1") == PickyScheduledRowImages(paths: ["/tmp/f-a.jpg"], count: 1))
+        #expect(images("f-3") == PickyScheduledRowImages(paths: ["/tmp/f-b.jpg", "/tmp/f-c.png", "/tmp/f-d.png"], count: 3))
+        #expect(images("t-1") == PickyScheduledRowImages(paths: ["/tmp/t-a.png"], count: 1))
+        #expect(images("t-3") == PickyScheduledRowImages(paths: ["/tmp/t-b.png", "/tmp/t-c.jpeg", "/tmp/t-d.webp"], count: 3))
+        #expect(["h-2", "f-1", "f-3", "t-1", "t-3"].map { presentation.row(id: $0)?.meta } == [note(2), note(1), note(3), note(1), note(3)])
+        // The row shows the words; the message that is edited and sent keeps its paths.
+        #expect(presentation.row(id: "f-3")?.displayText == "compare")
+        #expect(presentation.row(id: "f-3")?.text == "compare\n/tmp/f-c.png\n/tmp/f-d.png")
+        #expect(presentation.row(id: "t-1")?.displayText == "check this")
+        #expect(presentation.row(id: "t-1")?.text == "check this\n/tmp/t-a.png")
+    }
+
+    /// A list from a daemon older than the screenshot field has the count alone: the row still says how many.
+    @Test func waitingMessagesWithoutTheirScreenshotListKeepTheCount() throws {
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        let item = try decoder.decode(
+            PickyQueueItem.self,
+            from: Data(#"{"id":"f-old","text":"old entry","enqueuedAt":"2026-08-24T00:00:00.000Z","attachedImagesCount":2}"#.utf8)
+        )
+        let held = try decoder.decode(
+            PickyHeldInput.self,
+            from: Data(#"{"id":"h-old","kind":"steering","text":"old held","enqueuedAt":"2026-08-24T00:00:00.000Z","heldAt":"2026-08-24T00:00:01.000Z","attachedImagesCount":1}"#.utf8)
+        )
+        let presentation = PickyScheduledMessagesPresentation(heldInputs: [held], followUps: [item], scheduledMessages: [], now: now)
+
+        #expect(presentation.row(id: "f-old")?.images == PickyScheduledRowImages(paths: [], count: 2))
+        #expect(presentation.row(id: "h-old")?.images == PickyScheduledRowImages(paths: [], count: 1))
+        #expect(presentation.row(id: "f-old")?.meta == L10n.t("hud.scheduled.row.images", Int64(2)))
+    }
+
+    /// The composer appends attachment paths to the words, and puts them first before a `!` message.
+    @Test func imagePathsTheComposerAttachedAreReadBackFromTheMessage() {
+        let appended = PickyAttachedImagePaths(
+            PickyComposerPolicy.submissionText(draft: "read both", attachmentPaths: ["/tmp/spec.pdf", "/Users/me/Screen Shot 1.PNG"])
+        )
+        #expect(appended.imagePaths == ["/Users/me/Screen Shot 1.PNG"])
+        // A file that is not an image stays in the words.
+        #expect(appended.displayText == "read both\n/tmp/spec.pdf")
+
+        let leading = PickyAttachedImagePaths(PickyComposerPolicy.submissionText(draft: "!ls", attachmentPaths: ["/tmp/a.png", "/tmp/b.png"]))
+        #expect(leading.imagePaths == ["/tmp/a.png", "/tmp/b.png"])
+        #expect(leading.displayText == "!ls")
+
+        let imagesOnly = PickyAttachedImagePaths(PickyComposerPolicy.submissionText(draft: "", attachmentPaths: ["/tmp/a.png", "/tmp/b.png"]))
+        #expect(imagesOnly.remainingText.isEmpty)
+        #expect(imagesOnly.displayText == "a.png, b.png")
+
+        // A pasted picky:// link sits among the attachments and stays in the words.
+        let withLink = PickyAttachedImagePaths(PickyComposerPolicy.submissionText(
+            draft: "about this", attachmentPaths: ["/tmp/a.png", "picky://meeting/m-1", "/tmp/b.png"]
+        ))
+        #expect(withLink.imagePaths == ["/tmp/a.png", "/tmp/b.png"])
+        #expect(withLink.displayText == "about this\npicky://meeting/m-1")
+
+        // A slash command that names an image is a command, not an attachment.
+        let commands = ["/compact", "/review /tmp/shot.png", "/skill:describe ~/Desktop/a.png", "first\n/review /tmp/shot.png"]
+        for text in ["plain words", "see /tmp/a.png for details", "/tmp/a.png\nthen words", "/tmp/.png"] + commands {
+            #expect(PickyAttachedImagePaths(text).imagePaths.isEmpty)
+            #expect(PickyAttachedImagePaths(text).displayText == text)
+        }
+    }
+
+    /// Screenshots live in a temporary folder: one that is gone is neither drawn nor offered to open.
+    @MainActor @Test func aRowDrawsAndOpensOnlyTheImagesThatStillExist() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("picky-scheduled-row-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let present = directory.appendingPathComponent("present.png").path
+        let gone = directory.appendingPathComponent("gone.png").path
+        let bitmap = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 20, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: present))
+
+        let shots = PickyScheduledRowThumbnailsView.knownShots(for: [gone, present, present])
+        #expect(shots.map(\.path) == [gone, present])
+        #expect(shots.map(\.pixelSize) == [nil, CGSize(width: 40, height: 20)])
+        #expect(PickyScheduledRowThumbnailsView.openablePaths([gone, present]) == [present])
+        #expect(PickyScheduledRowThumbnailsView.openablePaths([gone]).isEmpty)
     }
 
     /// ⌥↩ during a turn: the send appears where it will wait, never in the thread first.

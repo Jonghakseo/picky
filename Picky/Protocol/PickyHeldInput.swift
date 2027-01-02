@@ -20,13 +20,24 @@ struct PickyHeldInput: Codable, nonisolated Equatable, Identifiable {
     let enqueuedAt: Date
     let heldAt: Date
     let attachedImagesCount: Int?
+    /// The screenshots it carries, for its waiting row. Nil without screenshots, and for one held before the daemon sent this field.
+    let screenContext: PickyScreenContextAttachment?
 
-    init(id: String, kind: Kind, text: String, enqueuedAt: Date, heldAt: Date, attachedImagesCount: Int? = nil) {
+    init(
+        id: String,
+        kind: Kind,
+        text: String,
+        enqueuedAt: Date,
+        heldAt: Date,
+        attachedImagesCount: Int? = nil,
+        screenContext: PickyScreenContextAttachment? = nil
+    ) {
         self.id = id
         self.kind = kind
         self.text = text
         self.enqueuedAt = enqueuedAt
         self.heldAt = heldAt
         self.attachedImagesCount = attachedImagesCount
+        self.screenContext = screenContext
     }
 }

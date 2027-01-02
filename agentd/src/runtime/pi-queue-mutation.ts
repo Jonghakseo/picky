@@ -87,18 +87,28 @@ export function removePiQueuedMessage(session: unknown, kind: PiQueueKind, index
 }
 
 /**
- * Rewrites one queued follow-up in place. Image attachments of the original submission are
- * dropped: the replacement carries only the new text, which matches the HUD's edit affordance
- * (a text field) and avoids re-sending screenshots the user can no longer see.
+ * Rewrites the text of one queued follow-up in place. Image attachments of the original submission stay: the
+ * edit affordance changes the words only, and the waiting row keeps showing the screenshots. A message with
+ * images keeps its identity, because Pi remembers it by object to normalize those images at delivery.
  */
 export function replacePiQueuedFollowUpText(session: unknown, index: number, text: string, onChanged: () => void): boolean {
   const internals = readInternals(session, "followUp");
   if (index < 0 || index >= internals.texts.length) return false;
   internals.texts[index] = text;
-  internals.messages[index] = { role: "user", content: [{ type: "text", text }], timestamp: Date.now() };
+  const previous = internals.messages[index];
+  const images = imageBlocks(previous);
+  if (images.length > 0) (previous as { content: unknown[] }).content = [{ type: "text", text }, ...images];
+  else internals.messages[index] = { role: "user", content: [{ type: "text", text }], timestamp: Date.now() };
   internals.emitQueueUpdate();
   onChanged();
   return true;
+}
+
+function imageBlocks(message: unknown): unknown[] {
+  if (!message || typeof message !== "object") return [];
+  const content = (message as { content?: unknown }).content;
+  if (!Array.isArray(content)) return [];
+  return content.filter((block) => block !== null && typeof block === "object" && (block as { type?: unknown }).type === "image");
 }
 
 /**

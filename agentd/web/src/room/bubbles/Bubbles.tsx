@@ -173,6 +173,8 @@ export interface ScreenContextThumbnailsProps {
   screenContext: PickyScreenContextAttachment;
   fileUrl: (path: string) => string;
   onOpen: (path: string) => void;
+  /** Image files attached to the message, which have no screen details: no info button, and each is named by its file. */
+  plain?: boolean;
 }
 
 /**
@@ -182,7 +184,7 @@ export interface ScreenContextThumbnailsProps {
  * hover-only one. Screenshots live in a temporary folder on the Mac, so one
  * that fails to load is dropped, and the row disappears with the last one.
  */
-export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: ScreenContextThumbnailsProps): JSX.Element | null {
+export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen, plain }: ScreenContextThumbnailsProps): JSX.Element | null {
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
   const [showsDetails, setShowsDetails] = useState(false);
   const resize = useImageResize();
@@ -215,9 +217,11 @@ export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: Scre
                   }}
                   onError={(event) => resize(event.currentTarget, () => setMissing((held) => new Set([...held, shot.path])))}
                 />
-                <span class="sr-only">{t("hud.screenContext.thumbnail.accessibilityLabel", screenName(shot))}</span>
+                <span class="sr-only">
+                  {plain ? `${t("hud.toolImage.open.help")}: ${shot.path.slice(shot.path.lastIndexOf("/") + 1)}` : t("hud.screenContext.thumbnail.accessibilityLabel", screenName(shot))}
+                </span>
               </button>
-              {index === shots.length - 1 ? (
+              {index === shots.length - 1 && !plain ? (
                 <button
                   class="screen-context-info"
                   type="button"
@@ -320,9 +324,32 @@ export const AgentBubble = memo(function AgentBubble({
   );
 });
 
+/** The images a waiting message will send, under its bubble. One that fails to load is dropped; the row's note keeps the count. */
+export interface WaitingRowImages {
+  screenContext?: PickyScreenContextAttachment | undefined;
+  attachedPaths: readonly string[];
+  fileUrl: (path: string) => string;
+  onOpen: (path: string) => void;
+}
+
+function WaitingImageThumbnails({ images }: { images: WaitingRowImages | undefined }): JSX.Element | null {
+  if (!images) return null;
+  return (
+    <>
+      {images.screenContext ? <ScreenContextThumbnails screenContext={images.screenContext} fileUrl={images.fileUrl} onOpen={images.onOpen} /> : null}
+      {images.attachedPaths.length > 0 ? (
+        <ScreenContextThumbnails plain screenContext={{ screenshots: images.attachedPaths.map((path) => ({ path })) }} fileUrl={images.fileUrl} onOpen={images.onOpen} />
+      ) : null}
+    </>
+  );
+}
+
 /** A queued steer or follow-up: a dimmed user bubble with its own link row. */
 export interface PendingQueueRowProps {
   text: string;
+  /** "이미지 2개": what the message sends besides its words. */
+  note?: string | undefined;
+  images?: WaitingRowImages | undefined;
   /**
    * Follow-ups can be edited in the composer, like the HUD. `false` means the command failed,
    * so the row says so; a steer's edit withdraws it first, which is the part that can fail.
@@ -341,7 +368,7 @@ export interface PendingQueueRowProps {
 /** How long a failed cancel stays on the row, as on the Mac. */
 const QUEUE_ERROR_DISPLAY_MS = 4000;
 
-export function PendingQueueRow({ text, onEdit, onRemove, onSendNow, confirmRemove }: PendingQueueRowProps): JSX.Element {
+export function PendingQueueRow({ text, note, images, onEdit, onRemove, onSendNow, confirmRemove }: PendingQueueRowProps): JSX.Element {
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -383,6 +410,7 @@ export function PendingQueueRow({ text, onEdit, onRemove, onSendNow, confirmRemo
           <p>{text}</p>
         </div>
       </div>
+      <WaitingImageThumbnails images={images} />
       <div class="steer-links">
         {failed ? (
           <span class="steer-failed" role="status">
@@ -402,6 +430,12 @@ export function PendingQueueRow({ text, onEdit, onRemove, onSendNow, confirmRemo
           </>
         ) : (
           <>
+            {note ? (
+              <>
+                <span class="scheduled-when">{note}</span>
+                <span aria-hidden="true">·</span>
+              </>
+            ) : null}
             {onSendNow ? (
               <>
                 <button type="button" onClick={onSendNow}>
@@ -432,12 +466,13 @@ export interface ScheduledRowProps {
   text: string;
   /** "5분 후" style title plus the absolute time. */
   when: string;
+  images?: WaitingRowImages | undefined;
   onEdit: () => void;
   onCancel: () => void;
   onSendNow: () => void;
 }
 
-export function ScheduledRow({ text, when, onEdit, onCancel, onSendNow }: ScheduledRowProps): JSX.Element {
+export function ScheduledRow({ text, when, images, onEdit, onCancel, onSendNow }: ScheduledRowProps): JSX.Element {
   return (
     <div class="scheduled-row">
       <span class="sr-only">{t("hud.scheduled.accessibilityLabel")}</span>
@@ -449,6 +484,7 @@ export function ScheduledRow({ text, when, onEdit, onCancel, onSendNow }: Schedu
           <p>{text}</p>
         </div>
       </div>
+      <WaitingImageThumbnails images={images} />
       <div class="queue-row-links">
         <span class="scheduled-when">{when}</span>
         <span aria-hidden="true">·</span>

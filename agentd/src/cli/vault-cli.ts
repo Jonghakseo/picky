@@ -375,7 +375,7 @@ function registerSet(program: Command, { deps, send, input, listItems, print }: 
     .option("--host <host...>", "Replace the hosts a token may be sent to, or a login's sites, with these")
     .option("--add-host <host...>", "Add these hosts (a login's sites) to what each item has")
     .option("--remove-host <host...>", "Remove these hosts (a login's sites) from what each item has")
-    .option("--any-host", "Tokens only: tie them to no destination, so agents may send them to any host and use them in commands")
+    .option("--any-host", "Tokens only: tie them to no destination, so Picky does not limit where they go and they can be used in commands")
     .option("--json", "Emit { schemaVersion: 1, updated, items } to stdout")
     .addHelpText("after", `
 Only what you name changes; every other setting of each item stays.
@@ -428,7 +428,7 @@ function registerAdd(program: Command, { deps, send, input, print }: VaultComman
     .command("vault-add <name>")
     .description("Add a web login or an API token to Picky's Vault. The password or token is read from standard input, never from an argument, and is kept in this Mac's Keychain by Picky.app, which must be running.")
     .requiredOption("--kind <kind>", "login (a site's user name and password) or token (an API token)")
-    .option("--host <host...>", "A login's sites (each also covers its subdomains; required), or the hosts a token may be sent to. A token without --host is tied to no destination: agents may send it to any host and use it in commands")
+    .option("--host <host...>", "A login's sites (each also covers its subdomains; required), or the hosts a token may be sent to. A token without --host is tied to no destination: Picky does not limit where it goes and it can be used in commands")
     .option("--username <name>", "With --kind login: the user name Picky types (not a secret)")
     .option("--header <name>", "With --kind token: the request header the token goes into (default Authorization)")
     .option("--prefix <text>", 'With --kind token: put before the token in that header (default "Bearer "; pass "" for none)')

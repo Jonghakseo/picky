@@ -173,8 +173,16 @@ export interface ScreenContextThumbnailsProps {
   screenContext: PickyScreenContextAttachment;
   fileUrl: (path: string) => string;
   onOpen: (path: string) => void;
-  /** Image files attached to the message, which have no screen details: no info button, and each is named by its file. */
-  plain?: boolean;
+  /**
+   * What the images are: screens that went with a sent message, screens a waiting message will send, or image files
+   * attached to one. Files have no screen details: no info button, and each is named by its file.
+   */
+  kind?: "sent" | "waiting" | "files";
+}
+
+function thumbnailLabel(kind: NonNullable<ScreenContextThumbnailsProps["kind"]>, shot: PickyScreenContextAttachment["screenshots"][number]): string {
+  if (kind === "files") return t("hud.scheduled.row.image.accessibilityLabel", shot.path.slice(shot.path.lastIndexOf("/") + 1));
+  return kind === "waiting" ? t("hud.scheduled.row.screen.accessibilityLabel", screenName(shot)) : t("hud.screenContext.thumbnail.accessibilityLabel", screenName(shot));
 }
 
 /**
@@ -184,7 +192,7 @@ export interface ScreenContextThumbnailsProps {
  * hover-only one. Screenshots live in a temporary folder on the Mac, so one
  * that fails to load is dropped, and the row disappears with the last one.
  */
-export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen, plain }: ScreenContextThumbnailsProps): JSX.Element | null {
+export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen, kind = "sent" }: ScreenContextThumbnailsProps): JSX.Element | null {
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
   const [showsDetails, setShowsDetails] = useState(false);
   const resize = useImageResize();
@@ -217,11 +225,9 @@ export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen, plain 
                   }}
                   onError={(event) => resize(event.currentTarget, () => setMissing((held) => new Set([...held, shot.path])))}
                 />
-                <span class="sr-only">
-                  {plain ? `${t("hud.toolImage.open.help")}: ${shot.path.slice(shot.path.lastIndexOf("/") + 1)}` : t("hud.screenContext.thumbnail.accessibilityLabel", screenName(shot))}
-                </span>
+                <span class="sr-only">{thumbnailLabel(kind, shot)}</span>
               </button>
-              {index === shots.length - 1 && !plain ? (
+              {index === shots.length - 1 && kind !== "files" ? (
                 <button
                   class="screen-context-info"
                   type="button"
@@ -238,7 +244,7 @@ export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen, plain 
         </div>
         {showsDetails ? (
           <div class="screen-context-details">
-            <div class="screen-context-details-title">{t("hud.screenContext.details.title")}</div>
+            <div class="screen-context-details-title">{kind === "waiting" ? t("hud.scheduled.row.screen.detailsTitle") : t("hud.screenContext.details.title")}</div>
             <dl>
               {screenContextRows(screenContext, locale()).map((row) => (
                 <div class="screen-context-details-row" key={row.label}>
@@ -336,9 +342,9 @@ function WaitingImageThumbnails({ images }: { images: WaitingRowImages | undefin
   if (!images) return null;
   return (
     <>
-      {images.screenContext ? <ScreenContextThumbnails screenContext={images.screenContext} fileUrl={images.fileUrl} onOpen={images.onOpen} /> : null}
+      {images.screenContext ? <ScreenContextThumbnails kind="waiting" screenContext={images.screenContext} fileUrl={images.fileUrl} onOpen={images.onOpen} /> : null}
       {images.attachedPaths.length > 0 ? (
-        <ScreenContextThumbnails plain screenContext={{ screenshots: images.attachedPaths.map((path) => ({ path })) }} fileUrl={images.fileUrl} onOpen={images.onOpen} />
+        <ScreenContextThumbnails kind="files" screenContext={{ screenshots: images.attachedPaths.map((path) => ({ path })) }} fileUrl={images.fileUrl} onOpen={images.onOpen} />
       ) : null}
     </>
   );

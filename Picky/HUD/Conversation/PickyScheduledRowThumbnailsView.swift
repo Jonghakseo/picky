@@ -29,6 +29,8 @@ struct PickyScheduledRowThumbnailsView: View {
                     thumbnail(shot)
                 }
             }
+            // The row is one VoiceOver element with a named open action per image; these buttons would add unnamed ones.
+            .accessibilityHidden(true)
             .task(id: paths) { await revalidate() }
         }
     }

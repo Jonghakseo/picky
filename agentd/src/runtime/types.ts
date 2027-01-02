@@ -421,7 +421,7 @@ export interface RuntimeSessionHandle {
    * leaves them unset and Picky reports the capability as unavailable.
    */
   removeQueuedMessage?(kind: "steering" | "followUp", index: number): boolean;
-  /** Rewrites one queued follow-up. Attachments of the original submission are dropped. */
+  /** Rewrites the text of one queued follow-up. Images of the original submission stay with it. */
   replaceQueuedFollowUpText?(index: number, text: string): boolean;
   /** Promotes one queued follow-up into the steering queue, attachments included. */
   moveFollowUpToSteering?(index: number): boolean;

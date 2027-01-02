@@ -8,6 +8,7 @@
 //  have not been sent yet".
 //
 
+import AppKit
 import SwiftUI
 
 /// Row-level actions in the Slack-style hover toolbar.
@@ -259,7 +260,13 @@ struct PickyScheduledMessagesPanelView: View {
                     .foregroundColor(DS.Colors.textTertiary)
                     .accessibilityHidden(true)
             }
-            Text(row.text)
+            // At the leading edge, so the hover toolbar at the trailing edge never covers them.
+            if !row.images.paths.isEmpty {
+                PickyScheduledRowThumbnailsView(paths: row.images.paths)
+                    // A new list of files starts over: the view reads what it knows about them once, when it is made.
+                    .id(row.images.paths)
+            }
+            Text(row.displayText)
                 .font(PickyHUDTypography.bodyCompact)
                 .foregroundColor(rowTextColor(isEditing: isEditing, hasFailed: hasFailed))
                 .lineLimit(1)
@@ -295,10 +302,17 @@ struct PickyScheduledMessagesPanelView: View {
             else if hoveredRowID == row.id { hoveredRowID = nil }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(row.meta.map { "\(row.text), \($0)" } ?? row.text)
+        .accessibilityLabel(row.meta.map { "\(row.displayText), \($0)" } ?? row.displayText)
         // The hover toolbar is mouse-only; VoiceOver and keyboard users reach the same actions here. A held message
         // lives only in this list, so without them it could neither be sent with its images nor deleted.
         .accessibilityActions {
+            // The thumbnails are part of this one element, so each image that can be opened gets an action.
+            let openable = PickyScheduledRowThumbnailsView.openablePaths(row.images.paths)
+            ForEach(Array(openable.enumerated()), id: \.element) { index, path in
+                Button(openable.count == 1 ? L10n.t("hud.toolImage.open.help") : L10n.t("hud.scheduled.row.openImage", Int64(index + 1))) {
+                    NSWorkspace.shared.open(URL(fileURLWithPath: path))
+                }
+            }
             if row.kind == .cron {
                 if canOpenCalendar {
                     Button(L10n.t("hud.scheduled.row.openCalendar")) { onAction(row, .openCalendar) }

@@ -194,6 +194,9 @@ describe("protocol contract fixtures", () => {
     expect(queueSet.queuedFollowUps[0]).toMatchObject({ text: "Summarize after completion" });
     expect(queueSet.queuedFollowUps[0]?.attachedImagesCount).toBeUndefined();
     expect(queueSet.queuedFollowUps[0]?.displayText).toBeUndefined();
+    // The screenshots a queued entry will send ride along for its waiting row; an entry from before that has none.
+    expect(queueSet.queuedSteers[0]?.screenContext?.screenshots.map((shot) => shot.path)).toEqual(["/tmp/picky-queued-1.jpg", "/tmp/picky-queued-2.jpg"]);
+    expect(queueSet.queuedFollowUps[0]?.screenContext).toBeUndefined();
   });
 
   it("keeps the screen context sent with a user message and drops a malformed one", () => {

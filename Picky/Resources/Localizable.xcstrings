@@ -37613,8 +37613,80 @@
         }
       }
     },
+    "hud.scheduled.row.image.accessibilityLabel": {
+      "comment": "Phone: reads a thumbnail button on a waiting message row; the image file's name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Image: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미지 열기: %@"
+          }
+        }
+      }
+    },
+    "hud.scheduled.row.screen.accessibilityLabel": {
+      "comment": "Phone: reads a screen thumbnail on a message that has not been sent yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen to send with this message: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 메시지와 함께 보낼 화면: %@"
+          }
+        }
+      }
+    },
+    "hud.scheduled.row.screen.detailsTitle": {
+      "comment": "Phone: title of the screen details on a message that has not been sent yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen context to send"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "함께 보낼 화면 정보"
+          }
+        }
+      }
+    },
+    "hud.scheduled.row.openImage": {
+      "comment": "VoiceOver action on a waiting message row that sends several images: opens the image at this position.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Image %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미지 %lld 열기"
+          }
+        }
+      }
+    },
     "hud.scheduled.row.images": {
-      "comment": "Trailing note on a held message row: how many screen images it will send.",
+      "comment": "Trailing note on a waiting message row: how many images it will send.",
       "extractionState": "manual",
       "localizations": {
         "en": {

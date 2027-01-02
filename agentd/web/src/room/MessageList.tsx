@@ -49,6 +49,7 @@ import { ClockArrowCirclepath, Flag } from "./icons";
 import { Markdown } from "./markdown/Markdown";
 import { queueItemText } from "./policy/composer";
 import { replyReference } from "./policy/reply";
+import { waitingImages, waitingImagesNote, type WaitingImages } from "./policy/waiting-images";
 import type { PickyReplyReference } from "../../../src/protocol-reply-reference";
 import {
   LOAD_MORE_TURN_STEP,
@@ -283,16 +284,17 @@ function SessionRows({
   }
   // What a stop held (HeldInputCoordinator): nothing sends them until the user picks one. The queue commands address them by id,
   // so sending, editing, and deleting work as for a queued follow-up; a send keeps the message's screen images.
+  // A waiting row shows the images its message will send; the words it edits stay the message's own.
+  const rowImages = (images: WaitingImages) => ({ screenContext: images.screenContext, attachedPaths: images.attachedPaths, fileUrl: actions.fileUrl, onOpen: actions.openFile });
+  const withNote = (lead: string, images: WaitingImages) => [lead, waitingImagesNote(images.count)].filter((part) => part).join(" · ");
   for (const held of session.heldInputs ?? []) {
-    const images = held.attachedImagesCount ?? 0;
-    const note = images > 0
-      ? `${t("hud.scheduled.group.held")} · ${images === 1 ? t("hud.scheduled.row.images.one", images) : t("hud.scheduled.row.images.other", images)}`
-      : t("hud.scheduled.group.held");
+    const images = waitingImages(held.text, held);
     rows.push(
       <ScheduledRow
         key={`held-${held.id}`}
-        text={held.text}
-        when={note}
+        text={images.text}
+        when={withNote(t("hud.scheduled.group.held"), images)}
+        images={rowImages(images)}
         onEdit={() => onEdit({ kind: "queue", itemId: held.id, text: held.text })}
         onCancel={() => void send({ type: "session.queue.remove", sessionId, itemId: held.id })}
         onSendNow={() => void send({ type: "session.queue.sendNow", sessionId, itemId: held.id })}
@@ -302,10 +304,13 @@ function SessionRows({
   for (const item of session.queuedFollowUps ?? []) {
     const text = queueItemText(item);
     const itemId = item.id;
+    const images = waitingImages(text, item);
     rows.push(
       <PendingQueueRow
         key={`queued-followup-${itemId ?? text}`}
-        text={text}
+        text={images.text}
+        note={waitingImagesNote(images.count)}
+        images={rowImages(images)}
         onEdit={itemId ? () => onEdit({ kind: "queue", itemId, text }) : undefined}
         onRemove={() => (itemId ? send({ type: "session.queue.remove", sessionId, itemId }) : undefined)}
         onSendNow={itemId ? () => void send({ type: "session.queue.sendNow", sessionId, itemId }) : undefined}
@@ -321,13 +326,15 @@ function SessionRows({
   const whenText = (at: number) => `${relativeTitle(now, at)} · ${absoluteDetail(at, now, language)}`;
   for (const scheduled of session.scheduledMessages ?? []) {
     const dueAt = parseTimestamp(scheduled.dueAt);
+    const images = waitingImages(scheduled.text);
     timed.push({
       at: dueAt ?? Number.POSITIVE_INFINITY,
       row: (
         <ScheduledRow
           key={`scheduled-${scheduled.id}`}
-          text={scheduled.text}
-          when={dueAt === null ? "" : whenText(dueAt)}
+          text={images.text}
+          when={withNote(dueAt === null ? "" : whenText(dueAt), images)}
+          images={rowImages(images)}
           onEdit={() => onEdit({ kind: "scheduled", scheduledId: scheduled.id, text: scheduled.text })}
           onCancel={() => void send({ type: "session.scheduled.cancel", sessionId, scheduledId: scheduled.id })}
           onSendNow={() => void send({ type: "session.scheduled.sendNow", sessionId, scheduledId: scheduled.id })}

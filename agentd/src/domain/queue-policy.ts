@@ -14,6 +14,8 @@ export interface PendingQueueDeliveryIdentity {
   queueText?: string;
   /** Number of structured screenshots submitted with this delivery. Display evidence only. */
   attachedImagesCount?: number;
+  /** The screenshots and details this delivery sends: shown on its waiting row, then recorded on its user bubble. Never queued. */
+  screenContext?: PickyScreenContextAttachment;
 }
 
 export interface MaterializedQueueDeliveryIdentity extends PendingQueueDeliveryIdentity {
@@ -22,8 +24,6 @@ export interface MaterializedQueueDeliveryIdentity extends PendingQueueDeliveryI
 
 export interface PendingQueueDelivery extends MaterializedQueueDeliveryIdentity {
   originatedBy: "user" | "main_agent";
-  /** The screenshots and details this delivery sent, recorded on its user bubble. Never queued. */
-  screenContext?: PickyScreenContextAttachment;
   /** The inbox item this delivery was written about, recorded on its user bubble. Never queued. */
   inboxItem?: PickyInboxItemReference;
   /** The pull request activity this delivery handed over, recorded on its user bubble. Never queued. */
@@ -208,6 +208,7 @@ export function queueItems(
       displayText: pending?.text ?? queueItemDisplayText(text),
       enqueuedAt,
       ...(pending?.attachedImagesCount === undefined ? {} : { attachedImagesCount: pending.attachedImagesCount }),
+      ...(pending?.screenContext ? { screenContext: pending.screenContext } : {}),
     };
   });
 }
@@ -227,7 +228,12 @@ export function sameQueueItems(left: readonly PickyQueueItem[], right: readonly 
     && item.displayText === right[index]?.displayText
     && item.enqueuedAt === right[index]?.enqueuedAt
     && item.attachedImagesCount === right[index]?.attachedImagesCount
+    && sameScreenContext(item.screenContext, right[index]?.screenContext)
   ));
+}
+
+function sameScreenContext(left: PickyScreenContextAttachment | undefined, right: PickyScreenContextAttachment | undefined): boolean {
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
 }
 
 /**

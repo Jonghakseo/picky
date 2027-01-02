@@ -36,6 +36,16 @@ describe("queue policy", () => {
     )).toEqual([item("pending-screen", "look at this", enqueuedAt, 2)]);
   });
 
+  it("carries the screenshots of a pending delivery into the queue item, so a waiting row can show them", () => {
+    const screenContext = { screenshots: [{ path: "/tmp/shot.png", widthInPixels: 800, heightInPixels: 600 }], appName: "Safari" };
+    const [queued] = queueItems(["look at this"], enqueuedAt, [], [{ id: "pending-screen", text: "look at this", attachedImagesCount: 1, screenContext }], () => "unused");
+
+    expect(queued).toEqual({ ...item("pending-screen", "look at this", enqueuedAt, 1), screenContext });
+    expect(sameQueueItems([queued!], [{ ...queued!, screenContext: { ...screenContext, screenshots: [...screenContext.screenshots] } }])).toBe(true);
+    expect(sameQueueItems([queued!], [item("pending-screen", "look at this", enqueuedAt, 1)])).toBe(false);
+    expect(sameQueueItems([queued!], [{ ...queued!, screenContext: { screenshots: [{ path: "/tmp/other.png" }] } }])).toBe(false);
+  });
+
   it("recognizes a pending delivery whose runtime entry is the built prompt envelope", () => {
     const queueText = "# Picky steering message\n\n## User steering instruction\n- Source: text\n\ninspect this\n\n## Screenshots\n- Main: /tmp/screen.png";
 

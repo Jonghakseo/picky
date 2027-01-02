@@ -35,7 +35,7 @@ export interface QueueItemLocation {
  */
 export type SelfQueueMutation =
   | { action: "remove"; itemId: string }
-  | { action: "rewrite"; itemId: string; text: string }
+  | { action: "rewrite"; itemId: string; text: string; /** What the runtime queue holds for it, when that is a prompt envelope around `text`. */ queueText?: string }
   | { action: "promote"; itemId: string };
 
 export interface ProjectedQueues {
@@ -68,10 +68,9 @@ export function applySelfQueueMutation(
   if (followUpIndex < 0) return undefined;
   const item = followUp[followUpIndex]!;
   if (mutation.action === "rewrite") {
-    // The rewritten entry carries text only, so an image count from the original submission
-    // must not survive into the row or the user bubble Pi eventually journals. The rewrite text
-    // comes straight from the composer, so it is already the user-facing instruction.
-    followUp[followUpIndex] = { id: item.id, text: mutation.text, displayText: mutation.text, enqueuedAt: item.enqueuedAt };
+    // An edit changes the words only: the entry keeps its screenshots, so its row keeps showing them. The rewrite
+    // text comes straight from the composer, so it is already the user-facing instruction.
+    followUp[followUpIndex] = { ...item, text: mutation.queueText ?? mutation.text, displayText: mutation.text };
     return { steering, followUp };
   }
   followUp.splice(followUpIndex, 1);

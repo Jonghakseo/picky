@@ -26,22 +26,46 @@ struct PickyScheduledMessageRow: Identifiable, Equatable {
 
     let id: String
     let kind: Kind
+    /// The message as it is sent and edited. A Cron row's job name.
     let text: String
+    /// What the row shows: `text` without the image paths attached to it, which the row draws as thumbnails.
+    let displayText: String
+    /// The images the message will send. None for a Cron row.
+    let images: PickyScheduledRowImages
     /// Absolute send time. `nil` for follow-ups, which have no clock.
     let dueAt: Date?
-    /// Trailing note: a Cron job's repeat rule or "한 번만 실행".
+    /// Trailing note: how many images a message sends, a Cron job's repeat rule or "한 번만 실행".
     var meta: String? = nil
     /// False for a queue entry an older daemon sent without an id: it can be
     /// listed, but no per-item command can address it, so it shows no toolbar.
     let isActionable: Bool
 
-    init(id: String, kind: Kind, text: String, dueAt: Date?, meta: String? = nil, isActionable: Bool = true) {
+    init(
+        id: String,
+        kind: Kind,
+        text: String,
+        dueAt: Date?,
+        meta: String? = nil,
+        isActionable: Bool = true,
+        screenContext: PickyScreenContextAttachment? = nil,
+        attachedImagesCount: Int? = nil
+    ) {
         self.id = id
         self.kind = kind
         self.text = text
         self.dueAt = dueAt
-        self.meta = meta
         self.isActionable = isActionable
+        // A Cron row's text is the job's name, not a message.
+        guard kind != .cron else {
+            displayText = text
+            images = .none
+            self.meta = meta
+            return
+        }
+        let attached = PickyAttachedImagePaths(text)
+        displayText = attached.displayText
+        images = PickyScheduledRowImages(attached: attached, screenContext: screenContext, attachedImagesCount: attachedImagesCount)
+        self.meta = meta ?? images.note
     }
 }
 
@@ -80,13 +104,13 @@ struct PickyScheduledMessagesPresentation: Equatable {
                     title: L10n.t("hud.scheduled.group.held"),
                     detail: nil,
                     rows: heldInputs.map { held in
-                        let images = max(0, held.attachedImagesCount ?? 0)
-                        return PickyScheduledMessageRow(
+                        PickyScheduledMessageRow(
                             id: held.id,
                             kind: .held,
                             text: held.text,
                             dueAt: nil,
-                            meta: images > 0 ? L10n.t("hud.scheduled.row.images", Int64(images)) : nil
+                            screenContext: held.screenContext,
+                            attachedImagesCount: held.attachedImagesCount
                         )
                     }
                 )
@@ -99,7 +123,9 @@ struct PickyScheduledMessagesPresentation: Equatable {
                     kind: .followUp,
                     text: item.userFacingText,
                     dueAt: nil,
-                    isActionable: item.id != nil
+                    isActionable: item.id != nil,
+                    screenContext: item.screenContext,
+                    attachedImagesCount: item.attachedImagesCount
                 )
             }
             let pendingRows = pendingFollowUps.map {

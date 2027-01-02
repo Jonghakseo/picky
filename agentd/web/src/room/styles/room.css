@@ -3461,6 +3461,9 @@ textarea.composer-editor::placeholder {
 
 .queue-row-links {
   display: flex;
+  /* A send time with a date plus an image count can be wider than a narrow phone. */
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--ds-space-1);
   padding-right: var(--ds-space-1);
@@ -3490,6 +3493,25 @@ textarea.composer-editor::placeholder {
 .scheduled-row .row {
   width: 100%;
   opacity: 0.6;
+}
+
+/* The images a waiting message will send are there to be checked before it goes: full strength, unlike the dimmed bubble. */
+.steer .row.screen-context,
+.scheduled-row .row.screen-context {
+  margin-top: 0;
+  opacity: 1;
+}
+
+/* The links' tap targets reach up past their text. Under images they stop at the images' edge, or a tap on the lower part
+ * of a thumbnail or on its info button would send, edit, or delete the message. */
+.screen-context ~ .steer-links,
+.screen-context ~ .queue-row-links {
+  margin-top: var(--ds-space-3);
+}
+
+.screen-context ~ .steer-links button::after,
+.screen-context ~ .queue-row-links button::after {
+  top: -14px;
 }
 
 .scheduled-when {

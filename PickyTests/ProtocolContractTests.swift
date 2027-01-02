@@ -1658,6 +1658,10 @@ struct ProtocolContractTests {
         #expect(held.map(\.id) == ["held-1"])
         #expect(held.map(\.kind) == [.steering])
         #expect(held.map(\.attachedImagesCount) == [1])
+        // The screenshots a waiting entry will send ride along for its row; an entry from before that field has none.
+        #expect(steering.map { $0.screenContext?.screenshots.map(\.path) } == [["/tmp/picky-queued-1.jpg", "/tmp/picky-queued-2.jpg"]])
+        #expect(followUp.map(\.screenContext) == [nil])
+        #expect(held.map { $0.screenContext?.screenshots.map(\.path) } == [["/tmp/picky-shot-1.jpg"]])
     }
 
     @Test func encodesClearQueueCommand() throws {

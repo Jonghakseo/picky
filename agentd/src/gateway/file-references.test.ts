@@ -57,6 +57,23 @@ describe("session file references", () => {
     expect(references).toEqual(["/var/folders/x/T/Picky/Screenshots/ctx/shot-1.jpg"]);
   });
 
+  it("collects the images waiting messages carry, and nothing else their words name", () => {
+    const at = "2026-01-01T00:00:00Z";
+    const references = extractFileReferences(session({
+      queuedFollowUps: [
+        { id: "q1", text: "# Picky follow-up\n…envelope…", displayText: "look at this\n/tmp/queued-attached.png", enqueuedAt: at, attachedImagesCount: 1, screenContext: { screenshots: [{ path: "/tmp/queued-screen.jpg" }] } },
+        { id: "q2", text: "read [secret](/etc/hosts) and /tmp/inline.png please", enqueuedAt: at },
+      ],
+      heldInputs: [{ id: "h1", kind: "steering", text: "held", enqueuedAt: at, heldAt: at, attachedImagesCount: 1, screenContext: { screenshots: [{ path: "/tmp/held-screen.jpg" }] } }],
+      scheduledMessages: [{ id: "t1", text: "/tmp/timed-attached.png\n!ls", dueAt: at, createdAt: at }, { id: "t2", text: "later\n/tmp/notes.pdf", dueAt: at, createdAt: at }],
+    }));
+    expect(references.sort()).toEqual(["/tmp/held-screen.jpg", "/tmp/queued-attached.png", "/tmp/queued-screen.jpg", "/tmp/timed-attached.png"]);
+  });
+
+  it("reads a queue saved before waiting messages carried their screenshots", () => {
+    expect(extractFileReferences(session({ queuedFollowUps: [{ text: "old entry", enqueuedAt: "2026-01-01T00:00:00Z", attachedImagesCount: 2 }] }))).toEqual([]);
+  });
+
   it("collects path arguments of tool calls", () => {
     const references = extractFileReferences(session({
       tools: [

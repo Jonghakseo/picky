@@ -527,8 +527,16 @@ const queuedSession = session({
   updatedAt: at(240),
   lastSummary: "앞 작업이 끝나면 이어서 해요",
   queuedSteers: [{ id: "qs1", text: "링크 검사에 외부 도메인도 포함해 줘", displayText: "링크 검사에 외부 도메인도 포함해 줘", enqueuedAt: at(239) }],
-  queuedFollowUps: [{ id: "qf1", text: "결과를 표로 정리해 줘", displayText: "결과를 표로 정리해 줘", enqueuedAt: at(238) }],
-  scheduledMessages: [{ id: "sm1", text: "오늘 바뀐 문서만 다시 확인해 줘", dueAt: new Date(DEMO_NOW.getTime() + 90 * 60_000).toISOString(), createdAt: at(200) }],
+  // One waiting message of each kind with the images it will send: a held one and a follow-up with screenshots, a timed one with an attached file.
+  heldInputs: [{
+    id: "qh1", kind: "steering", text: "이 두 화면의 링크부터 봐 줘", enqueuedAt: at(240), heldAt: at(239), attachedImagesCount: 2,
+    screenContext: { screenshots: [{ path: "/var/folders/xy/T/Picky/Screenshots/ctx-held/shot-1.png", isCursorScreen: true, widthInPixels: 1120, heightInPixels: 700 }, { path: "/var/folders/xy/T/Picky/Screenshots/ctx-held/shot-2.png", widthInPixels: 1120, heightInPixels: 700 }], appName: "Safari", capturedAt: at(240) },
+  }],
+  queuedFollowUps: [{
+    id: "qf1", text: "결과를 표로 정리해 줘", displayText: "결과를 표로 정리해 줘", enqueuedAt: at(238), attachedImagesCount: 1,
+    screenContext: { screenshots: [{ path: "/var/folders/xy/T/Picky/Screenshots/ctx-queued/shot-1.png", isCursorScreen: true, widthInPixels: 1120, heightInPixels: 700 }], appName: "Google Chrome", windowTitle: "문서 링크 점검", capturedAt: at(238) },
+  }],
+  scheduledMessages: [{ id: "sm1", text: "오늘 바뀐 문서만 다시 확인해 줘\n/Users/you/Desktop/changed-docs.png", dueAt: new Date(DEMO_NOW.getTime() + 90 * 60_000).toISOString(), createdAt: at(200) }],
   messages: [message({ id: "dc1", kind: "user_text", text: "docs 전체 링크 점검해 줘", createdAt: at(241), originatedBy: "user" })],
 });
 

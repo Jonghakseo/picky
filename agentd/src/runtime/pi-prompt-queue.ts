@@ -114,10 +114,10 @@ export class PiPromptQueue {
     return entry !== undefined;
   }
 
-  /** Drops the images too, like the edit of an entry in Pi's queue. */
+  /** Keeps the images, like the edit of an entry in Pi's queue. */
   replaceHeldFollowUp(index: number, text: string): boolean {
     const entry = this.editableHeld("followUp", index);
-    if (entry) entry.prompt = { text, imagePaths: [] };
+    if (entry) entry.prompt = { ...entry.prompt, text };
     return entry !== undefined;
   }
 

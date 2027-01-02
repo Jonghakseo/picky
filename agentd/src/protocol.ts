@@ -10,6 +10,8 @@ import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp,
 import { PickyGithubActivityReferenceSchema } from "./protocol-github-activity.js";
 import { PickyInboxItemReferenceSchema } from "./protocol-inbox-item.js";
 import { PickyReplyReferenceSchema } from "./protocol-reply-reference.js";
+import { PickyScreenContextAttachmentSchema } from "./protocol-screen-context.js";
+export { PickyScreenContextAttachmentSchema, type PickyScreenContextAttachment } from "./protocol-screen-context.js";
 import { PickyMeetingReferenceSchema } from "./protocol-meeting-reference.js";
 import { BrowserMetadataSchema } from "./protocol-browser-metadata.js";
 export { BrowserMetadataSchema } from "./protocol-browser-metadata.js";
@@ -95,28 +97,6 @@ const ScreenshotSchema = z.object({
   isCursorScreen: z.boolean().optional(),
   cursor: CursorContextSchema.optional(),
 });
-
-/**
- * The screen context that actually travelled with one user message, kept on the journal entry
- * so the conversation can show it again. Only the local paths and a few plain fields are kept;
- * the image bytes stay in Picky's temporary screenshot folder and can disappear later, in which
- * case clients simply draw nothing. Built by `domain/screen-context-attachment.ts`.
- */
-export const PickyScreenContextAttachmentSchema = z.object({
-  screenshots: z.array(z.object({
-    path: z.string().min(1),
-    label: z.string().optional(),
-    widthInPixels: z.number().int().positive().optional(),
-    heightInPixels: z.number().int().positive().optional(),
-    isCursorScreen: z.boolean().optional(),
-  })).min(1),
-  appName: z.string().optional(),
-  windowTitle: z.string().optional(),
-  url: z.string().optional(),
-  selectedText: z.string().optional(),
-  capturedAt: isoTimestamp.optional(),
-});
-export type PickyScreenContextAttachment = z.infer<typeof PickyScreenContextAttachmentSchema>;
 
 export const PickyContextPacketSchema = z.object({
   id: z.string().min(1),
@@ -376,6 +356,9 @@ export const PickyQueueItemSchema = z.object({
   // Display-only evidence that this queued prompt carries structured screenshots. The queue
   // projection never contains image data, and a count alone is not a restorable attachment.
   attachedImagesCount: z.number().int().nonnegative().optional(),
+  // The screenshots this entry will send, so a list of waiting messages can show them. Absent on entries without
+  // screenshots and on items persisted before this field existed.
+  screenContext: PickyScreenContextAttachmentSchema.optional().catch(undefined),
 });
 export type PickyQueueItem = z.infer<typeof PickyQueueItemSchema>;
 /** A queued input a stop set aside, with any screen images, until the user sends, edits, or deletes it (`application/held-input-coordinator.ts`). */

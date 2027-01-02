@@ -74498,13 +74498,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave it empty and the token can go to any host and be used in commands. With hosts entered, it is attached only to requests to them. One per line."
+            "value": "Leave it empty and the token can go to any host and be used in commands. Agents are told to use it only for its own service, and to register it with another service only when you ask. With hosts entered, it is attached only to requests to them. One per line."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "비워 두면 어느 주소로든 보낼 수 있고 명령에서도 쓸 수 있어요. 적으면 그 주소로 가는 요청에만 붙여요. 한 줄에 하나씩 적어요."
+            "value": "비워 두면 어느 주소로든 보낼 수 있고 명령에서도 쓸 수 있어요. 에이전트에게는 그 토큰의 서비스에만 쓰고, 요청받았을 때만 다른 서비스에 등록하라고 안내해요. 주소를 적으면 그 주소로 가는 요청에만 붙여요. 한 줄에 하나씩 적어요."
           }
         }
       }
@@ -77094,13 +77094,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not set. It can go to any host and be used in commands."
+            "value": "Not set. It can go to any host and be used in commands. Agents are told to use it only for its own service, and to register it with another service only when you ask."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정하지 않음. 어느 주소로든 보낼 수 있고 명령에서도 써요."
+            "value": "정하지 않음. 어느 주소로든 보낼 수 있고 명령에서도 써요. 에이전트에게는 이 토큰의 서비스에만 쓰고, 요청받았을 때만 다른 서비스에 등록하라고 안내해요."
           }
         }
       }

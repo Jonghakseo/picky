@@ -3,9 +3,9 @@
 //  Picky
 //
 //  Step 2: the Mac permissions every request needs. Each row requests its
-//  permission only when the user presses its button. Screen Recording takes
-//  effect after Picky reopens, so the restart suggestion appears only after the
-//  user asked for that grant and it still reads as missing.
+//  permission only when the user presses its button. Restarting is suggested
+//  only when System Settings took Picky for Screen Recording and the grant
+//  still reads as missing.
 //
 
 import AppKit
@@ -15,6 +15,7 @@ struct PickyOnboardingPermissionsStep: View {
     @ObservedObject var store: PickyOnboardingStore
     @ObservedObject var permissions: PickyPermissionMonitor
     let actions: PickyOnboardingActions
+    @ObservedObject var guide: PickyPermissionGuide = .shared
 
     private typealias Permission = PickyOnboardingReadiness.Permission
 
@@ -26,13 +27,8 @@ struct PickyOnboardingPermissionsStep: View {
         readiness.requiredPermissions.first { !readiness.isGranted($0) && isActionable($0) }
     }
 
-    /// True once Picky became active again after the Screen Recording request, that is, after
-    /// the user was away in macOS's prompt or System Settings. Showing the panel at the press
-    /// itself offered a restart before there was anything to apply and pushed Continue off screen.
-    @State private var returnedAfterScreenRecordingRequest = false
-
     private var suggestsRestart: Bool {
-        returnedAfterScreenRecordingRequest && !readiness.screenRecording
+        guide.dropWithoutGrant == .screenRecording && !readiness.screenRecording
     }
 
     var body: some View {
@@ -74,9 +70,6 @@ struct PickyOnboardingPermissionsStep: View {
                 ) { store.confirmPermissions() }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if store.screenRecordingRequested { returnedAfterScreenRecordingRequest = true }
-        }
     }
 
     private var footerHint: String {
@@ -95,6 +88,15 @@ struct PickyOnboardingPermissionsStep: View {
             detail: L10n.t(purposeKey(permission))
         ) {
             trailing(permission)
+        }
+        .pickyPermissionGuideRow(guided(permission), guide: guide)
+    }
+
+    private func guided(_ permission: Permission) -> PickyGuidedPermission? {
+        switch permission {
+        case .accessibility: .accessibility
+        case .screenRecording: .screenRecording
+        case .microphone, .speechRecognition, .screenContent: nil
         }
     }
 
@@ -131,9 +133,7 @@ struct PickyOnboardingPermissionsStep: View {
         case .microphone: actions.requestMicrophone()
         case .speechRecognition: actions.requestSpeechRecognition()
         case .accessibility: actions.requestAccessibility()
-        case .screenRecording:
-            store.noteScreenRecordingRequested()
-            actions.requestScreenRecording()
+        case .screenRecording: actions.requestScreenRecording()
         case .screenContent: actions.requestScreenContent()
         }
     }

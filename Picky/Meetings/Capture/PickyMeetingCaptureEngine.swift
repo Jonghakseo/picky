@@ -318,7 +318,7 @@ nonisolated final class PickyMeetingCaptureEngine: NSObject, SCStreamOutput, SCS
         }
         // Some macOS versions report a missing grant as an empty display list.
         guard let display = content.displays.first else {
-            throw CGPreflightScreenCaptureAccess() ? PickyMeetingCaptureError.noDisplay : .screenRecordingDenied
+            throw await WindowPositionManager.hasScreenRecordingPermission() ? PickyMeetingCaptureError.noDisplay : .screenRecordingDenied
         }
         return display
     }

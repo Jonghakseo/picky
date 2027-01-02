@@ -12095,23 +12095,6 @@
         }
       }
     },
-    "common.findApp": {
-      "comment": "Button that reveals Picky in Finder so the user can drag it into a system permission list.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find App"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "앱 위치 찾기"
-          }
-        }
-      }
-    },
     "common.grant": {
       "comment": "Generic 'Grant' button label used by every permission row.",
       "localizations": {
@@ -18902,13 +18885,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quit and reopen after granting"
+            "value": "Needed to capture screen context for your requests."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "허용한 뒤 종료하고 다시 열어주세요"
+            "value": "요청에 참고할 화면을 캡처할 때 필요해요."
           }
         }
       }
@@ -50962,13 +50945,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If you just allowed Screen Recording, Picky has to reopen to apply it. This step is saved, and setup picks up here when you reopen."
+            "value": "If you allowed Screen Recording in System Settings and nothing changed here, reopen Picky. This step is saved, and setup picks up here when you reopen."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "화면 기록을 방금 허용했다면 Picky를 다시 열어야 적용돼요. 지금 단계는 저장되고, 다시 열면 이 화면에서 이어져요."
+            "value": "시스템 설정에서 화면 기록을 허용했는데 바뀌지 않았다면 Picky를 다시 열어 주세요. 지금 단계는 저장되고, 다시 열면 이 화면에서 이어져요."
           }
         }
       }
@@ -86133,6 +86116,103 @@
           "stringUnit": {
             "state": "translated",
             "value": "단축키를 잠시 멈췄어요. 직접 다시 켜거나 Picky를 다시 시작할 때까지 유지돼요."
+          }
+        }
+      }
+    },
+    "permissionGuide.drag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag the app below to the first list. You can also add it with the + button under that list."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래 앱을 맨 위 목록으로 끌어다 놓으세요. 목록 아래 + 버튼으로 추가해도 돼요."
+          }
+        }
+      }
+    },
+    "permissionGuide.drag.detached": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag the app below to the list in System Settings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래 앱을 시스템 설정의 목록으로 끌어다 놓으세요."
+          }
+        }
+      }
+    },
+    "permissionGuide.dropped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish allowing it in System Settings, and you return to Picky."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정에서 허용을 마치면 Picky로 돌아와요."
+          }
+        }
+      }
+    },
+    "permissionGuide.back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky로 돌아가기"
+          }
+        }
+      }
+    },
+    "permissionGuide.row.away": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish in System Settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정에서 마무리해 주세요"
+          }
+        }
+      }
+    },
+    "permissionGuide.app.accessibility": {
+      "comment": "VoiceOver label of the draggable app tile in the permission guide. %1$@ is the app name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ app, drag to the list in System Settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 앱, 시스템 설정 목록으로 끌어다 놓기"
           }
         }
       }

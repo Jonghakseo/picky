@@ -8,23 +8,10 @@
 
 import AppKit
 import ApplicationServices
-import ScreenCaptureKit
-
-enum PermissionRequestPresentationDestination: Equatable {
-    case alreadyGranted
-    case systemPrompt
-    case systemSettings
-}
 
 @MainActor
 class WindowPositionManager {
-    private static var hasAttemptedAccessibilitySystemPromptDuringCurrentLaunch = false
-    private static var hasAttemptedScreenRecordingSystemPromptDuringCurrentLaunch = false
     private static let hasPreviouslyConfirmedScreenRecordingPermissionUserDefaultsKey = "com.learningbuddy.hasPreviouslyConfirmedScreenRecordingPermission"
-    /// macOS shows its Screen Recording prompt once per app, not once per launch. Remembering
-    /// that it was shown keeps a later launch from spending the first press on a prompt that
-    /// never appears (seen in a macOS 27.0 guest: the button did nothing until pressed twice).
-    private static let hasPresentedScreenRecordingSystemPromptUserDefaultsKey = "picky.hasPresentedScreenRecordingSystemPrompt"
 
     // MARK: - Accessibility Permission
 
@@ -44,50 +31,6 @@ class WindowPositionManager {
         return AXIsProcessTrusted()
     }
 
-    /// Presents exactly one permission path per tap: the system prompt on the first
-    /// attempt, then System Settings on later attempts after macOS has already shown
-    /// its one-time alert.
-    @discardableResult
-    static func requestAccessibilityPermission() -> PermissionRequestPresentationDestination {
-        let presentationDestination = permissionRequestPresentationDestination(
-            hasPermissionNow: hasAccessibilityPermission(),
-            hasAttemptedSystemPrompt: hasAttemptedAccessibilitySystemPromptDuringCurrentLaunch
-        )
-
-        switch presentationDestination {
-        case .alreadyGranted:
-            return .alreadyGranted
-        case .systemPrompt:
-            hasAttemptedAccessibilitySystemPromptDuringCurrentLaunch = true
-            do {
-                _ = try PickySystemPermissionGateway.shared.requestAccessibilityAccess()
-            } catch {
-                PickyLog.notice(
-                    .permission,
-                    prefix: "🔐 Picky permission —",
-                    message: "capability=accessibility requestFailed=true error=\(error.localizedDescription)"
-                )
-            }
-        case .systemSettings:
-            openAccessibilitySettings()
-        }
-
-        return presentationDestination
-    }
-
-    /// Opens System Settings to the Accessibility pane.
-    static func openAccessibilitySettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
-        NSWorkspace.shared.open(url)
-    }
-
-    /// Reveals the running app bundle in Finder so the user can drag it into
-    /// the Accessibility list if it doesn't appear automatically.
-    static func revealAppInFinder() {
-        guard let appURL = Bundle.main.bundleURL as URL? else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([appURL])
-    }
-
     // MARK: - Screen Recording Permission
 
     /// The catalog key for the permission's name as this Mac's System Settings shows it. Since
@@ -99,10 +42,11 @@ class WindowPositionManager {
         operatingSystem.majorVersion >= 15 ? "permission.screenRecording.title.macOS15" : "permission.screenRecording.title"
     }
 
-    /// Returns true if Screen Recording permission is granted.
+    /// Returns true if Screen Recording permission is granted, also right after the user allowed it
+    /// while Picky was running.
     static func hasScreenRecordingPermission() -> Bool {
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return false }
-        let hasScreenRecordingPermissionNow = CGPreflightScreenCaptureAccess()
+        let hasScreenRecordingPermissionNow = CGPreflightScreenCaptureAccess() || PickyScreenRecordingGrantEvidence.isVisible()
         if hasScreenRecordingPermissionNow {
             PickyRuntimeEnvironment.userDefaults.set(true, forKey: hasPreviouslyConfirmedScreenRecordingPermissionUserDefaultsKey)
         }
@@ -114,67 +58,5 @@ class WindowPositionManager {
         hasPreviouslyConfirmedScreenRecordingPermission: Bool
     ) -> Bool {
         hasScreenRecordingPermissionNow || hasPreviouslyConfirmedScreenRecordingPermission
-    }
-
-    /// Prompts the system dialog for Screen Recording permission.
-    /// Uses the system prompt once, then opens System Settings on later attempts so
-    /// the user never gets the prompt and the Settings pane at the same time.
-    @discardableResult
-    static func requestScreenRecordingPermission() -> PermissionRequestPresentationDestination {
-        let defaults = PickyRuntimeEnvironment.userDefaults
-        let promptedInAnEarlierLaunch = !hasAttemptedScreenRecordingSystemPromptDuringCurrentLaunch
-            && defaults.bool(forKey: hasPresentedScreenRecordingSystemPromptUserDefaultsKey)
-        let presentationDestination = permissionRequestPresentationDestination(
-            hasPermissionNow: hasScreenRecordingPermission(),
-            hasAttemptedSystemPrompt: hasAttemptedScreenRecordingSystemPromptDuringCurrentLaunch || promptedInAnEarlierLaunch
-        )
-
-        switch presentationDestination {
-        case .alreadyGranted:
-            return .alreadyGranted
-        case .systemPrompt:
-            hasAttemptedScreenRecordingSystemPromptDuringCurrentLaunch = true
-            defaults.set(true, forKey: hasPresentedScreenRecordingSystemPromptUserDefaultsKey)
-            do {
-                _ = try PickySystemPermissionGateway.shared.requestScreenRecordingAccess()
-            } catch {
-                PickyLog.notice(
-                    .permission,
-                    prefix: "🔐 Picky permission —",
-                    message: "capability=screenRecording requestFailed=true error=\(error.localizedDescription)"
-                )
-            }
-        case .systemSettings:
-            if promptedInAnEarlierLaunch {
-                // Asking again keeps Picky in the Screen Recording list even if the earlier answer
-                // was reset; macOS stays silent when it has already asked.
-                hasAttemptedScreenRecordingSystemPromptDuringCurrentLaunch = true
-                _ = try? PickySystemPermissionGateway.shared.requestScreenRecordingAccess()
-            }
-            openScreenRecordingSettings()
-        }
-
-        return presentationDestination
-    }
-
-    /// Opens System Settings to the Screen Recording pane.
-    static func openScreenRecordingSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else { return }
-        NSWorkspace.shared.open(url)
-    }
-
-    static func permissionRequestPresentationDestination(
-        hasPermissionNow: Bool,
-        hasAttemptedSystemPrompt: Bool
-    ) -> PermissionRequestPresentationDestination {
-        if hasPermissionNow {
-            return .alreadyGranted
-        }
-
-        if hasAttemptedSystemPrompt {
-            return .systemSettings
-        }
-
-        return .systemPrompt
     }
 }

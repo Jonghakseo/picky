@@ -119,6 +119,8 @@ describe("a background Host", () => {
   it("makes an app-lifetime Host beside it exit with its own code and a marker line, without opening anything", async () => {
     const supportDir = await supportFolder();
     const host = await startHost(supportDir);
+    // The Host listens before its primary is ready, and records that in the registry when it comes.
+    await waitUntil(() => registry(supportDir).primary?.ready === true, 60_000, "the primary to be recorded as ready");
     const connectionBefore = hostIdentity(supportDir);
     const registryBefore = readFileSync(registryPath(supportDir), "utf8");
 

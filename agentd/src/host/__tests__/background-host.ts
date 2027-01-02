@@ -100,7 +100,7 @@ export async function createPickle(host: RunningHost, supportDir: string, sessio
   return childPid(supportDir, sessionId);
 }
 
-export function registry(supportDir: string): { hostLifetime?: string; hostBuildId?: string; primary?: { pid: number; buildId?: string }; children: Array<{ sessionId: string; pid: number; port?: number; buildId?: string }> } {
+export function registry(supportDir: string): { hostLifetime?: string; hostBuildId?: string; primary?: { pid: number; ready?: boolean; buildId?: string }; children: Array<{ sessionId: string; pid: number; port?: number; buildId?: string }> } {
   return JSON.parse(readFileSync(registryPath(supportDir), "utf8")) as ReturnType<typeof registry>;
 }
 

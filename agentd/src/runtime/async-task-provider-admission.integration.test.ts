@@ -1032,8 +1032,12 @@ it.each([undefined, "continue"] as const)("commits %s archive before queued actu
     await expect(f.supervisor.followUp("session-sdk", "Normal input after archive")).rejects.toThrow("archived");
 
     ownedChild = await verifyQueuedRegistration(mode, f, direct, requestId);
-    const final = await f.store.loadReadOnly("session-sdk");
-    await vi.waitFor(() => expect(wire.filter(event => event.type === "sessionProjectionTransaction").at(-1)).toMatchObject({ revision: final?.revision }));
+    // Saves may still follow the registration, so the stored state is read again with each look at the wire.
+    const final = await vi.waitFor(async () => {
+      const stored = await f.store.loadReadOnly("session-sdk");
+      expect(wire.filter(event => event.type === "sessionProjectionTransaction").at(-1)).toMatchObject({ revision: stored?.revision });
+      return stored;
+    });
     const archiveTransaction = wire.filter(event => event.type === "sessionProjectionTransaction").find(event => event.mutations.some(mutation => mutation.type === "metaPatch" && mutation.patch.archived === true));
     expect(archiveTransaction?.mutations).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: "asyncControlSet", control: expect.objectContaining({ admissionState: mode === undefined ? "closed" : "open", controlGeneration: final?.asyncControl?.controlGeneration }) }),

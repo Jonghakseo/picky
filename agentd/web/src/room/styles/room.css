@@ -3502,6 +3502,18 @@ textarea.composer-editor::placeholder {
   opacity: 1;
 }
 
+/* The links' tap targets reach up past their text. Under images they stop at the images' edge, or a tap on the lower part
+ * of a thumbnail or on its info button would send, edit, or delete the message. */
+.screen-context ~ .steer-links,
+.screen-context ~ .queue-row-links {
+  margin-top: var(--ds-space-3);
+}
+
+.screen-context ~ .steer-links button::after,
+.screen-context ~ .queue-row-links button::after {
+  top: -14px;
+}
+
 .scheduled-when {
   font: var(--hud-type-status-medium);
   color: var(--ds-color-text-tertiary);

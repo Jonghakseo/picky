@@ -111,6 +111,11 @@ a {
   .connection-chip {
     padding: 0 var(--ds-space-1);
   }
+
+  /* The word says it; in a wider fallback font the icon would leave the title a letter or two. */
+  .connection-chip.is-away > svg {
+    display: none;
+  }
 }
 
 @media (max-width: 379px) {

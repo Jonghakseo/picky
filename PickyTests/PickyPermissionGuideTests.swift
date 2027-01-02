@@ -150,6 +150,35 @@ struct PickyPermissionGuideTests {
         #expect(fixture.guide.active == .accessibility)
     }
 
+    @Test func pressingAnotherPermissionReplacesTheRunningGuide() {
+        let fixture = GuideFixture()
+        fixture.start(.accessibility)
+        fixture.showSettings()
+        fixture.start(.screenRecording)
+        #expect(fixture.guide.active == .screenRecording)
+        #expect(fixture.opened.last == PickyGuidedPermission.screenRecording.settingsURL)
+
+        fixture.granted = [.screenRecording]
+        fixture.advance(1)
+        #expect(fixture.guide.active == nil)
+        #expect(fixture.quitSettings == 1)
+    }
+
+    @Test func theGuideCanBeCancelledAndRestartedWhileSettingsIsMinimized() {
+        let fixture = GuideFixture()
+        fixture.start(.accessibility)
+        fixture.showSettings()
+        fixture.window = nil
+        fixture.advance(0.2)
+        fixture.guide.end(.cancelled)
+        #expect(fixture.guide.active == nil)
+
+        fixture.start(.accessibility)
+        fixture.showSettings()
+        #expect(fixture.guide.active == .accessibility)
+        #expect(fixture.presenter.visibleWindowNumber != nil)
+    }
+
     @Test func closingSettingsEndsTheGuideWithoutTakingFocus() {
         let fixture = GuideFixture()
         fixture.start(.accessibility)

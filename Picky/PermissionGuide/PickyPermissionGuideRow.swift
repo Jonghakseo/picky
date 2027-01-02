@@ -34,13 +34,15 @@ private struct PickyPermissionGuideRow: ViewModifier {
                 if isAway {
                     RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control)
                         .strokeBorder(PickyHubTheme.Colors.border, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-                        .overlay {
-                            Text(l10n: "permissionGuide.row.away")
-                                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-                                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        }
                         .padding(DS.Spacing.space1)
                         .allowsHitTesting(false)
+                    // The panel's back button is out of reach while System Settings is minimized or hidden.
+                    HStack(spacing: PickyHubTheme.Spacing.related) {
+                        Text(l10n: "permissionGuide.row.away")
+                            .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        PickyHubTextLink(title: "common.cancel") { guide.end(.cancelled) }
+                    }
                 }
             }
             .background(PickyPermissionRowAnchor(permission: permission))

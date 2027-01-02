@@ -110,8 +110,10 @@ final class PickyPermissionGuide: ObservableObject {
     }
 
     func start(_ permission: PickyGuidedPermission, now: Date = Date()) {
-        guard environment.allowsEffects(), active == nil else { return }
+        guard environment.allowsEffects(), active != permission else { return }
         guard !environment.isGranted(permission) else { return onFinish() }
+        // The user moved on to another permission: one guide at a time, and the new press wins.
+        end(.cancelled)
         reset()
         if dropWithoutGrant == permission { dropWithoutGrant = nil }
         let model = PickyPermissionGuideModel()

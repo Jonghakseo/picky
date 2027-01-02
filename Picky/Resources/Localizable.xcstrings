@@ -86201,6 +86201,7 @@
       }
     },
     "permissionGuide.app.accessibility": {
+      "comment": "VoiceOver label of the draggable app tile in the permission guide. %1$@ is the app name.",
       "localizations": {
         "en": {
           "stringUnit": {
